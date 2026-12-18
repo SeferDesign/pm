@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// Needs Me: what is waiting on you, by reason (agents, pull requests, reviews, mentions, replies, assignments, snoozes that ended, follow-ups, overdue and in review),
+/// Needs Me: what is waiting on you, by reason (agents, work they left unsaved, pull requests, reviews, mentions, replies, assignments, snoozes that ended, follow-ups, overdue and in review),
 /// most pressing first. The same answer as the web app's page (`GET /attention`); the sidebar lists it, with a count, only while there is something.
 struct AttentionScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
-    private static let icons = ["agents": "sparkles", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "replies": "message-square", "assigned": "user-round-plus", "wrap_up": "git-merge", "woke": "moon", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
+    private static let icons = ["agents": "sparkles", "work_left": "triangle-alert", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "replies": "message-square", "assigned": "user-round-plus", "wrap_up": "git-merge", "woke": "moon", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
     private static let urgent: Set<String> = ["agents", "pull_requests", "overdue"]
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Needs Me", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, merged work to wrap up, follow-ups and overdue tasks.") { decideButton; sweepButton }.syncToolbar()
+            PageTitle(title: "Needs Me", subtitle: "Agents, work they left unsaved, pull requests, reviews, mentions, replies, assignments, merged work to wrap up, follow-ups and overdue tasks.") { decideButton; sweepButton }.syncToolbar()
             Hairline()
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 ScrollView {

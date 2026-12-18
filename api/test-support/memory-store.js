@@ -123,6 +123,7 @@ export class MemoryStore {
     const prs = this.tasks.filter((item) => item.closes_key === key && item.state !== 'done');
     const threads = this.threads.filter((thread) => thread.task_id === task.id && thread.status !== 'settled')
       .sort((left, right) => ['needs_you', 'working', 'idle'].indexOf(left.status) - ['needs_you', 'working', 'idle'].indexOf(right.status));
+    const leftBehind = this.threads.filter((thread) => thread.task_id === task.id && (thread.work_dirty > 0 || thread.work_unpushed > 0)).at(-1);
     const project = this.projects.find((item) => item.id === task.project_id);
     const client = this.clients.find((item) => item.id === task.client_id);
     return {
@@ -132,6 +133,7 @@ export class MemoryStore {
       subtask_count: subtasks.filter((item) => item.state !== 'done').length, pr_count: prs.length, pr_url: prs.at(-1)?.url ?? null,
       thread_status: threads[0]?.status ?? null, thread_link: threads[0]?.link ?? null,
       thread_reason: threads[0]?.reason ?? null, thread_since: threads[0]?.status_since ? `${String(threads[0].status_since).replace(' ', 'T')}Z` : null,
+      thread_dirty: leftBehind?.work_dirty || null, thread_unpushed: leftBehind?.work_unpushed || null,
       pr_status: prStatus({ ...task, pr_count: prs.length, lpr_pr_checks: prs.at(-1)?.pr_checks, lpr_pr_review: prs.at(-1)?.pr_review, lpr_pr_mergeable: prs.at(-1)?.pr_mergeable, lpr_pr_threads: prs.at(-1)?.pr_threads, lpr_pr_head_ref: prs.at(-1)?.pr_head_ref }),
       planned_for: task.planned_for ?? null, completed_at: task.completed_at ?? null, vanished: Boolean(task.vanished),
       hold: holdOf(task), hold_note: task.hold_note ?? null, hold_since: task.hold_since ?? null, follow_up_on: task.follow_up_on ?? null, snoozed: Boolean(task.snoozed),
@@ -216,7 +218,7 @@ export class MemoryStore {
   async deleteStaleScopes(source, liveScopes) {
     this.tasks = this.tasks.filter((task) => task.source !== source || liveScopes.includes(task.scope));
   }
-  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), priority, assignee, unplanned = false, sort, activeClients = false } = {}) {
+  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, workLeft = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), priority, assignee, unplanned = false, sort, activeClients = false } = {}) {
     const decorated = this.tasks.map((task) => this.decorate(task));
     const found = decorated.filter((task) => (!projectId || task.project_id === projectId) && (!clientId || task.client_id === clientId)
       && (!activeClients || (this.clients.find((client) => client.id === task.client_id)?.status ?? 'active') === 'active')
@@ -225,6 +227,7 @@ export class MemoryStore {
       && (!kind || task.kind === kind)
       && (!agents || ['needs_you', 'working'].includes(task.thread_status))
       && (!agentsWaiting || ['needs_you', 'idle'].includes(task.thread_status))
+      && (!workLeft || this.threads.some((thread) => thread.task_id === task.id && thread.status !== 'working' && (thread.work_dirty > 0 || thread.work_unpushed > 0)))
       && (!assigned || (task.assigned_at && !task.assigned_ack_at && task.state !== 'done'))
       && (!scheduled || (task.state !== 'done' && (task.planned_for || task.due_date || task.follow_up_on)))
       && (!stale || this.isStale(task, Number(stale)))
@@ -336,23 +339,43 @@ export class MemoryStore {
       .map((thread) => ({ task_id: thread.task_id, link: thread.link, thread_id: thread.thread_id, settled: done(thread) }));
     return [...started, ...added.filter((row) => !started.some((item) => item.task_id === row.task_id && item.thread_id === row.thread_id))];
   }
-  async addThread(taskId, { thread_id: threadId, link = '' }) {
+  async addThread(taskId, { thread_id: threadId, link = '', title = null, adopted = false }) {
     if (this.threads.some((thread) => thread.task_id === taskId && thread.thread_id === threadId)) return null;
-    const thread = { id: this.threads.length + 1, task_id: taskId, thread_id: threadId, link, title: null, status: 'idle', pending_requests: 0, manual: true };
+    const thread = { id: this.threads.length + 1, task_id: taskId, thread_id: threadId, link, title, status: 'idle', pending_requests: 0, manual: true, adopted };
     this.threads.push(thread);
     return { ...thread, images: [] };
   }
   async removeThread(taskId, id) {
     const at = this.threads.findIndex((thread) => thread.id === id && thread.task_id === taskId && thread.manual);
     if (at < 0) return false;
+    if (this.threads[at].adopted) (this.dismissedThreads ??= new Set()).add(this.threads[at].thread_id);
     this.threads.splice(at, 1);
     return true;
+  }
+  async knownThreadIds() {
+    const ids = new Set([...this.threads.map((thread) => thread.thread_id), ...(this.dismissedThreads ?? [])]);
+    for (const launch of this.launches) if (launch.action === 't3' && launch.status === 'done' && launch.result_url) ids.add(decodeURIComponent(launch.result_url.split('/').pop()));
+    return ids;
+  }
+  async projectFolders() {
+    return [...new Set(this.projects.filter((project) => project.status !== 'done').flatMap((project) => project.repos ?? []))];
+  }
+  async projectIdsWithFolder(folder) {
+    return this.projects.filter((project) => (project.repos ?? []).includes(folder)).map((project) => project.id);
+  }
+  async tasksForBranches() {
+    return this.tasks.filter((task) => task.state !== 'done' && task.kind !== 'pr');
   }
   async saveThreads(reports) {
     for (const report of reports) {
       const existing = this.threads.find((thread) => thread.task_id === report.task_id && thread.thread_id === report.thread_id);
-      if (existing) Object.assign(existing, report, { images: report.images?.length ? report.images : existing.images || [], pulls: report.pulls?.length ? report.pulls : existing.pulls || [], parent_thread_id: report.parent_thread_id ?? existing.parent_thread_id ?? null, merged_at: existing.merged_at ?? report.merged_at ?? null });
-      else this.threads.push({ id: this.threads.length + 1, ...report });
+      // As the database does: a working thread holds nothing yet, and a report that did not look leaves what was kept.
+      const { work, ...rest } = report;
+      const looked = report.status === 'working' || Boolean(work);
+      const kept = existing ? { work_dirty: existing.work_dirty ?? null, work_unpushed: existing.work_unpushed ?? null } : {};
+      const seen = looked ? { work_dirty: report.status === 'working' ? null : work.dirty, work_unpushed: report.status === 'working' ? null : work.unpushed } : kept;
+      if (existing) Object.assign(existing, rest, seen, { images: report.images?.length ? report.images : existing.images || [], pulls: report.pulls?.length ? report.pulls : existing.pulls || [], parent_thread_id: report.parent_thread_id ?? existing.parent_thread_id ?? null, merged_at: existing.merged_at ?? report.merged_at ?? null });
+      else this.threads.push({ id: this.threads.length + 1, ...rest, ...seen });
     }
   }
   async listAgentRuns({ taskId = null, days = null } = {}) {

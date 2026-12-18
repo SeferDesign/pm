@@ -16,12 +16,14 @@ mod rex;
 mod t3;
 mod terminal;
 pub mod update;
+mod work;
 
 // What the modules hold is reached as `launch::name` and by the tests below, as before.
 pub use desktop::*;
 pub use rex::*;
 pub use t3::*;
 pub use terminal::*;
+pub use work::*;
 
 pub const REX_APP_PATH: &str = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex";
 

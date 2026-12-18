@@ -1,6 +1,7 @@
-import { ExternalLink, GitFork } from 'lucide-react';
+import { ExternalLink, GitBranch, GitFork } from 'lucide-react';
 import { appLink, timeAgo } from '../lib/format.js';
-import { shortAgo, threadStatus } from '../lib/agent-runs.js';
+import { shortAgo, threadStatus, workLeftOf } from '../lib/agent-runs.js';
+import WorkLeftBadge from './WorkLeftBadge.js';
 import { AppIcon, agentAppLabels } from './agentApps.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
@@ -34,6 +35,7 @@ export default function TaskThreads({ task }) {
             const status = threadStatus(thread.status, thread.reason);
             const since = thread.status !== 'settled' ? shortAgo(thread.status_since) : '';
             const open = thread.link ? appLink(thread.link) : null;
+            const left = workLeftOf({ dirty: thread.work_dirty, unpushed: thread.work_unpushed });
             // The thread it was spawned off, by its title (the task's own, for the one pm started).
             const parent = thread.parent_thread_id ? threads.find((other) => other.thread_id === thread.parent_thread_id) : null;
             return (
@@ -44,7 +46,9 @@ export default function TaskThreads({ task }) {
                     <div className="task-meta mt-0">
                       <span className="inline-flex items-center gap-1"><AppIcon app="t3" className="size-3.5" />{agentAppLabels.t3}</span>
                       {thread.parent_thread_id ? <span className="inline-flex items-center gap-1" title="Spawned off another thread on this task"><GitFork className="size-3.5" aria-hidden="true" />Spawned{parent?.title ? ` from ${parent.title}` : ' off another thread'}</span> : null}
+                      {thread.adopted ? <span className="inline-flex items-center gap-1" title="pm found this thread by its branch, which names the task. Disconnect it if it is not this task's"><GitBranch className="size-3.5" aria-hidden="true" />Found by its branch</span> : null}
                       <Badge variant={status.variant} className="px-1.5 py-0 text-[11px]">{status.text}</Badge>
+                      {left ? <WorkLeftBadge left={left} /> : null}
                       {since && since !== 'now' ? <span>for {since}</span> : null}
                       <span>checked {timeAgo(thread.checked_at)}</span>
                     </div>

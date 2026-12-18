@@ -193,6 +193,7 @@ private struct TaskDecisionCard: View {
                 // the hold chip where it is the reason (a snooze that ended, in review), and "Overdue" (the day stays).
                 if !["woke", "in_review"].contains(item.section) { HoldChip(task: task) }
                 if item.section != "agents", let mark = task.agentMark { Chip(mark.text, icon: mark.icon, tint: mark.tint) }
+                if let mark = task.workLeftMark { Chip(mark.text, icon: mark.icon, tint: mark.tint).help(mark.tooltip) }
                 ForEach(task.prStatus?.problemTexts ?? [], id: \.self) { Chip($0, tint: Theme.danger) }
                 if item.section == "overdue", let due = task.dueDate { Chip("Due \(Day.short(due))", icon: "flag", tint: Theme.danger) }
                 else if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }

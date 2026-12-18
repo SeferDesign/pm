@@ -19,6 +19,11 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
     var reason: String?
     /// Connected to the task by hand (an existing thread), rather than started by pm: it can be disconnected again.
     var manual: Bool?
+    /// Found by `pm agent` from its branch, which names the task (it was started outside pm), rather than started or connected by a person.
+    var adopted: Bool?
+    /// What the thread left in its own worktree: files not committed and commits on no remote branch, when it last stopped (nil or 0 when nothing).
+    var workDirty: Int?
+    var workUnpushed: Int?
     /// The thread T3 spawned this one off (a fork, or one an agent started from it, SDC-209): pm follows it for the same task.
     var parentThreadId: String?
 
@@ -60,5 +65,32 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
         return title.isEmpty ? "Spawned off another thread" : "Spawned from \(title)"
     }
 
+    /// "3 uncommitted · 2 unpushed", the chip for work left only in the worktree; nil when there is none.
+    var workLeft: WorkLeft? { WorkLeft(dirty: workDirty, unpushed: workUnpushed) }
+
     var displayTitle: String { (title ?? "").isEmpty ? "Agent thread" : title ?? "" }
+}
+
+/// What an agent left that is saved nowhere but its worktree on the Mac: files not committed and commits not on any remote branch.
+nonisolated struct WorkLeft: Hashable, Sendable {
+    let dirty: Int
+    let unpushed: Int
+
+    /// Nil when there is nothing left.
+    init?(dirty: Int?, unpushed: Int?) {
+        self.dirty = dirty ?? 0
+        self.unpushed = unpushed ?? 0
+        if self.dirty <= 0 && self.unpushed <= 0 { return nil }
+    }
+
+    /// "3 uncommitted · 2 unpushed": the chip.
+    var short: String {
+        [dirty > 0 ? "\(dirty) uncommitted" : nil, unpushed > 0 ? "\(unpushed) unpushed" : nil].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// "3 files not committed, 2 commits not pushed": the tooltip.
+    var text: String {
+        [dirty > 0 ? "\(dirty) \(dirty == 1 ? "file" : "files") not committed" : nil,
+         unpushed > 0 ? "\(unpushed) \(unpushed == 1 ? "commit" : "commits") not pushed" : nil].compactMap { $0 }.joined(separator: ", ")
+    }
 }
