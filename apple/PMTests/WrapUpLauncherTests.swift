@@ -67,4 +67,17 @@ struct WrapUpLauncherTests {
         let found = try lines("dns 2", merged: 3).filter { $0.section == "Wrap up" }
         #expect(found.map(\.title) == ["Wrap up Move DNS 2"] && found.first?.subtitle == "Merged PR")
     }
+
+    @Test func aRowOnNeedsMeKnowsWhetherWrappingItUpMayFinishTheTask() throws {
+        // The queue's items carry `can_finish`, and so do the Needs Me section's: an older server says nothing, and then the row does not try.
+        let item = try #require(try attention(1).sections.first?.wrapUps.first)
+        #expect(item.canFinish == nil)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let found = try decoder.decode(Attention.Item.self, from: Data(#"{"kind":"task","key":"task:1","merged_at":"2026-12-16T10:00:00.000Z","can_finish":true}"#.utf8))
+        #expect(found.canFinish == true)
+        let failed = try decoder.decode(WrapUpResult.self, from: Data(#"{"steps":{"done":{"ok":false,"error":"no"}},"unblocked":[],"still_blocked":[]}"#.utf8))
+        let fine = try decoder.decode(WrapUpResult.self, from: Data(#"{"steps":{},"unblocked":[],"still_blocked":[]}"#.utf8))
+        #expect(failed.hasFailure && !fine.hasFailure)
+    }
 }

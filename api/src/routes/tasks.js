@@ -12,6 +12,7 @@ import { fallbackNudge, nudgeRequest, readNudge } from '../nudge.js';
 import { loadPlanning } from '../planning/settings.js';
 import { dueFilters, isDay, priorityFilters, taskSorts } from '../task-filters.js';
 import { taskForLink } from '../task-links.js';
+import { wrapUpOnClose } from '../wrap-up.js';
 import { refreshOf, sourceNames } from '../sync.js';
 import { presentRun, statistics } from '../agent-runs.js';
 import { fail, text } from './inputs.js';
@@ -307,6 +308,8 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
       } else {
         // Anything else (start, done, reopen, drop) ends the mark.
         await store.updateTask(task.id, { status: keptStatus(body.status, result.status), state: stateForStatus[body.status], ...clearedHold });
+        // Closing a task by hand counts as wrapping it up (Merged, to wrap up).
+        if (body.status === 'done') await wrapUpOnClose(store, task);
       }
       message = result.message;
       sync(refreshOf(task)).catch(() => {});

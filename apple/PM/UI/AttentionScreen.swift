@@ -34,7 +34,7 @@ struct AttentionScreen: View {
                                 } else if section.key == "wrap_up" {
                                     GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
                                     ForEach(section.wrapUps) { item in
-                                        WrapUpRow(item: item) { router.wrapUp(item.id) }
+                                        WrapUpRow(item: item, open: { router.wrapUp(item.id) }, wrap: { await session.wrapUp(item) }, skip: { await session.wrapUp(item, skip: true) })
                                         Hairline()
                                     }
                                 } else {

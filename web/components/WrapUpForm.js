@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { CircleAlert, CircleCheck, ExternalLink, GitMerge, PackageCheck, Sparkles } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { linkTarget, mayHavePictures, plural, pullRequestLabel, sourceLabels, timeAgo, today } from '../lib/format.js';
@@ -19,7 +20,7 @@ const giveUpAfter = 4 * 60 * 1000;
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /** What each step said, in words, once the form was sent. */
-function Result({ task, result }) {
+function Result({ task, result, onContinue }) {
   const { steps, wrap_up: record, unblocked, still_blocked: stillBlocked } = result;
   const rows = [
     steps.done ? { ok: steps.done.ok, text: steps.done.ok ? 'Marked the task done' : `Could not mark the task done: ${steps.done.error}` } : null,
@@ -45,7 +46,8 @@ function Result({ task, result }) {
       {stillBlocked.length ? <p className="text-sm text-muted-foreground">{plural(stillBlocked.length, 'task')} still {stillBlocked.length === 1 ? 'waits' : 'wait'} on something else: {stillBlocked.map((item) => item.title).join(', ')}.</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline" size="sm"><Link href={`/tasks/${task.id}`}>Open the task</Link></Button>
-        <Button asChild size="sm"><Link href="/workflows/wrap-up">Wrap up another</Link></Button>
+        <Button asChild variant="outline" size="sm"><Link href="/workflows/wrap-up">Wrap up another</Link></Button>
+        <Button size="sm" onClick={onContinue}>Continue</Button>
       </div>
     </div>
   );
@@ -123,12 +125,32 @@ export default function WrapUpForm({ data }) {
     }
   }
 
-  async function send(body, { leave = false } = {}) {
+  /** Back to Needs Me while anything is waiting there, otherwise to Today. */
+  async function leave() {
+    let target = '/';
+    try {
+      const attention = await apiFetch(`/attention?today=${today()}`);
+      if (attention.count > 0) target = '/attention';
+    } catch {
+      // Today is a fine place to land.
+    }
+    router.push(target);
+    router.refresh();
+  }
+
+  async function send(body) {
     setBusy(true);
     setProblem(null);
     try {
       const answer = await apiFetch(`/tasks/${task.id}/wrap-up`, { method: 'POST', body: { ...body, today: today() } });
-      if (leave) { router.push('/workflows/wrap-up'); router.refresh(); return; }
+      const failed = [answer.steps?.done, answer.steps?.client_note].some((step) => step && !step.ok);
+      // Wrapped up (or skipped) cleanly: back to where the work is. A step that failed, or a wrap-up being edited, stays to say so.
+      if (!saved && !failed) {
+        if (body.skip) toast(`Skipped “${task.title}”`);
+        else toast.success(`Wrapped up “${task.title}”`, { description: answer.unblocked?.length ? `Now unblocked: ${answer.unblocked.map((item) => item.title).join(', ')}` : undefined });
+        await leave();
+        return;
+      }
       setResult(answer);
       router.refresh();
     } catch (failure) {
@@ -138,7 +160,7 @@ export default function WrapUpForm({ data }) {
     }
   }
 
-  if (result) return <Result task={task} result={result} />;
+  if (result) return <Result task={task} result={result} onContinue={leave} />;
   const hasUpdate = Boolean(update.trim());
   const aiTitle = data.agent_online ? 'AI drafts it from the task and its pull requests, through pm agent' : 'AI runs through pm agent on your Mac, and it is not running';
 
@@ -202,7 +224,7 @@ export default function WrapUpForm({ data }) {
       {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={busy}><PackageCheck aria-hidden="true" />{busy ? 'Saving…' : saved ? 'Save the wrap-up' : 'Wrap up'}</Button>
-        {saved ? null : <Button type="button" variant="ghost" disabled={busy} onClick={() => send({ skip: true }, { leave: true })}>Skip it</Button>}
+        {saved ? null : <Button type="button" variant="ghost" disabled={busy} onClick={() => send({ skip: true })}>Skip it</Button>}
         <Button asChild variant="ghost"><Link href="/workflows/wrap-up">Back to the list</Link></Button>
       </div>
     </form>

@@ -202,3 +202,37 @@ test('the AI draft is asked for through pm agent, needs it running, and is read 
   assert.deepEqual((await get(app, `/tasks/${task}/wrap-up/draft/${launch.id}`)).json(), { id: launch.id, status: 'done', outcome: 'Shipped the checkout.', client_update: 'The checkout is live.', message: null });
   assert.equal((await get(app, `/tasks/${other}/wrap-up/draft/${launch.id}`)).statusCode, 404);
 });
+
+test('closing a merged task by hand counts as wrapping it up, and the queue says which tasks wrapping up may finish', async () => {
+  const { store, add, app } = await setup();
+  const closed = await add('acme/app#1');
+  const untouched = await add('acme/app#2');
+  const nothing = await add('acme/app#3');
+  const note = await add('notes#4', { source: 'markdown', scope: 'markdown:notes' });
+  await merge(store, closed);
+  await merge(store, untouched);
+  await merge(store, note);
+  const queue = (await get(app, '/wrap-ups')).json();
+  assert.deepEqual(queue.items.map((item) => [item.task.id, item.can_finish]).sort((left, right) => left[0] - right[0]), [[closed, true], [untouched, true], [note, false]]);
+  // Done from the status menu (PATCH /tasks/:id): wrapped, with nothing said.
+  const done = await inject(app, { method: 'PATCH', url: `/v1/tasks/${closed}`, headers: auth, payload: { status: 'done' } });
+  assert.equal(done.statusCode, 200);
+  assert.deepEqual((await get(app, '/wrap-ups')).json().items.map((item) => item.task.id).sort(), [untouched, note].sort());
+  const record = (await get(app, `/tasks/${closed}/wrap-up`)).json().wrap_up;
+  assert.deepEqual([record.status, record.outcome_note, record.pr_urls], ['skipped', null, [pull]]);
+  // A task with no merged pull request gets no record; one already wrapped up keeps what it said.
+  await inject(app, { method: 'PATCH', url: `/v1/tasks/${nothing}`, headers: auth, payload: { status: 'done' } });
+  assert.equal(await store.getWrapUp(nothing), null);
+  await post(app, `/tasks/${untouched}/wrap-up`, { outcome_note: 'Shipped it.' });
+  await inject(app, { method: 'PATCH', url: `/v1/tasks/${untouched}`, headers: auth, payload: { status: 'done' } });
+  assert.deepEqual([(await store.getWrapUp(untouched)).status, (await store.getWrapUp(untouched)).outcome_note], ['done', 'Shipped it.']);
+});
+
+test('wrapping up straight from the list saves a record with no note and finishes the task where it can', async () => {
+  const { store, add, app } = await setup();
+  const task = await add('acme/app#1');
+  await merge(store, task);
+  const result = await post(app, `/tasks/${task}/wrap-up`, { mark_done: true, today: '2026-12-17' });
+  assert.deepEqual([result.statusCode, result.json().steps.done.ok, result.json().wrap_up.status, result.json().wrap_up.outcome_note, result.json().task.state], [200, true, 'done', null, 'done']);
+  assert.equal((await get(app, '/wrap-ups')).json().count, 0);
+});

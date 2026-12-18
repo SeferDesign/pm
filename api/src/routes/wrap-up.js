@@ -3,7 +3,7 @@ import { finishTask } from '../review-on-merge.js';
 import { githubPullRequest, pullRequestDetails } from '../pulls.js';
 import { refreshOf } from '../sync.js';
 import { writers } from '../writes.js';
-import { addClientUpdate, clientUpdateLimit, mergedPulls, outcomeLimit, readWrapUpDraft, unblockedBy, wrapUpDraftRequest, wrapUpQueue } from '../wrap-up.js';
+import { addClientUpdate, canFinish, clientUpdateLimit, mergedPulls, outcomeLimit, readWrapUpDraft, unblockedBy, wrapUpDraftRequest, wrapUpQueue } from '../wrap-up.js';
 import { fail } from './inputs.js';
 
 // The Wrap up workflow (wrap-up.js): after a pull request merges, close the loop on its task.
@@ -40,7 +40,7 @@ export function wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, st
       task, pulls, wrap_up: await store.getWrapUp(task.id), ...unblocked,
       client: client ? { id: client.id, slug: client.slug, name: client.name } : null,
       // Where the task can be marked done at its source (a pull request is merged or closed at GitHub).
-      can_finish: task.kind !== 'pr' && Boolean(writers[task.source]),
+      can_finish: canFinish(task),
       finish_on_merge: Boolean(project?.finish_on_merge),
       agent_online: (await agentStatus()).online
     });
