@@ -117,6 +117,14 @@ struct AccountsScreen: View {
             } else if account.state == .disabled {
                 Text("pm is not using this account. Enable it to test it and start using it again.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
+            // What you use this Google account for: yours alone, so two accounts can serve email while one serves calendars.
+            if account.provider == "google", account.state != .disabled, let use = session.googleAccounts.first(where: { $0.accountId == account.id }) {
+                HStack(spacing: 16) {
+                    Text("Use for you:").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Toggle("Calendar", isOn: Binding(get: { use.calendar }, set: { on in Task { await session.setGoogleUse(use, calendar: on) } }))
+                    Toggle("Email", isOn: Binding(get: { use.email }, set: { on in Task { await session.setGoogleUse(use, email: on) } }))
+                }
+            }
             // Wraps under the name on a phone.
             FlowLayout(spacing: 4) {
                 Button { Task { await check(account, reload: reload) } } label: { Label("Check", icon: "shield-check") }.buttonStyle(.quiet)

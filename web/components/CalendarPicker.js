@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { CalendarDays, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -15,7 +16,7 @@ export function groupByAccount(calendars) {
   const groups = [];
   for (const calendar of calendars) {
     let group = groups.find((item) => item.account_id === calendar.account_id);
-    if (!group) groups.push(group = { account_id: calendar.account_id, login: calendar.account_login, calendars: [] });
+    if (!group) groups.push(group = { account_id: calendar.account_id, login: calendar.account_login, off: Boolean(calendar.account_off), calendars: [] });
     group.calendars.push(calendar);
   }
   return groups;
@@ -81,21 +82,28 @@ export default function CalendarPicker({ calendars, target = null }) {
   }
 
   const used = list.filter((calendar) => calendar.include_busy).length;
+  const offer = list.filter((calendar) => !calendar.account_off);
   return (
     <div className="grid gap-3">
       <div className="flex items-center gap-3">
-        <p className="flex-1 text-sm text-muted-foreground">{used} of {list.length} used for planning. Ignored calendars are never read, so the AI never sees them either.</p>
+        <p className="flex-1 text-sm text-muted-foreground">{used} of {offer.length} used for planning. Ignored calendars are never read, so the AI never sees them either.</p>
         <Button type="button" variant="outline" size="sm" onClick={sync}><RefreshCw aria-hidden="true" /> Refresh list</Button>
       </div>
       {groupByAccount(list).map((group) => (
         <div key={group.account_id} className="rounded-md border border-border">
           <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
             <span className="flex-1 truncate font-medium">{group.login}</span>
-            <button type="button" className="underline-offset-4 hover:underline" onClick={() => set(group.calendars, true)}>Use all</button>
-            <span aria-hidden="true">·</span>
-            <button type="button" className="underline-offset-4 hover:underline" onClick={() => set(group.calendars, false)}>Ignore all</button>
+            {group.off ? (
+              <span>Calendars are off for you. Switch them on in <Link href="/connections/accounts" className="underline underline-offset-4">Accounts</Link></span>
+            ) : (
+              <>
+                <button type="button" className="underline-offset-4 hover:underline" onClick={() => set(group.calendars, true)}>Use all</button>
+                <span aria-hidden="true">·</span>
+                <button type="button" className="underline-offset-4 hover:underline" onClick={() => set(group.calendars, false)}>Ignore all</button>
+              </>
+            )}
           </div>
-          <ul className="divide-y divide-border">
+          <ul className={`divide-y divide-border ${group.off ? 'opacity-60' : ''}`}>
             {group.calendars.map((calendar) => (
               <li key={calendar.id} className="flex items-center gap-3 px-3 py-2 text-sm">
                 <span className="size-3 shrink-0 rounded-full border border-border" style={{ background: calendar.color || undefined }} />
@@ -103,10 +111,10 @@ export default function CalendarPicker({ calendars, target = null }) {
                   <div className={`truncate font-medium ${calendar.include_busy ? '' : 'text-muted-foreground line-through'}`}>{calendar.name}</div>
                   {readOnly(calendar) ? <div className="text-xs text-muted-foreground">Read only</div> : null}
                 </div>
-                <div className="flex shrink-0 overflow-hidden rounded-md border border-border text-xs" role="group" aria-label={`${calendar.name}: use or ignore`}>
+                {group.off ? null : <div className="flex shrink-0 overflow-hidden rounded-md border border-border text-xs" role="group" aria-label={`${calendar.name}: use or ignore`}>
                   <button type="button" aria-pressed={calendar.include_busy} className={`px-2.5 py-1 ${calendar.include_busy ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'}`} onClick={() => set([calendar], true)}>Use</button>
                   <button type="button" aria-pressed={!calendar.include_busy} className={`px-2.5 py-1 ${calendar.include_busy ? 'text-muted-foreground hover:bg-muted' : 'bg-primary text-primary-foreground'}`} onClick={() => set([calendar], false)}>Ignore</button>
-                </div>
+                </div>}
               </li>
             ))}
           </ul>
@@ -117,7 +125,7 @@ export default function CalendarPicker({ calendars, target = null }) {
         <RichSelect aria-label="Add planned events to" value={targetValue} onValueChange={chooseTarget}
           options={[
             { value: '', label: 'Main calendar (automatic)', icon: <CalendarDays /> },
-            ...list.filter((calendar) => ['owner', 'writer'].includes(calendar.access_role)).map((calendar) => ({
+            ...offer.filter((calendar) => ['owner', 'writer'].includes(calendar.access_role)).map((calendar) => ({
               value: `${calendar.account_id}:${calendar.google_id}`, label: calendar.name, description: calendar.account_login, icon: <ColorDot color={calendar.color} />
             }))
           ]} />

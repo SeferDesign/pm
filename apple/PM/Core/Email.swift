@@ -98,15 +98,37 @@ extension AppSession {
         }
     }
 
-    /// Needs Me's "Include email": your Gmail inbox joins the list. Yours alone, and off until you turn it on.
-    func setIncludeEmail(_ on: Bool) async {
+    /// Switches one Google account's calendars or email on or off, for you alone. Email is what Needs Me's filter lists; calendars are what planning reads.
+    func setGoogleUse(_ account: GoogleAccountUse, calendar: Bool? = nil, email: Bool? = nil) async {
         do {
-            let saved: TaskPreviewPreferences = try await client().send("PATCH", "/preferences", body: ["include_email": on])
-            includeEmail = saved.includeEmail ?? on
+            let body = GoogleUseBody(googleAccounts: ["\(account.accountId)": GoogleUseChange(calendar: calendar, email: email)])
+            let saved: TaskPreviewPreferences = try await client().send("PATCH", "/preferences", body: body)
+            if let list = saved.googleAccounts { googleAccounts = list }
             didChangeData()
             await loadOverview()
         } catch {
             show(.failure, error.localizedDescription)
         }
     }
+}
+
+/// One of your Google accounts and what you use it for: `calendar` (planning reads its calendars) and `email` (Needs Me lists its inbox).
+/// Each person chooses for themselves, so two accounts can be read for email while one is used for calendars.
+nonisolated struct GoogleAccountUse: Decodable, Hashable, Identifiable, Sendable {
+    var accountId: Int
+    var login: String
+    var name: String?
+    var disabled: Bool?
+    var calendar: Bool
+    var email: Bool
+    var id: Int { accountId }
+}
+
+nonisolated struct GoogleUseChange: Encodable, Sendable {
+    var calendar: Bool?
+    var email: Bool?
+}
+
+nonisolated struct GoogleUseBody: Encodable, Sendable {
+    var googleAccounts: [String: GoogleUseChange]
 }
