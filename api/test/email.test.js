@@ -176,10 +176,10 @@ test('Gmail saying 401 does not look like pm signing you out', async () => {
   assert.equal(answer.statusCode, 502);
 });
 
-test('an empty inbox search says what was searched, and threads that cannot be read say why', async () => {
+test('an empty inbox search says nothing, and threads that cannot be read say why', async () => {
   const empty = await setup({ gmailApi: async (url, options, reply) => reply(url.includes('/threads?') ? {} : {}) });
   await empty.send('PATCH', '/preferences', { include_email: true });
-  assert.match((await empty.send('GET', '/attention?today=2026-12-14')).json().email_notice, /No conversations in me@example.com match the search "in:inbox/);
+  assert.equal((await empty.send('GET', '/attention?today=2026-12-14')).json().email_notice, null);
   const broken = await setup({ gmailApi: async (url, options, reply) => (url.includes('/threads?') ? reply({ threads: [{ id: 'a' }] }) : reply({ error: { message: 'Request had insufficient authentication scopes' } }, 403)) });
   await broken.send('PATCH', '/preferences', { include_email: true });
   assert.match((await broken.send('GET', '/attention?today=2026-12-14')).json().email_notice, /insufficient authentication scopes/);

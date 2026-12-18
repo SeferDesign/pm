@@ -44,7 +44,7 @@ export default async function AttentionPage({ searchParams }) {
   const everyTask = data.sections.filter((section) => section.key !== 'wrap_up').flatMap((section) => section.items.map((item) => item.task).filter(Boolean));
   return (
     <TaskSelection tasks={everyTask} barAtPage>
-      <PageHeading title="Needs Me" description="What is waiting on you: agents, work they left unsaved, pull requests, reviews, mentions, email (when you include it), replies, new assignments, merged pull requests to wrap up, snoozes that ended, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
+      <PageHeading title="Needs Me">
         {data.sections.some((section) => section.key === 'follow_up') ? <Button asChild size="sm" variant="ghost"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Sweep follow-ups</Link></Button> : null}
         <NewTaskDialog />
         <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
@@ -66,7 +66,7 @@ export default async function AttentionPage({ searchParams }) {
           )}
         </CollapsibleSection>
       )) : (
-        <p className="text-sm text-muted-foreground">Nothing is waiting on you. See <Link href="/" className="underline underline-offset-4">Today</Link> for what is on for today.</p>
+        <p className="py-6 text-xl font-semibold text-foreground">Nothing is waiting on you. <span className="text-base font-normal text-muted-foreground">See <Link href="/" className="underline underline-offset-4">Today</Link> for what is on for today.</span></p>
       )}
       <SelectionBar />
     </TaskSelection>

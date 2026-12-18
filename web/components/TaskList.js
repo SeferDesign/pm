@@ -501,6 +501,9 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
  * `leaving` (a task that the list just dropped, kept for a moment) folds the row away. `lead` is a control placed before the status circle (End of Day's carry-over checkbox, a list's select mode) and `note` a line of meta added after the chips (why the task is listed).
  * `highlight` marks what needs attention (late in red, important in amber: Focus, Urgent or High priority), and Today's list also leaves out the day a task is planned for, and any time (the list is already by day, and where a task sits says it).
  */
+/** The priority a list row says with a tint (urgent in red, high in amber), or null: the others, and a finished task, are left plain so the list stays calm. */
+const rowPriority = (task) => (task.state === 'done' ? null : { 4: 'urgent', 3: 'high' }[priorityLevel(task.priority)] || null);
+
 export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, selecting = false, leaving = false, lead = null, note = null, body = null, children }) {
   const { current, change, started, remove } = useTaskChange(task, { leaveOnDone: detail });
   const fold = useFold(leaving);
@@ -581,16 +584,16 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   if (detail) return <DetailHeader task={current} links={links} change={change} moreMenu={moreMenu} dialogs={dialogs} body={body}>{children}</DetailHeader>;
 
   return (
-    <li ref={fold} className="task-row" data-urgency={urgency || undefined} data-snoozed={asleep(current) || undefined} data-leaving={leaving || undefined} aria-hidden={leaving || undefined} style={depth ? { paddingLeft: `${1.25 + depth * 1.75}rem` } : undefined}>
+    <li ref={fold} className="task-row" data-urgency={urgency || undefined} data-priority={rowPriority(current) || undefined} data-snoozed={asleep(current) || undefined} data-leaving={leaving || undefined} aria-hidden={leaving || undefined} style={depth ? { paddingLeft: `${1.25 + depth * 1.75}rem` } : undefined}>
       <div className="flex min-w-0 flex-1 items-start gap-3 md:items-center">
         {lead ? <div className="pt-1 md:pt-0">{lead}</div> : null}
         <div className="pt-0.5 md:pt-0"><StateButton task={current} onChange={change} /></div>
         <div className="min-w-0 md:flex md:flex-1 md:flex-wrap md:items-center md:justify-between md:gap-x-4 md:gap-y-1">
           <div className="flex items-start gap-1.5 md:min-w-48 md:max-w-full md:flex-auto">
-            {current.state === 'done' || !priorityLevel(current.priority) ? null : <span className="pt-[3px]"><PriorityMark priority={current.priority} /></span>}
             <Link href={`/tasks/${current.id}`} className={`task-title hover:underline ${current.state === 'done' ? 'text-muted-foreground line-through' : ''}`}>
               {current.title}
             </Link>
+            {rowPriority(current) ? <span className="sr-only">, {priorityLabel(current.priority)}</span> : null}
           </div>
           <div className="task-meta">
             {urgency === 'overdue' && !dates.some((date) => date.kind === 'overdue') ? <Badge variant="danger" className="px-1.5 py-0 text-[11px]">Overdue</Badge> : null}

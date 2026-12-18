@@ -268,7 +268,16 @@ private struct Representable: NSViewRepresentable {
 
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
+            // Restyling the whole text lays it out again, which scrolled a growing description (the New task form) back and forth when the
+            // typing reached the bottom: keep where the view was looking, then make sure the cursor is in it.
+            let scroll = textView.enclosingScrollView
+            let origin = scroll?.contentView.bounds.origin
             if let storage = textView.textStorage { MarkdownHighlighter.apply(to: storage) }
+            if let scroll, let origin {
+                scroll.contentView.scroll(to: origin)
+                scroll.reflectScrolledClipView(scroll.contentView)
+            }
+            textView.scrollRangeToVisible(textView.selectedRange())
             textView.typingAttributes = MarkdownHighlighter.base
             parent.text = textView.string
         }

@@ -272,8 +272,7 @@ struct TaskRow: View {
 
     /// Below this the chips no longer fit beside the title on one line.
     static let narrow: CGFloat = 560
-    /// What a wide row spends before its status circle, apart from the gap after it: the source's column when the row shows it (Settings → Appearance → Preview),
-    /// and nothing otherwise (the priority icon sits before the title, only on a task that has one, so a list is not left with a blank column).
+    /// What a wide row spends before its status circle, apart from the gap after it: the source's column when the row shows it (Settings → Appearance → Preview), and nothing otherwise.
     /// An event's row leaves it empty so the two line up. It follows the setting, or the icons would part when the source is turned off.
     static func leadingColumns(source: Bool) -> CGFloat { source ? 12 : 0 }
     /// The width a wide row spends before its status circle, the gap included: what the rows under it (reply outcomes) are indented by.
@@ -291,6 +290,17 @@ struct TaskRow: View {
     private var preview: TaskPreview { session.taskPreview }
     private var urgency: TaskUrgency? { highlight ? task.urgency() : nil }
     private var urgencyTint: Color? { Self.tint(of: urgency) }
+    /// A faint wash for an urgent (red) or high (amber) task, instead of a priority icon: the row stays calm, and the priority is still on the task's page
+    /// and read out by VoiceOver. Nothing on a finished task or on a row Today already marks as late or important.
+    private var priorityWash: Color {
+        guard !task.isDone, urgencyTint == nil else { return .clear }
+        switch PriorityIcon.level(of: task.priority) {
+        case 4: return Theme.danger.opacity(0.07)
+        case 3: return Theme.inProgress.opacity(0.07)
+        default: return .clear
+        }
+    }
+    private var priorityName: String { PriorityIcon.level(of: task.priority) >= 3 && !task.isDone ? "\(task.priority?.capitalized ?? "") priority" : "" }
     /// The colour of a marked task's wash and edge: red when it is late, amber when it is important.
     static func tint(of urgency: TaskUrgency?) -> Color? { urgency == .overdue ? Theme.danger : urgency == .important ? Theme.inProgress : nil }
     /// The colour a row on Today is marked with (nothing off Today, where `highlight` is off).
@@ -352,18 +362,16 @@ struct TaskRow: View {
         // The same 20 pt side margin as the wide row, the group headers and the page title.
         .padding(.horizontal, 20).padding(.vertical, 10)
         .frame(minHeight: Theme.rowHeight)
-        .background(isSelected ? Theme.selected : .clear)
+        .background(isSelected ? Theme.selected : priorityWash)
         .modifier(MarkedRow(tint: marked ? urgencyTint : nil))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .accessibilityValue(priorityName)
     }
 
-    /// On a wide row: the task's title (after its priority, when it has one), then the chips, all on one line.
+    /// On a wide row: the task's title, then the chips, all on one line.
     private var title: some View {
-        HStack(spacing: 8) {
-            if !task.isDone, PriorityIcon.level(of: task.priority) > 0 { PriorityIcon(priority: task.priority).frame(width: 14) }
-            Text(task.title).font(Theme.rowTitle).foregroundStyle(task.isDone ? Theme.tertiary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
-        }
+        Text(task.title).font(Theme.rowTitle).foregroundStyle(task.isDone ? Theme.tertiary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
     }
 
     /// The source and the status circle that open a wide row.
@@ -453,11 +461,12 @@ struct TaskRow: View {
                 oneLine()
             }
         }
-        .background(isSelected ? Theme.selected : hovering ? Theme.hover : .clear)
+        .background(isSelected ? Theme.selected : hovering ? Theme.hover : priorityWash)
         .modifier(MarkedRow(tint: marked ? urgencyTint : nil))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
+        .accessibilityValue(priorityName)
     }
 }
 
