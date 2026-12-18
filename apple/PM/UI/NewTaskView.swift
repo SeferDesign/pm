@@ -112,7 +112,7 @@ struct NewTaskView: View {
             behaviors(compact)
                 .navigationTitle("New task").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button { close() } label: { Label("Cancel", icon: "x") } }
+                    ToolbarItem(placement: .cancellationAction) { Button { cancel() } label: { Label("Cancel", icon: "x") } }
                 }
         }
         #endif
@@ -253,7 +253,7 @@ struct NewTaskView: View {
             Spacer()
             #if os(macOS)
             createHint
-            Button("Cancel") { close() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
+            Button("Cancel") { cancel() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
             #endif
             createButtons
         }
@@ -481,6 +481,13 @@ struct NewTaskView: View {
         #else
         session.show(.success, said)
         #endif
+        close()
+    }
+
+    /// The Cancel button throws the form away: nothing is kept for the next time. (Closing it any other way, such as swiping the sheet down
+    /// or pressing the shortcut again, keeps it.)
+    private func cancel() {
+        if keepsDraft { TaskDraft.clear() }
         close()
     }
 

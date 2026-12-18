@@ -45,7 +45,7 @@ function lastChoice() {
  * its repository, list or team), so there is no client, project or place to choose.
  * `initial` ({ title, body }) starts the title and description with a comment's text each time the dialog opens.
  * A form closed without making the task is remembered (SDC-251, lib/task-draft.js): the next plain New task opens with the title, description
- * and options as they were left. A form started from a comment's text, and a subtask's, start from scratch and leave the draft alone.
+ * and options as they were left, unless it was closed with the Cancel button, which throws it away. A form started from a comment's text, and a subtask's, start from scratch and leave the draft alone.
  */
 export default function NewTaskDialog({ client = null, project = null, parent = null, initial = null, size = 'sm', variant = 'outline', label = parent ? 'Add subtask' : 'New Task', open: controlledOpen, onOpenChange }) {
   const router = useRouter();
@@ -199,7 +199,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     return () => { live = false; };
   }, [open, parent, projectId]);
 
-  // Closing without making the task keeps what was typed for the next time (not for a subtask or a form started from a comment).
+  // Closing without making the task (Esc, a click outside, the corner X) keeps what was typed for the next time (not for a subtask or a form started from a comment).
   function changeOpen(next) {
     if (!next && open && !parent && !initial) {
       saveDraft(window.localStorage, {
@@ -207,6 +207,22 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       });
     }
     setOpen(next);
+  }
+
+  function clearFields() {
+    setTitle('');
+    setBody('');
+    setBodyKey((key) => key + 1);
+    setPreviewing(false);
+    setDueDate('');
+    setEstimate(null);
+    setPriority('none');
+  }
+
+  // The Cancel button throws the form away: nothing is kept for the next time. (Closing it any other way, with Esc or a click outside, keeps it.)
+  function cancel() {
+    if (!parent && !initial) { clearDraft(window.localStorage); clearFields(); }
+    setOpen(false);
   }
 
   function chooseClient(slug) {
@@ -242,13 +258,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       // Long enough to reach for the button.
       toast.success(made.message || 'Task created', { duration: 8000, action: { label: 'Open', onClick: () => router.push(`/tasks/${made.id}`) } });
       setOpen(false);
-      setTitle('');
-      setBody('');
-      setBodyKey((key) => key + 1);
-      setPreviewing(false);
-      setDueDate('');
-      setEstimate(null);
-      setPriority('none');
+      clearFields();
       router.refresh();
       // The task is made either way: the launch reports its own result (and asks which folder, if the project has several).
       if (type === 'coding' && canStartAgent) launch({ taskId: made.id, repos });
@@ -351,7 +361,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2">
               {hint ? <span className="mr-auto text-xs text-muted-foreground sm:mr-1">{hint}</span> : !cannotCreate ? <Kbd className="mr-1" title="Create from anywhere in the form">{mac ? '⌘↩' : 'Ctrl+↩'}</Kbd> : null}
-              <Button type="button" variant="ghost" size="sm" onClick={() => changeOpen(false)}>Cancel</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={cancel}>Cancel</Button>
               {!parent ? (
                 <AgentSplitButton submit disabled={cannotCreate} className="" menuLabel="More ways to create"
                   label={busy ? 'Creating…' : mainType === 'coding' ? 'Create & Code' : mainType === 'research' ? 'Create & Research' : 'Create'}
