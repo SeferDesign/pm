@@ -14,7 +14,6 @@ export const sections = [
   { key: 'pull_requests', title: 'Pull requests to fix' },
   { key: 'reviews', title: 'Review requested' },
   { key: 'mentions', title: 'Mentioned you' },
-  { key: 'email', title: 'Email' },
   { key: 'replies', title: 'New replies' },
   { key: 'assigned', title: 'Assigned to you' },
   { key: 'wrap_up', title: 'Merged, to wrap up' },
@@ -32,7 +31,6 @@ export const pullRequestNeedsWork = (task) => {
 
 const taskItem = (task) => ({ kind: 'task', key: `task:${task.id}`, task });
 const requestItem = (request) => ({ kind: 'review_request', key: `review:${request.repo}#${request.number}`, request });
-const emailItem = (thread) => ({ kind: 'email', key: `email:${thread.account_id}:${thread.id}`, email: thread });
 const mentionItem = (mention) => ({ kind: 'mention', key: `mention:${mention.key}`, mention });
 
 /** How soon an agent's task wants you: a pending question or approval, then an idle thread that ended on a question, then the rest. */
@@ -41,10 +39,9 @@ const urgency = (task) => (task.thread_status === 'needs_you' ? 2 : task.thread_
 /**
  * `{ count, sections: [{ key, title, items }] }` for `today` (a day). `reviews` are the pull requests asked of the person (the notifier's
  * last look at GitHub), not tasks: each is `{ repo, number, title, url, author, draft }`. `mentions` are what the notifier found of being
- * @-mentioned (mentions.js): `{ key, source, ref, title, url, by, excerpt, at }`. `email` is the inbox's conversations when the person includes
- * email (email.js, read from Gmail and never saved): `{ id, account_id, subject, from_name, snippet, at, unread, … }`.
+ * @-mentioned (mentions.js): `{ key, source, ref, title, url, by, excerpt, at }`.
  */
-export async function readAttention({ store, reviews = [], mentions = [], email = [], today }) {
+export async function readAttention({ store, reviews = [], mentions = [], today }) {
   const [agents, leftBehind, pulls, assigned, others, wrapUps] = await Promise.all([
     store.listTasks({ agentsWaiting: true, limit: 200 }),
     store.listTasks({ workLeft: true, limit: 200 }),
@@ -65,7 +62,6 @@ export async function readAttention({ store, reviews = [], mentions = [], email 
     pull_requests: pulls.filter((task) => pullRequestNeedsWork(task) && fresh(task)).map(taskItem),
     reviews: reviews.filter((request) => !request.draft).map(requestItem),
     mentions: mentions.map(mentionItem),
-    email: email.map(emailItem),
     assigned: assigned.filter((task) => task.state !== 'done' && fresh(task)).map(taskItem),
     wrap_up: wrapUps.filter((item) => fresh(item.task)).map((item) => ({ ...taskItem(item.task), merged_at: item.merged_at, can_finish: item.can_finish })),
     replies: [], woke: [], follow_up: [], overdue: [], in_review: []

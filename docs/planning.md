@@ -306,9 +306,9 @@ choice on the calendar itself (on, except for read-only ones such as holidays).
 Google only signs people in through an app registered with it, so create one. This is the part pm cannot do for you.
 
 1. Go to <https://console.cloud.google.com> and create a project (or pick one).
-2. **APIs & Services → Library → Google Calendar API → Enable.** For [email on Needs Me](email.md) also enable the **Gmail API**.
+2. **APIs & Services → Library → Google Calendar API → Enable.**
 3. **APIs & Services → OAuth consent screen** (Google Auth platform): choose *External*, fill in the app name and your
-   email, and add the scope `https://www.googleapis.com/auth/calendar` (and `https://www.googleapis.com/auth/gmail.modify` for email).
+   email, and add the scope `https://www.googleapis.com/auth/calendar`.
    - Under *Audience*, set the publishing status to **In production**. Left as *Testing*, Google expires the sign-in
      after 7 days and you would have to reconnect weekly. (An unverified app in production shows a warning screen once;
      choose *Advanced → continue*. Only you use it.)
@@ -328,8 +328,7 @@ Google only signs people in through an app registered with it, so create one. Th
 
    `GOOGLE_REDIRECT_URI` is optional (default `http://localhost:9102/connect/google/callback`).
 6. `npm run restart`, then **Accounts → Connect Google account** . Connect each Google account
-   whose calendars should count. Your calendars are read as soon as it is connected. An account connected before email was added
-   has to be connected again once, to grant Gmail.
+   whose calendars should count. Your calendars are read as soon as it is connected.
 7. For AI plans: `npm run cli:install` (to get the newest `pm`), then `pm agent install`.
 
 ## Troubleshooting

@@ -72,7 +72,5 @@ nonisolated struct TaskPreviewPreferences: Decodable, Sendable {
     var taskPreview: [String: Bool]?
     /// The Tasks page's saved views (a server that does not know them leaves this out).
     var savedViews: [SavedTaskView]?
-    /// Whether Needs Me includes your Gmail inbox (a server that does not know email leaves this out).
-    var includeEmail: Bool?
     var preview: TaskPreview { TaskPreview(taskPreview) }
 }

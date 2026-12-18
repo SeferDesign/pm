@@ -224,7 +224,6 @@ a change to the API's answers that the app cannot read fails there. The iOS simu
 - [docs/accounts.md](docs/accounts.md): connecting GitHub, ClickUp, Linear, Google and Biz accounts.
 - [docs/workflows.md](docs/workflows.md): the guided flows (Onboard Client, New Meeting, Wrap up after a pull request merges).
 - [docs/planning.md](docs/planning.md): planning a day or week from your calendars and tasks, with AI, and the Google setup.
-- [docs/email.md](docs/email.md): your Gmail inbox as rows on Needs Me (read, reply, archive; nothing saved in pm), and its setup.
 - [docs/authentication.md](docs/authentication.md): users, sign-in, sessions, API keys, and how the `pm` command and Mac app sign in.
 - [docs/notifications.md](docs/notifications.md): what pm tells you (review requests, your pull requests, overdue, agents, failing sources), push and email, and the daily digest.
 - [docs/operations.md](docs/operations.md): the cloud pm on AWS: first-time setup, secrets, backups, releases.

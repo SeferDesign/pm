@@ -672,7 +672,7 @@ export function nestTasks(tasks) {
 }
 
 export default function TaskList({ tasks, links, showClient, showProject, highlight = false, empty = 'Nothing here.', selectable = true }) {
-  const { selecting, lead, startButton, bar, shared, barAtPage } = useListSelection(tasks ?? []);
+  const { selecting, lead, startButton, bar, shared } = useListSelection(tasks ?? []);
   const shown = useLeaving(tasks ?? []);
   if (!shown.length) return <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p>;
   const leavingIds = new Set(shown.filter((row) => row.leaving).map((row) => row.item.id));
@@ -684,7 +684,7 @@ export default function TaskList({ tasks, links, showClient, showProject, highli
           <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} selecting={selecting} lead={lead(task)} leaving={leavingIds.has(task.id)} />
         ))}
       </ul>
-      {barAtPage ? null : bar}
+      {bar}
     </div>
   );
 }
