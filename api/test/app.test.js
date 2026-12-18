@@ -96,6 +96,33 @@ test('launches are queued for the agent, claimed once, and finished', async () =
   assert.equal((await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 'nope' } })).statusCode, 400);
 });
 
+test('a task that comes back under the same id starts its next round on a branch of its own', async () => {
+  const { app, store } = await setup();
+  await store.updateProject(1, { repos: ['/Users/me/sites/acme'] });
+  const start = async () => {
+    await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 't3' } });
+    const claim = (await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } })).json();
+    const link = `https://app.t3.codes/threads/env/thread-${claim.launch.id}`;
+    await inject(app, { method: 'POST', url: `/v1/launches/${claim.launch.id}/finish`, headers: auth, payload: { ok: true, url: link } });
+    return { claim, link };
+  };
+  const first = await start();
+  assert.deepEqual([first.claim.launch.options.branch, first.claim.task.branch], ['7-move-dns', '7-move-dns']);
+  // While its pull request is open, the next launch carries on with the same branch and thread.
+  await store.saveThreads([{ task_id: 1, thread_id: 'thread-1', link: first.link, status: 'settled', pr_url: 'https://github.com/acme/site/pull/1', pr_state: 'open' }]);
+  const open = await inject(app, { url: '/v1/tasks/1', headers: auth });
+  assert.deepEqual([open.json().branch, open.json().threads], ['7-move-dns', [first.link]]);
+  // Once it merged, the task (finished and come back) gets a new branch, a prompt that names it, and no old thread to reopen.
+  await store.saveThreads([{ task_id: 1, thread_id: 'thread-1', link: first.link, status: 'settled', pr_url: 'https://github.com/acme/site/pull/1', pr_state: 'merged' }]);
+  const next = (await inject(app, { url: '/v1/tasks/1', headers: auth })).json();
+  assert.deepEqual([next.branch, next.threads], ['7-move-dns-2', []]);
+  assert.match(next.prompt, /Commit on the branch `7-move-dns-2`/);
+  const second = await start();
+  assert.equal(second.claim.launch.options.branch, '7-move-dns-2');
+  assert.deepEqual([second.claim.task.branch, second.claim.task.threads], ['7-move-dns-2', []]);
+  assert.match(second.claim.task.prompt, /Commit on the branch `7-move-dns-2`/);
+});
+
 test('starting an agent on a task that is not started marks it in progress, once', async () => {
   const store = new MemoryStore();
   const settings = { githubToken: 'gh' };

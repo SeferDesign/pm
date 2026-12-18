@@ -26,7 +26,7 @@ scans the same Claude Code logs; pm's totals for a window match T3's to the toke
 - **Account:** every message read counts, whatever it was for. Work that no task owns shows as *not tied to a task*.
 - **Task:** pm starts an agent on a branch named for the task (`branchFor`, such as `eng-123-fix-login`, the same name in the worktree and in
   Claude's log). The usage of a task is everything that ran on that branch, found through the task's agent runs. pm keeps the branch with each run when it queues it, so a task renamed
-  afterwards keeps its usage (runs from before this was kept use the name the task has now). Work an agent did on some other branch is not counted for it.
+  afterwards keeps its usage (runs from before this was kept use the name the task has now). Work an agent did on some other branch is not counted for it. A task that comes back under the same id (a recurring one) has a branch for each round (`CU-abc_Weekly-report`, `CU-abc_Weekly-report-2`, …), and each run keeps the one it started on, so every round's usage is found.
 - **Client:** the usage of the tasks that belong to it (agent runs through `api/src/agent-runs.js`' launches), for the last 90 days.
 
 ## Did the last read go well?

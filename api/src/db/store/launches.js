@@ -74,13 +74,6 @@ export const launchesMethods = {
     return Boolean(row);
   },
 
-  /** Links from a task's earlier successful launches of one kind (its T3 threads), newest first. */
-  async launchResults(taskId, action, limit = 5) {
-    const rows = await this.query(`SELECT result_url FROM launches WHERE task_id = ? AND action = ? AND status = 'done'
-      AND result_url IS NOT NULL ORDER BY id DESC LIMIT ?`, [taskId, action, limit]);
-    return [...new Set(rows.map((row) => row.result_url))];
-  },
-
   /** Whether a launch of this kind is queued or running for the task (a second research would only repeat the first). */
   async hasOpenLaunch(taskId, action) {
     const [row] = await this.query("SELECT 1 AS open FROM launches WHERE task_id = ? AND action = ? AND status IN ('queued', 'running') LIMIT 1", [taskId, action]);
