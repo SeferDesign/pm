@@ -7,6 +7,8 @@ import { encryptToken } from '../src/accounts.js';
 import { clearEmailCache } from '../src/email.js';
 import { bodyText, defaultEmailQuery, gmailScope, hasGmailScope, htmlToText, listInbox, normalizeThread, parseAddress, parseAddresses, replyMime, replyRecipients } from '../src/gmail.js';
 import { applySnoozes, isDay } from '../src/email-snoozes.js';
+import { bizAddresses, brandOf, peopleOf, suggestClients } from '../src/email-clients.js';
+import { freshText } from '../src/routes/email.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const key = 'k';
@@ -79,7 +81,7 @@ async function setup({ scopes = `openid ${gmailScope}`, gmailApi } = {}) {
   const fetch = async (url, options = {}) => {
     calls.push({ url, method: options.method || 'GET', body: options.body && JSON.parse(options.body) });
     const reply = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
-    if (gmailApi) return gmailApi(url, options, reply);
+    if (gmailApi) { const answer = await gmailApi(url, options, reply); if (answer !== undefined) return answer; }
     if (url.includes('/threads?')) return reply({ threads: [{ id: 't1' }] });
     if (url.includes('/threads/t1/modify') || url.includes('/threads/t1/trash')) return reply({ id: 't1' });
     if (url.includes('/threads/t1') && url.includes('format=full')) {
@@ -253,4 +255,77 @@ test('an opened conversation says who a reply goes to, and who a reply to all ad
   assert.deepEqual(thread.reply.to.map((address) => address.email), ['dana@example.com']);
   assert.deepEqual([thread.reply.cc, thread.reply_all.cc], [[], []]);
   assert.deepEqual([thread.thread[0].to.map((address) => address.email), thread.thread[0].cc, thread.thread[0].sent_at], [['me@example.com'], [], null]);
+});
+
+const harbor = { id: 1, slug: 'harbor-pine', name: 'Harbor & Pine Co.', biz_client_id: 'b1' };
+const lumen = { id: 2, slug: 'lumen-health', name: 'Lumen Health', biz_client_id: 'b2' };
+const northwind = { id: 3, slug: 'northwind-studio', name: 'Northwind Studio', biz_client_id: null };
+
+test('a client is suggested for an email by the addresses Biz lists, then by who you linked before, then by domain, then by name', () => {
+  const people = (...emails) => emails.map((email) => ({ email, name: null }));
+  const biz = [{ id: 'b1', name: 'Harbor & Pine', email: 'Dana@HarborPine.example' }, { id: 'b2', name: 'Lumen Health', email: 'accounts@lumen.example; it@lumen.example' }];
+  const pick = (input) => suggestClients({ clients: [harbor, lumen, northwind], biz, history: [], ...input }).map((item) => [item.client.slug, item.how]);
+  assert.deepEqual(pick({ people: people('dana@harborpine.example', 'sam@lumen.example') }).slice(0, 2), [['harbor-pine', 'bizAddress'], ['lumen-health', 'bizDomain']]);
+  assert.deepEqual(pick({ people: people('kai@harborpine.example') }), [['harbor-pine', 'bizDomain']]);
+  assert.deepEqual(pick({ people: people('kai@lumen.example') }), [['lumen-health', 'bizDomain']]);
+  // A mail provider says nothing; an address that is listed still does.
+  assert.deepEqual(pick({ people: people('somebody@gmail.com') }), []);
+  assert.deepEqual(pick({ people: people('somebody@gmail.com'), biz: [{ id: 'b1', name: 'H', email: 'somebody@gmail.com' }] }), [['harbor-pine', 'bizAddress']]);
+  // Without Biz: a client's own name in the domain, and what was linked before (an address beats a domain).
+  assert.deepEqual(pick({ people: people('x@northwind.com.au'), biz: [] }), [['northwind-studio', 'name']]);
+  const history = [{ client_id: 3, people: ['rae@gmail.com'] }, { client_id: 2, people: ['pat@other.example'] }];
+  assert.deepEqual(pick({ people: people('rae@gmail.com'), biz: [], history }), [['northwind-studio', 'historyAddress']]);
+  assert.deepEqual(pick({ people: people('lee@other.example'), biz: [], history }), [['lumen-health', 'historyDomain']]);
+  // The surest reason wins when several people point at different clients.
+  assert.equal(pick({ people: people('kai@lumen.example', 'dana@harborpine.example') })[0][0], 'harbor-pine');
+  assert.match(suggestClients({ people: people('dana@harborpine.example'), clients: [harbor], biz })[0].reason, /^Biz lists dana@harborpine.example for Harbor & Pine Co\.$/);
+});
+
+test('the name in a domain, the addresses in a Biz client, and the people on a conversation', () => {
+  assert.deepEqual([brandOf('mail.acme.co.uk'), brandOf('acme.com'), brandOf('localhost')], ['acme', 'acme', null]);
+  assert.deepEqual(bizAddresses({ email: 'A@x.com, b@x.com', contacts: [{ email: 'c@y.com' }, {}], billing_email: 'a@x.com' }), ['a@x.com', 'b@x.com', 'c@y.com']);
+  const messages = [{ from_name: 'Dana', from_email: 'Dana@x.com', to: [{ name: null, email: 'ME@x.com' }, { name: 'Sam', email: 'sam@x.com' }], cc: [] }, { from_name: 'Sam', from_email: 'sam@x.com', to: [], cc: [{ name: null, email: 'kai@x.com' }] }];
+  assert.deepEqual(peopleOf(messages, 'me@x.com'), [{ email: 'dana@x.com', name: 'Dana' }, { email: 'sam@x.com', name: 'Sam' }, { email: 'kai@x.com', name: null }]);
+});
+
+test('a task made from an email starts with its subject, who it is from, a Gmail link, and the client its addresses point to', async () => {
+  const { send, store } = await setup({ gmailApi: async (url, options, reply) => (url.endsWith('/v1/clients') ? reply([{ id: 'b9', name: 'Example Org', email: 'billing@example.com' }]) : undefined) });
+  const client = await store.createClient({ slug: 'example-org', name: 'Example Org', biz_client_id: 'b9', status: 'active' });
+  await store.createClient({ slug: 'other', name: 'Other Co', status: 'active' });
+  await store.saveAccount({ provider: 'biz', external_id: 'biz1', login: 'me', token_encrypted: encryptToken('btok', key), scopes: null });
+  const draft = (await send('GET', '/email/1/t1/task')).json();
+  assert.equal(draft.title, 'Invoice');
+  assert.match(draft.body, /^\*\*From:\*\* Dana <dana@example.com>/);
+  assert.match(draft.body, /\*\*To:\*\* me@example.com/);
+  assert.match(draft.body, /> Is it right\?/);
+  assert.match(draft.body, /\[Open in Gmail\]\(https:\/\/mail\.google\.com\/mail\/u\/me%40example\.com\/#all\/t1\)/);
+  assert.deepEqual([draft.client.slug, draft.client.how, draft.client.reason], ['example-org', 'bizDomain', 'Example Org in Biz uses @example.com (billing@example.com)']);
+  assert.equal(draft.alternatives.length, 0);
+  assert.equal(client.slug, 'example-org');
+  assert.equal((await send('GET', '/email/9/t1/task')).statusCode, 404);
+});
+
+test('without Biz, the client of a task an email was connected to is suggested for the next email from that person', async () => {
+  const { send, store } = await setup();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme Studio', status: 'active' });
+  const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site', status: 'active' });
+  const task = await store.upsertTask({ client_id: client.id, project_id: project.id, source: 'github', scope: 'a/b', external_id: 'a/b#1', kind: 'issue', title: 'Fix invoice', state: 'open', status: 'open' }, { quiet: true });
+  assert.equal((await send('GET', '/email/1/t1/task')).json().client, null);
+  assert.equal((await send('POST', '/email/1/t1/tasks', {})).statusCode, 400);
+  assert.equal((await send('POST', '/email/1/t1/tasks', { task_id: 999 })).statusCode, 404);
+  const linked = (await send('POST', '/email/1/t1/tasks', { task_id: task.id })).json();
+  assert.deepEqual(linked.tasks.map((item) => [item.id, item.title, item.client]), [[task.id, 'Fix invoice', 'Acme Studio']]);
+  assert.deepEqual((await store.listTaskEmails(task.id)).map((row) => [row.thread_id, row.subject, row.from_email, row.people]), [['t1', 'Invoice', 'dana@example.com', ['dana@example.com']]]);
+  assert.equal((await send('GET', '/email/1/t1')).json().tasks.length, 1);
+  assert.deepEqual((await send('GET', `/tasks/${task.id}`)).json().emails.map((row) => [row.subject, row.account_label]), [['Invoice', 'me@example.com']]);
+  const next = (await send('GET', '/email/1/t1/task')).json();
+  assert.deepEqual([next.client.slug, next.client.how], ['acme', 'historyAddress']);
+  assert.equal((await send('DELETE', '/email/1/t1/tasks/999')).statusCode, 404);
+  assert.deepEqual((await send('DELETE', `/email/1/t1/tasks/${task.id}`)).json().tasks, []);
+});
+
+test('the fresh text of a message leaves out what it quotes', () => {
+  assert.equal(freshText('Thanks, done.\n\nOn Tue, Dec 1, Dana wrote:\n> Is it right?'), 'Thanks, done.');
+  assert.equal(freshText('Yes.\n> old\nBut also this'), 'Yes.\nBut also this');
+  assert.equal(freshText('a '.repeat(600), 100).endsWith('…'), true);
 });

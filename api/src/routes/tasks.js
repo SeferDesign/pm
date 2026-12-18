@@ -175,10 +175,17 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     res.json({ ...statistics(runs, { days }), recent: runs.slice(0, 30) });
   });
 
+  // The emails a task was made from or connected to (SDC-255), with the Google account each is in (to open it at Gmail).
+  const emailsOf = async (task) => {
+    const emails = await store.listTaskEmails(task.id);
+    if (!emails.length) return emails;
+    const accounts = new Map((await store.listAccounts({ provider: 'google' })).map((account) => [Number(account.id), account.login]));
+    return emails.map((email) => ({ ...email, account_label: accounts.get(email.account_id) ?? null }));
+  };
   v1.get('/tasks/:id', async (req, res) => {
     const task = await findTask(req.params.id);
     // Also the pull requests that name this task, what the agent last saw of its threads, and how it was wrapped up once its pull request merged.
-    res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), wrap_up: await store.getWrapUp(task.id) });
+    res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), wrap_up: await store.getWrapUp(task.id), emails: await emailsOf(task) });
   });
   // Connects an agent thread that already exists (started in T3 Code, not by pm) to a task: `thread` is its id or its link. pm then follows it as
   // it does the ones it started: `pm agent` reads its state, its pull request and its screenshots, and a notification comes when it needs you.

@@ -91,6 +91,133 @@ struct EmailSnoozeMenu: View {
     }
 }
 
+/// The two windows behind "Task" (SDC-255): the New task form started from the email, with the client it is probably for, and a search to connect a task that is
+/// already there. Once a task is made or picked the email is connected to it, and `changed` runs.
+private struct EmailTaskSheets: ViewModifier {
+    @Environment(AppSession.self) private var session
+    var email: Email
+    @Binding var draft: EmailTaskDraft?
+    @Binding var linking: Bool
+    var changed: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $draft) { draft in
+                NewTaskView(
+                    clientSlug: draft.client?.slug, prefill: draft.body, prefillTitle: draft.title,
+                    clientHint: draft.client.map { "Client: \($0.reason.trimmingCharacters(in: CharacterSet(charactersIn: ".")))." }, clientAlternatives: draft.alternatives,
+                    onCreated: { id in if await session.linkEmail(email, task: id, quietly: true) { changed() } }
+                ).environment(session)
+            }
+            .sheet(isPresented: $linking) { EmailLinkTaskSheet(email: email, changed: changed).environment(session) }
+    }
+}
+
+extension View {
+    fileprivate func emailTaskSheets(for email: Email, draft: Binding<EmailTaskDraft?>, linking: Binding<Bool>, changed: @escaping () -> Void) -> some View {
+        modifier(EmailTaskSheets(email: email, draft: draft, linking: linking, changed: changed))
+    }
+}
+
+extension AppSession {
+    /// Reads what a task from this email starts with, for the form to open on.
+    fileprivate func startEmailTask(_ email: Email) async -> EmailTaskDraft? {
+        do { return try await emailTaskDraft(email) } catch { show(.failure, error.localizedDescription); return nil }
+    }
+}
+
+/// Make a task from an email, or connect it to one that is there (SDC-255). The form starts with the subject, who it is from and the start of the latest
+/// message, and the client picked from who is on it (the Biz client's addresses and domains, and the clients earlier emails were connected to).
+struct EmailTaskMenu: View {
+    @Environment(AppSession.self) private var session
+    var email: Email
+    /// Runs once a task is connected (the conversation lists it).
+    var changed: () -> Void = {}
+    @State private var draft: EmailTaskDraft?
+    @State private var linking = false
+
+    var body: some View {
+        Menu {
+            Group {
+                Section {
+                    Button("Create a task from this email…", icon: "list-plus") { Task { draft = await session.startEmailTask(email) } }
+                    Button("Connect to an existing task…", icon: "link") { linking = true }
+                }
+            }
+            .menuIcons()
+        } label: { Label("Task", icon: "list-checks") }
+        .menuStyle(.button).buttonStyle(.quiet).fixedSize()
+        .help("Make a task from this email, or connect one that is there")
+        .accessibilityLabel("Task for \(email.subject)")
+        .emailTaskSheets(for: email, draft: $draft, linking: $linking, changed: changed)
+    }
+}
+
+/// Search the tasks pm keeps and pick the one this email belongs to.
+private struct EmailLinkTaskSheet: View {
+    @Environment(AppSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    var email: Email
+    var changed: () -> Void
+    @State private var query = ""
+    @State private var found: [PMTask] = []
+    @State private var searched = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Connect to a task").font(Theme.heading)
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            Text(email.subject).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(2)
+            TextField("Search tasks", text: $query).textFieldStyle(.roundedBorder)
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(found) { task in
+                        Button {
+                            Task { if await session.linkEmail(email, task: task.id) { dismiss(); changed() } }
+                        } label: {
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                StatusIcon(state: task.shownState, size: 14)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(task.title).font(Theme.body).foregroundStyle(Theme.primary).multilineTextAlignment(.leading)
+                                    Text([task.clientName, task.projectName].compactMap { $0 }.joined(separator: " · ")).font(Theme.small).foregroundStyle(Theme.tertiary)
+                                }
+                                Spacer(minLength: 8)
+                            }
+                            .padding(.vertical, 6).padding(.horizontal, 4).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Connect to \(task.title)")
+                    }
+                    if found.isEmpty {
+                        Text(query.trimmingCharacters(in: .whitespaces).count < 2 ? "Type at least two letters of its title." : searched ? "No task found." : "Searching…")
+                            .font(Theme.small).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 6)
+                    }
+                }
+            }
+            .frame(minHeight: 160)
+        }
+        .padding(18)
+        .frame(minWidth: 380, idealWidth: 460)
+        .background(Theme.canvas)
+        .task(id: query) {
+            let text = query.trimmingCharacters(in: .whitespaces)
+            guard text.count >= 2 else { found = []; searched = false; return }
+            try? await Task.sleep(for: .milliseconds(250))
+            if Task.isCancelled { return }
+            let result = (try? await session.get("/search", query: ["q": text]) as SearchResults) ?? .empty
+            if Task.isCancelled { return }
+            found = Array(result.tasks.prefix(12))
+            searched = true
+        }
+        #if os(iOS)
+        .presentationDetents([.large])
+        #endif
+    }
+}
+
 /// The day to snooze an email until.
 private struct EmailSnoozeDaySheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -162,6 +289,13 @@ struct EmailThreadView: View {
     @Environment(AppSession.self) private var session
     var email: Email
     var onSent: () -> Void
+    /// In a window of its own (not a card): the conversation takes the room there is, with a wide, short box under it.
+    var fill = false
+    /// Changes when something outside connected a task, so the conversation is read again.
+    var refresh = 0
+    @Environment(\.dismiss) private var dismiss
+    @Environment(AppRouter.self) private var router
+    @State private var reload = 0
     @State private var thread: EmailThread?
     @State private var failure: String?
     @State private var text = ""
@@ -177,6 +311,18 @@ struct EmailThreadView: View {
                 let people = thread.participants
                 Text("\(thread.thread.count) message\(thread.thread.count == 1 ? "" : "s")\(people.isEmpty ? "" : " with \(EmailAddress.list(Array(people.prefix(4))))\(people.count > 4 ? " and \(people.count - 4) more" : "")")\(thread.account.map { " · in \($0)" } ?? "")")
                     .font(Theme.small).foregroundStyle(Theme.secondary)
+                if let tasks = thread.tasks, !tasks.isEmpty {
+                    FlowLayout(spacing: 6) {
+                        ForEach(tasks) { task in
+                            HStack(spacing: 4) {
+                                Button { if fill { dismiss() }; router.openTask(task.id) } label: { Chip(task.title, icon: "list-checks", tint: Theme.accent) }
+                                    .buttonStyle(.plain).help("Open the task").accessibilityLabel("Open the task \(task.title)")
+                                Button { Task { if await session.unlinkEmail(email, task: task.id) { reload += 1 } } } label: { Lucide("x", size: 10).padding(4) }
+                                    .buttonStyle(.plain).foregroundStyle(Theme.tertiary).help("Disconnect it from this email").accessibilityLabel("Disconnect \(task.title) from this email")
+                            }
+                        }
+                    }
+                }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(Array(thread.thread.enumerated()), id: \.element.id) { index, message in
@@ -184,10 +330,10 @@ struct EmailThreadView: View {
                         }
                     }
                 }
-                .frame(maxHeight: 320)
+                .frame(maxHeight: fill ? .infinity : 320)
                 TextEditor(text: $text)
                     .font(Theme.body).scrollContentBackground(.hidden).padding(6)
-                    .frame(minHeight: 90)
+                    .frame(minHeight: fill ? 72 : 90, maxHeight: fill ? 120 : nil)
                     .background(RoundedRectangle(cornerRadius: 8).fill(Theme.hover))
                     .accessibilityLabel("Your reply")
                 if let going = all ? thread.replyAll : thread.reply, !going.to.isEmpty {
@@ -212,7 +358,8 @@ struct EmailThreadView: View {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 60)
             }
         }
-        .task(id: email.key) {
+        .frame(maxHeight: fill ? .infinity : nil, alignment: .top)
+        .task(id: "\(email.key)/\(refresh)/\(reload)") {
             do { thread = try await session.emailThread(email) } catch { failure = error.localizedDescription }
         }
     }
@@ -223,6 +370,8 @@ private struct EmailSheet: View {
     @Environment(AppSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     var email: Email
+    /// Bumped when a task is connected, so the conversation lists it.
+    @State private var round = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -233,17 +382,23 @@ private struct EmailSheet: View {
                     .buttonStyle(.plain).keyboardShortcut(.cancelAction).help("Close").accessibilityLabel("Close")
             }
             EmailHeaderView(from: email.fromEmail.map { EmailAddress(name: email.fromName, email: $0).full } ?? email.fromName, to: email.to, cc: email.cc, times: email.times)
-            EmailThreadView(email: email) { dismiss() }
+            EmailThreadView(email: email, onSent: { dismiss() }, fill: true, refresh: round)
             Hairline()
             HStack {
                 Button { Task { if await session.archive(email) { dismiss() } } } label: { Label("Archive", icon: "archive") }.buttonStyle(.quiet)
                 Button { Task { if await session.trash(email) { dismiss() } } } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet).help("Move to Trash: Gmail empties it after 30 days")
                 EmailSnoozeMenu(email: email) { dismiss() }
+                EmailTaskMenu(email: email) { round += 1 }
                 Spacer()
             }
         }
         .padding(18)
+        #if os(macOS)
+        // Room to read: wide, and tall enough for a few messages above a short reply box.
+        .frame(minWidth: 640, idealWidth: 900, minHeight: 520, idealHeight: 740)
+        #else
         .frame(minWidth: 380, idealWidth: 520, minHeight: 360)
+        #endif
         .background(Theme.canvas)
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 56) }
         #if os(iOS)
@@ -296,6 +451,9 @@ struct EmailDecisionCard: View {
     var decided: () -> Void
     @State private var replying = false
     @State private var snoozing = false
+    @State private var tasking = false
+    @State private var draft: EmailTaskDraft?
+    @State private var linking = false
 
     private var actions: [DecisionAction] {
         if snoozing {
@@ -305,10 +463,18 @@ struct EmailDecisionCard: View {
                 DecisionAction(title: "Cancel", icon: "x") { snoozing = false }
             ]
         }
+        if tasking {
+            return [
+                DecisionAction(title: "Create task", icon: "list-plus", help: "Start a task from this email, with the client it is probably for") { Task { draft = await session.startEmailTask(email); tasking = false } },
+                DecisionAction(title: "Connect to task", icon: "link", help: "Connect this email to a task that is already there") { linking = true; tasking = false },
+                DecisionAction(title: "Cancel", icon: "x") { tasking = false }
+            ]
+        }
         return [
             DecisionAction(title: "Reply", icon: "reply") { replying.toggle() },
             DecisionAction(title: "Archive", icon: "archive") { Task { if await session.archive(email) { decided() } } },
             DecisionAction(title: "Delete", icon: "trash-2", help: "Move to Trash: Gmail empties it after 30 days") { Task { if await session.trash(email) { decided() } } },
+            DecisionAction(title: "Task", icon: "list-checks", help: "Make a task from this email, or connect one that is there") { tasking = true },
             DecisionAction(title: "Snooze", icon: "moon", help: "Set aside until a day. Only in pm: it stays in your Gmail inbox") { snoozing = true }
         ]
     }
@@ -328,5 +494,6 @@ struct EmailDecisionCard: View {
             }
             ActionGrid(actions: actions)
         }
+        .emailTaskSheets(for: email, draft: $draft, linking: $linking, changed: {})
     }
 }

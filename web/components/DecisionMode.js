@@ -18,6 +18,7 @@ import { ClientPill, ProjectPill } from './EntityPills.js';
 import { emailMeta } from './EmailList.js';
 import EmailHeaders from './EmailHeaders.js';
 import EmailSnoozeMenu from './EmailSnoozeMenu.js';
+import EmailTaskMenu from './EmailTasks.js';
 import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThread.js';
 import LazyMarkdown from './LazyMarkdown.js';
 import SnoozeMenu from './SnoozeMenu.js';
@@ -210,6 +211,7 @@ function EmailCard({ item, onDecided }) {
         <Button type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button>
         <Button type="button" variant="outline" disabled={busy} onClick={async () => { setBusy(true); if (await archiveEmail(email)) onDecided(); else setBusy(false); }}><Archive aria-hidden="true" /> Archive</Button>
         <Button type="button" variant="outline" disabled={busy} title="Move to Trash: Gmail empties it after 30 days" onClick={async () => { setBusy(true); if (await trashEmail(email)) onDecided(); else setBusy(false); }}><Trash2 aria-hidden="true" /> Delete</Button>
+        <EmailTaskMenu email={email} size="default" disabled={busy} onLinked={() => {}} />
         <EmailSnoozeMenu email={email} labeled size="default" disabled={busy} onSnooze={async (day) => { setBusy(true); if (await snoozeEmail(email, day)) onDecided(); else setBusy(false); }} />
       </div>
     </div>

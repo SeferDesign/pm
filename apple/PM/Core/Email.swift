@@ -80,6 +80,8 @@ nonisolated struct EmailThread: Decodable, Sendable {
     /// Who a reply goes to, and who a reply to all adds (SDC-255).
     var reply: EmailRecipients?
     var replyAll: EmailRecipients?
+    /// The tasks it is connected to (SDC-255).
+    var tasks: [EmailTask]?
 
     /// Everyone on it but you, once each.
     var participants: [EmailAddress] {
@@ -93,6 +95,53 @@ nonisolated struct EmailThread: Decodable, Sendable {
         }
         return found
     }
+}
+
+/// A task a conversation is connected to, as the conversation lists it.
+nonisolated struct EmailTask: Decodable, Hashable, Identifiable, Sendable {
+    var id: Int
+    var title: String
+    var state: String?
+    var client: String?
+}
+
+/// A conversation connected to a task, as the task lists it: pm keeps the subject, the sender and when it was connected, never the text.
+nonisolated struct TaskEmail: Decodable, Hashable, Identifiable, Sendable {
+    var id: Int
+    var accountId: Int
+    var threadId: String
+    var subject: String?
+    var fromName: String?
+    var fromEmail: String?
+    var createdAt: String?
+    var accountLabel: String?
+
+    /// The conversation at Gmail, in the account it is in.
+    var url: URL? {
+        URL(string: "https://mail.google.com/mail/u/\((accountLabel ?? "0").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "0")/#all/\(threadId)")
+    }
+    var title: String { (subject ?? "").isEmpty ? "(no subject)" : subject ?? "" }
+    var sender: String? { [fromName, fromEmail].compactMap { $0 }.first { !$0.isEmpty } }
+}
+
+/// The client an email is probably for, and why (SDC-255): "Biz lists dana@example.com for Harbor & Pine Co.".
+nonisolated struct EmailClientChoice: Decodable, Hashable, Identifiable, Sendable {
+    var slug: String
+    var name: String
+    var color: String?
+    var reason: String
+    var id: String { slug }
+}
+
+/// What a task made from a conversation starts with (`GET /email/:account/:thread/task`): its title and description, and the client it is likely for.
+nonisolated struct EmailTaskDraft: Decodable, Identifiable, Sendable {
+    var title: String
+    var body: String
+    var client: EmailClientChoice?
+    var alternatives: [EmailClientChoice]
+    let id = UUID()
+
+    private enum CodingKeys: String, CodingKey { case title, body, client, alternatives }
 }
 
 nonisolated struct EmailRecipients: Decodable, Sendable {
@@ -128,6 +177,10 @@ nonisolated private struct EmailSnoozeBody: Encodable, Sendable {
     var until: String?
 }
 
+nonisolated private struct EmailTaskBody: Encodable, Sendable {
+    var taskId: Int
+}
+
 nonisolated private struct EmailSent: Decodable, Sendable {
     var sentTo: [String]
 }
@@ -135,6 +188,35 @@ nonisolated private struct EmailSent: Decodable, Sendable {
 extension AppSession {
     func emailThread(_ email: Email) async throws -> EmailThread {
         try await get("/email/\(email.accountId)/\(email.id)")
+    }
+
+    /// What a task made from this conversation starts with, and the client it is probably for.
+    func emailTaskDraft(_ email: Email) async throws -> EmailTaskDraft {
+        try await get("/email/\(email.accountId)/\(email.id)/task")
+    }
+
+    /// Connects the conversation to a task (one made from it, or one that was already there).
+    @discardableResult func linkEmail(_ email: Email, task: Int, quietly: Bool = false) async -> Bool {
+        do {
+            let _: APIClient.Empty = try await client().send("POST", "/email/\(email.accountId)/\(email.id)/tasks", body: EmailTaskBody(taskId: task))
+            if !quietly { show(.success, "Connected to the task") }
+            didChangeData()
+            return true
+        } catch {
+            show(.failure, error.localizedDescription)
+            return false
+        }
+    }
+
+    @discardableResult func unlinkEmail(_ email: Email, task: Int) async -> Bool {
+        do {
+            let _: APIClient.Empty = try await client().send("DELETE", "/email/\(email.accountId)/\(email.id)/tasks/\(task)")
+            didChangeData()
+            return true
+        } catch {
+            show(.failure, error.localizedDescription)
+            return false
+        }
     }
 
     /// Out of the inbox at Gmail (it stays in All Mail); the row leaves Needs Me.

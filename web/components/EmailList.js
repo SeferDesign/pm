@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Archive, Mail, MailOpen, Moon, Trash2 } from 'lucide-react';
 import { formatDate, plural, timeAgo } from '../lib/format.js';
-import EmailHeaders from './EmailHeaders.js';
 import EmailSnoozeMenu from './EmailSnoozeMenu.js';
+import EmailTaskMenu from './EmailTasks.js';
 import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThread.js';
 import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
@@ -16,21 +16,24 @@ export const emailMeta = (email) => [email.woke ? 'Snooze ended' : null, email.f
 /** The conversation in a window: read it and reply, or archive, delete or snooze it. `onGone` runs when it is archived, answered or snoozed. */
 function EmailDialog({ email, onClose, onGone }) {
   const [busy, setBusy] = useState(false);
+  const [round, setRound] = useState(0);
   const run = async (work) => { setBusy(true); if (await work(email)) onGone(); else setBusy(false); };
+  // Wide and tall on a desktop, so more of the email shows: the subject on top, the conversation taking the height there is, the reply box (wide and
+  // short) under it and the actions at the foot. Each message says who it is from, to and copied once opened, so the top does not repeat it.
   return (
     <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
-      <DialogContent className="max-w-2xl [&>*]:min-w-0">
+      <DialogContent className="h-[min(92vh,60rem)] max-w-6xl grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden sm:w-[min(94vw,76rem)] [&>*]:min-w-0">
         <div className="grid gap-1 pr-6">
           <DialogTitle>{email.subject}</DialogTitle>
           <DialogDescription className="sr-only">{emailMeta(email).join(' · ')}</DialogDescription>
-          <EmailHeaders message={email} className="mt-1" />
         </div>
-        <EmailThread email={email} autoFocus onSent={onGone} />
-        <div className="flex justify-between border-t border-border pt-3">
-          <div className="flex gap-2">
+        <EmailThread email={email} autoFocus fill refresh={round} onSent={onGone} />
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => run(archiveEmail)}><Archive aria-hidden="true" /> Archive</Button>
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => run(trashEmail)} title="Move to Trash: Gmail empties it after 30 days"><Trash2 aria-hidden="true" /> Delete</Button>
             <EmailSnoozeMenu email={email} labeled disabled={busy} onSnooze={(day) => run((item) => snoozeEmail(item, day))} />
+            <EmailTaskMenu email={email} disabled={busy} onLinked={() => setRound((count) => count + 1)} />
           </div>
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>Close</Button>
         </div>

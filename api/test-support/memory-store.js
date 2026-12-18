@@ -412,6 +412,33 @@ export class MemoryStore {
     this.wrapUps.push({ task_id: Number(taskId), status, outcome_note, client_update, client_note_id, pr_urls, created_at: this.clock() });
     return this.getWrapUp(taskId);
   }
+  async linkTaskEmail(taskId, { accountId, threadId, subject = '', fromName = null, fromEmail = null, people = [] }) {
+    this.taskEmails ||= [];
+    let row = this.taskEmails.find((item) => item.task_id === Number(taskId) && item.account_id === Number(accountId) && item.thread_id === threadId);
+    if (!row) { row = { id: this.taskEmails.length + 1, task_id: Number(taskId), account_id: Number(accountId), thread_id: threadId, created_at: this.clock() }; this.taskEmails.push(row); }
+    Object.assign(row, { subject: String(subject).slice(0, 500), from_name: fromName, from_email: fromEmail, people });
+    return { ...row };
+  }
+  async unlinkTaskEmail(taskId, accountId, threadId) {
+    const before = (this.taskEmails || []).length;
+    this.taskEmails = (this.taskEmails || []).filter((item) => !(item.task_id === Number(taskId) && item.account_id === Number(accountId) && item.thread_id === threadId));
+    return this.taskEmails.length < before;
+  }
+  async listTaskEmails(taskId) {
+    return (this.taskEmails || []).filter((item) => item.task_id === Number(taskId)).map((item) => ({ ...item })).reverse();
+  }
+  async listEmailTasks(accountId, threadId) {
+    return (this.taskEmails || []).filter((item) => item.account_id === Number(accountId) && item.thread_id === threadId).flatMap((item) => {
+      const task = this.tasks.find((candidate) => candidate.id === item.task_id);
+      return task ? [{ task_id: task.id, title: task.title, state: task.state, client_id: task.client_id }] : [];
+    });
+  }
+  async listEmailClientHistory() {
+    return (this.taskEmails || []).flatMap((item) => {
+      const task = this.tasks.find((candidate) => candidate.id === item.task_id);
+      return task ? [{ client_id: task.client_id, people: item.people || [] }] : [];
+    });
+  }
   async listDependents(task) {
     if (!task.external_id) return [];
     return (await this.listTasks({ state: 'open', limit: 2000 })).filter((item) => item.source === task.source && item.id !== task.id && (item.blocked_by || []).some((blocker) => blocker.id === task.external_id));

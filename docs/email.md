@@ -24,6 +24,16 @@ address. Turn on **Include email** on Needs Me (web, Mac, iPhone, iPad); it is y
   calendar, as for a task's snooze, so it comes back when that day starts where you are.
 - **Delete** moves the conversation to Gmail's Trash, where it can be restored for 30 days before Gmail empties it. pm never deletes mail for good (`gmail.modify` cannot).
 - **Decide** has an email card with **Reply**, **Archive**, **Delete** and **Snooze**; Skip is the arrow as for any item.
+- **Task** (SDC-255) in the window and on Decide's card makes a task from the email, or connects it to one that is there. **Create a task from this email…**
+  opens the New task form with the subject as the title (a `Re:` or `Fwd:` is dropped), a description that says who it is from, who it went to and was copied
+  on, when it was sent and how many messages are in it, the start of the latest message (quoted, never more than a few lines) and a link to the conversation at
+  Gmail, and **the client picked for you** with the reason under the title (*Biz lists dana@example.com for Harbor & Pine Co.*), other likely clients one tap
+  away. It looks, in this order, at: an address who is on the conversation has at a **Biz** client (its email, billing email and contacts), an address on an
+  earlier conversation connected to a task of a client, the **domain** of a Biz client's addresses, the domain of earlier connected conversations, and a client's **name**
+  in the sender's name or domain (`harborpine.example` and Harbor & Pine). Shared mail providers (gmail.com, outlook.com, …) never match by domain, and your own
+  address is ignored. Once the task is made the email is connected to it. **Connect to an existing task…** searches your tasks and picks one. The conversation
+  lists the tasks it is connected to (a chip opens the task, the cross disconnects it) and the task's page lists its **Emails**, each opening at Gmail.
+- The window is wide and tall (on the web up to 76rem by 92% of the height; on the Mac 900 by 740), the messages take the room there is, and the reply box is wide and short under them.
 - The Mac and iPhone launcher lists the newest few under *Email* (a tap opens Needs Me).
 
 ## Where it lives
@@ -31,7 +41,8 @@ address. Turn on **Include email** on Needs Me (web, Mac, iPhone, iPad); it is y
 No mail is saved in pm. A list is read from Gmail when Needs Me loads and kept in memory for a minute (so the sidebar's count does not ask
 Gmail again), and archiving or replying is done at Gmail. The only things pm keeps are the two preferences, `include_email` and `email_query`,
 and your snoozes: for each, the Google account, the conversation's id, the day it returns and when it was set (a setting of yours, `email_snoozes_user_<id>`,
-forgotten a month after its day). Never a subject, sender or text.
+forgotten a month after its day), and the conversations you connect to a task (`task_emails`: the task, the Google account, the conversation's id, its subject, the sender's name and address and the addresses
+that were on it, which is what suggests a client next time; deleted with the task). Never the text of an email.
 
 ## Setup
 
@@ -55,3 +66,7 @@ Calendar, set the publishing status to **In production**: in *Testing* Google ex
 `POST /v1/email/:account/:thread/snooze {"until": "2026-12-20"}` snoozes it (`null` wakes it now). A conversation read carries `reply` and `reply_all` (`{ to, cc }`: who each would go to),
 each message `to`, `cc`, `sent_at` and `at`, and a row of the list `to`, `cc` and `sent_at` too. `GET /v1/attention` leaves a snoozed conversation out of the section and lists it as
 `email_snoozed` (each with `snoozed_until`); one whose snooze has ended is in the section with `woke: true`. The `pm` CLI has none of this on purpose (it is not part of its core).
+
+`GET /v1/email/:account/:thread/task` returns what a task made from the conversation starts with (`title`, `body`, and `client` `{ slug, name, color, reason, how }` with the other likely ones in `alternatives`),
+`POST /v1/email/:account/:thread/tasks {"task_id"}` connects it to a task and `DELETE /v1/email/:account/:thread/tasks/:task` disconnects it. A conversation read carries `tasks` (`{ id, title, state, client }`),
+and `GET /v1/tasks/:id` carries `emails`. The Biz clients are read through the Biz account and kept for ten minutes.

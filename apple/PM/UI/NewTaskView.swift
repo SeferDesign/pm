@@ -22,6 +22,11 @@ struct NewTaskView: View {
     var onClose: (() -> Void)?
     /// Makes a subtask of this task instead: it goes where the task is (its project, and its repository, list or team), so there is no client, project or place to choose.
     var parent: PMTask?
+    /// Why the client was chosen for you, and the others it could be (a task made from an email, SDC-255): shown under the title, each other client one tap away.
+    var clientHint: String?
+    var clientAlternatives: [EmailClientChoice] = []
+    /// Runs once the task is made, with its id (an email is connected to it).
+    var onCreated: ((Int) async -> Void)?
 
     @AppStorage("newTask.client") private var lastClient = ""
     @AppStorage("newTask.project") private var lastProject = 0
@@ -201,7 +206,7 @@ struct NewTaskView: View {
             actions
         }
         #if os(macOS)
-        .frame(width: 620, height: 340)
+        .frame(width: 620, height: clientHint == nil ? 340 : 400)
         .modifier(FloatingCard(floating: onClose != nil))
         #else
         .background(Theme.canvas)
@@ -217,6 +222,7 @@ struct NewTaskView: View {
             Hairline().padding(.horizontal, 4)
             #endif
             descriptionField
+            clientSuggestion
             if let problem = splitProblem ?? error {
                 Label(problem, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2)
             } else if parent == nil && clients.isEmpty && !projects.isEmpty {
@@ -225,6 +231,24 @@ struct NewTaskView: View {
             optionChips
         }
         .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 10)
+    }
+
+    /// "Biz lists dana@example.com for Harbor & Pine Co." with the other clients it could be; gone once a client is picked by hand.
+    @ViewBuilder private var clientSuggestion: some View {
+        if let clientHint, parent == nil {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(clientHint).font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                let others = clientAlternatives.filter { choice in choice.slug != client && clients.contains { $0.slug == choice.slug } }
+                if !others.isEmpty {
+                    FlowLayout(spacing: 6) {
+                        ForEach(others) { other in
+                            Button { client = other.slug } label: { Text("Use \(other.name)") }.buttonStyle(.quiet).help(other.reason)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 4)
+        }
     }
 
     @ViewBuilder private var titleField: some View {
@@ -588,6 +612,7 @@ struct NewTaskView: View {
                 dueDate: hasDue && dueDateAllowed ? Day.string(due) : nil,
                 destination: parent == nil ? chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) } : nil, assignToMe: assignToMe, openPr: parent == nil ? openPr : nil, autoMerge: parent == nil ? autoMerge : nil, parentId: parent?.id, estimateMinutes: estimate, priority: priorityAllowed && priority != "none" ? priority : nil))
             if keepsDraft { TaskDraft.clear() }
+            await onCreated?(made.id)
             if parent == nil {
                 lastClient = client
                 lastProject = project

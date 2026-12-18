@@ -1,0 +1,41 @@
+import { isoTime, json } from './shared.js';
+
+// Emails a task was made from or connected to (SDC-255): part of the flat MySqlStore API (see ../store.js). Only the conversation's id, its subject
+// and sender, and who was on it are kept; the mail itself stays at Gmail.
+const present = (row) => ({
+  id: Number(row.id), task_id: Number(row.task_id), account_id: Number(row.account_id), thread_id: row.thread_id, subject: row.subject,
+  from_name: row.from_name, from_email: row.from_email, people: json(row.people), created_at: isoTime(row.created_at)
+});
+
+export const taskEmailsMethods = {
+  /** Connects a conversation to a task (again, with a newer subject, when it already is). */
+  async linkTaskEmail(taskId, { accountId, threadId, subject = '', fromName = null, fromEmail = null, people = [] }) {
+    await this.pool.query(`INSERT INTO task_emails (task_id, account_id, thread_id, subject, from_name, from_email, people) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE subject = VALUES(subject), from_name = VALUES(from_name), from_email = VALUES(from_email), people = VALUES(people)`,
+    [Number(taskId), Number(accountId), threadId, String(subject).slice(0, 500), fromName, fromEmail, JSON.stringify(people)]);
+    const [row] = await this.query('SELECT * FROM task_emails WHERE task_id = ? AND account_id = ? AND thread_id = ?', [Number(taskId), Number(accountId), threadId]);
+    return present(row);
+  },
+
+  /** Whether a connection was there to remove. */
+  async unlinkTaskEmail(taskId, accountId, threadId) {
+    const [result] = await this.pool.query('DELETE FROM task_emails WHERE task_id = ? AND account_id = ? AND thread_id = ?', [Number(taskId), Number(accountId), threadId]);
+    return result.affectedRows > 0;
+  },
+
+  /** The conversations a task is connected to, newest first. */
+  async listTaskEmails(taskId) {
+    return (await this.query('SELECT * FROM task_emails WHERE task_id = ? ORDER BY created_at DESC, id DESC', [Number(taskId)])).map(present);
+  },
+
+  /** The tasks a conversation is connected to: { task_id, title, state, client_id }. */
+  async listEmailTasks(accountId, threadId) {
+    return (await this.query(`SELECT t.id AS task_id, t.title, t.state, t.client_id FROM task_emails e JOIN tasks t ON t.id = e.task_id
+      WHERE e.account_id = ? AND e.thread_id = ? ORDER BY e.id`, [Number(accountId), threadId])).map((row) => ({ ...row, task_id: Number(row.task_id), client_id: Number(row.client_id) }));
+  },
+
+  /** Who was on every connected conversation and the client of the task it led to, for suggesting a client: { client_id, people }. */
+  async listEmailClientHistory() {
+    return (await this.query('SELECT t.client_id, e.people FROM task_emails e JOIN tasks t ON t.id = e.task_id')).map((row) => ({ client_id: Number(row.client_id), people: json(row.people) }));
+  }
+};

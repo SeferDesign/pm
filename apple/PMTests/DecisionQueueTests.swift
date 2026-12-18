@@ -89,4 +89,21 @@ struct DecisionQueueTests {
         #expect(EmailTimes(sentAt: "2026-12-14T09:59:30.000Z", at: "2026-12-14T10:00:00.000Z").received == nil)
         #expect(attention.emailSnoozed?.map(\.snoozedUntil) == ["2026-12-20"])
     }
+
+    @Test func anEmailCanBeMadeIntoATaskWithItsSuggestedClientAndConnectedTasksAreListed() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let draft = try decoder.decode(EmailTaskDraft.self, from: Data("""
+        {"title":"Invoice","body":"**From:** Dana","client":{"slug":"harbor-pine","name":"Harbor & Pine Co.","color":null,"reason":"Biz lists dana@example.com for Harbor & Pine Co.","how":"biz-address"},"alternatives":[{"slug":"other","name":"Other","color":"#fff","reason":"Same domain","how":"biz-domain"}]}
+        """.utf8))
+        #expect(draft.client?.slug == "harbor-pine" && draft.alternatives.map(\.slug) == ["other"])
+        let thread = try decoder.decode(EmailThread.self, from: Data("""
+        {"thread":[],"tasks":[{"id":7,"title":"Pay the invoice","state":"open","client":"Harbor & Pine Co."}]}
+        """.utf8))
+        #expect(thread.tasks?.map(\.id) == [7])
+        let email = try decoder.decode(TaskEmail.self, from: Data("""
+        {"id":1,"account_id":2,"thread_id":"abc","subject":"Invoice","from_name":"Dana","from_email":"dana@example.com","account_label":"me@example.com"}
+        """.utf8))
+        #expect(email.url?.absoluteString == "https://mail.google.com/mail/u/me@example.com/#all/abc" && email.sender == "Dana")
+    }
 }

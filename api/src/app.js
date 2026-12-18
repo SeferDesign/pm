@@ -324,7 +324,7 @@ export function createApp({
   projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 });
   notificationsRoutes({ agentStatus, notifier, store, v1 });
   attentionRoutes({ credentialsNow, fetch, gmail, notifier, store, v1 });
-  emailRoutes({ credentialsNow, fetch, gmail, store, v1 });
+  emailRoutes({ credentialsNow, fetch, findTask, gmail, oauth, store, v1 });
   imagesRoutes({ credentialsNow, fetch, images, publicApiUrl, v1 });
   notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 });
   workflowsRoutes({ store, v1 });

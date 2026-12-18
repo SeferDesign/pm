@@ -7,6 +7,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { addressNames, emailTimes, participants } from '../lib/email.js';
 import { formatDate, plural, timeAgo } from '../lib/format.js';
 import EmailHeaders from './EmailHeaders.js';
+import { EmailTaskChips } from './EmailTasks.js';
 import { Button } from './ui/button.js';
 import { Kbd } from './ui/kbd.js';
 import { Spinner } from './ui/spinner.js';
@@ -54,22 +55,25 @@ const preview = (text) => String(text || '').replace(/\s+/g, ' ').trim().slice(0
  * A conversation read from Gmail (as plain text: nothing from an email is shown as HTML, so no tracking pixel loads) and a box to answer it.
  * Sending replies in the same conversation. By default the conversation is archived after, so it leaves Needs Me like a finished task; untick to keep it.
  * Each message says who it is from, who it went to, who was copied and when (SDC-255), the earlier ones folded to a line, and the box says who the
- * reply goes to. `onSent` runs once the reply is out.
+ * reply goes to. `onSent` runs once the reply is out. With `fill` (the window) the messages take all the height there is and the reply box sits
+ * under them, wide and short; without it (inside Decide's card) the messages stop at a height of their own. `refresh` (a number that changes) reads the
+ * conversation again, for the tasks connected to it.
  */
-export default function EmailThread({ email, onSent, autoFocus = false }) {
+export default function EmailThread({ email, onSent, autoFocus = false, fill = false, refresh = 0 }) {
   const [thread, setThread] = useState(null);
   const [error, setError] = useState(null);
   const [body, setBody] = useState('');
   const [all, setAll] = useState(false);
   const [archive, setArchive] = useState(true);
   const [sending, setSending] = useState(false);
+  const [reload, setReload] = useState(0);
   const box = useRef(null);
 
   useEffect(() => {
     let alive = true;
     apiFetch(`/email/${email.account_id}/${email.id}`).then((found) => { if (alive) setThread(found); }).catch((problem) => { if (alive) setError(problem.message); });
     return () => { alive = false; };
-  }, [email.account_id, email.id]);
+  }, [email.account_id, email.id, refresh, reload]);
   useEffect(() => { if (autoFocus && thread) box.current?.focus(); }, [autoFocus, thread]);
 
   async function send(event) {
@@ -93,11 +97,12 @@ export default function EmailThread({ email, onSent, autoFocus = false }) {
   const others = participants(messages, thread.account);
   const going = all ? thread.reply_all : thread.reply;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+    <div className={fill ? 'flex h-full min-h-0 flex-col gap-3' : 'grid grid-cols-[minmax(0,1fr)] gap-3'}>
       <p className="text-xs text-muted-foreground">
         {plural(messages.length, 'message')}{others.length ? ` with ${addressNames(others.slice(0, 4))}${others.length > 4 ? ` and ${others.length - 4} more` : ''}` : ''} · in {thread.account}
       </p>
-      <div className="grid max-h-96 grid-cols-[minmax(0,1fr)] gap-2 overflow-y-auto pr-1">
+      <EmailTaskChips email={email} tasks={thread.tasks} onChange={() => setReload((count) => count + 1)} />
+      <div className={`grid grid-cols-[minmax(0,1fr)] content-start gap-2 overflow-y-auto pr-1 ${fill ? 'min-h-0 flex-1' : 'max-h-96'}`}>
         {messages.map((message, index) => (
           <details key={message.id} open={index >= messages.length - 1} className="group rounded-md border border-border bg-muted/30 px-3 py-2">
             <summary className="flex cursor-pointer items-baseline gap-x-2 text-sm">
@@ -110,8 +115,8 @@ export default function EmailThread({ email, onSent, autoFocus = false }) {
           </details>
         ))}
       </div>
-      <form onSubmit={send} className="grid grid-cols-[minmax(0,1fr)] gap-2">
-        <Textarea ref={box} value={body} onChange={(event) => setBody(event.target.value)} aria-label="Your reply" placeholder="Write a reply…" rows={4}
+      <form onSubmit={send} className="grid shrink-0 grid-cols-[minmax(0,1fr)] gap-2">
+        <Textarea ref={box} value={body} onChange={(event) => setBody(event.target.value)} aria-label="Your reply" placeholder="Write a reply…" rows={3} className="min-h-[4.5rem] w-full"
           onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) send(event); }} />
         {going?.to?.length ? <p className="text-xs text-muted-foreground">Replying to {addressNames(going.to)}{going.cc.length ? `, copying ${addressNames(going.cc)}` : ''}</p> : null}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
