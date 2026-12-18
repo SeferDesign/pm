@@ -49,7 +49,5 @@ export async function readEmail({ credentials, query, fetch, gmail = realGmail, 
   const threads = awake.slice(0, emailLimit);
   for (const credential of reconnect) problems.push(`Reconnect ${credential.label} (Accounts) to include its email`);
   if (!ready.length && !reconnect.length) problems.push('Connect a Google account (Accounts) and switch its email on to include email');
-  // Not a fault, but the first thing to check when the inbox is not what you expected: what was searched, and where.
-  else if (ready.length && !found.length && !problems.length) problems.push(`No conversations in ${ready.map((credential) => credential.label).join(', ')} match the search "${query}"`);
   return { threads, snoozed: asleep, notice: problems.length ? problems.join('. ') : null };
 }

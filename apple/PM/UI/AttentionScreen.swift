@@ -10,7 +10,7 @@ struct AttentionScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Needs Me", subtitle: "Agents, work they left unsaved, pull requests, reviews, mentions, email (when you include it), replies, assignments, merged work to wrap up, follow-ups and overdue tasks.") { HStack(spacing: 8) { sweepButton; decideButton } }.syncToolbar()
+            PageTitle(title: "Needs Me") { HStack(spacing: 8) { sweepButton; decideButton } }.syncToolbar()
             Hairline()
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 VStack(spacing: 0) {
@@ -23,7 +23,8 @@ struct AttentionScreen: View {
                         }
                         SnoozedEmailsView(emails: attention.emailSnoozed ?? [])
                         if attention.sections.isEmpty {
-                            EmptyNote(text: "Nothing is waiting on you.")
+                            Text("Nothing is waiting on you.").font(.system(size: 20 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.primary)
+                                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             LazyVStack(spacing: 0) {
                                 ForEach(attention.sections) { section in

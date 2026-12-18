@@ -308,6 +308,22 @@
     transition: height 240ms ease, opacity 160ms ease, padding 240ms ease;
   }
 
+  /* A row says its priority with a faint wash, not an icon: urgent in red, high in amber (the others stay plain). The late or important marks below take over. */
+  .task-row[data-priority='urgent'] {
+    --row-bg: color-mix(in srgb, var(--danger-soft) 35%, var(--card));
+    background-color: var(--row-bg);
+  }
+
+  .task-row[data-priority='high'] {
+    --row-bg: color-mix(in srgb, var(--warning-soft) 35%, var(--card));
+    background-color: var(--row-bg);
+  }
+
+  .task-row[data-priority]:not([data-urgency]):hover {
+    --row-bg: color-mix(in srgb, var(--accent) 70%, var(--card));
+    background-color: var(--row-bg);
+  }
+
   /* On Today, a task that is late has a red edge and tint; an important one (focus, urgent, high priority) an amber one. */
   .task-row[data-urgency='overdue'] {
     --row-bg: color-mix(in srgb, var(--danger-soft) 60%, var(--card));

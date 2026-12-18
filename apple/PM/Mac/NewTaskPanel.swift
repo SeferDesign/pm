@@ -29,6 +29,20 @@ final class NewTaskPanel: NSPanel {
 
     override func cancelOperation(_ sender: Any?) { close() }
 
+    /// Closes the form and, when it was opened over another app, leaves that app in front instead of pm (unless pm is where the person went meanwhile).
+    override func close() {
+        let wasVisible = isVisible
+        super.close()
+        guard wasVisible, let app = returnTo else { return }
+        returnTo = nil
+        guard !app.isTerminated else { return }
+        // pm only takes the screen if the form made it the active app; a person who clicked into pm's own window has chosen to be there.
+        let pmWindowIsKey = NSApp.keyWindow.map { !($0 is NSPanel) } ?? false
+        guard NSApp.isActive, !pmWindowIsKey else { return }
+        NSApp.yieldActivation(to: app)
+        app.activate()
+    }
+
     func toggle() {
         isVisible ? close() : show()
     }
@@ -64,9 +78,16 @@ final class NewTaskPanel: NSPanel {
     /// It decides how the new task is confirmed (a banner in pm's window, or a toast over the other app), and is read before the
     /// window appears so the window itself cannot change the answer.
     private(set) var openedOverPM = false
+    /// The app that was in front when the form opened over another app. Closing the form gives the screen back to it: without that, macOS
+    /// brings pm's main window forward when the form's window goes, and a task made from another app would take you to pm (SDC-264).
+    private var returnTo: NSRunningApplication?
 
     func show(details: String = "", title: String = "", writeTitle: Bool = false, clientSlug: String? = nil, projectId: Int? = nil, projectRef: String? = nil) {
-        if !isVisible { openedOverPM = NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier }
+        if !isVisible {
+            let front = NSWorkspace.shared.frontmostApplication
+            openedOverPM = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier
+            returnTo = openedOverPM ? nil : front
+        }
         // A fresh form each time, not what was left in it.
         contentView = NSHostingView(rootView: NewTaskView(clientSlug: clientSlug, projectId: projectId, projectRef: projectRef, prefill: details, prefillTitle: title, writeTitle: writeTitle, onClose: { [weak self] in self?.close() })
             .environment(Shared.session).environment(Shared.router).softFocus())
