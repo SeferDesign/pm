@@ -82,6 +82,25 @@ struct TaskPreviewTests {
         #expect(TaskPreview.Item.allCases.map(\.key) == ["agent", "pull_request", "client", "project", "source", "source_logo", "assigned", "dates"])
     }
 
+    @Test func workLeftOnlyInAWorktreeIsAWarningOnTheTaskAndItsThread() throws {
+        func task(_ json: String) throws -> PMTask {
+            try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"T","source":"github","state":"open","focus":false\#(json)}"#.utf8))
+        }
+        #expect(try task("").workLeftMark == nil)
+        #expect(try task(#","thread_dirty":0,"thread_unpushed":0"#).workLeftMark == nil)
+        let both = try #require(try task(#","thread_dirty":3,"thread_unpushed":2"#).workLeftMark)
+        #expect(both.text == "3 uncommitted · 2 unpushed")
+        #expect(both.badge && both.icon == "triangle-alert")
+        #expect(both.tooltip.contains("3 files not committed, 2 commits not pushed"))
+        #expect(try task(#","thread_unpushed":1"#).workLeftMark?.text == "1 unpushed")
+        #expect(try task(#","thread_dirty":1"#).workLeftMark?.tooltip.contains("1 file not committed") == true)
+        // A thread's own row says the same, and says when pm found the thread by its branch.
+        let threads = try decoder.decode([TaskThread].self, from: Data(#"[{"id":1,"thread_id":"a","work_dirty":2,"work_unpushed":0,"adopted":true},{"id":2,"thread_id":"b","work_dirty":0,"work_unpushed":0}]"#.utf8))
+        #expect(threads[0].workLeft?.short == "2 uncommitted")
+        #expect(threads[0].adopted == true)
+        #expect(threads[1].workLeft == nil)
+    }
+
     @Test func anAgentAndAPullRequestAreMarkedByIconAndName() throws {
         func task(_ json: String) throws -> PMTask {
             try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"T","source":"github","state":"open","focus":false\#(json)}"#.utf8))

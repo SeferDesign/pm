@@ -231,11 +231,18 @@ struct TaskThreadsSection: View {
             HStack(spacing: 4) { Lucide("git-fork", size: 12).accessibilityHidden(true); Text(spawned).lineLimit(1) }
                 .foregroundStyle(Theme.tertiary).help("T3 Code spawned this thread off another one on this task")
         }
+        if thread.adopted == true {
+            HStack(spacing: 4) { Lucide("git-branch", size: 12).accessibilityHidden(true); Text("Found by its branch").lineLimit(1) }
+                .foregroundStyle(Theme.tertiary).help("pm found this thread by its branch, which names the task. Disconnect it if it is not this task's")
+        }
         HStack(spacing: 5) {
             Circle().fill(tone(thread.status)).frame(width: 7, height: 7).accessibilityHidden(true)
             Text(thread.statusText).lineLimit(1)
         }
         .foregroundStyle(tone(thread.status))
+        if let left = thread.workLeft {
+            Chip(left.short, icon: "triangle-alert", tint: Theme.inProgress).help("The agent left work only in its worktree: \(left.text)").accessibilityLabel(left.text)
+        }
         if let duration = thread.statusDuration() { Text(duration).foregroundStyle(Theme.tertiary).lineLimit(1) }
         if let checked = thread.checkedAt.flatMap(ISO8601DateFormatter.moment) {
             Text("checked \(checked.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.tertiary).lineLimit(1)

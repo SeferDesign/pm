@@ -68,6 +68,9 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     /// What pm found behind the thread's status: a command the agent started that is still running ("process") or a pull request it watches for checks and reviews ("watch"), both on a working thread, or a question its turn ended on ("question", on an idle one), and since when the thread has been as it is (ISO 8601).
     var threadReason: String?
     var threadSince: String?
+    /// What a thread left in its own worktree that is saved nowhere else: files not committed and commits on no remote branch (nil when nothing).
+    var threadDirty: Int?
+    var threadUnpushed: Int?
     var assignees: [String]?
     /// Whether the project reads only what is assigned to you (then every task is yours and naming the assignee says nothing). Nil when unknown.
     var projectAssignedOnly: Bool?

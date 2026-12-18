@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { shortAgo } from '../lib/agent-runs.js';
+import { taskWorkLeft } from '../lib/agent-runs.js';
 import { appLink, assignedLabel, canChangeDueDate, canChangePriority, canChangeStatus, canDeleteTask, canEditTitle, canHaveSubtasks, canMoveProject, asleep, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { canResearch, copyBranch, copyPrompt, copyTaskUrl, launch, research } from '../lib/launch.js';
 import { importance, urgencyOf } from '../lib/agenda.js';
@@ -31,6 +31,8 @@ import ReplyOutcomes from './ReplyOutcomes.js';
 import SnoozeMenu from './SnoozeMenu.js';
 import WaitingDialog from './WaitingDialog.js';
 import EditTitleDialog from './EditTitleDialog.js';
+import { agentMarkOf } from './agentMark.js';
+import WorkLeftBadge from './WorkLeftBadge.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from './ui/dropdown-menu.js';
@@ -99,31 +101,6 @@ function StateButton({ task, onChange }) {
   );
 }
 
-// What the agent is doing on a task, as a mark that is quiet in a list: its shape and colour differ, and its name is its tooltip and label.
-// An agent that waits on you (a question or approval pending, or idle until you reply) is a badge with its name beside the icon: it is
-// the one state that asks something of you.
-const agentMarks = {
-  needs_you: { Icon: MessageSquareWarning, color: 'text-warning', text: 'Agent needs you', badge: true },
-  working: { Icon: Sparkles, color: 'text-info', text: 'Agent working' },
-  idle: { Icon: Bot, color: 'text-info', text: 'Agent idle', badge: true, hint: 'waiting for your reply' }
-};
-
-/**
- * The mark for a task's agent. What pm found behind T3's status refines it: a working thread that waits on a command it started says
- * so (it is not waiting on you), an idle one whose turn ended on a question is a warning, and an idle one says for how long.
- */
-export function agentMarkOf(task, now = Date.now()) {
-  const base = agentMarks[task.thread_status];
-  if (!base) return null;
-  if (task.thread_status === 'working' && task.thread_reason === 'process') return { ...base, Icon: SquareTerminal, text: 'Agent waiting on a process', badge: true, hint: 'a command it started is still running' };
-  if (task.thread_status === 'working' && task.thread_reason === 'watch') return { ...base, Icon: GitPullRequest, text: 'Agent watching its pull request', badge: true, hint: 'waiting for its checks and reviews' };
-  if (task.thread_status !== 'idle') return base;
-  const asked = task.thread_reason === 'question';
-  const since = shortAgo(task.thread_since, now);
-  const text = asked ? 'Agent asked you' : base.text;
-  return { ...base, Icon: asked ? MessageSquare : base.Icon, color: asked ? 'text-warning' : base.color, text: since && since !== 'now' ? `${text} · ${since}` : text, hint: asked ? 'its last message ends on a question' : base.hint };
-}
-
 /** "Waiting on Dana · 3 days", "In review": the mark on a held task, with the follow-up day (red once it has come). */
 export function HoldBadge({ task }) {
   if (!task.hold || task.state === 'done') return null;
@@ -155,6 +132,7 @@ export function HoldBadge({ task }) {
  */
 function Progress({ task, detail = false, agent = true, pullRequest = true }) {
   const mark = agent ? agentMarkOf(task) : null;
+  const left = agent ? taskWorkLeft(task) : null;
   const { all, problems } = standing(task.pr_status);
   const hasPr = pullRequest && (task.pr_count || task.pr_status);
   const prText = [task.pr_count > 1 ? `${task.pr_count} pull requests` : 'Pull request open', ...all.map((item) => item.text)].join(' · ');
@@ -168,6 +146,7 @@ function Progress({ task, detail = false, agent = true, pullRequest = true }) {
             : <><mark.Icon className="size-3.5" aria-hidden="true" />{detail ? mark.text : null}</>}
         </a>
       ) : null}
+      {left ? <WorkLeftBadge left={left} /> : null}
       {hasPr ? (
         <PullRequestLink task={task} url={task.kind === 'pr' ? task.url : task.pr_url} title={prText} aria-label={prText} className={`inline-flex items-center gap-1 hover:text-foreground ${prColor}`}>
           <GitPullRequest className="size-3.5" aria-hidden="true" />{detail ? prText : null}

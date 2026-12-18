@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergedText, outcomeTone, runWho, shortAgo, threadStatus } from '../lib/agent-runs.js';
+import { mergedText, outcomeTone, runWho, shortAgo, taskWorkLeft, threadStatus, workLeftOf } from '../lib/agent-runs.js';
 
 test('the merged share counts only the runs that were followed to an end', () => {
   assert.equal(mergedText({ runs: 5, merged: 3, unknown: 1, starting: 0 }), '3 of 4 (75%)');
@@ -40,4 +40,14 @@ test('how long a thread has been idle is said in a word', () => {
   assert.equal(shortAgo('2026-12-12T12:00:00Z', now), '3d');
   assert.equal(shortAgo(null, now), '');
   assert.equal(shortAgo('soon', now), '');
+});
+
+test('work a thread left behind says what is not saved, in the words of what it is', () => {
+  assert.deepEqual(workLeftOf({ dirty: 3, unpushed: 2 }), { short: '3 uncommitted · 2 unpushed', text: '3 files not committed, 2 commits not pushed' });
+  assert.deepEqual(workLeftOf({ dirty: 1, unpushed: 0 }), { short: '1 uncommitted', text: '1 file not committed' });
+  assert.deepEqual(workLeftOf({ unpushed: 1 }), { short: '1 unpushed', text: '1 commit not pushed' });
+  assert.equal(workLeftOf({ dirty: 0, unpushed: 0 }), null);
+  assert.equal(workLeftOf(), null);
+  assert.equal(taskWorkLeft({ thread_dirty: null, thread_unpushed: null }), null);
+  assert.equal(taskWorkLeft({ thread_dirty: 2, thread_unpushed: null }).short, '2 uncommitted');
 });

@@ -161,6 +161,9 @@ export function presentTask(row) {
     thread_link: row.thread_link ?? null,
     thread_reason: row.thread_reason ?? null,
     thread_since: row.thread_since ? isoTime(row.thread_since) : null,
+    // What a thread left in its own worktree (null when nothing): files not committed and commits not pushed.
+    thread_dirty: Number(row.thread_dirty) || null,
+    thread_unpushed: Number(row.thread_unpushed) || null,
     vanished: Boolean(row.vanished),
     outcome: outcomeOf(row.state, row.status),
     hold: holdOf(row),
@@ -263,7 +266,12 @@ export const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_n
   (SELECT th.reason FROM task_threads th WHERE th.task_id = t.id AND th.status <> 'settled'
     ORDER BY FIELD(th.status, 'needs_you', 'working', 'idle'), th.id DESC LIMIT 1) AS thread_reason,
   (SELECT th.status_since FROM task_threads th WHERE th.task_id = t.id AND th.status <> 'settled'
-    ORDER BY FIELD(th.status, 'needs_you', 'working', 'idle'), th.id DESC LIMIT 1) AS thread_since
+    ORDER BY FIELD(th.status, 'needs_you', 'working', 'idle'), th.id DESC LIMIT 1) AS thread_since,
+  -- What the newest thread that left anything behind left in its worktree: files not committed, commits not pushed (NULL when none did).
+  (SELECT th.work_dirty FROM task_threads th WHERE th.task_id = t.id AND (th.work_dirty > 0 OR th.work_unpushed > 0)
+    ORDER BY th.id DESC LIMIT 1) AS thread_dirty,
+  (SELECT th.work_unpushed FROM task_threads th WHERE th.task_id = t.id AND (th.work_dirty > 0 OR th.work_unpushed > 0)
+    ORDER BY th.id DESC LIMIT 1) AS thread_unpushed
   FROM tasks t JOIN clients c ON c.id = t.client_id LEFT JOIN projects p ON p.id = t.project_id
   LEFT JOIN tasks pt ON pt.external_key = t.parent_key
   -- The newest open pull request that closes the task, read once for its url and standing.
