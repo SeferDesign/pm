@@ -257,6 +257,9 @@ struct TaskRow: View {
     var noteTint: Color = Theme.secondary
     /// The width below which the row is laid out as two lines (a half-width column holding fewer chips can ask for less).
     var narrowBelow = TaskRow.narrow
+    /// Whether the row draws its own wash and edge when it needs attention. A list that puts something before the row (the select-mode checkbox) turns this off
+    /// and marks the whole line instead, so the edge is at the line's own.
+    var marked = true
     @State private var hovering = false
     /// How wide the row is, which (not the device) decides its layout: a regular-width iPad or a Mac window can still give a list a
     /// narrow column (beside the sidebar and an open task, or Split View), where one line would squeeze the title away.
@@ -267,9 +270,12 @@ struct TaskRow: View {
 
     /// Below this the chips no longer fit beside the title on one line.
     static let narrow: CGFloat = 560
-    /// What a wide row spends before its status circle (the priority icon's column, and the source's when the row shows it: Settings → Appearance → Preview),
-    /// which an event's row leaves empty so the two line up. It follows the setting, or the icons would part when the source is turned off.
-    static func leadingColumns(source: Bool) -> CGFloat { source ? 14 + 10 + 12 : 14 }
+    /// What a wide row spends before its status circle, apart from the gap after it: the source's column when the row shows it (Settings → Appearance → Preview),
+    /// and nothing otherwise (the priority icon sits before the title, only on a task that has one, so a list is not left with a blank column).
+    /// An event's row leaves it empty so the two line up. It follows the setting, or the icons would part when the source is turned off.
+    static func leadingColumns(source: Bool) -> CGFloat { source ? 12 : 0 }
+    /// The width a wide row spends before its status circle, the gap included: what the rows under it (reply outcomes) are indented by.
+    static func leadingInset(source: Bool) -> CGFloat { source ? leadingColumns(source: true) + 10 : 0 }
 
     private var isNarrow: Bool {
         if let width { return width < narrowBelow }
@@ -282,7 +288,11 @@ struct TaskRow: View {
 
     private var preview: TaskPreview { session.taskPreview }
     private var urgency: TaskUrgency? { highlight ? task.urgency() : nil }
-    private var urgencyTint: Color? { urgency == .overdue ? Theme.danger : urgency == .important ? Theme.inProgress : nil }
+    private var urgencyTint: Color? { Self.tint(of: urgency) }
+    /// The colour of a marked task's wash and edge: red when it is late, amber when it is important.
+    static func tint(of urgency: TaskUrgency?) -> Color? { urgency == .overdue ? Theme.danger : urgency == .important ? Theme.inProgress : nil }
+    /// The colour a row on Today is marked with (nothing off Today, where `highlight` is off).
+    static func markTint(for task: PMTask, highlight: Bool) -> Color? { highlight ? tint(of: task.urgency()) : nil }
 
     /// The day it is planned for, as a chip. On Today the list is already by day, so none is shown (nor the time of day: where a task sits says it).
     private var shownPlan: String? {
@@ -305,7 +315,7 @@ struct TaskRow: View {
             // A reply to what a task was waiting on: its outcomes under the row (outside the row's combined VoiceOver element, so each is its own button).
             if ReplyOutcomes.applies(to: task) {
                 ReplyOutcomes(task: task)
-                    .padding(.leading, 20 + (isNarrow ? 22 : TaskRow.leadingColumns(source: preview.shows(.source)) + 10)).padding(.trailing, 20).padding(.bottom, 8)
+                    .padding(.leading, 20 + (isNarrow ? 22 : TaskRow.leadingInset(source: preview.shows(.source)))).padding(.trailing, 20).padding(.bottom, 8)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -341,20 +351,22 @@ struct TaskRow: View {
         .padding(.horizontal, 20).padding(.vertical, 10)
         .frame(minHeight: Theme.rowHeight)
         .background(isSelected ? Theme.selected : .clear)
-        .modifier(MarkedRow(tint: urgencyTint))
+        .modifier(MarkedRow(tint: marked ? urgencyTint : nil))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
-    /// On a wide row: the task's title, then the chips, all on one line.
+    /// On a wide row: the task's title (after its priority, when it has one), then the chips, all on one line.
     private var title: some View {
-        Text(task.title).font(Theme.rowTitle).foregroundStyle(task.isDone ? Theme.tertiary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
+        HStack(spacing: 8) {
+            if !task.isDone, PriorityIcon.level(of: task.priority) > 0 { PriorityIcon(priority: task.priority).frame(width: 14) }
+            Text(task.title).font(Theme.rowTitle).foregroundStyle(task.isDone ? Theme.tertiary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
+        }
     }
 
-    /// The priority, the source and the status circle that open a wide row.
+    /// The source and the status circle that open a wide row.
     private var leading: some View {
         HStack(spacing: 10) {
-            ZStack { PriorityIcon(priority: task.priority) }.frame(width: 14, height: 14)
             if preview.shows(.source) { SourceMark(task: task, plain: !preview.shows(.sourceLogo), size: 12).frame(width: 12).help(task.sourceName) }
             RowStatusIcon(task: task)
         }
@@ -440,7 +452,7 @@ struct TaskRow: View {
             }
         }
         .background(isSelected ? Theme.selected : hovering ? Theme.hover : .clear)
-        .modifier(MarkedRow(tint: urgencyTint))
+        .modifier(MarkedRow(tint: marked ? urgencyTint : nil))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
@@ -448,7 +460,7 @@ struct TaskRow: View {
 }
 
 /// A red or amber wash and edge on a task that needs attention (nothing when `tint` is nil).
-private struct MarkedRow: ViewModifier {
+struct MarkedRow: ViewModifier {
     var tint: Color?
 
     func body(content: Content) -> some View {

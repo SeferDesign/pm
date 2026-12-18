@@ -110,7 +110,7 @@ private struct LunchRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Color.clear.frame(width: TaskRow.leadingColumns(source: session.taskPreview.shows(.source)), height: 1)
+            if session.taskPreview.shows(.source) { Color.clear.frame(width: TaskRow.leadingColumns(source: true), height: 1) }
             Lucide("utensils", size: 14).foregroundStyle(Theme.tertiary).frame(width: 14, height: 14)
             Text("Lunch").font(Theme.body).foregroundStyle(Theme.secondary)
             Spacer(minLength: 8)

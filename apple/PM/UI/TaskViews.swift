@@ -210,8 +210,10 @@ struct TaskSections: View {
         let selecting = session.bulk.selecting
         HStack(alignment: .top, spacing: 0) {
             if selecting { SelectionBox(checked: session.bulk.contains(task.id)).padding(.leading, 14).padding(.top, 12) }
-            TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: !selecting && router.selectedTaskID == task.id, highlight: highlight)
+            TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: !selecting && router.selectedTaskID == task.id, highlight: highlight, marked: !selecting)
         }
+        // With the checkbox before the row, the wash and the edge belong to the whole line: the edge at its start, before the checkbox.
+        .modifier(MarkedRow(tint: selecting ? TaskRow.markTint(for: task, highlight: highlight) : nil))
         .contentShape(Rectangle())
         .onTapGesture { if selecting { session.bulk.toggle(task) } else { router.select(task) } }
         .contextMenu { if !selecting { TaskMenu(task: task) } }
