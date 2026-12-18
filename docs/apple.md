@@ -308,7 +308,7 @@ wrap):
 ```bash
 cd apple
 make test           # unit tests on the Mac (PM_LIVE_API=1 make test also decodes the local stack's real answers)
-make test-contracts # only the decoding of the API's answers saved in contracts/ (what CI's apple job also runs, with the rest)
+make test-contracts # only the decoding of the API's answers saved in contracts/ (what `make test` also runs, with the rest)
 make run            # build Debug for the Mac and open it
 make install-mac    # build Release, install /Applications/PM.app and open it (skipped if that exact version is already installed; FORCE=1 installs anyway)
 
@@ -545,7 +545,6 @@ the rows. On the Mac the list drops down in a panel the app draws itself (`PM/Ma
 - `PM/Mac`: the launcher panel, the global shortcuts and the selected-text reader (macOS only). `PMShare/` is the iPhone and iPad share extension; `PM/Core/NewTaskLink.swift` is the link it opens the app with, compiled into both. `PM/UI/PhoneRoot.swift` is the iPhone's tab layout; `PM/Core/Platform.swift` holds the few differences (pasteboard, device name).
 - `PMTests`: Swift Testing. They cover decoding, date logic, the upcoming buckets, the connection, and (with `PM_LIVE_API=1`) the
   running API. `ContractTests` decodes the API's real answers saved in `contracts/`; `make test-contracts` runs only that.
-  CI runs `make test` (the Mac, unsigned) on a macOS runner for a pull request that changes `apple/` or `contracts/` (job `apple`
-  in `.github/workflows/ci.yml`); `make test-ios` and `PM_LIVE_API=1` run by hand. `TEST_RUNNER_PM_SNAPSHOTS=/some/dir make test` also draws a few views to PNG files.
+  CI does not run them (no macOS job): `make test`, `make test-ios` and `PM_LIVE_API=1` run by hand. `TEST_RUNNER_PM_SNAPSHOTS=/some/dir make test` also draws a few views to PNG files.
 
 Models and the API client are `nonisolated`; UI is main-actor by default (Swift 6, as in the Biz app).

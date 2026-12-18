@@ -75,13 +75,8 @@ How the pipeline stays fast:
 - **Pull requests that change only those files** (`apple/`, `cli/`, `docs/`, Markdown) pass CI in seconds: the `changes` job
   (`.github/workflows/changes.yml`, which reads the pull request's file list from the GitHub API, with no checkout) decides which
   jobs the change concerns, and the others are skipped without starting a runner. The `check` status is still reported: it passes
-  when every job passed or was skipped. Two jobs run for their own folders instead: `cli` (Rust) for `cli/` and `contracts/`, and
-  `apple` for `apple/` and `contracts/`. `apple` is the one macOS job (the `xcode-27` runner, Xcode 27.2, which bills at a higher
-  rate, and which can queue for minutes): it runs unsigned on the Mac, with Xcode's build folder cached, and does not start for
-  anything else. A change to `apple/` runs the whole suite (`make -C apple test`); a change to `contracts/` alone runs only
-  `ContractTests` (`make -C apple test-contracts`). It is **not part of `check`**, so a queued Mac runner never holds up a
-  merge: it still runs on the pull request and on `main`, and a failure shows on the run, but nothing blocks on it. (A manual
-  deploy from another branch, which calls CI whole, does wait for it.)
+  when every job passed or was skipped. One job runs for its own folders instead: `cli` (Rust) for `cli/` and `contracts/`. There is no macOS job: the Apple app's tests run by hand
+  (`npm run test:apple`), since a macOS runner queued and hung.
   The deploy asks `changes` the same question (is there anything the cloud runs?).
 - **Caches are filled on `main`.** A cache saved by a pull request can only be read by that pull request, so a new pull request
   would start cold every time; one saved on `main` is read by all of them. CI therefore also runs on every push to `main` (apart
