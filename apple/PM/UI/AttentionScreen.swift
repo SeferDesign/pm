@@ -18,7 +18,7 @@ struct AttentionScreen: View {
                     Hairline()
                     ScrollView {
                         if let notice = attention.emailNotice {
-                            Text("Email: \(notice). Connect or reconnect Google under Accounts in the web app.").font(Theme.small).foregroundStyle(Theme.secondary)
+                            Text("Email: \(notice)").font(Theme.small).foregroundStyle(Theme.secondary)
                                 .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                         }
                         if attention.sections.isEmpty {

@@ -17,7 +17,7 @@ lists your Google accounts with each one's email on or off, and reads **Email In
 - Each **conversation** (a Gmail thread) in the inbox that matches the search, newest first, at most 25 in all, under an **Email** section:
   subject, sender, a snippet, the time and the Google account. Unread ones are bold. A conversation you spoke last in is left out
   (the next move is theirs).
-- By default the search is `in:inbox category:primary` (the Primary tab), so promotions and notifications do not bury your tasks.
+- By default the search is the Primary tab (the inbox minus the Promotions, Social, Updates, Forums and Purchases tabs, which also works when your inbox has no tabs), so promotions and notifications do not bury your tasks.
   `PATCH /v1/preferences {"email_query": "is:unread"}` changes it; an empty value goes back to the default.
 - Click a row to read the conversation (as plain text: nothing from an email is shown as HTML, so tracking pixels never load) and
   reply. **Reply** goes in the same conversation; **Reply all** adds everyone else; **Archive after sending** (on by default) takes it out of the
