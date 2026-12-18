@@ -220,9 +220,9 @@ web keep using Claude through `pm agent`; they cannot use the device's model.
 `GET /calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` (both days inclusive, in your planning time zone, at most 200 days) lists the events on
 the calendars that count, for the **Upcoming** page: `events` (each with `key`, `title`, `all_day`, `free`, `days` (the days it falls
 on within the range; an all-day or overnight event can have several), `start` and `end` (instants), `start_local` and `end_local` (in the
-planning zone; for an all-day event its first and last day), `location`, `calendar`, `color`, `description` (the invitation's text, plain), `attendees` (the guests: `email` and `name`) and `video_url`: the video call, or else a location that is itself a link, which Join opens), `problems` (calendars that
+planning zone; for an all-day event its first and last day), `location`, `calendar`, `account` (the Google account the calendar is on; one invitation on several of your calendars is shown once, under the account that owns the calendar rather than one it is shared with), `color`, `description` (the invitation's text, plain), `attendees` (the guests: `email` and `name`) and `video_url`: the video call, or else a location that is itself a link, which Join opens), `problems` (calendars that
 could not be read) and `zone`. Declined events and the ones pm booked itself (those are the plan's tasks, already shown as tasks) are left
-out; events marked Free are kept. pm only reads them.
+out; events marked Free are kept. pm only reads them. An event's details pane names its calendar and Google account.
 
 **Speed.** Everything that reads the calendars (this list, a plan, the meetings to record) shares one cache. Each calendar is read from
 Google at once with the others, asking only for the fields pm uses (if Google refuses the list, for everything), and for a window of days

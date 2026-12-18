@@ -116,7 +116,12 @@ export async function gatherEvents(deps, { from, to, settings = null, staleOk = 
     if (problem) problems.push(problem);
     for (const event of events) {
       const identity = eventKey(event);
-      if (!seen.has(identity) || (event.busy && !seen.get(identity).busy)) seen.set(identity, { ...event, key: identity, account_id: calendar.account_id });
+      // The same invitation on several calendars is one event, shown under the calendar's own account (the one that owns it, not one it is shared with),
+      // and a copy that blocks time beats one that does not.
+      const rank = (copy, owned) => [copy.busy ? 1 : 0, owned ? 1 : 0];
+      const mine = rank(event, calendar.access_role === 'owner');
+      const kept = seen.get(identity);
+      if (!kept || mine[0] > kept.rank[0] || (mine[0] === kept.rank[0] && mine[1] > kept.rank[1])) seen.set(identity, { ...event, key: identity, account_id: calendar.account_id, account_login: calendar.account_login || null, rank: mine });
     }
   }
   return { events: [...seen.values()].sort((a, b) => a.start - b.start), problems };
@@ -165,7 +170,7 @@ export async function calendarEvents(deps, { from, to }) {
       key: event.key, title: event.title, all_day: event.all_day, free: Boolean(event.free), days, location: event.location,
       start: new Date(event.start).toISOString(), end: new Date(event.end).toISOString(),
       start_local: event.all_day ? first : formatLocal(event.start, zone), end_local: event.all_day ? last : formatLocal(event.end, zone),
-      calendar: event.calendar_name, color: event.color || null, video_url: event.video?.url || linkOf(event.location),
+      calendar: event.calendar_name, account: event.account_login || null, color: event.color || null, video_url: event.video?.url || linkOf(event.location),
       // What the event's details pane shows: the invitation's text, and the guests (not you).
       description: event.description || null, attendees: event.attendees || []
     };
