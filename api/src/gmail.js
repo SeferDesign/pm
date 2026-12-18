@@ -4,8 +4,11 @@
 const gmailApi = 'https://gmail.googleapis.com/gmail/v1/users/me';
 
 export const gmailScope = 'https://www.googleapis.com/auth/gmail.modify';
-/** Which mail counts: the inbox's Primary tab, so promotions and notifications do not bury your tasks. A setting can change it. */
-export const defaultEmailQuery = 'in:inbox category:primary';
+/**
+ * Which mail counts: the inbox's Primary tab, so promotions and notifications do not bury your tasks. A setting can change it. Said as "not in the
+ * other tabs" rather than `category:primary`, which finds nothing when Gmail's inbox tabs are turned off.
+ */
+export const defaultEmailQuery = 'in:inbox -category:promotions -category:social -category:updates -category:forums -category:purchases';
 /** How many conversations Needs Me shows at most. */
 export const emailLimit = 25;
 
@@ -72,9 +75,12 @@ export function normalizeThread(thread, { account = null } = {}) {
  */
 export async function listInbox(token, { query = defaultEmailQuery, max = emailLimit, account = null, fetch } = {}) {
   const found = await call('/threads', { token, fetch, what: 'Gmail inbox', query: { q: query || defaultEmailQuery, maxResults: String(max) } });
+  const failures = [];
   const read = await Promise.all((found.threads || []).map((thread) => call(`/threads/${encodeURIComponent(thread.id)}`, {
     token, fetch, what: 'Gmail thread', query: { format: 'metadata', metadataHeaders: ['From', 'Subject'] }
-  }).catch(() => null)));
+  }).catch((error) => { failures.push(error); return null; })));
+  // Gmail listed conversations but none could be read: say why (a token without Gmail, say) rather than show an empty inbox.
+  if (failures.length && failures.length === read.length) throw failures[0];
   return read.filter(Boolean).map((thread) => normalizeThread(thread, { account })).filter(Boolean).sort((left, right) => String(right.at).localeCompare(String(left.at)));
 }
 
