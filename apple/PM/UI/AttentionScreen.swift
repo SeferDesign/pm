@@ -12,45 +12,47 @@ struct AttentionScreen: View {
         VStack(spacing: 0) {
             PageTitle(title: "Needs Me", subtitle: "Agents, work they left unsaved, pull requests, reviews, mentions, email (when you include it), replies, assignments, merged work to wrap up, follow-ups and overdue tasks.") { HStack(spacing: 8) { sweepButton; decideButton } }.syncToolbar()
             Hairline()
-            filterRow
-            Hairline()
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
-                ScrollView {
-                    if let notice = attention.emailNotice {
-                        Text("Email: \(notice). Connect or reconnect Google under Accounts in the web app.").font(Theme.small).foregroundStyle(Theme.secondary)
-                            .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    if attention.sections.isEmpty {
-                        EmptyNote(text: "Nothing is waiting on you.")
-                    } else {
-                        LazyVStack(spacing: 0) {
-                            ForEach(attention.sections) { section in
-                                if section.key == "reviews" {
-                                    GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
-                                    ForEach(section.requests) { request in
-                                        ReviewRequestRow(request: request)
-                                        Hairline()
+                VStack(spacing: 0) {
+                    filterRow(attention)
+                    Hairline()
+                    ScrollView {
+                        if let notice = attention.emailNotice {
+                            Text("Email: \(notice). Connect or reconnect Google under Accounts in the web app.").font(Theme.small).foregroundStyle(Theme.secondary)
+                                .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if attention.sections.isEmpty {
+                            EmptyNote(text: "Nothing is waiting on you.")
+                        } else {
+                            LazyVStack(spacing: 0) {
+                                ForEach(attention.sections) { section in
+                                    if section.key == "reviews" {
+                                        GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
+                                        ForEach(section.requests) { request in
+                                            ReviewRequestRow(request: request)
+                                            Hairline()
+                                        }
+                                    } else if section.key == "mentions" {
+                                        GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
+                                        ForEach(section.mentions) { mention in
+                                            MentionRow(mention: mention)
+                                            Hairline()
+                                        }
+                                    } else if section.key == "email" {
+                                        GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
+                                        ForEach(section.emails) { email in
+                                            EmailRow(email: email)
+                                            Hairline()
+                                        }
+                                    } else if section.key == "wrap_up" {
+                                        GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
+                                        ForEach(section.wrapUps) { item in
+                                            WrapUpRow(item: item, open: { router.wrapUp(item.id) }, wrap: { await session.wrapUp(item) }, skip: { await session.wrapUp(item, skip: true) })
+                                            Hairline()
+                                        }
+                                    } else {
+                                        TaskSections(sections: [TaskSection(title: section.title, tasks: section.tasks, tint: Self.urgent.contains(section.key) ? Theme.danger : Theme.secondary, icon: Self.icons[section.key])], selectButton: false)
                                     }
-                                } else if section.key == "mentions" {
-                                    GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
-                                    ForEach(section.mentions) { mention in
-                                        MentionRow(mention: mention)
-                                        Hairline()
-                                    }
-                                } else if section.key == "email" {
-                                    GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
-                                    ForEach(section.emails) { email in
-                                        EmailRow(email: email)
-                                        Hairline()
-                                    }
-                                } else if section.key == "wrap_up" {
-                                    GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
-                                    ForEach(section.wrapUps) { item in
-                                        WrapUpRow(item: item, open: { router.wrapUp(item.id) }, wrap: { await session.wrapUp(item) }, skip: { await session.wrapUp(item, skip: true) })
-                                        Hairline()
-                                    }
-                                } else {
-                                    TaskSections(sections: [TaskSection(title: section.title, tasks: section.tasks, tint: Self.urgent.contains(section.key) ? Theme.danger : Theme.secondary, icon: Self.icons[section.key])])
                                 }
                             }
                         }
@@ -68,12 +70,18 @@ struct AttentionScreen: View {
         }
     }
 
-    /// Email on Needs Me (SDC-246) is a filter, like Tasks' Focus and Stale: an icon until it is on, then "Email". Your Gmail inbox joins the list; yours alone, and off until you turn it on.
-    private var filterRow: some View {
-        HStack(spacing: 8) {
-            OptionChip(title: session.includeEmail ? "Email" : nil, icon: "mail", on: session.includeEmail, label: "Include email") { Task { await session.setIncludeEmail(!session.includeEmail) } }
-                .help(session.includeEmail ? "Take your Gmail inbox off this list" : "Add your Gmail inbox to this list")
+    /// One row, as the Tasks page's: Select (every task on the page, not one button above each section) at the left and the filter at the right.
+    /// Email on Needs Me (SDC-246) is that filter: "Email Included" or "Email Excluded". Your Gmail inbox joins the list; yours alone, and off until you turn it on.
+    private func filterRow(_ attention: Attention) -> some View {
+        let tasks = attention.sections.filter { $0.key != "wrap_up" }.flatMap(\.tasks)
+        return HStack(spacing: 8) {
+            if tasks.filter({ !$0.isDone }).count > 1 {
+                SelectModeButton(on: session.bulk.selecting) { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(tasks) } }
+                    .inLine()
+            }
             Spacer(minLength: 0)
+            OptionChip(title: session.includeEmail ? "Email Included" : "Email Excluded", icon: "mail", on: session.includeEmail, label: "Include email") { Task { await session.setIncludeEmail(!session.includeEmail) } }
+                .help(session.includeEmail ? "Take your Gmail inbox off this list" : "Add your Gmail inbox to this list")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
     }

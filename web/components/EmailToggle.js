@@ -23,9 +23,9 @@ export default function EmailToggle({ on }) {
     }
   }
   return (
-    <Button type="button" variant={on ? 'secondary' : 'outline'} size="sm" className={`h-8 rounded-full ${on ? 'border border-info/50 text-info' : ''}`} aria-label="Include email" aria-pressed={on} disabled={busy} onClick={toggle}
+    <Button type="button" variant={on ? 'secondary' : 'outline'} size="sm" className={on ? 'border border-info/50 text-info' : ''} aria-pressed={on} disabled={busy} onClick={toggle}
       title={on ? 'Email from Gmail is on this list. Click to take it off' : 'Add your Gmail inbox to this list'}>
-      <Mail aria-hidden="true" /> Email
+      <Mail aria-hidden="true" /> {on ? 'Email Included' : 'Email Excluded'}
     </Button>
   );
 }
