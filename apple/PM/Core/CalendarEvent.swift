@@ -74,3 +74,44 @@ nonisolated struct EventEntry: Identifiable, Hashable, Sendable {
     var day: String
     var id: String { "\(event.key)-\(day)" }
 }
+
+// MARK: Birthdays
+
+nonisolated extension CalendarEvent {
+    /// An all-day event with "birthday" in its title ("Jane Doe's birthday", "Birthday: Sam"): shown as a small strip above a list, not
+    /// as a row in it. The same rule as the web app's `isBirthday`.
+    var isBirthday: Bool {
+        allDay && title.range(of: #"\bbirthday\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// Whose birthday it is, from the title: "Jane Doe's birthday" and "Birthday: Jane Doe" are both "Jane Doe". Empty when it names no one.
+    var birthdayName: String {
+        var name = title
+            .replacingOccurrences(of: #"\b(?:happy\s+)?birthday\b"#, with: " ", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: #"['’]s\b"#, with: " ", options: .regularExpression)
+        name.unicodeScalars.removeAll { $0.value > 0x238C && $0.properties.isEmoji || $0.value == 0x200D || $0.value == 0xFE0F }
+        let edges = CharacterSet(charactersIn: ":–—-,!.()").union(.whitespacesAndNewlines)
+        return name.trimmingCharacters(in: edges).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// The text a Message to them starts with: "Happy birthday, Jane!" (their first name), or "Happy birthday!" when the title names no one.
+    var birthdayMessage: String {
+        guard let first = birthdayName.split(separator: " ").first else { return "Happy birthday!" }
+        return "Happy birthday, \(first)!"
+    }
+
+    /// Opens Messages with the text filled in and no one chosen yet (pick them there).
+    var birthdayMessageURL: URL? {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+,")
+        return birthdayMessage.addingPercentEncoding(withAllowedCharacters: allowed).flatMap { URL(string: "sms:&body=\($0)") }
+    }
+}
+
+nonisolated extension AgendaEntry {
+    /// The event, when this line is a birthday.
+    var birthday: EventEntry? {
+        if case .event(let entry) = self, entry.event.isBirthday { return entry }
+        return nil
+    }
+}

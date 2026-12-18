@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { CalendarDays, Clock, Video } from 'lucide-react';
 import { eventPlace, formatDate, linkTarget, nowLocal } from '../lib/format.js';
 import { eventEnded, listedDay } from '../lib/schedule.js';
+import { isBirthday } from '../lib/birthday.js';
+import BirthdayStrip from './BirthdayStrip.js';
 import EventDetails from './EventDetails.js';
 import { useClock } from './LocaleProvider.js';
 
@@ -64,15 +66,22 @@ export function EventRow({ event, day }) {
   );
 }
 
-/** Events on a day (`day`), or a few days (each under the day `listedDay` gives, as of `today`), as a list. */
+/** Events on a day (`day`), or a few days (each under the day `listedDay` gives, as of `today`), as a list; birthdays are a small strip above it. */
 export default function EventList({ events, day, today, empty = null }) {
   if (!events?.length) return empty ? <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p> : null;
+  const birthdays = events.filter(isBirthday);
+  const listed = events.filter((event) => !isBirthday(event));
   return (
-    <ul className="task-list">
-      {events.map((event) => {
-        const shown = day ?? listedDay(event, today);
-        return <EventRow key={`${event.key}-${shown}`} event={event} day={shown} />;
-      })}
-    </ul>
+    <>
+      <BirthdayStrip events={birthdays} today={day ? undefined : today} />
+      {listed.length ? (
+        <ul className="task-list">
+          {listed.map((event) => {
+            const shown = day ?? listedDay(event, today);
+            return <EventRow key={`${event.key}-${shown}`} event={event} day={shown} />;
+          })}
+        </ul>
+      ) : null}
+    </>
   );
 }

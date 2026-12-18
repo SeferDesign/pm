@@ -17,7 +17,13 @@ struct CombinedDayView: View {
             .font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary)
             .frame(height: 30).background(Theme.raised)
             Hairline()
-            ForEach(rows) { row in
+            // Birthdays are a small strip above the rows, not rows among them.
+            let birthdays = rows.compactMap { row -> EventEntry? in if case .event(let entry) = row, entry.event.isBirthday { entry } else { nil } }
+            if !birthdays.isEmpty {
+                BirthdayStrip(entries: birthdays)
+                Hairline()
+            }
+            ForEach(rows.filter { if case .event(let entry) = $0 { !entry.event.isBirthday } else { true } }) { row in
                 switch row {
                 case .event(let entry):
                     EventRow(entry: entry)

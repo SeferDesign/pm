@@ -254,8 +254,14 @@ struct TaskSections: View {
                 let arriving = !settled && lane < Motion.staggered / 2
                 Section {
                     if !isFolded(section) {
+                        // Birthdays are a small strip above the section's rows, not rows among them.
+                        let birthdays = (section.entries?.compactMap(\.birthday) ?? []) + section.events.filter(\.event.isBirthday)
+                        if !birthdays.isEmpty {
+                            BirthdayStrip(entries: birthdays, showDay: section.entries == nil).reveal(order: lane * 2 + 1, enabled: arriving)
+                            Hairline()
+                        }
                         if let entries = section.entries {
-                            ForEach(entries.map { Scoped(section: section.id, item: $0) }) { scoped in
+                            ForEach(entries.filter { $0.birthday == nil }.map { Scoped(section: section.id, item: $0) }) { scoped in
                                 switch scoped.item {
                                 case .event(let event):
                                     EventRow(entry: event).reveal(order: lane * 2 + 1, enabled: arriving)
@@ -269,7 +275,7 @@ struct TaskSections: View {
                             ProjectTargetRow(project: scoped.item).reveal(order: lane * 2 + 1, enabled: arriving)
                             Hairline()
                         }
-                        ForEach(section.events.map { Scoped(section: section.id, item: $0) }) { scoped in
+                        ForEach(section.events.filter { !$0.event.isBirthday }.map { Scoped(section: section.id, item: $0) }) { scoped in
                             EventRow(entry: scoped.item).reveal(order: lane * 2 + 1, enabled: arriving)
                             Hairline()
                         }
