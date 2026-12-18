@@ -88,7 +88,7 @@ test('launches are queued for the agent, claimed once, and finished', async () =
   assert.deepEqual((await inject(app, { url: '/v1/tasks/1', headers: auth })).json().threads, ['https://app.t3.codes/threads/env/thread-1']);
   await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 't3', new_thread: true } });
   const again = (await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } })).json();
-  assert.deepEqual([again.launch.options, again.task.threads.length], [{ branch: '7-move-dns', new_thread: true }, 1]);
+  assert.deepEqual([again.launch.options, again.task.threads.length], [{ branch: '7-move-dns', branch_root: '7-move-dns', new_thread: true }, 1]);
   await inject(app, { method: 'POST', url: `/v1/launches/${again.launch.id}/finish`, headers: auth, payload: { ok: true } });
   const agent = (await inject(app, { url: '/v1/agent', headers: auth })).json();
   assert.equal(agent.online, true);
@@ -119,8 +119,16 @@ test('a task that comes back under the same id starts its next round on a branch
   assert.match(next.prompt, /Commit on the branch `7-move-dns-2`/);
   const second = await start();
   assert.equal(second.claim.launch.options.branch, '7-move-dns-2');
+  assert.equal(second.claim.launch.options.branch_root, '7-move-dns');
   assert.deepEqual([second.claim.task.branch, second.claim.task.threads], ['7-move-dns-2', []]);
   assert.match(second.claim.task.prompt, /Commit on the branch `7-move-dns-2`/);
+  // When `pm agent` found that name taken too and started on another, the run keeps that name, and the next round counts from it.
+  await store.saveThreads([{ task_id: 1, thread_id: 'thread-2', link: second.link, status: 'settled', pr_url: 'https://github.com/acme/site/pull/2', pr_state: 'merged' }]);
+  await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 't3' } });
+  const third = (await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } })).json();
+  assert.equal(third.launch.options.branch, '7-move-dns-3');
+  await inject(app, { method: 'POST', url: `/v1/launches/${third.launch.id}/finish`, headers: auth, payload: { ok: true, url: 'https://app.t3.codes/threads/env/thread-3', branch: '7-move-dns-4' } });
+  assert.equal((await store.getLaunch(third.launch.id)).options.branch, '7-move-dns-4');
 });
 
 test('starting an agent on a task that is not started marks it in progress, once', async () => {
@@ -203,7 +211,7 @@ test('a project with several folders needs a launch to choose one', async () => 
   const queued = await launch({ action: 'editor', repo: '/Users/me/sites/api' });
   assert.deepEqual([queued.statusCode, queued.json().launch.options], [201, { repo: '/Users/me/sites/api', editor: 'zed' }]);
   const t3 = await launch({ action: 't3', repo: '/Users/me/sites/web', new_thread: true });
-  assert.deepEqual(t3.json().launch.options, { new_thread: true, repo: '/Users/me/sites/web', branch: '7-move-dns' });
+  assert.deepEqual(t3.json().launch.options, { new_thread: true, repo: '/Users/me/sites/web', branch: '7-move-dns', branch_root: '7-move-dns' });
   // A thread already started for the task is reopened wherever it is, so that needs no folder.
   const claim = (await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } })).json();
   await inject(app, { method: 'POST', url: `/v1/launches/${claim.launch.id}/finish`, headers: auth, payload: { ok: true } });

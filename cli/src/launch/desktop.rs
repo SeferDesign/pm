@@ -233,7 +233,7 @@ pub(super) fn open_editor(repo: &Path, configured: Option<&str>, app: Option<&st
         if !ran.ok {
             bail!(coded("launch_failed", format!("{} failed: {}", editor.app_name(), ran.stderr.trim())));
         }
-        return Ok(Outcome { message: format!("Opened {} in {}", repo.display(), editor.app_name()), url: None });
+        return Ok(Outcome { message: format!("Opened {} in {}", repo.display(), editor.app_name()), url: None, branch: None });
     }
     let editor = editor_command(configured).ok_or_else(|| coded("launch_failed", "no editor found. Choose one in Settings"))?;
     let mut parts = editor.split_whitespace();
@@ -244,5 +244,5 @@ pub(super) fn open_editor(repo: &Path, configured: Option<&str>, app: Option<&st
     if !ran.ok {
         bail!(coded("launch_failed", format!("{program} failed: {}", ran.stderr.trim())));
     }
-    Ok(Outcome { message: format!("Opened {} in {program}", repo.display()), url: None })
+    Ok(Outcome { message: format!("Opened {} in {program}", repo.display()), url: None, branch: None })
 }

@@ -80,6 +80,8 @@ impl Action {
 pub struct Outcome {
     pub message: String,
     pub url: Option<String>,
+    /// The branch a new thread was started on, when it is not the one the task asked for (that one was taken already).
+    pub branch: Option<String>,
 }
 
 fn text<'a>(value: &'a Value, field: &str) -> Option<&'a str> {
@@ -102,13 +104,15 @@ pub struct Extras {
     /// The terminal to open (`rex`, `ghostty`, `iterm` or `terminal`), and the editor (`zed` or `vscode`): the person's choice, from the API.
     pub terminal: Option<String>,
     pub editor: Option<String>,
+    /// The task's own branch name, which later rounds of a recurring task add `-2`, `-3` to (see `free_branch`).
+    pub branch_root: Option<String>,
 }
 
 impl Extras {
     /// What a queued launch carries in its `options`.
     pub fn from_options(options: &Value) -> Self {
         let field = |name: &str| options.get(name).and_then(Value::as_str).filter(|text| !text.trim().is_empty()).map(String::from);
-        Self { new_thread: options.get("new_thread").and_then(Value::as_bool) == Some(true), prompt: field("prompt"), provider: field("provider"), model: field("model"), repo: field("repo"), terminal: field("terminal"), editor: field("editor") }
+        Self { new_thread: options.get("new_thread").and_then(Value::as_bool) == Some(true), prompt: field("prompt"), provider: field("provider"), model: field("model"), repo: field("repo"), terminal: field("terminal"), editor: field("editor"), branch_root: field("branch_root") }
     }
 }
 
@@ -123,7 +127,7 @@ pub fn run(action: Action, project: Option<&Value>, task: Option<&Value>, editor
         let task = task.ok_or_else(|| coded("invalid_input", "copying a prompt needs a task"))?;
         let prompt = text(task, "prompt").context("the task has no prompt")?;
         copy_to_clipboard(prompt)?;
-        return Ok(Outcome { message: format!("Copied the prompt for branch {}", text(task, "branch").unwrap_or("?")), url: None });
+        return Ok(Outcome { message: format!("Copied the prompt for branch {}", text(task, "branch").unwrap_or("?")), url: None, branch: None });
     }
     let choices = repo_choices(project, task);
     if choices.is_empty() {
@@ -231,6 +235,17 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_branch_that_is_taken_goes_on_to_the_next_free_name() {
+        let taken = |names: &'static [&'static str]| move |name: &str| names.contains(&name);
+        assert_eq!(free_branch("CU-1_Update", "CU-1_Update", taken(&[])), "CU-1_Update");
+        assert_eq!(free_branch("CU-1_Update", "CU-1_Update", taken(&["CU-1_Update"])), "CU-1_Update-2");
+        assert_eq!(free_branch("CU-1_Update", "CU-1_Update", taken(&["CU-1_Update", "CU-1_Update-2"])), "CU-1_Update-3");
+        // The server's own next round is tried first, then the ones after it.
+        assert_eq!(free_branch("CU-1_Update-2", "CU-1_Update", taken(&["CU-1_Update", "CU-1_Update-2"])), "CU-1_Update-3");
+        assert_eq!(free_branch("CU-1_Update-2", "CU-1_Update", taken(&["CU-1_Update"])), "CU-1_Update-2");
+    }
 
     #[test]
     fn a_configured_base_branch_is_taken_from_origin() {

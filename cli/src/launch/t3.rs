@@ -13,6 +13,22 @@ pub fn base_branch(repo: &Path, configured: Option<&str>) -> String {
         .unwrap_or_else(|| "HEAD".into())
 }
 
+/// The first of `branch`, `<root>-2`, `<root>-3`, … that `taken` does not say is in use already.
+pub fn free_branch(branch: &str, root: &str, taken: impl Fn(&str) -> bool) -> String {
+    if !taken(branch) {
+        return branch.to_string();
+    }
+    (2..).map(|round| format!("{root}-{round}")).find(|name| name != branch && !taken(name)).unwrap_or_else(|| branch.to_string())
+}
+
+/// Whether the repository has a branch of this name, here or on origin (a worktree cannot be made on one, and a push would meet the other's commits).
+fn branch_taken(repo: &Path, name: &str) -> bool {
+    let git = |args: &[&str]| run_command("git", args, Some(repo), None).ok().is_some_and(|ran| ran.ok);
+    git(&["show-ref", "--verify", "--quiet", &format!("refs/heads/{name}")])
+        || git(&["show-ref", "--verify", "--quiet", &format!("refs/remotes/origin/{name}")])
+        || git(&["ls-remote", "--exit-code", "--heads", "origin", name])
+}
+
 /// The id in `t3 thread start --json` output, whichever name it goes by.
 pub fn thread_id(output: &str) -> Option<String> {
     let value: Value = serde_json::from_str(output.trim()).ok()?;
@@ -31,14 +47,18 @@ pub(super) fn start_t3(repo: Option<&Path>, all: &[PathBuf], choices: &[String],
         // A prompt of its own (a follow-up on the pull request) cannot be sent into a thread that is already running, so it is copied.
         let copied = extras.prompt.is_some() && copy_to_clipboard(prompt).is_ok();
         let shown = show_in_t3(Some(&open.link));
-        return Ok(Outcome { message: reused_thread_message(&open, shown, extras.prompt.is_some(), copied), url: Some(open.link) });
+        return Ok(Outcome { message: reused_thread_message(&open, shown, extras.prompt.is_some(), copied), url: Some(open.link), branch: None });
     }
     let Some(repo) = repo else { bail!(choose_repo_error(choices)) };
     let base = base_branch(repo, project.and_then(|project| text(project, "base_branch")));
+    // A recurring task keeps its branch name, and the last round's branch is still there: start this one on the next free name.
+    let started_on = free_branch(branch, extras.branch_root.as_deref().unwrap_or(branch), |name| branch_taken(repo, name));
+    let renamed;
+    let prompt = if started_on == branch { prompt } else { renamed = prompt.replace(branch, &started_on); &renamed };
     let title = text(task, "title").unwrap_or(branch);
     let repo_text = repo.to_string_lossy();
     let choice = agent_choice(project, extras);
-    let mut args = vec!["thread", "start", "--title", title, "--worktree", &base, "--branch", branch, "--json"];
+    let mut args = vec!["thread", "start", "--title", title, "--worktree", &base, "--branch", &started_on, "--json"];
     if let Some((provider, model)) = &choice {
         args.extend(["--provider", provider, "--model", model]);
     }
@@ -60,10 +80,11 @@ pub(super) fn start_t3(repo: Option<&Path>, all: &[PathBuf], choices: &[String],
     let shown = show_in_t3(link.as_deref());
     Ok(Outcome {
         message: format!(
-            "Started a T3 thread on {branch} from {base}{}",
+            "Started a T3 thread on {started_on} from {base}{}",
             if shown { "" } else { "; open it from T3 Code's sidebar" },
         ),
         url: link,
+        branch: (started_on != branch).then_some(started_on),
     })
 }
 
@@ -79,7 +100,7 @@ pub fn send_message(thread_id: &str, message: &str, link: Option<&str>) -> Resul
     if !ran.ok {
         bail!(coded("launch_failed", format!("t3 thread send failed: {}", first_line(&ran.stderr).unwrap_or(first_line(&ran.stdout).unwrap_or("no output")))));
     }
-    Ok(Outcome { message: "Sent the message to the thread".into(), url: link.map(String::from) })
+    Ok(Outcome { message: "Sent the message to the thread".into(), url: link.map(String::from), branch: None })
 }
 
 /// What a thread said to a message sent and waited on (`t3 thread send --wait --json`): how its run ended (`completed`, `waiting` for

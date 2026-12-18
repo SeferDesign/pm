@@ -525,6 +525,10 @@ export class MemoryStore {
   async recentMessageTexts(limit = 100) {
     return this.launches.filter((launch) => launch.action === 'message').reverse().slice(0, limit).map((launch) => launch.options?.text).filter((text) => typeof text === 'string');
   }
+  async setLaunchBranch(id, branch) {
+    const launch = await this.getLaunch(id);
+    launch.options = { ...launch.options, branch };
+  }
   async finishLaunch(id, { ok, message, url, output = null }) {
     Object.assign(await this.getLaunch(id), { status: ok ? 'done' : 'failed', message, result_url: url ?? null, output });
     return this.getLaunch(id);
