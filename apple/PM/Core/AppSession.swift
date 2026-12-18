@@ -155,6 +155,8 @@ final class AppSession {
     private(set) var updateStatus = UpdateStatus.current
     /// Whether this build is the newest release (from the pulse; `.unknown` for a development build or a server that does not say).
     private(set) var buildStatus = BuildStatus.unknown
+    /// The server only reads from the sources: a change in pm is kept, but never sent to GitHub, ClickUp, Linear or Google.
+    private(set) var sourcesReadOnly = false
     /// Who is signed in, when the server said.
     private(set) var email: String? = UserDefaults.standard.string(forKey: "signedInEmail")
     var banner: Banner?
@@ -305,6 +307,7 @@ final class AppSession {
             banner = Banner(kind: pulse.updateStatus == .required ? .failure : .progress, text: message)
         }
         updateStatus = pulse.updateStatus
+        sourcesReadOnly = pulse.sourcesReadOnly ?? false
         // The test build is never offered an update: installing one would replace the live app, not this one.
         buildStatus = AppEnvironment.isTest ? .unknown : BuildStatus.of(running: BuildStatus.running, latest: pulse.latestRelease)
         if buildStatus.installable != nil && !updateRepoLoaded { Task { await loadUpdateRepo() } }

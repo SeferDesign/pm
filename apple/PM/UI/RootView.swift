@@ -249,6 +249,7 @@ private struct Sidebar: View {
             #endif
             SyncStatusButton().padding(.horizontal, 8)
             UpdateAvailableButton().padding(.horizontal, 8)
+            ReadOnlyLine().padding(.horizontal, 8)
 
             // Only said when something is wrong: nothing shows while the API is reachable and pm agent is online (or before the first read).
             if session.overviewError != nil || (session.overview != nil && !session.agentOnline) {
@@ -404,6 +405,26 @@ struct BuildLabelLine: View {
         .help(AppEnvironment.isTest ? "This is the test build, on the local stack, not your live pm. \(BuildStatus.runningLabel)" : BuildStatus.runningLabel)
         .padding(.horizontal, 6).padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Said when the server only reads from the sources (the local stack does by default): a change here stays in pm and is never sent to
+/// GitHub, ClickUp, Linear or Google, so someone trying things out with real accounts knows nothing there is touched.
+struct ReadOnlyLine: View {
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        if session.sourcesReadOnly {
+            HStack(spacing: 6) {
+                Lucide("lock", size: 10 * Theme.scale).frame(width: 7 * Theme.scale)
+                Text("Read-only sources").font(Theme.tiny)
+                Spacer()
+            }
+            .foregroundStyle(Theme.tertiary)
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .help("This server reads from GitHub, ClickUp, Linear and Google but changes nothing there.")
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 

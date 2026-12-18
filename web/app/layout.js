@@ -34,7 +34,7 @@ export default async function RootLayout({ children }) {
       <body>
         <LocaleProvider locale={locale}>
           <TaskPreviewProvider preview={preferences.data?.task_preview}>
-            <AppShell version={process.env.APP_VERSION || 'dev'} user={session.data?.user ?? null} brand={brand()} foldedSections={preferences.data?.collapsed_sections ?? []} attentionCount={attentionCount}>{children}</AppShell>
+            <AppShell version={process.env.APP_VERSION || 'dev'} readOnly={['1', 'true'].includes(process.env.SOURCES_READ_ONLY || '')} user={session.data?.user ?? null} brand={brand()} foldedSections={preferences.data?.collapsed_sections ?? []} attentionCount={attentionCount}>{children}</AppShell>
           </TaskPreviewProvider>
         </LocaleProvider>
         <Toaster />

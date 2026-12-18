@@ -356,7 +356,7 @@ make run TEST_ENV=1               # the Debug build of PM Test
 make install-simulator TEST_ENV=1 # the same in the iOS Simulator, which reaches the Mac's 127.0.0.1
 ```
 
-Things to know: the local stack is the regular one, so it has whatever accounts you connected there (a test build can change tasks at their sources just as the local web app can);
+Things to know: the local stack is the regular one, so it has whatever accounts you connected there, but it is **read-only** toward them by default (`SOURCES_READ_ONLY`, see the [README](../README.md)): a test build can read and sync them, and what it changes in pm stays in pm, never sent to GitHub, ClickUp, Linear or Google. The sidebar says *Read-only sources* (`/v1/pulse` carries `sources_read_only`);
 both apps register the `seferpm://` scheme and the global shortcut, so with both open a link or the shortcut goes to whichever macOS picks; `pm agent` on this
 Mac serves the server `pm login` named, so the local stack may show *pm agent offline*. The iPhone is not covered: it cannot reach the Mac's `127.0.0.1`.
 

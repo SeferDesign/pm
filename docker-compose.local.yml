@@ -78,6 +78,9 @@ services:
       BIZ_WEB_URL: ${BIZ_WEB_URL:-}
       BIZ_INTERNAL_URL: ${BIZ_INTERNAL_URL:-}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
+      # The local stack only reads from GitHub, ClickUp, Linear, Jira, Bitbucket and Google: it never changes anything there (api/src/read-only.js).
+      # SOURCES_READ_ONLY=0 in .env lets it write.
+      SOURCES_READ_ONLY: ${SOURCES_READ_ONLY:-1}
       SYNC_INTERVAL_MINUTES: ${SYNC_INTERVAL_MINUTES:-10}
       SYNC_FALLBACK_MINUTES: ${SYNC_FALLBACK_MINUTES:-60}
       SYNC_VIEWING_MINUTES: ${SYNC_VIEWING_MINUTES:-2}
@@ -124,6 +127,8 @@ services:
       BRAND_LOGO: ${BRAND_LOGO:-}
       ALLOWED_DEV_ORIGINS: ${ALLOWED_DEV_ORIGINS:-}
       NEXT_PUBLIC_TIMEZONE: ${TZ}
+      # So the sidebar can say the API only reads from the sources (the API's own setting, same default).
+      SOURCES_READ_ONLY: ${SOURCES_READ_ONLY:-1}
       NEXT_TELEMETRY_DISABLED: '1'
     volumes:
       - ./web:/app/web

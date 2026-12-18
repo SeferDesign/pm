@@ -367,6 +367,9 @@ struct ModelTests {
         // A server that holds the question says so; an older one does not.
         #expect(pulse.longPoll == nil)
         #expect(try decoder.decode(Pulse.self, from: Data(#"{"version":"ab12.4","long_poll":true}"#.utf8)).longPoll == true)
+        // A server that only reads from the sources (the local stack) says so; one that writes, or an older one, says nothing.
+        #expect(pulse.sourcesReadOnly == nil)
+        #expect(try decoder.decode(Pulse.self, from: Data(#"{"version":"ab12.4","sources_read_only":true}"#.utf8)).sourcesReadOnly == true)
     }
 
     @Test func syncStatusSaysWhetherTheMacCopyIsInStepWaitingFailingOrNotKept() throws {

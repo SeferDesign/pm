@@ -1,3 +1,4 @@
+import './read-only-install.js';
 import { createApp } from './app.js';
 import { initializeSchema } from './db/schema.js';
 import { MySqlStore } from './db/store.js';
