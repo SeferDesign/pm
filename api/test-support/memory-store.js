@@ -136,7 +136,7 @@ export class MemoryStore {
       thread_dirty: leftBehind?.work_dirty || null, thread_unpushed: leftBehind?.work_unpushed || null,
       pr_status: prStatus({ ...task, pr_count: prs.length, lpr_pr_checks: prs.at(-1)?.pr_checks, lpr_pr_review: prs.at(-1)?.pr_review, lpr_pr_mergeable: prs.at(-1)?.pr_mergeable, lpr_pr_threads: prs.at(-1)?.pr_threads, lpr_pr_head_ref: prs.at(-1)?.pr_head_ref }),
       planned_for: task.planned_for ?? null, completed_at: task.completed_at ?? null, vanished: Boolean(task.vanished),
-      hold: holdOf(task), hold_note: task.hold_note ?? null, hold_since: task.hold_since ?? null, follow_up_on: task.follow_up_on ?? null, snoozed: Boolean(task.snoozed),
+      hold: holdOf(task), hold_note: task.hold_note ?? null, hold_since: task.hold_since ?? null, follow_up_on: task.follow_up_on ?? null, snoozed: Boolean(task.snoozed), snoozed_until: task.snoozed_until ?? null,
       children_done: task.children_total ? task.children_done ?? 0 : null, children_total: task.children_total || null,
       author: task.author ?? null, comment_count: task.comment_count ?? null, last_comment_at: task.last_comment_at ?? null, last_comment_by: task.last_comment_by ?? null,
       last_comment_mine: task.last_comment_at ? Boolean(task.last_comment_mine) : false, new_reply: newReply(task)
@@ -411,6 +411,33 @@ export class MemoryStore {
     this.wrapUps = this.wrapUps.filter((item) => item.task_id !== Number(taskId));
     this.wrapUps.push({ task_id: Number(taskId), status, outcome_note, client_update, client_note_id, pr_urls, created_at: this.clock() });
     return this.getWrapUp(taskId);
+  }
+  async linkTaskEmail(taskId, { accountId, threadId, subject = '', fromName = null, fromEmail = null, people = [] }) {
+    this.taskEmails ||= [];
+    let row = this.taskEmails.find((item) => item.task_id === Number(taskId) && item.account_id === Number(accountId) && item.thread_id === threadId);
+    if (!row) { row = { id: this.taskEmails.length + 1, task_id: Number(taskId), account_id: Number(accountId), thread_id: threadId, created_at: this.clock() }; this.taskEmails.push(row); }
+    Object.assign(row, { subject: String(subject).slice(0, 500), from_name: fromName, from_email: fromEmail, people });
+    return { ...row };
+  }
+  async unlinkTaskEmail(taskId, accountId, threadId) {
+    const before = (this.taskEmails || []).length;
+    this.taskEmails = (this.taskEmails || []).filter((item) => !(item.task_id === Number(taskId) && item.account_id === Number(accountId) && item.thread_id === threadId));
+    return this.taskEmails.length < before;
+  }
+  async listTaskEmails(taskId) {
+    return (this.taskEmails || []).filter((item) => item.task_id === Number(taskId)).map((item) => ({ ...item })).reverse();
+  }
+  async listEmailTasks(accountId, threadId) {
+    return (this.taskEmails || []).filter((item) => item.account_id === Number(accountId) && item.thread_id === threadId).flatMap((item) => {
+      const task = this.tasks.find((candidate) => candidate.id === item.task_id);
+      return task ? [{ task_id: task.id, title: task.title, state: task.state, client_id: task.client_id }] : [];
+    });
+  }
+  async listEmailClientHistory() {
+    return (this.taskEmails || []).flatMap((item) => {
+      const task = this.tasks.find((candidate) => candidate.id === item.task_id);
+      return task ? [{ client_id: task.client_id, people: item.people || [] }] : [];
+    });
   }
   async listDependents(task) {
     if (!task.external_id) return [];

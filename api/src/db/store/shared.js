@@ -172,6 +172,7 @@ export function presentTask(row) {
     hold_since: isoTime(row.hold_since),
     follow_up_on: row.follow_up_on ? String(row.follow_up_on).slice(0, 10) : null,
     snoozed: Boolean(row.snoozed),
+    snoozed_until: isoTime(row.snoozed_until),
     estimate_minutes: row.estimate_minutes ?? null,
     source_estimate_minutes: row.source_estimate_minutes ?? null,
     planned_for: row.planned_for ? String(row.planned_for).slice(0, 10) : null,

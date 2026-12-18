@@ -19,8 +19,27 @@ enum SnoozeDays {
     static var nextWeek: String { Day.adding(7, to: Day.monday(of: Day.today())) }
 }
 
-/// Snooze for a task's menu (the row's right-click or long-press menu and its page's More menu): tomorrow, next week, a day you pick, and
-/// wake now when it is snoozed. A closed task cannot be snoozed.
+/// The choices every snooze menu offers (SDC-255): in an hour, later today, this evening, tomorrow morning, this weekend, next week, a date and time to pick,
+/// and Wake now when it is asleep. Put it inside a `Menu`.
+struct SnoozeMenuItems: View {
+    var choose: (SnoozeChoice) -> Void
+    var pick: () -> Void
+    var wake: (() -> Void)?
+
+    var body: some View {
+        let now = Date.now
+        Section {
+            ForEach(SnoozeChoice.choices(now: now)) { choice in
+                Button("\(choice.title) · \(choice.note(now: now))", icon: choice.icon) { choose(choice) }
+            }
+            Button("Pick a date and time…", icon: "calendar-clock", action: pick)
+        }
+        if let wake { Section { Button("Wake now", icon: "sun", action: wake) } }
+    }
+}
+
+/// Snooze for a task's menu (the row's right-click or long-press menu and its page's More menu): the times above, and wake now when it is snoozed. A closed
+/// task cannot be snoozed.
 struct SnoozeMenu: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
@@ -28,51 +47,62 @@ struct SnoozeMenu: View {
     var body: some View {
         if !task.isDone {
             Menu {
-                Section {
-                    Button("Tomorrow", icon: "sunrise") { Task { await session.snooze(task, until: SnoozeDays.tomorrow) } }
-                    Button("Next week", icon: "calendar-days") { Task { await session.snooze(task, until: SnoozeDays.nextWeek) } }
-                    Button("Pick a day…", icon: "calendar-clock") { session.snoozeTask = task }
-                }
-                if task.isSnoozed { Section { Button("Wake now", icon: "sun") { Task { await session.snooze(task, until: nil) } } } }
+                SnoozeMenuItems(choose: { choice in Task { await session.snooze(task, to: choice) } }, pick: { session.snoozeTask = task },
+                                wake: task.isSnoozed ? { Task { await session.snooze(task, until: nil) } } : nil)
             } label: { Label("Snooze", menuIcon: "moon") }
         }
     }
 }
 
-/// The day to snooze a task until, and the reminder that only pm knows.
-struct SnoozeView: View {
-    @Environment(AppSession.self) private var session
-    var task: PMTask
-    @State private var day: Date
+/// The date and time to snooze until, when none of the choices is it, and the reminder that only pm knows. `pick` runs with the chosen moment.
+struct SnoozeTimeSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var subject: String
+    var note: String
+    var pick: (SnoozeChoice) -> Void
+    @State private var moment: Date
 
-    init(task: PMTask) {
-        self.task = task
-        _day = State(initialValue: task.followUpOn.flatMap(Day.date) ?? Day.date(SnoozeDays.tomorrow) ?? .now)
+    init(subject: String, note: String, current: String? = nil, pick: @escaping (SnoozeChoice) -> Void) {
+        self.subject = subject
+        self.note = note
+        self.pick = pick
+        let tomorrow = SnoozeChoice.choices().first { $0.key == "tomorrow" }?.at ?? .now.addingTimeInterval(86400)
+        let kept = current.flatMap(ISO8601DateFormatter.moment).flatMap { $0 > .now ? $0 : nil }
+        _moment = State(initialValue: kept ?? tomorrow)
     }
-
-    private func close() { session.snoozeTask = nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Snooze until").font(Theme.heading)
-            Text(task.title).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(2)
-            DatePicker("Snooze until", selection: $day, in: (Day.date(SnoozeDays.tomorrow) ?? .now)..., displayedComponents: .date)
-                .datePickerStyle(.compact)
-            Text("It leaves Today, your plans and Needs Me until \(Day.label(Day.string(day))), and stays in your lists, dimmed. Only in pm: nothing changes in \(task.sourceName).")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
+            Text(subject).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(2)
+            DatePicker("Snooze until", selection: $moment, in: Date.now..., displayedComponents: [.date, .hourAndMinute]).datePickerStyle(.compact)
+            Text(note).font(Theme.small).foregroundStyle(Theme.secondary)
             HStack {
                 Spacer()
-                Button("Cancel") { close() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Snooze") {
-                    let chosen = Day.string(day)
-                    close()
-                    Task { await session.snooze(task, until: chosen) }
+                    let chosen = SnoozeChoice(key: "pick", title: "", icon: "moon", at: moment)
+                    dismiss()
+                    pick(chosen)
                 }.keyboardShortcut(.defaultAction).buttonStyle(.prominent)
             }
         }
         .padding(18)
         .frame(minWidth: 320, idealWidth: 360)
         .presentationDetents([.medium])
+    }
+}
+
+/// The date and time to snooze a task until.
+struct SnoozeView: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
+
+    var body: some View {
+        SnoozeTimeSheet(subject: task.title, note: "It leaves Today, your plans and Needs Me until then, and stays in your lists, dimmed. Only in pm: nothing changes in \(task.sourceName).", current: task.snoozedUntil) { choice in
+            session.snoozeTask = nil
+            Task { await session.snooze(task, to: choice) }
+        }
     }
 }
 

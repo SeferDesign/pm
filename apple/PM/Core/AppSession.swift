@@ -390,8 +390,8 @@ final class AppSession {
         }
     }
 
-    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, priority: String? = nil, title: String? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false, snooze: String?? = nil, estimateMinutes: Int?? = nil) async -> PMTask? {
-        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, priority: priority, title: title, body: body, project: project, parent: parent, waitingOn: waitingOn, followUpOn: followUpOn, waitAgain: waitAgain, snooze: snooze, estimateMinutes: estimateMinutes)
+    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, priority: String? = nil, title: String? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false, snooze: String?? = nil, snoozeAt: String? = nil, estimateMinutes: Int?? = nil) async -> PMTask? {
+        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, priority: priority, title: title, body: body, project: project, parent: parent, waitingOn: waitingOn, followUpOn: followUpOn, waitAgain: waitAgain, snooze: snooze, snoozeAt: snoozeAt, estimateMinutes: estimateMinutes)
         do {
             let updated: PMTask = try await client().send("PATCH", "/tasks/\(task.id)", body: payload)
             didChangeData()
@@ -427,11 +427,16 @@ final class AppSession {
         await waitAgain(task, until: Day.adding(days, to: Day.today()))
     }
 
-    /// Sets the task aside until `day` (nil wakes it now). pm only: nothing changes at the source, and the banner says so.
-    @discardableResult func snooze(_ task: PMTask, until day: String?) async -> Bool {
-        guard await update(task, snooze: .some(day)) != nil else { return false }
-        if let day { show(.success, "Snoozed until \(Day.short(day)). Only in pm: nothing changed in \(task.sourceName).") } else { show(.success, "Woke \(task.title)") }
+    /// Sets the task aside until `day`, or the moment `at` on it (nil wakes it now). pm only: nothing changes at the source, and the banner says so.
+    @discardableResult func snooze(_ task: PMTask, until day: String?, at moment: String? = nil) async -> Bool {
+        guard await update(task, snooze: .some(day), snoozeAt: moment) != nil else { return false }
+        if let day { show(.success, "Snoozed until \(SnoozeChoice.text(day: day, moment: moment)). Only in pm: nothing changed in \(task.sourceName).") } else { show(.success, "Woke \(task.title)") }
         return true
+    }
+
+    /// Snoozes until a time offered by the menus (`SnoozeChoice`), or a moment you picked.
+    @discardableResult func snooze(_ task: PMTask, to choice: SnoozeChoice) async -> Bool {
+        await snooze(task, until: choice.day, at: choice.moment)
     }
 
     /// Says you have seen that someone assigned this task to you: it stops being listed as new.
@@ -465,9 +470,10 @@ final class AppSession {
     nonisolated static let holdStatuses = ["waiting", "in_review"]
 
     /// The JSON a task change sends: only what is being changed, with `.some(nil)` sent as null.
-    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, priority: String? = nil, title: String? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false, snooze: String?? = nil, estimateMinutes: Int?? = nil) -> [String: JSONValue] {
+    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, priority: String? = nil, title: String? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false, snooze: String?? = nil, snoozeAt: String? = nil, estimateMinutes: Int?? = nil) -> [String: JSONValue] {
         var payload: [String: JSONValue] = [:]
         if let snooze { payload["snooze"] = snooze.map(JSONValue.string) ?? .null }
+        if let snoozeAt, snooze != nil { payload["snooze_at"] = .string(snoozeAt) }
         if waitAgain { payload["wait_again"] = .bool(true) }
         if let waitingOn { payload["waiting_on"] = waitingOn.map(JSONValue.string) ?? .null }
         if let followUpOn { payload["follow_up_on"] = followUpOn.map(JSONValue.string) ?? .null }

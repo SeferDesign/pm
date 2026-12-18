@@ -1,6 +1,7 @@
 // What is worth telling someone. These are plain functions from what pm knows to the notifications to record, so every client
 // shows the same ones and a test can say exactly what is notable. Recording (and not recording twice) is the store's job.
 
+import { snoozeEnded } from '../holds.js';
 import { hours } from '../retainer.js';
 
 const clip = (text, length) => (String(text).length > length ? `${String(text).slice(0, length - 1)}…` : String(text));
@@ -71,8 +72,8 @@ export function overdueTasks(tasks, today, { assignedOnly = new Set() } = {}) {
 }
 
 /** The waiting tasks whose follow-up day has come (today or before), oldest first. */
-export function followUpTasks(tasks, today) {
-  return tasks.filter((task) => task.state !== 'done' && !task.vanished && task.hold === 'waiting' && task.follow_up_on && task.follow_up_on <= today)
+export function followUpTasks(tasks, today, now = Date.now()) {
+  return tasks.filter((task) => task.state !== 'done' && !task.vanished && task.hold === 'waiting' && task.follow_up_on && task.follow_up_on <= today && (!task.snoozed || snoozeEnded(task, today, now)))
     .sort((a, b) => a.follow_up_on.localeCompare(b.follow_up_on) || a.id - b.id);
 }
 
@@ -81,7 +82,7 @@ export function followUpNotification(task) {
   // A snooze that has ended says so, in its own words (and counts under Overdue in the settings, as a follow-up does).
   if (task.snoozed) {
     return {
-      kind: 'overdue', key: `follow_up:${task.id}:${task.follow_up_on}`, task_id: task.id, client_id: task.client_id ?? null, project_id: task.project_id ?? null, url: taskUrl(task.id),
+      kind: 'overdue', key: `follow_up:${task.id}:${task.snoozed_until || task.follow_up_on}`, task_id: task.id, client_id: task.client_id ?? null, project_id: task.project_id ?? null, url: taskUrl(task.id),
       title: `Snooze ended: ${clip(task.title, 170)}`, body: [whereOf(task), `snoozed until ${dayLabel(task.follow_up_on)}`].filter(Boolean).join(' · ')
     };
   }

@@ -78,7 +78,17 @@ nonisolated enum BulkRules {
             return grouped(tasks) { $0.plannedFor }.map { body($0.1, .plan, "planned_for", $0.0.map(JSONValue.string) ?? .null) }
         case .snooze:
             let restorable = tasks.filter { $0.isSnoozed || $0.hold == nil }
-            return grouped(restorable) { $0.isSnoozed ? $0.followUpOn : nil }.map { body($0.1, .snooze, "snooze", $0.0.map(JSONValue.string) ?? .null) }
+            // One that was asleep until a time goes back to that time, if it has not passed.
+            func back(_ task: PMTask) -> [String]? {
+                guard task.isSnoozed, let day = task.followUpOn else { return nil }
+                let moment = task.snoozedUntil.flatMap { ISO8601DateFormatter.moment($0).map { $0 > .now } == true ? $0 : nil }
+                return [day] + (moment.map { [$0] } ?? [])
+            }
+            return grouped(restorable, by: back).map { group in
+                var fields = body(group.1, .snooze, "snooze", group.0?.first.map(JSONValue.string) ?? .null)
+                if let moment = group.0?.dropFirst().first { fields["snooze_at"] = .string(moment) }
+                return fields
+            }
         case .focus:
             return grouped(tasks) { $0.focus }.map { body($0.1, .focus, "focus", .bool($0.0)) }
         case .done:

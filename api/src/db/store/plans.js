@@ -170,8 +170,9 @@ export const plansMethods = {
   },
 
   async updateTask(id, input) {
-    const fields = pick(input, ['focus', 'status', 'state', 'planned_for', 'due_date', 'priority', 'estimate_minutes', 'title', 'body', 'hold', 'hold_status', 'hold_note', 'hold_since', 'follow_up_on', 'snoozed', 'open_pr_override', 'auto_merge_override']);
+    const fields = pick(input, ['focus', 'status', 'state', 'planned_for', 'due_date', 'priority', 'estimate_minutes', 'title', 'body', 'hold', 'hold_status', 'hold_note', 'hold_since', 'follow_up_on', 'snoozed', 'snoozed_until', 'open_pr_override', 'auto_merge_override']);
     if (fields.hold_since) fields.hold_since = sqlTime(new Date(fields.hold_since));
+    if (fields.snoozed_until) fields.snoozed_until = sqlTime(new Date(fields.snoozed_until));
     // Finishing a task here counts as finishing it now (the next sync would not know when).
     if (fields.state === 'done') fields.completed_at = sqlTime();
     else if (fields.state) fields.completed_at = null;

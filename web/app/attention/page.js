@@ -5,7 +5,7 @@ import { today } from '../../lib/format.js';
 import AssignedToYou from '../../components/AssignedToYou.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
 import DecisionMode from '../../components/DecisionMode.js';
-import EmailList from '../../components/EmailList.js';
+import EmailList, { SnoozedEmails } from '../../components/EmailList.js';
 import { SelectButton, SelectionBar, TaskSelection } from '../../components/BulkBar.js';
 import EmailToggle from '../../components/EmailToggle.js';
 import Notice from '../../components/Notice.js';
@@ -26,7 +26,7 @@ const notes = {
   pull_requests: 'Failing checks, changes requested, open comments or a merge conflict.',
   reviews: 'Pull requests someone asked you to review.',
   mentions: 'Someone @-mentioned you on GitHub, Linear or ClickUp.',
-  email: 'In your Gmail inbox. Read from Gmail when this page loads and never saved: archive or reply here and it is done there.',
+  email: 'In your Gmail inbox. Read from Gmail when this page loads and never saved: archive or reply here and it is done there. Snooze is only in pm, and the email stays in Gmail.',
   replies: 'You were waiting on someone, and they have answered.',
   assigned: 'Someone put these on your list.',
   wrap_up: 'Their pull request merged. Record what shipped and tell the client.',
@@ -54,6 +54,7 @@ export default async function AttentionPage({ searchParams }) {
         <div className="ml-auto"><EmailToggle accounts={preferences?.google_accounts || []} /></div>
       </div>
       {data.email_notice ? <p className="text-sm text-muted-foreground">Email: {data.email_notice}. <Link href="/connections/accounts" className="underline underline-offset-4">Accounts</Link></p> : null}
+      <SnoozedEmails emails={data.email_snoozed || []} />
       {data.sections.length ? data.sections.map((section) => (
         <CollapsibleSection key={section.key} id={`attention.${section.key}`} title={section.title} note={`${section.items.length} · ${notes[section.key]}`}
           titleClassName={['agents', 'pull_requests', 'overdue'].includes(section.key) ? 'text-danger' : undefined}>

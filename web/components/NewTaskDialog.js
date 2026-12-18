@@ -43,11 +43,12 @@ function lastChoice() {
  * project (see lib/agent-types.js); the arrow at its end has the others.
  * With a `parent` ({ id, title, source }) it makes a subtask of that task instead: it goes where the parent is (its project, and
  * its repository, list or team), so there is no client, project or place to choose.
- * `initial` ({ title, body }) starts the title and description with a comment's text each time the dialog opens.
+ * `initial` ({ title, body }) starts the title and description with a comment's text each time the dialog opens. From an email (SDC-255) it also has the
+ * client it is probably for (`client`, a slug, with `hint` saying why) and `alternatives` ([{ slug, name, reason }]) to pick instead; `onCreated(task)` runs once the task is made.
  * A form closed without making the task is remembered (SDC-251, lib/task-draft.js): the next plain New task opens with the title, description
  * and options as they were left, unless it was closed with the Cancel button, which throws it away. A form started from a comment's text, and a subtask's, start from scratch and leave the draft alone.
  */
-export default function NewTaskDialog({ client = null, project = null, parent = null, initial = null, size = 'sm', variant = 'outline', label = parent ? 'Add subtask' : 'New Task', open: controlledOpen, onOpenChange }) {
+export default function NewTaskDialog({ client = null, project = null, parent = null, initial = null, onCreated, size = 'sm', variant = 'outline', label = parent ? 'Add subtask' : 'New Task', open: controlledOpen, onOpenChange }) {
   const router = useRouter();
   const fixedClient = client?.slug || null;
   const fixedProject = project?.id ?? null;
@@ -134,17 +135,19 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       const draft = draftRef.current;
       const last = draft && !fixedClient && !fixedProject ? { ...lastChoice(), client: draft.client, project: draft.project } : lastChoice();
       const own = fixedProject ? projectList.find((item) => item.id === fixedProject) : null;
-      const wantedClient = own?.client_slug || fixedClient || last.client;
+      const suggested = initial?.client && usable.some((item) => item.client_slug === initial.client) ? initial.client : null;
+      const pinned = fixedClient || suggested;
+      const wantedClient = own?.client_slug || pinned || last.client;
       const picked = usable.some((item) => item.client_slug === wantedClient) ? wantedClient : '';
       setClientSlug(picked);
       const options = usable.filter((item) => item.client_slug === picked);
-      const wantedProject = own?.id ?? (fixedClient && fixedClient !== last.client ? null : last.project);
+      const wantedProject = own?.id ?? (pinned && pinned !== last.client ? null : last.project);
       setProjectId(String(options.find((item) => item.id === wantedProject)?.id ?? (options.length === 1 ? options[0].id : '')));
       setProblem(null);
       setLoaded(true);
     }).catch((failure) => live && setProblem(failure.message));
     return () => { live = false; };
-  }, [open, parent, fixedClient, fixedProject]);
+  }, [open, parent, fixedClient, fixedProject, initial?.client]);
 
   const clientColor = useMemo(() => Object.fromEntries(clients.map((item) => [item.slug, item.color])), [clients]);
   const chosenDestination = destinations?.find((item) => keyOf(item) === destination) || null;
@@ -255,6 +258,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
         } catch { /* remembering is a convenience */ }
       }
       if (!parent && !initial) clearDraft(window.localStorage);
+      await onCreated?.(made);
       // Long enough to reach for the button.
       toast.success(made.message || 'Task created', { duration: 8000, action: { label: 'Open', onClick: () => router.push(`/tasks/${made.id}`) } });
       setOpen(false);
@@ -322,6 +326,14 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                   ) : null}
                 </>}
               </div>
+              {initial?.hint || initial?.alternatives?.length ? (
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                  {initial.hint && clientSlug === initial.client ? <span>Client: {String(initial.hint).replace(/\.$/, '')}.</span> : null}
+                  {(initial.alternatives || []).filter((item) => item.slug !== clientSlug && clients.some((candidate) => candidate.slug === item.slug)).map((item) => (
+                    <button key={item.slug} type="button" className="underline underline-offset-2 hover:text-foreground" title={item.reason} onClick={() => chooseClient(item.slug)}>Use {item.name}</button>
+                  ))}
+                </p>
+              ) : null}
               <Input value={title} onChange={(event) => setTitle(event.target.value)} autoFocus required maxLength={500} aria-label="Title" placeholder="Task title"
                 className="h-auto border-0 px-1 py-0 text-lg font-medium shadow-none focus-visible:ring-0" />
               {/* Marks where the description starts (it has no box of its own). */}

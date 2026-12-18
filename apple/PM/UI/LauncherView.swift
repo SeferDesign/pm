@@ -36,7 +36,7 @@ struct LauncherItem: Identifiable, Hashable {
         /// Starts "Snooze which task?": the launcher lists tasks to choose from, then Tomorrow and Next week.
         case snoozePick
         /// Sets the task aside until a day (nil wakes it), pm only.
-        case snoozeUntil(PMTask, String?)
+        case snoozeUntil(PMTask, SnoozeChoice?)
         /// The Tasks page, on a saved view's filters and sort.
         case openView(SavedTaskView)
         /// Wrap Up for a task whose pull request merged (its outcome, a line for the client).
@@ -297,7 +297,7 @@ final class LauncherModel {
         if session.attention.count > 0 {
             list.append(line("decide", "Commands", "Decide What Needs Me", "Go through Needs Me one item at a time: done, snooze, chat, skip", icon: "layers", tint: Theme.accent, keywords: "decision mode needs me attention triage inbox snooze done", .decide))
         }
-        list.append(line("snooze", "Commands", "Snooze…", "Set a task aside until tomorrow, next week or a day. Only in pm", icon: "moon", keywords: "snooze later postpone defer hide wake remind", .snoozePick))
+        list.append(line("snooze", "Commands", "Snooze…", "Set a task aside for an hour, until this evening, tomorrow or next week. Only in pm", icon: "moon", keywords: "snooze later postpone defer hide wake remind", .snoozePick))
         list.append(line("retainers", "Commands", "Retainers", "Each client's hours used this period and its pace, on the Clients page", icon: "timer", keywords: "retainer hours pace biz budget overrun clients time", .goTo(.clients)))
         list.append(line("sync", "Commands", "Sync All Sources", icon: "refresh-cw", keywords: "refresh update github clickup linear jira bitbucket", .sync))
         #if os(macOS)
@@ -492,11 +492,11 @@ final class LauncherModel {
             }
             return pool.filter { !$0.isDone && $0.kind != "pr" && seen.insert($0.id).inserted }.prefix(12).map { taskItem($0, section: "Snooze which task?") }
         case .when(let task):
-            func line(_ id: String, _ title: String, _ subtitle: String, _ icon: String, _ day: String?) -> LauncherItem {
-                LauncherItem(id: "snooze-\(id)", section: "Snooze until…", title: title, subtitle: subtitle, icon: icon, kind: .command(.snoozeUntil(task, day)))
+            func line(_ id: String, _ title: String, _ subtitle: String, _ icon: String, _ choice: SnoozeChoice?) -> LauncherItem {
+                LauncherItem(id: "snooze-\(id)", section: "Snooze until…", title: title, subtitle: subtitle, icon: icon, kind: .command(.snoozeUntil(task, choice)))
             }
-            var list = [line("tomorrow", "Tomorrow", Day.label(SnoozeDays.tomorrow), "sunrise", SnoozeDays.tomorrow),
-                        line("week", "Next week", Day.label(SnoozeDays.nextWeek), "calendar-days", SnoozeDays.nextWeek)]
+            let now = Date.now
+            var list = SnoozeChoice.choices(now: now).map { line($0.key, $0.title, $0.note(now: now), $0.icon, $0) }
             if task.isSnoozed { list.append(line("wake", "Wake now", "Back on your lists at once", "sun", nil)) }
             return list
         }
@@ -717,9 +717,9 @@ final class LauncherModel {
             query = ""
             rebuild()
             selection = items.first?.id
-        case .snoozeUntil(let task, let day):
+        case .snoozeUntil(let task, let choice):
             close()
-            await session.snooze(task, until: day)
+            await session.snooze(task, until: choice?.day, at: choice?.moment)
         }
     }
 }

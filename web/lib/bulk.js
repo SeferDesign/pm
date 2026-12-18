@@ -55,7 +55,12 @@ export function undoBatches(action, tasks) {
   if (action === 'plan') return grouped(tasks, (task) => task.planned_for ?? null).map(([planned_for, ids]) => ({ ids, action: 'plan', planned_for }));
   if (action === 'snooze') {
     const restorable = tasks.filter((task) => task.snoozed || !task.hold);
-    return grouped(restorable, (task) => (task.snoozed ? task.follow_up_on : null)).map(([snooze, ids]) => ({ ids, action: 'snooze', snooze }));
+    // One that was asleep until a time goes back to that time, if it has not passed.
+    const back = (task) => (task.snoozed ? `${task.follow_up_on}|${task.snoozed_until && Date.parse(task.snoozed_until) > Date.now() ? task.snoozed_until : ''}` : '');
+    return grouped(restorable, back).map(([key, ids]) => {
+      const [snooze, at] = key ? key.split('|') : [null, ''];
+      return { ids, action: 'snooze', snooze, ...(at && { snooze_at: at }) };
+    });
   }
   if (action === 'focus') return grouped(tasks, (task) => Boolean(task.focus)).map(([focus, ids]) => ({ ids, action: 'focus', focus }));
   if (action === 'done') return grouped(tasks, statusBefore).map(([status, ids]) => ({ ids, action: 'status', status }));

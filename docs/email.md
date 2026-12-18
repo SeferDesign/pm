@@ -20,17 +20,38 @@ lists your Google accounts with each one's email on or off, and reads **Email In
 - By default the search is the Primary tab (the inbox minus the Promotions, Social, Updates, Forums and Purchases tabs, which also works when your inbox has no tabs), so promotions and notifications do not bury your tasks.
   `PATCH /v1/preferences {"email_query": "is:unread"}` changes it; an empty value goes back to the default.
 - Click a row to read the conversation (as plain text: nothing from an email is shown as HTML, so tracking pixels never load) and
-  reply. **Reply** goes in the same conversation; **Reply all** adds everyone else; **Archive after sending** (on by default) takes it out of the
+  reply. The window and Decide's email card say who each message is **From**, who it went **To**, who was copied (**Cc**) and when it was **Sent**
+  (its Date header; *received* is added when Gmail got it two minutes or more later), how many messages and who is in the conversation, and,
+  under the reply box, who the reply (or **Reply all**) will go to. Earlier messages are folded to a line (their sender, time and the start of
+  what they said); click one to open it. **Reply** goes in the same conversation; **Reply all** adds everyone else; **Archive after sending** (on by default) takes it out of the
   inbox, so it leaves Needs Me like a finished task. If they write back, it returns. **Archive** alone takes it out of the inbox (it
   stays in All Mail). **⌘↵** sends.
+- **Snooze** (SDC-255) sets a conversation aside for an hour, until this evening or tomorrow morning, or for a date and time you pick (the same choices as a task's snooze). Gmail's own snooze is not in its API, so this one
+  is pm's: the conversation stays in your Gmail inbox, and pm hides it from Needs Me until then, when it comes back marked *Snooze ended*. It
+  comes back sooner if someone writes in it, and archiving, deleting or answering it forgets the snooze. Snoozed email is listed, folded, under
+  the filter row (*N snoozed emails*), each with when it returns and a moon to change it or **Wake now**. A time is a moment (`at`, with `until`
+  its day where you are), so it needs no timezone on the server; a snooze made without one comes back when its day starts.
 - **Delete** moves the conversation to Gmail's Trash, where it can be restored for 30 days before Gmail empties it. pm never deletes mail for good (`gmail.modify` cannot).
-- **Decide** has an email card with **Reply**, **Archive** and **Delete**; Skip is the arrow as for any item.
+- **Decide** has an email card with **Reply**, **Archive**, **Delete** and **Snooze**; Skip is the arrow as for any item.
+- **Task** (SDC-255) in the window and on Decide's card makes a task from the email, or connects it to one that is there. **Create a task from this email…**
+  opens the New task form with the subject as the title (a `Re:` or `Fwd:` is dropped), a description that says who it is from, who it went to and was copied
+  on, when it was sent and how many messages are in it, the start of the latest message (quoted, never more than a few lines) and a link to the conversation at
+  Gmail, and **the client picked for you** with the reason under the title (*Biz lists dana@example.com for Harbor & Pine Co.*), other likely clients one tap
+  away. It looks, in this order, at: an address who is on the conversation has at a **Biz** client (its email, billing email and contacts), an address on an
+  earlier conversation connected to a task of a client, the **domain** of a Biz client's addresses, the domain of earlier connected conversations, and a client's **name**
+  in the sender's name or domain (`harborpine.example` and Harbor & Pine). Shared mail providers (gmail.com, outlook.com, …) never match by domain, and your own
+  address is ignored. Once the task is made the email is connected to it. **Connect to an existing task…** searches your tasks and picks one. The conversation
+  lists the tasks it is connected to (a chip opens the task, the cross disconnects it) and the task's page lists its **Emails**, each opening at Gmail.
+- The window is wide and tall (on the web up to 76rem by 92% of the height; on the Mac 900 by 740), the messages take the room there is, and the reply box is wide and short under them.
 - The Mac and iPhone launcher lists the newest few under *Email* (a tap opens Needs Me).
 
 ## Where it lives
 
-Nothing is saved in pm. A list is read from Gmail when Needs Me loads and kept in memory for a minute (so the sidebar's count does not ask
-Gmail again), and archiving or replying is done at Gmail. The only things pm keeps are your preferences: which Google accounts' email is on (`google_accounts`, with `include_email` true when any is) and `email_query`.
+No mail is saved in pm. A list is read from Gmail when Needs Me loads and kept in memory for a minute (so the sidebar's count does not ask
+Gmail again), and archiving or replying is done at Gmail. The only things pm keeps are your preferences (which Google accounts' email is on, `google_accounts`, with `include_email` true when any is, and `email_query`),
+and your snoozes: for each, the Google account, the conversation's id, the day it returns and when it was set (a setting of yours, `email_snoozes_user_<id>`,
+forgotten a month after its day), and the conversations you connect to a task (`task_emails`: the task, the Google account, the conversation's id, its subject, the sender's name and address and the addresses
+that were on it, which is what suggests a client next time; deleted with the task). Never the text of an email.
 
 ## Setup
 
@@ -50,4 +71,11 @@ Calendar, set the publishing status to **In production**: in *Testing* Google ex
 `GET /v1/attention` carries the section (`key: "email"`, items of `kind: "email"`) and `email_notice`, a sentence on why some mail is not shown.
 `GET /v1/email/:account/:thread` reads a conversation, `POST /v1/email/:account/:thread/archive` archives it and
 `POST /v1/email/:account/:thread/trash` moves it to Trash and
-`POST /v1/email/:account/:thread/reply {"body", "all", "archive"}` answers it. The `pm` CLI has none of this on purpose (it is not part of its core).
+`POST /v1/email/:account/:thread/reply {"body", "all", "archive"}` answers it and
+`POST /v1/email/:account/:thread/snooze {"until": "2026-12-20", "at": "2026-12-20T18:00:00-06:00"}` snoozes it (`at` is optional; `null` wakes it now). A conversation read carries `reply` and `reply_all` (`{ to, cc }`: who each would go to),
+each message `to`, `cc`, `sent_at` and `at`, and a row of the list `to`, `cc` and `sent_at` too. `GET /v1/attention` leaves a snoozed conversation out of the section and lists it as
+`email_snoozed` (each with `snoozed_until`); one whose snooze has ended is in the section with `woke: true`. The `pm` CLI has none of this on purpose (it is not part of its core).
+
+`GET /v1/email/:account/:thread/task` returns what a task made from the conversation starts with (`title`, `body`, and `client` `{ slug, name, color, reason, how }` with the other likely ones in `alternatives`),
+`POST /v1/email/:account/:thread/tasks {"task_id"}` connects it to a task and `DELETE /v1/email/:account/:thread/tasks/:task` disconnects it. A conversation read carries `tasks` (`{ id, title, state, client }`),
+and `GET /v1/tasks/:id` carries `emails`. The Biz clients are read through the Biz account and kept for ten minutes.

@@ -16,7 +16,10 @@ import { priorityLevel } from '../lib/task-facts.js';
 import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import { emailMeta } from './EmailList.js';
-import EmailThread, { archiveEmail, trashEmail } from './EmailThread.js';
+import EmailHeaders from './EmailHeaders.js';
+import EmailSnoozeMenu from './EmailSnoozeMenu.js';
+import EmailTaskMenu from './EmailTasks.js';
+import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThread.js';
 import LazyMarkdown from './LazyMarkdown.js';
 import SnoozeMenu from './SnoozeMenu.js';
 import { agentMarkOf } from './agentMark.js';
@@ -115,7 +118,7 @@ function TaskCard({ item, onDecided }) {
             <Button type="button" variant="outline" onClick={waitAgain}><Hourglass aria-hidden="true" /> Wait 3 days</Button>
           </>
         ) : null}
-        {closed ? null : <SnoozeMenu task={current} labeled onSnooze={(day) => act({ snooze: day })} />}
+        {closed ? null : <SnoozeMenu task={current} labeled onSnooze={(day, at) => act({ snooze: day, ...(at && { snooze_at: at }) })} />}
         {hasThread && current.thread_link ? (
           <Button asChild variant="outline"><a href={appLink(current.thread_link)} onClick={onDecided}><MessageSquare aria-hidden="true" /> Chat with the agent</a></Button>
         ) : closed ? null : (
@@ -199,6 +202,7 @@ function EmailCard({ item, onDecided }) {
       <div className="grid gap-2">
         <Reason><Mail className="size-3" aria-hidden="true" />{item.reason}</Reason>
         <p className="text-xl font-semibold leading-snug">{email.subject}</p>
+        <EmailHeaders message={email} />
         {email.snippet && !replying ? <p className="line-clamp-4 text-sm text-muted-foreground">{email.snippet}</p> : null}
         <div className="task-meta">{emailMeta(email).map((part) => <span key={part}>{part}</span>)}</div>
       </div>
@@ -207,6 +211,8 @@ function EmailCard({ item, onDecided }) {
         <Button type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button>
         <Button type="button" variant="outline" disabled={busy} onClick={async () => { setBusy(true); if (await archiveEmail(email)) onDecided(); else setBusy(false); }}><Archive aria-hidden="true" /> Archive</Button>
         <Button type="button" variant="outline" disabled={busy} title="Move to Trash: Gmail empties it after 30 days" onClick={async () => { setBusy(true); if (await trashEmail(email)) onDecided(); else setBusy(false); }}><Trash2 aria-hidden="true" /> Delete</Button>
+        <EmailTaskMenu email={email} size="default" disabled={busy} onLinked={() => {}} />
+        <EmailSnoozeMenu email={email} labeled size="default" disabled={busy} onSnooze={async (day, at) => { setBusy(true); if (await snoozeEmail(email, day, at)) onDecided(); else setBusy(false); }} />
       </div>
     </div>
   );
@@ -262,7 +268,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
     } else action.click();
   }
 
-  if (items.length < 2 && !open) return null;
+  if (!items.length && !open) return null;
   return (
     <>
       <Button type="button" size="sm" onClick={start}><Layers aria-hidden="true" /> Decide</Button>

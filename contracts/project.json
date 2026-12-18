@@ -71,6 +71,7 @@
       "hold_since": null,
       "follow_up_on": null,
       "snoozed": false,
+      "snoozed_until": null,
       "closes_key": null,
       "title": "Move DNS",
       "status": "open",

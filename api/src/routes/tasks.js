@@ -15,7 +15,7 @@ import { taskForLink } from '../task-links.js';
 import { wrapUpOnClose } from '../wrap-up.js';
 import { refreshOf, sourceNames } from '../sync.js';
 import { presentRun, statistics } from '../agent-runs.js';
-import { fail, text } from './inputs.js';
+import { fail, snoozeMoment, text } from './inputs.js';
 import { staleDaysSetting } from './settings.js';
 
 /** Who a task waits on: text up to 255 characters, null (or blank) for nobody; `keep` when it was not given. */
@@ -49,7 +49,7 @@ export function batchPatch(body) {
   };
   switch (body.action) {
     case 'plan': return { planned_for: day(body.planned_for, 'planned_for') };
-    case 'snooze': return { snooze: day(body.snooze, 'snooze') };
+    case 'snooze': return { snooze: day(body.snooze, 'snooze'), ...(body.snooze_at !== undefined && { snooze_at: body.snooze_at }) };
     case 'due': return { due_date: day(body.due_date, 'due_date') };
     case 'focus': return { focus: body.focus === undefined ? true : Boolean(body.focus) };
     case 'priority': return { priority: body.priority === undefined ? fail(400, `priority is required: ${priorityLevels.join(', ')}`) : body.priority };
@@ -175,10 +175,17 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     res.json({ ...statistics(runs, { days }), recent: runs.slice(0, 30) });
   });
 
+  // The emails a task was made from or connected to (SDC-255), with the Google account each is in (to open it at Gmail).
+  const emailsOf = async (task) => {
+    const emails = await store.listTaskEmails(task.id);
+    if (!emails.length) return emails;
+    const accounts = new Map((await store.listAccounts({ provider: 'google' })).map((account) => [Number(account.id), account.login]));
+    return emails.map((email) => ({ ...email, account_label: accounts.get(email.account_id) ?? null }));
+  };
   v1.get('/tasks/:id', async (req, res) => {
     const task = await findTask(req.params.id);
     // Also the pull requests that name this task, what the agent last saw of its threads, and how it was wrapped up once its pull request merged.
-    res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), wrap_up: await store.getWrapUp(task.id) });
+    res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), wrap_up: await store.getWrapUp(task.id), emails: await emailsOf(task) });
   });
   // Connects an agent thread that already exists (started in T3 Code, not by pm) to a task: `thread` is its id or its link. pm then follows it as
   // it does the ones it started: `pm agent` reads its state, its pull request and its screenshots, and a notification comes when it needs you.
@@ -279,15 +286,18 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
       if (estimate.error) fail(400, estimate.error);
       await store.updateTask(task.id, { estimate_minutes: estimate.minutes });
     }
-    // Snoozing sets a task aside until a day (YYYY-MM-DD), or wakes it now (null). pm's own: nothing is written at the source.
+    // Snoozing sets a task aside until a day (YYYY-MM-DD), or wakes it now (null). `snooze_at` (a moment, ISO 8601) makes it come back then, at a time of
+    // day, with `snooze` its day where the person is. pm's own: nothing is written at the source.
     if (body.snooze !== undefined) {
       if (body.snooze !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.snooze)) fail(400, 'snooze must be a day like 2026-12-31, or null to wake the task');
+      const at = snoozeMoment(body.snooze_at);
+      if (at && body.snooze === null) fail(400, 'snooze_at is for a snooze, not for waking a task');
       if (task.state === 'done') fail(409, 'A finished task cannot be snoozed');
       if (body.snooze === null) {
         if (!task.snoozed) fail(409, 'Only a snoozed task can be woken');
         await store.updateTask(task.id, clearedHold);
       } else {
-        await store.updateTask(task.id, { hold: 'waiting', hold_status: task.status, hold_note: null, hold_since: new Date().toISOString(), follow_up_on: body.snooze, snoozed: true });
+        await store.updateTask(task.id, { hold: 'waiting', hold_status: task.status, hold_note: null, hold_since: new Date().toISOString(), follow_up_on: body.snooze, snoozed: true, snoozed_until: at });
       }
     }
     const atSource = (write) => writeAtSource(task, write);
@@ -302,7 +312,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
         const kept = result.pmOnly ? {} : { status: String(result.status).slice(0, 64), state: stateForStatus.in_progress };
         const again = holdOf(task) === body.status && task.hold_since;
         await store.updateTask(task.id, {
-          ...kept, snoozed: false, hold: body.status, hold_status: result.pmOnly ? task.status : kept.status, hold_since: again ? task.hold_since : new Date().toISOString(),
+          ...kept, snoozed: false, snoozed_until: null, hold: body.status, hold_status: result.pmOnly ? task.status : kept.status, hold_since: again ? task.hold_since : new Date().toISOString(),
           hold_note: body.status === 'waiting' ? holdNote(body.waiting_on, task.hold_note) : null, follow_up_on: body.status === 'waiting' ? followUp(body.follow_up_on, task.follow_up_on) : null
         });
       } else {

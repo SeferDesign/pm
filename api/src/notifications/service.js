@@ -109,7 +109,7 @@ export function createNotifier({
 
   async function scanFollowUps(state, { scheduledTasks }) {
     const today = dayOf(now(), planningZone(await loadPlanning(store).catch(() => ({}))));
-    const due = followUpTasks(await scheduledTasks(), today);
+    const due = followUpTasks(await scheduledTasks(), today, now().getTime());
     return announce(state, 'follow_up', due.map(followUpNotification));
   }
 

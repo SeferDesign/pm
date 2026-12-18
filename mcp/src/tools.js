@@ -189,6 +189,7 @@ export const tools = [
       waiting_on: z.string().max(255).nullable().optional().describe('With status waiting (or on a task that is waiting): who it is waiting on, or null for nobody'),
       follow_up_on: day('The day to follow up').nullable().optional().describe('With status waiting (or on a task that is waiting): the day to follow up (YYYY-MM-DD), or null for none. The task leaves the schedule until then'),
       snooze: day('The day to snooze it until').nullable().optional().describe('Set the task aside in pm until this day (YYYY-MM-DD), or null to wake it now. Only in pm: nothing changes at the source. It leaves Today, plans and Needs Me until then'),
+      snooze_at: z.iso.datetime({ offset: true }).optional().describe('With snooze: the moment it comes back, as an ISO 8601 time with its offset (2026-12-18T18:00:00-06:00), for a snooze to a time of day. snooze is then that moment\'s day where the person is. Without it the task comes back when the day starts'),
       body: z.string().max(100000).nullable().optional().describe('Replace the description, as Markdown (GitHub, ClickUp and Linear), or null to remove it'),
       project: z.union([z.string().min(1), z.number().int()]).optional().describe('Move a Linear task to this project (slug or id, as listed by the list tools), in Linear too'),
       parent_id: id('task').optional().describe('Make this task a subtask of this one (pm\'s id), at the source. It must be a task of the same source and project, not one of this task\'s own subtasks')
@@ -203,6 +204,7 @@ export const tools = [
       action: z.enum(['plan', 'snooze', 'focus', 'priority', 'waiting', 'move', 'done', 'status']),
       planned_for: day('The day to plan them for').nullable().optional().describe('With plan: a day (YYYY-MM-DD), or null to clear the plan'),
       snooze: day('The day to snooze them until').nullable().optional().describe('With snooze: a day (YYYY-MM-DD), or null to wake them'),
+      snooze_at: z.iso.datetime({ offset: true }).optional().describe('With snooze: the moment they come back (ISO 8601 with its offset), whose day where the person is is `snooze`'),
       focus: z.boolean().optional().describe('With focus: star (true, the default) or unstar (false)'),
       priority: z.enum(['urgent', 'high', 'medium', 'low', 'none']).optional().describe('With priority: the level to give each (none clears it, except on Jira)'),
       waiting_on: z.string().max(255).nullable().optional().describe('With waiting: who they are waiting on'),

@@ -71,6 +71,42 @@ struct DecisionQueueTests {
         if case .email(let email) = queue.items[0].kind { #expect(email.subject == "Invoice" && email.unread) } else { Issue.record("not an email") }
     }
 
+    @Test func anEmailSaysWhoItWentToAndWhenAndWhatIsSnoozedIsListedApart() throws {
+        let json = """
+        {"count":1,"email_snoozed":[{"id":"t2","account_id":1,"account":"me@example.com","subject":"Lunch","from_name":"Sam","from_email":"sam@example.com","snippet":"","at":"2026-12-14T10:00:00.000Z","unread":false,"snoozed_until":"2026-12-20"}],"sections":[
+          {"key":"email","title":"Email","items":[{"kind":"email","key":"email:1:t1","email":{"id":"t1","account_id":1,"account":"me@example.com","subject":"Invoice","from_name":"Dana Lee","from_email":"dana@example.com","to":[{"name":"Me","email":"me@example.com"},{"name":null,"email":"sam@example.com"}],"cc":[{"name":"Kai","email":"kai@example.com"}],"sent_at":"2026-12-14T09:00:00.000Z","snippet":"","at":"2026-12-14T10:00:00.000Z","unread":true,"messages":3,"woke":true,"snoozed_until":"2026-12-14"}}]}
+        ]}
+        """
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let attention = try decoder.decode(Attention.self, from: Data(json.utf8))
+        let email = try #require(attention.sections[0].emails.first)
+        #expect(EmailAddress.list(email.to) == "Me, sam@example.com")
+        #expect(EmailAddress.list(email.cc, full: true) == "Kai <kai@example.com>")
+        #expect(email.woke == true && email.summary.hasPrefix("Snooze ended · Dana Lee") && email.summary.hasSuffix("3 messages"))
+        // Written an hour before Gmail got it: both times show.
+        #expect(email.times.sent != nil && email.times.received != nil)
+        #expect(EmailTimes(sentAt: "2026-12-14T09:59:30.000Z", at: "2026-12-14T10:00:00.000Z").received == nil)
+        #expect(attention.emailSnoozed?.map(\.snoozedUntil) == ["2026-12-20"])
+    }
+
+    @Test func anEmailCanBeMadeIntoATaskWithItsSuggestedClientAndConnectedTasksAreListed() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let draft = try decoder.decode(EmailTaskDraft.self, from: Data("""
+        {"title":"Invoice","body":"**From:** Dana","client":{"slug":"harbor-pine","name":"Harbor & Pine Co.","color":null,"reason":"Biz lists dana@example.com for Harbor & Pine Co.","how":"biz-address"},"alternatives":[{"slug":"other","name":"Other","color":"#fff","reason":"Same domain","how":"biz-domain"}]}
+        """.utf8))
+        #expect(draft.client?.slug == "harbor-pine" && draft.alternatives.map(\.slug) == ["other"])
+        let thread = try decoder.decode(EmailThread.self, from: Data("""
+        {"thread":[],"tasks":[{"id":7,"title":"Pay the invoice","state":"open","client":"Harbor & Pine Co."}]}
+        """.utf8))
+        #expect(thread.tasks?.map(\.id) == [7])
+        let email = try decoder.decode(TaskEmail.self, from: Data("""
+        {"id":1,"account_id":2,"thread_id":"abc","subject":"Invoice","from_name":"Dana","from_email":"dana@example.com","account_label":"me@example.com"}
+        """.utf8))
+        #expect(email.url?.absoluteString == "https://mail.google.com/mail/u/me@example.com/#all/abc" && email.sender == "Dana")
+    }
+
     @Test func eachGoogleAccountSaysWhatYouUseItForAndEmailIsIncludedWhenAnyIsOn() throws {
         let json = """
         {"include_email":true,"google_accounts":[

@@ -28,7 +28,7 @@ import { NewNoteDialog } from './NewNoteButton.js';
 import NewTaskDialog from './NewTaskDialog.js';
 import ParentDialog from './ParentDialog.js';
 import ReplyOutcomes from './ReplyOutcomes.js';
-import SnoozeMenu from './SnoozeMenu.js';
+import SnoozeMenu, { snoozedUntilBrief } from './SnoozeMenu.js';
 import WaitingDialog from './WaitingDialog.js';
 import EditTitleDialog from './EditTitleDialog.js';
 import { agentMarkOf } from './agentMark.js';
@@ -107,12 +107,12 @@ export function HoldBadge({ task }) {
   if (task.hold === 'in_review') {
     return <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info"><Eye className="size-3" aria-hidden="true" />In review{heldFor(task) ? ` · ${heldFor(task)}` : ''}</Badge>;
   }
-  const due = task.follow_up_on && task.follow_up_on <= today();
+  const due = task.snoozed_until ? Date.parse(task.snoozed_until) <= Date.now() : task.follow_up_on && task.follow_up_on <= today();
   if (task.snoozed) {
     // Set aside in pm until a day: its own mark and words, and nobody to wait on.
     return (
-      <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info" title="Snoozed in pm only: nothing changed at its source">
-        <Moon className="size-3" aria-hidden="true" />{due ? 'Snooze ended' : `Snoozed until ${formatDate(task.follow_up_on)}`}
+      <Badge variant="outline" className="h-auto max-w-full gap-1 whitespace-normal px-1.5 py-0 text-[11px] font-normal text-info" title="Snoozed in pm only: nothing changed at its source">
+        <Moon className="size-3" aria-hidden="true" />{due ? 'Snooze ended' : `Snoozed until ${snoozedUntilBrief(task.follow_up_on, task.snoozed_until)}`}
       </Badge>
     );
   }
@@ -294,7 +294,7 @@ function expected(body) {
   if (body.waiting_on !== undefined) fields.hold_note = body.waiting_on;
   if (body.follow_up_on !== undefined) fields.follow_up_on = body.follow_up_on;
   // Snoozing sets it aside until the day (pm only); waking clears it.
-  if (body.snooze !== undefined) Object.assign(fields, { hold: body.snooze ? 'waiting' : null, snoozed: body.snooze !== null, follow_up_on: body.snooze });
+  if (body.snooze !== undefined) Object.assign(fields, { hold: body.snooze ? 'waiting' : null, snoozed: body.snooze !== null, follow_up_on: body.snooze, snoozed_until: body.snooze_at ?? null });
   // Waiting again after a reply: still waiting, and the reply is no longer new.
   if (body.wait_again) { fields.hold = 'waiting'; fields.new_reply = false; }
   const status = {
@@ -484,7 +484,7 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
           )}
           {children}
           <ReplyOutcomes task={task} change={change} />
-          <SnoozeMenu task={task} onSnooze={(day) => change({ snooze: day })} />
+          <SnoozeMenu task={task} onSnooze={(day, at) => change({ snooze: day, ...(at && { snooze_at: at }) })} />
           <div className="ml-auto flex items-center gap-1">{moreMenu}</div>
         </div>
       </header>
@@ -631,7 +631,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           </Button>
         )}
         <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />
-        <SnoozeMenu task={current} onSnooze={(day) => change({ snooze: day })} />
+        <SnoozeMenu task={current} onSnooze={(day, at) => change({ snooze: day, ...(at && { snooze_at: at }) })} />
         {canChangeDueDate(current) ? <DueMenu task={current} withDate={detail} onChange={(day) => change({ due_date: day })} /> : null}
         {compact || closed ? null : (
           // With an agent already on the task this starts another (the one working on it is opened from the More menu).

@@ -669,7 +669,27 @@ export const migrations = [
   [104, `CREATE TABLE IF NOT EXISTS thread_dismissed (
     thread_id VARCHAR(64) NOT NULL PRIMARY KEY,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // A task made from, or connected to, an email (SDC-255): the Gmail conversation (the Google account in pm and its thread id), what to show of it
+  // (subject and sender, never the text) and who was on it (`people`, lowercase addresses without yours), so the next email from the same person or
+  // domain can suggest the client of the tasks it led to.
+  [105, `CREATE TABLE IF NOT EXISTS task_emails (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    task_id BIGINT UNSIGNED NOT NULL,
+    account_id BIGINT UNSIGNED NOT NULL,
+    thread_id VARCHAR(64) NOT NULL,
+    subject VARCHAR(500) NOT NULL DEFAULT '',
+    from_name VARCHAR(255) NULL,
+    from_email VARCHAR(255) NULL,
+    people JSON NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY task_emails_unique (task_id, account_id, thread_id),
+    INDEX task_emails_thread_idx (account_id, thread_id),
+    CONSTRAINT task_emails_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // A snooze can come back at a time of day, not only on a day (SDC-255): `snoozed_until` is that moment (UTC), with `follow_up_on` still its day. A snooze
+  // without it (made before this, or for a whole day) comes back when its day starts.
+  [106, 'ALTER TABLE tasks ADD COLUMN snoozed_until DATETIME NULL AFTER snoozed']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

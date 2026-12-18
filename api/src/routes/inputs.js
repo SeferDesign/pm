@@ -164,3 +164,13 @@ export function projectInput(body, { creating }) {
   if (creating && !input.name) fail(400, 'A project needs a name');
   return input;
 }
+
+/** A snooze's moment (`snooze_at`): an ISO 8601 time that is not in the past (a minute's grace) and within a year, as an ISO string; null when none was given. */
+export function snoozeMoment(value) {
+  if (value === undefined || value === null) return null;
+  const time = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) ? Date.parse(value) : NaN;
+  if (Number.isNaN(time)) fail(400, 'snooze_at must be a time like 2026-12-31T18:00:00Z');
+  if (time < Date.now() - 60_000) fail(400, 'snooze_at is in the past');
+  if (time > Date.now() + 400 * 86_400_000) fail(400, 'Snooze for a year at most');
+  return new Date(time).toISOString();
+}

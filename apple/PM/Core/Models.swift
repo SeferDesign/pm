@@ -98,6 +98,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var followUpOn: String?
     /// A snooze: set aside in pm until `followUpOn`, nothing changed at the source.
     var snoozed: Bool?
+    /// The moment a snooze to a time comes back (SDC-255); `followUpOn` is its day. A snooze without it comes back when its day starts.
+    var snoozedUntil: String?
     /// What a change made at the source said ("Moved ENG-5 to Site"); only on the answer to a change.
     var message: String?
 
@@ -181,10 +183,14 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     /// Set aside in pm until a day (the moon): the waiting mark, with nobody to wait on. Asleep: its day has not come, so rows show it dimmed.
     var isSnoozed: Bool { snoozed == true && hold == "waiting" && !isDone }
     var isAsleep: Bool { asleep(on: Day.today()) }
-    func asleep(on today: String) -> Bool { isSnoozed && (followUpOn ?? "") > today }
+    func asleep(on today: String, now: Date = .now) -> Bool {
+        guard isSnoozed else { return false }
+        if let moment = snoozedUntil.flatMap(ISO8601DateFormatter.moment) { return moment > now }
+        return (followUpOn ?? "") > today
+    }
     /// "Waiting on Dana · 3 days · follow up Dec 18": who it waits on, for how long and when to follow up, as far as pm knows.
     func waitingText(today: String = Day.today()) -> String {
-        if isSnoozed { return asleep(on: today) ? "Snoozed until \(Day.short(followUpOn ?? today))" : "Snooze ended" }
+        if isSnoozed { return asleep(on: today) ? "Snoozed until \(SnoozeChoice.text(day: followUpOn, moment: snoozedUntil))" : "Snooze ended" }
         var parts = [holdNote.map { "Waiting on \($0)" } ?? "Waiting"]
         if let since = holdSince.flatMap(ISO8601DateFormatter.moment) {
             let days = max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: since), to: Day.date(today) ?? .now).day ?? 0)
@@ -284,11 +290,13 @@ nonisolated struct TaskDetail: Decodable, Sendable {
     var pullRequests: [PMTask]
     /// How it was wrapped up once its pull request merged (nil until then).
     var wrapUp: WrapUpRecord?
+    /// The Gmail conversations connected to it (SDC-255).
+    var emails: [TaskEmail]
 
     /// Every pull request the task has, once each (see `TaskPullRequest.of`).
     var pulls: [TaskPullRequest] { TaskPullRequest.of(self) }
 
-    private enum Keys: String, CodingKey { case prompt, branch, subtasks, threadStates, pullRequests, wrapUp }
+    private enum Keys: String, CodingKey { case prompt, branch, subtasks, threadStates, pullRequests, wrapUp, emails }
 
     init(from decoder: Decoder) throws {
         task = try PMTask(from: decoder)
@@ -299,6 +307,7 @@ nonisolated struct TaskDetail: Decodable, Sendable {
         threadStates = try container.decodeIfPresent([TaskThread].self, forKey: .threadStates) ?? []
         pullRequests = try container.decodeIfPresent([PMTask].self, forKey: .pullRequests) ?? []
         wrapUp = try container.decodeIfPresent(WrapUpRecord.self, forKey: .wrapUp)
+        emails = try container.decodeIfPresent([TaskEmail].self, forKey: .emails) ?? []
     }
 }
 

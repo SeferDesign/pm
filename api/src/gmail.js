@@ -46,6 +46,12 @@ export const parseAddresses = (value) => String(value || '').match(/(?:[^,"]|"[^
 
 const shown = (address) => address.name || address.email || 'Unknown sender';
 
+/** When a message says it was written (its Date header), as an ISO time, or null when it is missing or unreadable. */
+const sentAt = (message) => {
+  const value = Date.parse(header(message, 'date'));
+  return Number.isNaN(value) ? null : new Date(value).toISOString();
+};
+
 /** A conversation as a Needs Me row, from a `threads.get` read with the metadata format. */
 export function normalizeThread(thread, { account = null } = {}) {
   const messages = thread.messages || [];
@@ -62,6 +68,8 @@ export function normalizeThread(thread, { account = null } = {}) {
     subject: header(first, 'subject').trim() || '(no subject)',
     from_name: shown(from),
     from_email: from.email || null,
+    // Who the last message was addressed to, and when it was written (`at` is when Gmail received it).
+    to: parseAddresses(header(last, 'to')), cc: parseAddresses(header(last, 'cc')), sent_at: sentAt(last),
     snippet: String(last.snippet || '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim(),
     at: last.internalDate ? new Date(Number(last.internalDate)).toISOString() : null,
     unread: messages.some((message) => (message.labelIds || []).includes('UNREAD')),
@@ -77,7 +85,7 @@ export async function listInbox(token, { query = defaultEmailQuery, max = emailL
   const found = await call('/threads', { token, fetch, what: 'Gmail inbox', query: { q: query || defaultEmailQuery, maxResults: String(max) } });
   const failures = [];
   const read = await Promise.all((found.threads || []).map((thread) => call(`/threads/${encodeURIComponent(thread.id)}`, {
-    token, fetch, what: 'Gmail thread', query: { format: 'metadata', metadataHeaders: ['From', 'Subject'] }
+    token, fetch, what: 'Gmail thread', query: { format: 'metadata', metadataHeaders: ['From', 'To', 'Cc', 'Subject', 'Date'] }
   }).catch((error) => { failures.push(error); return null; })));
   // Gmail listed conversations but none could be read: say why (a token without Gmail, say) rather than show an empty inbox.
   if (failures.length && failures.length === read.length) throw failures[0];
@@ -113,7 +121,7 @@ export function normalizeMessage(message) {
     id: message.id,
     from_name: shown(from), from_email: from.email || null,
     to: parseAddresses(header(message, 'to')), cc: parseAddresses(header(message, 'cc')),
-    at: message.internalDate ? new Date(Number(message.internalDate)).toISOString() : null,
+    at: message.internalDate ? new Date(Number(message.internalDate)).toISOString() : null, sent_at: sentAt(message),
     sent: (message.labelIds || []).includes('SENT'),
     text: bodyText(message.payload).slice(0, 20_000),
     message_id: header(message, 'message-id') || null, references: header(message, 'references') || null, reply_to: header(message, 'reply-to') || null
@@ -124,7 +132,7 @@ export function normalizeMessage(message) {
 export async function getThread(token, id, { account = null, fetch } = {}) {
   const thread = await call(`/threads/${encodeURIComponent(id)}`, { token, fetch, what: 'Gmail thread', query: { format: 'full' } });
   const messages = (thread.messages || []).map(normalizeMessage);
-  const summary = normalizeThread(thread, { account }) || { id: thread.id, account_id: account?.accountId ?? null, account: account?.label ?? null, subject: '(no subject)', from_name: '', from_email: null, snippet: '', at: null, unread: false, messages: messages.length };
+  const summary = normalizeThread(thread, { account }) || { id: thread.id, account_id: account?.accountId ?? null, account: account?.label ?? null, subject: '(no subject)', from_name: '', from_email: null, to: [], cc: [], sent_at: null, snippet: '', at: null, unread: false, messages: messages.length };
   // normalizeThread leaves out a thread you spoke last in; this is a thread you opened, so it is shown whatever it says.
   return { ...summary, subject: header(thread.messages?.[0], 'subject').trim() || summary.subject, messages: messages.length, thread: messages, inbox: (thread.messages || []).some((message) => (message.labelIds || []).includes('INBOX')) };
 }
@@ -134,6 +142,9 @@ export const archiveThread = (token, id, { fetch } = {}) => call(`/threads/${enc
 
 /** Into Trash (the whole conversation): Gmail empties it after 30 days, and until then it can be restored. This scope cannot delete for good. */
 export const trashThread = (token, id, { fetch } = {}) => call(`/threads/${encodeURIComponent(id)}/trash`, { token, fetch, method: 'POST', what: 'Gmail trash' });
+
+/** The message a reply answers: the last one someone else wrote (yours, if you wrote them all). `self` is your address. */
+export const replyTarget = (messages, self) => [...messages].reverse().find((message) => message.from_email?.toLowerCase() !== String(self || '').toLowerCase()) || messages[messages.length - 1] || null;
 
 const clean = (value) => String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
 const asHeader = (address) => (address.name ? `"${clean(address.name).replace(/"/g, '')}" <${clean(address.email)}>` : clean(address.email));
