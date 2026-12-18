@@ -155,7 +155,7 @@ function SweepCard({ task, onDone }) {
       <Excerpt id={current.id} />
       <div className={actions} role="group" aria-label="What to do">
         <Button type="button" variant="outline" aria-expanded={nudging} onClick={() => setNudging(true)}><Send aria-hidden="true" /> Nudge</Button>
-        <SnoozeMenu task={current} labeled onSnooze={(day) => day && waitAgain(day, 'snoozed')} />
+        <SnoozeMenu task={current} labeled timeless onSnooze={(day) => day && waitAgain(day, 'snoozed')} />
         <Button type="button" variant="outline" className="border-success/60 text-success hover:bg-success hover:text-background" disabled={!changeable}
           title={changeable ? 'No longer waiting: back to active' : `pm only reads ${where} tasks`} onClick={resolve}><CheckCheck aria-hidden="true" /> Resolve</Button>
         <Button type="button" variant="outline" disabled={!changeable} title={changeable ? `Close as not planned at ${where}` : `pm only reads ${where} tasks`} onClick={() => setDropping(true)}><CircleX aria-hidden="true" /> Drop</Button>

@@ -10,6 +10,7 @@ import { plural, today } from '../lib/format.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import { priorityChoices } from '../lib/task-facts.js';
 import { PriorityMark } from './PriorityMenu.js';
+import { SnoozeDropdown } from './SnoozeMenu.js';
 import MoveDialog from './MoveDialog.js';
 import { markActed } from './useLeaving.js';
 import WaitingDialog from './WaitingDialog.js';
@@ -132,8 +133,9 @@ export default function BulkBar({ tasks, everyone, onToggleAll, onFinish, onCanc
       <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
         <DayMenu label="Plan" icon={CalendarPlus} options={days} disabled={off('plan')} min={now} onPick={(day) => run('plan', { planned_for: day })}
           extra={[<DropdownMenuItem key="clear" onSelect={() => run('plan', { planned_for: null })}><X /> Clear the plan</DropdownMenuItem>]} />
-        <DayMenu label="Snooze" icon={Moon} options={days.slice(1, 3).map(([name, day, icon]) => [name === 'Next Monday' ? 'Next week' : name, day, icon])} disabled={off('snooze')} min={addDays(now, 1)}
-          hint="Set aside until… Only in pm: nothing changes at the source." onPick={(day) => run('snooze', { snooze: day })} />
+        <SnoozeDropdown hint="Set aside until… Only in pm: nothing changes at the source." onSnooze={(day, at) => run('snooze', { snooze: day, ...(at && { snooze_at: at }) })}>
+          <Button type="button" variant="outline" size="sm" disabled={off('snooze')}><Moon aria-hidden="true" /> Snooze</Button>
+        </SnoozeDropdown>
         <Button type="button" variant="outline" size="sm" disabled={off('focus')} onClick={() => run('focus', { focus: focusing })}>
           <Target aria-hidden="true" /> {focusing ? 'Focus' : 'Remove focus'}
         </Button>

@@ -5,7 +5,7 @@ import { Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { addressNames, emailTimes, participants } from '../lib/email.js';
-import { formatDate, plural, timeAgo } from '../lib/format.js';
+import { formatDate, formatMoment, plural, timeAgo } from '../lib/format.js';
 import EmailHeaders from './EmailHeaders.js';
 import { EmailTaskChips } from './EmailTasks.js';
 import { Button } from './ui/button.js';
@@ -36,11 +36,11 @@ export async function trashEmail(email) {
   }
 }
 
-/** Snooze a conversation until a day (`null` wakes it now). Only in pm, since Gmail's snooze is not in its API (SDC-255). Returns whether it worked. */
-export async function snoozeEmail(email, day) {
+/** Snooze a conversation until a day, or the moment `at` on it (`null` wakes it now). Only in pm, since Gmail's snooze is not in its API (SDC-255). Returns whether it worked. */
+export async function snoozeEmail(email, day, at) {
   try {
-    await apiFetch(`/email/${email.account_id}/${email.id}/snooze`, { method: 'POST', body: { until: day } });
-    toast.success(day ? `Snoozed until ${formatDate(day)}` : 'Woken: back on Needs Me');
+    await apiFetch(`/email/${email.account_id}/${email.id}/snooze`, { method: 'POST', body: { until: day, ...(at && { at }) } });
+    toast.success(day ? `Snoozed until ${at ? formatMoment(at) : formatDate(day)}` : 'Woken: back on Needs Me');
     return true;
   } catch (error) {
     toast.error('Could not snooze that', { description: error.message });

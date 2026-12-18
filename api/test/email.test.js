@@ -329,3 +329,12 @@ test('the fresh text of a message leaves out what it quotes', () => {
   assert.equal(freshText('Yes.\n> old\nBut also this'), 'Yes.\nBut also this');
   assert.equal(freshText('a '.repeat(600), 100).endsWith('…'), true);
 });
+
+test('a conversation snoozed to a time of day is asleep until that moment, even on its day', () => {
+  const thread = { id: 'a', account_id: 1, at: new Date(1000).toISOString() };
+  const at = Date.UTC(2026, 11, 20, 18, 0);
+  const snoozes = { '1:a': { until: '2026-12-20', at, since: 5000 } };
+  const before = applySnoozes([thread], snoozes, '2026-12-20', at - 60_000);
+  assert.deepEqual(before.asleep.map((item) => [item.id, item.snoozed_until, item.snoozed_at]), [['a', '2026-12-20', '2026-12-20T18:00:00.000Z']]);
+  assert.equal(applySnoozes([thread], snoozes, '2026-12-20', at).awake[0].woke, true);
+});

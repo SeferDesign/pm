@@ -686,7 +686,10 @@ export const migrations = [
     UNIQUE KEY task_emails_unique (task_id, account_id, thread_id),
     INDEX task_emails_thread_idx (account_id, thread_id),
     CONSTRAINT task_emails_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // A snooze can come back at a time of day, not only on a day (SDC-255): `snoozed_until` is that moment (UTC), with `follow_up_on` still its day. A snooze
+  // without it (made before this, or for a whole day) comes back when its day starts.
+  [106, 'ALTER TABLE tasks ADD COLUMN snoozed_until DATETIME NULL AFTER snoozed']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

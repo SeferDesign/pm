@@ -3,8 +3,9 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Archive, Mail, MailOpen, Moon, Trash2 } from 'lucide-react';
-import { formatDate, plural, timeAgo } from '../lib/format.js';
+import { plural, timeAgo } from '../lib/format.js';
 import EmailSnoozeMenu from './EmailSnoozeMenu.js';
+import { snoozedUntilText } from './SnoozeMenu.js';
 import EmailTaskMenu from './EmailTasks.js';
 import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThread.js';
 import { Button } from './ui/button.js';
@@ -32,7 +33,7 @@ function EmailDialog({ email, onClose, onGone }) {
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => run(archiveEmail)}><Archive aria-hidden="true" /> Archive</Button>
             <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => run(trashEmail)} title="Move to Trash: Gmail empties it after 30 days"><Trash2 aria-hidden="true" /> Delete</Button>
-            <EmailSnoozeMenu email={email} labeled disabled={busy} onSnooze={(day) => run((item) => snoozeEmail(item, day))} />
+            <EmailSnoozeMenu email={email} labeled disabled={busy} onSnooze={(day, at) => run((item) => snoozeEmail(item, day, at))} />
             <EmailTaskMenu email={email} disabled={busy} onLinked={() => setRound((count) => count + 1)} />
           </div>
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>Close</Button>
@@ -64,7 +65,7 @@ export default function EmailList({ emails }) {
               <div className="task-meta">{emailMeta(email).map((part) => <span key={part}>{part}</span>)}</div>
             </div>
             <div className="task-actions">
-              <EmailSnoozeMenu email={email} onSnooze={async (day) => { if (await snoozeEmail(email, day)) leave(email); }} />
+              <EmailSnoozeMenu email={email} onSnooze={async (day, at) => { if (await snoozeEmail(email, day, at)) leave(email); }} />
               <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Archive ${email.subject}`} title="Archive"
                 onClick={async () => { if (await archiveEmail(email)) leave(email); }}><Archive className="text-muted-foreground" aria-hidden="true" /></Button>
               <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Delete ${email.subject}`} title="Delete: move to Trash"
@@ -97,10 +98,10 @@ export function SnoozedEmails({ emails }) {
             <Moon className="size-4 shrink-0 text-info" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <span className="task-title">{email.subject}</span>
-              <div className="task-meta"><span>Back {formatDate(email.snoozed_until)}</span><span>{email.from_name}</span><span>{email.account}</span></div>
+              <div className="task-meta"><span>Back {snoozedUntilText(email.snoozed_until, email.snoozed_at)}</span><span>{email.from_name}</span><span>{email.account}</span></div>
             </div>
             <div className="task-actions">
-              <EmailSnoozeMenu email={email} onSnooze={async (day) => { if (await snoozeEmail(email, day)) { setGone((keys) => [...keys, keyOf(email)]); router.refresh(); } }} />
+              <EmailSnoozeMenu email={email} onSnooze={async (day, at) => { if (await snoozeEmail(email, day, at)) { setGone((keys) => [...keys, keyOf(email)]); router.refresh(); } }} />
             </div>
           </li>
         ))}

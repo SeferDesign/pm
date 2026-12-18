@@ -173,3 +173,31 @@ test('a snooze that has ended is told as one, not as a follow-up', async () => {
   assert.match(followUpNotification({ ...task, snoozed: true }).title, /^Snooze ended: Renew the domain/);
   assert.match(followUpNotification(task).title, /^Follow up: /);
 });
+
+test('a task snoozed to a time of day is set aside until that moment, and says so once it has come', async () => {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme Co' });
+  const { id } = await store.upsertTask({ client_id: client.id, source: 'linear', scope: 's', seen_at: 'z', status: 'Todo', kind: 'issue', state: 'open', external_id: 'S-9', title: 'Call the host' });
+  const app = createApp({ store, apiAccessToken: 't', settings: {}, sync: async () => ({}), fetch: async () => { throw new Error('snooze reached the source'); } });
+  const send = (payload) => inject(app, { method: 'PATCH', url: `/v1/tasks/${id}`, headers: auth, payload });
+  const day = new Date().toISOString().slice(0, 10);
+  assert.equal((await send({ snooze: day, snooze_at: 'this evening' })).statusCode, 400);
+  assert.equal((await send({ snooze: day, snooze_at: new Date(Date.now() - 3_600_000).toISOString() })).statusCode, 400);
+  assert.equal((await send({ snooze: null, snooze_at: new Date(Date.now() + 3_600_000).toISOString() })).statusCode, 400);
+  const at = new Date(Date.now() + 3_600_000).toISOString();
+  const snoozed = (await send({ snooze: day, snooze_at: at })).json();
+  assert.deepEqual([snoozed.snoozed, snoozed.follow_up_on, snoozed.snoozed_until], [true, day, at]);
+  // Its day is today, yet it is still asleep: an hour is left.
+  assert.equal(setAside(snoozed, day), true);
+  assert.equal(attentionOf(snoozed, day), null);
+  // The hour has come: it is awake, and says its snooze ended.
+  const later = Date.parse(at) + 1000;
+  assert.equal(setAside(snoozed, day, later), false);
+  assert.equal(attentionOf(snoozed, day, later), 'woke');
+  // A snooze without a time keeps coming back when its day starts.
+  const dayOnly = { ...snoozed, snoozed_until: null, follow_up_on: '2026-12-20' };
+  assert.deepEqual([setAside(dayOnly, '2026-12-19'), setAside(dayOnly, '2026-12-20'), attentionOf(dayOnly, '2026-12-20')], [true, false, 'woke']);
+  // Waking it forgets the moment.
+  const awake = (await send({ snooze: null })).json();
+  assert.equal(awake.snoozed_until, null);
+});

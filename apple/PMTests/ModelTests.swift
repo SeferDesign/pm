@@ -282,6 +282,29 @@ struct ModelTests {
         #expect((made["milestones"] as? [[String: Any]])?.first?["name"] as? String == "Launch")
     }
 
+    @Test func aSnoozeOffersTimesOfDayAndComesBackAtTheMoment() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Chicago")!
+        func at(_ text: String) -> Date { ISO8601DateFormatter.moment(text)! }
+        // Thursday, Dec 17, 2026, 10:07 AM in Chicago.
+        let thursday = at("2026-12-17T16:07:00Z")
+        let choices = SnoozeChoice.choices(now: thursday, calendar: calendar)
+        #expect(choices.map(\.key) == ["hour", "later", "evening", "tomorrow", "weekend", "week"])
+        let when = Dictionary(uniqueKeysWithValues: choices.map { ($0.key, $0.moment) })
+        #expect(when["hour"] == "2026-12-17T17:10:00.000Z" && when["evening"] == "2026-12-18T00:00:00.000Z")
+        #expect(when["tomorrow"] == "2026-12-18T15:00:00.000Z" && when["weekend"] == "2026-12-19T15:00:00.000Z" && when["week"] == "2026-12-21T15:00:00.000Z")
+        // Friday has no "this weekend" (it is tomorrow), and the evening is left out when it is too near.
+        #expect(!SnoozeChoice.choices(now: at("2026-12-18T16:00:00Z"), calendar: calendar).map(\.key).contains("weekend"))
+        #expect(!SnoozeChoice.choices(now: at("2026-12-17T22:45:00Z"), calendar: calendar).map(\.key).contains("evening"))
+        func json(_ body: [String: JSONValue]) throws -> [String: Any] { try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]) }
+        #expect(try json(AppSession.changeBody(snooze: .some("2026-12-17"), snoozeAt: "2026-12-18T00:00:00.000Z")) as NSDictionary == ["snooze": "2026-12-17", "snooze_at": "2026-12-18T00:00:00.000Z"] as NSDictionary)
+        // A snooze to a time is asleep until that moment, even on its day.
+        let task = try decoder.decode(PMTask.self, from: Data(##"{"id":8,"title":"Call","source":"linear","state":"open","focus":false,"hold":"waiting","snoozed":true,"follow_up_on":"2026-12-17","snoozed_until":"2026-12-18T00:00:00.000Z"}"##.utf8))
+        #expect(task.asleep(on: "2026-12-17", now: at("2026-12-17T23:00:00Z")) && !task.asleep(on: "2026-12-17", now: at("2026-12-18T00:00:01Z")))
+        let later = try decoder.decode(PMTask.self, from: Data(##"{"id":9,"title":"Call","source":"linear","state":"open","focus":false,"hold":"waiting","snoozed":true,"follow_up_on":"2099-01-01","snoozed_until":"2099-01-01T15:00:00.000Z"}"##.utf8))
+        #expect(later.waitingText(today: "2098-12-31").hasPrefix("Snoozed until") && later.isAsleep)
+    }
+
     @Test func aSnoozeSendsItsDayOrNullAndSaysUntilWhen() throws {
         func json(_ body: [String: JSONValue]) throws -> [String: Any] { try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]) }
         #expect(try json(AppSession.changeBody(snooze: .some("2026-12-20"))) as NSDictionary == ["snooze": "2026-12-20"] as NSDictionary)

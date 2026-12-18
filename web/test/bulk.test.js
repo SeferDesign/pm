@@ -31,6 +31,10 @@ test('what a batch changed can be taken back, group by group', () => {
   assert.deepEqual(undoBatches('focus', [task(1, { focus: true }), task(2)]), [{ ids: [1], action: 'focus', focus: true }, { ids: [2], action: 'focus', focus: false }]);
   assert.deepEqual(undoBatches('snooze', [task(1), task(2, { snoozed: true, hold: 'waiting', follow_up_on: '2026-12-30' }), task(3, { hold: 'waiting' })]),
     [{ ids: [1], action: 'snooze', snooze: null }, { ids: [2], action: 'snooze', snooze: '2026-12-30' }]);
+  // A snooze to a time that is still ahead goes back to that time; one whose time has passed goes back to its day.
+  const ahead = new Date(Date.now() + 3_600_000).toISOString();
+  assert.deepEqual(undoBatches('snooze', [task(1, { snoozed: true, hold: 'waiting', follow_up_on: '2026-12-30', snoozed_until: ahead }), task(2, { snoozed: true, hold: 'waiting', follow_up_on: '2026-12-30', snoozed_until: '2020-01-01T00:00:00.000Z' })]),
+    [{ ids: [1], action: 'snooze', snooze: '2026-12-30', snooze_at: ahead }, { ids: [2], action: 'snooze', snooze: '2026-12-30' }]);
   assert.deepEqual(undoBatches('done', [task(1), task(2, { state: 'active' })]), [{ ids: [1], action: 'status', status: 'open' }, { ids: [2], action: 'status', status: 'in_progress' }]);
   assert.equal(undoBatches('move', tasks), null);
   assert.equal(undoBatches('waiting', tasks), null);

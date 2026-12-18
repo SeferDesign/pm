@@ -100,7 +100,15 @@ struct BulkBar: View {
         .padding(.horizontal, 12)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Actions for the selected tasks")
-        .sheet(item: $picking) { choice in BulkDaySheet(choice: choice) { day in run(choice == .plan ? .plan : .snooze, [choice == .plan ? "planned_for" : "snooze": .string(day)]) }.environment(session) }
+        .sheet(item: $picking) { choice in
+            if choice == .plan {
+                BulkDaySheet(choice: choice) { day in run(.plan, ["planned_for": .string(day)]) }.environment(session)
+            } else {
+                SnoozeTimeSheet(subject: "\(BulkRules.eligible(.snooze, picked).count) tasks", note: "They leave Today, your plans and Needs Me until then. Only in pm: nothing changes at the tasks' sources.") { choice in
+                    run(.snooze, ["snooze": .string(choice.day), "snooze_at": .string(choice.moment)])
+                }.environment(session)
+            }
+        }
         .sheet(isPresented: $waiting) { BulkWaitingSheet(count: BulkRules.eligible(.waiting, picked).count) { who, day in
             run(.waiting, ["waiting_on": who.map(JSONValue.string) ?? .null, "follow_up_on": day.map(JSONValue.string) ?? .null])
         }.environment(session) }
@@ -139,9 +147,7 @@ struct BulkBar: View {
 
     private var snoozeMenu: some View {
         Menu {
-            Button("Tomorrow", icon: "sunrise") { run(.snooze, ["snooze": .string(SnoozeDays.tomorrow)]) }
-            Button("Next week", icon: "calendar-days") { run(.snooze, ["snooze": .string(SnoozeDays.nextWeek)]) }
-            Button("Pick a day…", icon: "calendar-clock") { picking = .snooze }
+            SnoozeMenuItems(choose: { choice in run(.snooze, ["snooze": .string(choice.day), "snooze_at": .string(choice.moment)]) }, pick: { picking = .snooze })
         } label: { Label("Snooze", icon: "moon") }
         .menuIcons().menuStyle(.button).buttonStyle(.quiet).fixedSize().disabled(off(.snooze))
     }

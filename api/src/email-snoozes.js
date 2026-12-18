@@ -12,7 +12,7 @@ const dayAgo = (days, now) => new Date(now - days * 86_400_000).toISOString().sl
 /** Whether `value` is a real day (YYYY-MM-DD). */
 export const isDay = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
 
-/** A person's snoozes: `{ "account:thread": { until: "2026-12-20", since: 1766000000000 } }`. */
+/** A person's snoozes: `{ "account:thread": { until: "2026-12-20", at: 1766253600000, since: 1766000000000 } }` (`at`, when it comes back at a time of day). */
 export async function readSnoozes(store, userId) {
   try {
     const saved = JSON.parse((await store.getSetting(settingName(userId))) || '{}');
@@ -24,12 +24,12 @@ export async function readSnoozes(store, userId) {
 
 const write = (store, userId, snoozes) => store.setSetting(settingName(userId), JSON.stringify(snoozes));
 
-/** Snoozes a conversation until `until` (a day, which it comes back on), and forgets any that ended long ago. */
-export async function snoozeThread(store, userId, { accountId, threadId, until, now = Date.now() }) {
+/** Snoozes a conversation until `until` (a day, which it comes back on, or the moment `at` on that day), and forgets any that ended long ago. */
+export async function snoozeThread(store, userId, { accountId, threadId, until, at = null, now = Date.now() }) {
   const snoozes = await readSnoozes(store, userId);
   const oldest = dayAgo(KEEP_DAYS, now);
   const kept = Object.fromEntries(Object.entries(snoozes).filter(([, snooze]) => snooze?.until >= oldest));
-  kept[keyOf(accountId, threadId)] = { until, since: now };
+  kept[keyOf(accountId, threadId)] = { until, ...(at && { at }), since: now };
   await write(store, userId, kept);
 }
 
@@ -45,7 +45,7 @@ export async function wakeThread(store, userId, { accountId, threadId }) {
  * Splits conversations into those to show and those asleep on `today` (a day). One is asleep until its day, unless someone wrote in it since it
  * was snoozed. One whose snooze has ended says so: `woke: true`, with `snoozed_until`. Each asleep one carries `snoozed_until`.
  */
-export function applySnoozes(threads, snoozes, today) {
+export function applySnoozes(threads, snoozes, today, now = Date.now()) {
   const awake = [];
   const asleep = [];
   for (const thread of threads) {
@@ -53,8 +53,8 @@ export function applySnoozes(threads, snoozes, today) {
     if (!snooze) { awake.push(thread); continue; }
     const written = thread.at ? Date.parse(thread.at) : 0;
     if (written > snooze.since) awake.push(thread);
-    else if (snooze.until > today) asleep.push({ ...thread, snoozed_until: snooze.until });
-    else awake.push({ ...thread, woke: true, snoozed_until: snooze.until });
+    else if (snooze.at ? snooze.at > now : snooze.until > today) asleep.push({ ...thread, snoozed_until: snooze.until, ...(snooze.at && { snoozed_at: new Date(snooze.at).toISOString() }) });
+    else awake.push({ ...thread, woke: true, snoozed_until: snooze.until, ...(snooze.at && { snoozed_at: new Date(snooze.at).toISOString() }) });
   }
   return { awake, asleep };
 }

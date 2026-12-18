@@ -70,24 +70,19 @@ struct EmailSnoozeMenu: View {
 
     private var sleeping: Bool { email.snoozedUntil != nil && email.woke != true }
 
-    private func snooze(_ day: String?) { Task { if await session.snooze(email, until: day) { done() } } }
+    private func snooze(_ choice: SnoozeChoice?) { Task { if await session.snooze(email, until: choice?.day, at: choice?.moment) { done() } } }
 
     var body: some View {
         Menu {
-            Group {
-                Section {
-                    Button("Tomorrow", icon: "sunrise") { snooze(SnoozeDays.tomorrow) }
-                    Button("Next week", icon: "calendar-days") { snooze(SnoozeDays.nextWeek) }
-                    Button("Pick a day…", icon: "calendar-clock") { picking = true }
-                }
-                if sleeping { Section { Button("Wake now", icon: "sun") { snooze(nil) } } }
-            }
-            .menuIcons()
+            SnoozeMenuItems(choose: { snooze($0) }, pick: { picking = true }, wake: sleeping ? { snooze(nil) } : nil)
+                .menuIcons()
         } label: { Lucide("moon", size: 12).foregroundStyle(sleeping ? Theme.accent : Theme.secondary).padding(6) }
         .menuStyle(.button).buttonStyle(.quiet).menuIndicator(.hidden).fixedSize()
-        .help(sleeping ? "Snoozed until \(Day.short(email.snoozedUntil ?? "")): change the snooze" : "Snooze: set aside until a day. Only in pm")
+        .help(sleeping ? "Snoozed until \(SnoozeChoice.text(day: email.snoozedUntil, moment: email.snoozedAt)): change the snooze" : "Snooze: set aside until a time or a day. Only in pm")
         .accessibilityLabel(sleeping ? "Change the snooze of \(email.subject)" : "Snooze \(email.subject)")
-        .sheet(isPresented: $picking) { EmailSnoozeDaySheet(email: email) { day in snooze(day) } }
+        .sheet(isPresented: $picking) {
+            SnoozeTimeSheet(subject: email.subject, note: "It leaves Needs Me until then, or until someone writes in it. Only in pm: it stays in your Gmail inbox.", current: email.snoozedAt) { snooze($0) }
+        }
     }
 }
 
@@ -218,32 +213,6 @@ private struct EmailLinkTaskSheet: View {
     }
 }
 
-/// The day to snooze an email until.
-private struct EmailSnoozeDaySheet: View {
-    @Environment(\.dismiss) private var dismiss
-    var email: Email
-    var choose: (String) -> Void
-    @State private var day: Date = Day.date(SnoozeDays.tomorrow) ?? .now
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Snooze until").font(Theme.heading)
-            Text(email.subject).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(2)
-            DatePicker("Snooze until", selection: $day, in: (Day.date(SnoozeDays.tomorrow) ?? .now)..., displayedComponents: .date).datePickerStyle(.compact)
-            Text("It leaves Needs Me until \(Day.label(Day.string(day))), or until someone writes in it. Only in pm: it stays in your Gmail inbox.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Snooze") { let chosen = Day.string(day); dismiss(); choose(chosen) }.keyboardShortcut(.defaultAction).buttonStyle(.prominent)
-            }
-        }
-        .padding(18)
-        .frame(minWidth: 320, idealWidth: 360)
-        .presentationDetents([.medium])
-    }
-}
-
 /// The email you snoozed (SDC-255), folded away under the list: each says the day it comes back, and the moon wakes it.
 struct SnoozedEmailsView: View {
     var emails: [Email]
@@ -269,7 +238,7 @@ struct SnoozedEmailsView: View {
                             Lucide("moon", size: 14).foregroundStyle(Theme.accent).padding(.top, 2)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(email.subject).font(Theme.body).foregroundStyle(Theme.primary)
-                                Text(["Back \(Day.short(email.snoozedUntil ?? ""))", email.fromName, email.account].compactMap { $0 }.joined(separator: " · ")).font(Theme.small).foregroundStyle(Theme.tertiary)
+                                Text(["Back \(SnoozeChoice.text(day: email.snoozedUntil, moment: email.snoozedAt))", email.fromName, email.account].compactMap { $0 }.joined(separator: " · ")).font(Theme.small).foregroundStyle(Theme.tertiary)
                             }
                             Spacer(minLength: 8)
                             EmailSnoozeMenu(email: email)
@@ -452,14 +421,16 @@ struct EmailDecisionCard: View {
     @State private var replying = false
     @State private var snoozing = false
     @State private var tasking = false
+    @State private var pickingTime = false
     @State private var draft: EmailTaskDraft?
     @State private var linking = false
 
     private var actions: [DecisionAction] {
         if snoozing {
-            return [
-                DecisionAction(title: "Tomorrow", icon: "sunrise") { Task { if await session.snooze(email, until: SnoozeDays.tomorrow) { decided() } } },
-                DecisionAction(title: "Next week", icon: "calendar-days") { Task { if await session.snooze(email, until: SnoozeDays.nextWeek) { decided() } } },
+            return SnoozeChoice.choices().map { choice in
+                DecisionAction(title: choice.title, icon: choice.icon, help: choice.note()) { Task { if await session.snooze(email, until: choice.day, at: choice.moment) { decided() } } }
+            } + [
+                DecisionAction(title: "Pick a time…", icon: "calendar-clock") { pickingTime = true; snoozing = false },
                 DecisionAction(title: "Cancel", icon: "x") { snoozing = false }
             ]
         }
@@ -495,5 +466,10 @@ struct EmailDecisionCard: View {
             ActionGrid(actions: actions)
         }
         .emailTaskSheets(for: email, draft: $draft, linking: $linking, changed: {})
+        .sheet(isPresented: $pickingTime) {
+            SnoozeTimeSheet(subject: email.subject, note: "It leaves Needs Me until then, or until someone writes in it. Only in pm: it stays in your Gmail inbox.") { choice in
+                Task { if await session.snooze(email, until: choice.day, at: choice.moment) { decided() } }
+            }
+        }
     }
 }

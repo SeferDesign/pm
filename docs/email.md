@@ -17,11 +17,11 @@ address. Turn on **Include email** on Needs Me (web, Mac, iPhone, iPad); it is y
   what they said); click one to open it. **Reply** goes in the same conversation; **Reply all** adds everyone else; **Archive after sending** (on by default) takes it out of the
   inbox, so it leaves Needs Me like a finished task. If they write back, it returns. **Archive** alone takes it out of the inbox (it
   stays in All Mail). **⌘↵** sends.
-- **Snooze** (SDC-255) sets a conversation aside until tomorrow, next week or a day you pick. Gmail's own snooze is not in its API, so this one
-  is pm's: the conversation stays in your Gmail inbox, and pm hides it from Needs Me until that day, when it comes back marked *Snooze ended*. It
+- **Snooze** (SDC-255) sets a conversation aside for an hour, until this evening or tomorrow morning, or for a date and time you pick (the same choices as a task's snooze). Gmail's own snooze is not in its API, so this one
+  is pm's: the conversation stays in your Gmail inbox, and pm hides it from Needs Me until then, when it comes back marked *Snooze ended*. It
   comes back sooner if someone writes in it, and archiving, deleting or answering it forgets the snooze. Snoozed email is listed, folded, under
-  the filter row (*N snoozed emails*), each with the day it returns and a moon to change the day or **Wake now**. The day is the one on your
-  calendar, as for a task's snooze, so it comes back when that day starts where you are.
+  the filter row (*N snoozed emails*), each with when it returns and a moon to change it or **Wake now**. A time is a moment (`at`, with `until`
+  its day where you are), so it needs no timezone on the server; a snooze made without one comes back when its day starts.
 - **Delete** moves the conversation to Gmail's Trash, where it can be restored for 30 days before Gmail empties it. pm never deletes mail for good (`gmail.modify` cannot).
 - **Decide** has an email card with **Reply**, **Archive**, **Delete** and **Snooze**; Skip is the arrow as for any item.
 - **Task** (SDC-255) in the window and on Decide's card makes a task from the email, or connects it to one that is there. **Create a task from this email…**
@@ -63,7 +63,7 @@ Calendar, set the publishing status to **In production**: in *Testing* Google ex
 `GET /v1/email/:account/:thread` reads a conversation, `POST /v1/email/:account/:thread/archive` archives it and
 `POST /v1/email/:account/:thread/trash` moves it to Trash and
 `POST /v1/email/:account/:thread/reply {"body", "all", "archive"}` answers it and
-`POST /v1/email/:account/:thread/snooze {"until": "2026-12-20"}` snoozes it (`null` wakes it now). A conversation read carries `reply` and `reply_all` (`{ to, cc }`: who each would go to),
+`POST /v1/email/:account/:thread/snooze {"until": "2026-12-20", "at": "2026-12-20T18:00:00-06:00"}` snoozes it (`at` is optional; `null` wakes it now). A conversation read carries `reply` and `reply_all` (`{ to, cc }`: who each would go to),
 each message `to`, `cc`, `sent_at` and `at`, and a row of the list `to`, `cc` and `sent_at` too. `GET /v1/attention` leaves a snoozed conversation out of the section and lists it as
 `email_snoozed` (each with `snoozed_until`); one whose snooze has ended is in the section with `woke: true`. The `pm` CLI has none of this on purpose (it is not part of its core).
 

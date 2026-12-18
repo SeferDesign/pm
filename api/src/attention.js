@@ -44,7 +44,7 @@ const urgency = (task) => (task.thread_status === 'needs_you' ? 2 : task.thread_
  * @-mentioned (mentions.js): `{ key, source, ref, title, url, by, excerpt, at }`. `email` is the inbox's conversations when the person includes
  * email (email.js, read from Gmail and never saved): `{ id, account_id, subject, from_name, snippet, at, unread, … }`.
  */
-export async function readAttention({ store, reviews = [], mentions = [], email = [], today }) {
+export async function readAttention({ store, reviews = [], mentions = [], email = [], today, now = Date.now() }) {
   const [agents, leftBehind, pulls, assigned, others, wrapUps] = await Promise.all([
     store.listTasks({ agentsWaiting: true, limit: 200 }),
     store.listTasks({ workLeft: true, limit: 200 }),
@@ -55,7 +55,7 @@ export async function readAttention({ store, reviews = [], mentions = [], email 
   ]);
   const seen = new Set();
   // A task waiting on someone until a later day is not yours to deal with yet: it shows nowhere here until that day (or a reply).
-  const fresh = (task) => !setAside(task, today) && !seen.has(task.id) && seen.add(task.id);
+  const fresh = (task) => !setAside(task, today, now) && !seen.has(task.id) && seen.add(task.id);
   const lists = {
     // A question or approval waiting comes first, then a thread whose turn ended on a question, then one that is merely idle.
     agents: agents.filter((task) => task.state !== 'done' && ['needs_you', 'idle'].includes(task.thread_status))
@@ -71,7 +71,7 @@ export async function readAttention({ store, reviews = [], mentions = [], email 
     replies: [], woke: [], follow_up: [], overdue: [], in_review: []
   };
   for (const task of others) {
-    const why = attentionOf(task, today);
+    const why = attentionOf(task, today, now);
     if (why && fresh(task)) lists[why].push(taskItem(task));
   }
   // The earliest day first: what has waited longest.

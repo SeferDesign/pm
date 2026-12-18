@@ -204,18 +204,25 @@ private struct TaskDecisionCard: View {
             }
             ActionGrid(actions: actions)
         }
+        .sheet(isPresented: $pickingTime) {
+            SnoozeTimeSheet(subject: task.title, note: "It leaves Today, your plans and Needs Me until then. Only in pm: nothing changes in \(task.sourceName).", current: task.snoozedUntil) { choice in
+                decide { await session.snooze(task, to: choice) }
+            }
+        }
     }
 
     /// The two ways of choosing a day (a snooze, a follow-up) replace the actions until one is picked or it is cancelled, so each has its number too.
     private enum Choosing { case snooze, waiting }
     @State private var choosing: Choosing?
+    @State private var pickingTime = false
 
     private var actions: [DecisionAction] {
         switch choosing {
         case .snooze:
-            return [
-                DecisionAction(title: "Tomorrow", icon: "sunrise") { decide { await session.snooze(task, until: SnoozeDays.tomorrow) } },
-                DecisionAction(title: "Next week", icon: "calendar-days") { decide { await session.snooze(task, until: SnoozeDays.nextWeek) } },
+            return SnoozeChoice.choices().map { choice in
+                DecisionAction(title: choice.title, icon: choice.icon, help: choice.note()) { decide { await session.snooze(task, to: choice) } }
+            } + [
+                DecisionAction(title: "Pick a time…", icon: "calendar-clock") { pickingTime = true; choosing = nil },
                 DecisionAction(title: "Cancel", icon: "x") { choosing = nil }
             ]
         case .waiting:
@@ -233,7 +240,7 @@ private struct TaskDecisionCard: View {
                 list.append(DecisionAction(title: "Handled", icon: "check-check") { decide { await session.handled(task) } })
                 list.append(DecisionAction(title: "Wait 3 days", icon: "hourglass") { decide { await session.waitAgain(task, days: 3) } })
             }
-            if !task.isDone { list.append(DecisionAction(title: "Snooze", icon: "moon", help: "Snooze: set aside until a day. Only in pm") { choosing = .snooze }) }
+            if !task.isDone { list.append(DecisionAction(title: "Snooze", icon: "moon", help: "Snooze: set aside until a time or a day. Only in pm") { choosing = .snooze }) }
             if task.threadStatus != nil, let link = task.threadLink {
                 list.append(DecisionAction(title: "Chat with the agent", icon: "message-square") { AgentLinks.open(link); decided() })
             } else if !task.isDone {

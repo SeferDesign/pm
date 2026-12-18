@@ -118,7 +118,7 @@ function TaskCard({ item, onDecided }) {
             <Button type="button" variant="outline" onClick={waitAgain}><Hourglass aria-hidden="true" /> Wait 3 days</Button>
           </>
         ) : null}
-        {closed ? null : <SnoozeMenu task={current} labeled onSnooze={(day) => act({ snooze: day })} />}
+        {closed ? null : <SnoozeMenu task={current} labeled onSnooze={(day, at) => act({ snooze: day, ...(at && { snooze_at: at }) })} />}
         {hasThread && current.thread_link ? (
           <Button asChild variant="outline"><a href={appLink(current.thread_link)} onClick={onDecided}><MessageSquare aria-hidden="true" /> Chat with the agent</a></Button>
         ) : closed ? null : (
@@ -212,7 +212,7 @@ function EmailCard({ item, onDecided }) {
         <Button type="button" variant="outline" disabled={busy} onClick={async () => { setBusy(true); if (await archiveEmail(email)) onDecided(); else setBusy(false); }}><Archive aria-hidden="true" /> Archive</Button>
         <Button type="button" variant="outline" disabled={busy} title="Move to Trash: Gmail empties it after 30 days" onClick={async () => { setBusy(true); if (await trashEmail(email)) onDecided(); else setBusy(false); }}><Trash2 aria-hidden="true" /> Delete</Button>
         <EmailTaskMenu email={email} size="default" disabled={busy} onLinked={() => {}} />
-        <EmailSnoozeMenu email={email} labeled size="default" disabled={busy} onSnooze={async (day) => { setBusy(true); if (await snoozeEmail(email, day)) onDecided(); else setBusy(false); }} />
+        <EmailSnoozeMenu email={email} labeled size="default" disabled={busy} onSnooze={async (day, at) => { setBusy(true); if (await snoozeEmail(email, day, at)) onDecided(); else setBusy(false); }} />
       </div>
     </div>
   );

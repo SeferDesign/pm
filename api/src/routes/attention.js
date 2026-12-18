@@ -17,7 +17,7 @@ export function attentionRoutes({ credentialsNow, fetch, gmail, notifier, store,
         .catch((error) => ({ threads: [], snoozed: [], notice: error.message }))
       : { threads: [], snoozed: [], notice: null };
     const found = await readAttention({
-      store, today, email: mail.threads, reviews: (await notifier.reviewRequests?.().catch(() => [])) || [], mentions: (await notifier.mentions?.().catch(() => [])) || []
+      store, today, email: mail.threads, reviews: (await notifier.reviewRequests?.().catch(() => [])) || [], mentions: (await notifier.mentions?.().catch(() => [])) || [], now: Date.now()
     });
     res.json(req.query.summary === 'true' ? { count: found.count } : { ...found, email_notice: mail.notice, email_snoozed: mail.snoozed });
   });

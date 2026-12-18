@@ -56,6 +56,8 @@ nonisolated struct Email: Decodable, Hashable, Identifiable, Sendable {
     /// Its snooze has ended (set aside in pm until a day, SDC-255); `snoozedUntil` is that day, also on a snoozed one.
     var woke: Bool?
     var snoozedUntil: String?
+    /// The moment it comes back when the snooze is to a time of day.
+    var snoozedAt: String?
 
     var times: EmailTimes { EmailTimes(sentAt: sentAt, at: at) }
 
@@ -175,6 +177,8 @@ nonisolated private struct EmailReplyBody: Encodable, Sendable {
 nonisolated private struct EmailSnoozeBody: Encodable, Sendable {
     /// The day it comes back on; absent wakes it now.
     var until: String?
+    /// The moment it comes back, for a snooze to a time of day.
+    var at: String?
 }
 
 nonisolated private struct EmailTaskBody: Encodable, Sendable {
@@ -246,12 +250,12 @@ extension AppSession {
         }
     }
 
-    /// Sets the conversation aside until `day` (nil wakes it now), the row leaving Needs Me. Only in pm: Gmail's snooze is not in its API, so it stays in your
+    /// Sets the conversation aside until `day`, or the moment `at` on it (nil wakes it now), the row leaving Needs Me. Only in pm: Gmail's snooze is not in its API, so it stays in your
     /// Gmail inbox (SDC-255).
-    @discardableResult func snooze(_ email: Email, until day: String?) async -> Bool {
+    @discardableResult func snooze(_ email: Email, until day: String?, at moment: String? = nil) async -> Bool {
         do {
-            let _: APIClient.Empty = try await client().send("POST", "/email/\(email.accountId)/\(email.id)/snooze", body: EmailSnoozeBody(until: day))
-            if let day { show(.success, "Snoozed until \(Day.short(day)). Only in pm: it stays in your Gmail inbox.") } else { show(.success, "Woken: back on Needs Me") }
+            let _: APIClient.Empty = try await client().send("POST", "/email/\(email.accountId)/\(email.id)/snooze", body: EmailSnoozeBody(until: day, at: moment))
+            if let day { show(.success, "Snoozed until \(SnoozeChoice.text(day: day, moment: moment)). Only in pm: it stays in your Gmail inbox.") } else { show(.success, "Woken: back on Needs Me") }
             didChangeData()
             await loadOverview()
             return true

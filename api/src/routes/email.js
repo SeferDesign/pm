@@ -4,7 +4,7 @@ import { listBizClients } from '../biz.js';
 import { peopleOf, suggestClients } from '../email-clients.js';
 import { clearEmailCache, emailAccounts } from '../email.js';
 import { isDay, snoozeThread, wakeThread } from '../email-snoozes.js';
-import { fail, text } from './inputs.js';
+import { fail, snoozeMoment, text } from './inputs.js';
 
 /**
  * Email on Needs Me (SDC-246): open a conversation, archive it, reply to it. All of it happens at Gmail; pm saves no mail. The list itself
@@ -123,7 +123,9 @@ export function emailRoutes({ credentialsNow, fetch, findTask, gmail = realGmail
     else {
       if (!isDay(until)) fail(400, 'until must be a day like 2026-12-20, or null to wake it now');
       if (until > new Date(Date.now() + 400 * 86_400_000).toISOString().slice(0, 10)) fail(400, 'Snooze for a year at most');
-      await snoozeThread(store, req.authUserId, { accountId: credential.accountId, threadId: id, until });
+      // at: the moment it comes back, when it is at a time of day (ISO 8601; `until` is that moment's day for the person).
+      const at = snoozeMoment(req.body?.at);
+      await snoozeThread(store, req.authUserId, { accountId: credential.accountId, threadId: id, until, at: at && Date.parse(at) });
     }
     res.json({ ok: true, until });
   });
