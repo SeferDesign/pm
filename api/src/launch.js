@@ -90,8 +90,8 @@ export function promptWithComment(prompt, comment) {
   return `${String(prompt).trimEnd()}\n\n## A comment on this task to work from${by}\n\n${comment.body}\n\nStart from that comment: the task above is its context.\n`;
 }
 
-export function promptFor(task) {
-  const branch = branchFor(task);
+/** `branch` is the one the launch uses when it is not the task's first (see branch-round.js). */
+export function promptFor(task, branch = branchFor(task)) {
   const ref = reference(task);
   const intro = [
     `Work on this ${task.kind === 'pr' ? 'pull request' : 'task'} in this repo. Read the repo's AGENTS.md/CLAUDE.md first.`,

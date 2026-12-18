@@ -12,7 +12,7 @@ import { hasMerged } from '../wrap-up.js';
 import { stateForStatus, writers } from '../writes.js';
 import { demoData, readOnlySources } from '../read-only.js';
 import { apiLevel, minClientLevel } from '../client-level.js';
-import { branchFor, promptWithComment } from '../launch.js';
+import { promptWithComment } from '../launch.js';
 import { commentWriters } from '../comments.js';
 import { finishResearch, researchPrompt } from '../research.js';
 import { createResearchReplies } from '../research-replies.js';
@@ -359,7 +359,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     // open for the task, which pm finds in any of them.
     const repo = text(body.repo);
     if (repo && !repos.includes(repo)) fail(400, `${repo} is not one of ${project.name}'s folders`);
-    const reopens = action === 't3' && !newThread && body.followup === undefined && task && (await store.launchResults(task.id, 't3')).length > 0;
+    const launching = task ? await taskForLaunch(task) : null;
+    const reopens = action === 't3' && !newThread && body.followup === undefined && launching?.threads.length > 0;
     if (repos.length > 1 && !repo && !reopens) fail(409, `${project.name} has ${repos.length} folders: choose which one (repo)`);
     // `new_thread`: start a fresh T3 thread even if one for this task is still open. `prompt`: the prompt as edited before
     // launching, instead of the task's own. `provider` and `model` override the project's choice for this thread (T3 only).
@@ -376,10 +377,10 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const options = isAgent
       ? Object.fromEntries(Object.entries({
         new_thread: newThread ? true : undefined,
-        prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000) || (comment ? promptWithComment((await taskForLaunch(task)).prompt, comment).slice(0, 60_000) : undefined),
+        prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000) || (comment ? promptWithComment(launching.prompt, comment).slice(0, 60_000) : undefined),
         provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined, repo, terminal,
         // The branch the agent works on, kept with the run: a task renamed later still has its usage found under this name.
-        branch: task && !followupPrompt ? branchFor(task) : undefined
+        branch: launching && !followupPrompt ? launching.branch : undefined
       }).filter(([, value]) => value !== undefined && value !== null))
       : Object.fromEntries(Object.entries({ repo, terminal, editor: action === 'editor' ? preferences.editor_app : undefined }).filter(([, value]) => value !== undefined && value !== null));
     const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action, title: task?.title || project.name, options });
@@ -460,8 +461,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     // A question for AI (tasks from a note) carries its request; the answer comes back with the finish.
     const ai = launch.action === 'ai' ? launch.options?.request ?? null : null;
     // The branch chosen when it was queued wins over one worked out from the title now, which a rename would have changed.
-    const forLaunch = task && await taskForLaunch(task);
-    if (forLaunch && launch.options?.branch) forLaunch.branch = launch.options.branch;
+    const forLaunch = task && await taskForLaunch(task, { branch: launch.options?.branch });
     return res.json({ launch, viewing: pulse.viewing(), long_poll: true, notes, task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
   });
   v1.post('/launches/:id/finish', async (req, res) => {

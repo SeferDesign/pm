@@ -17,6 +17,7 @@ import { forgetDirectory } from './directory.js';
 import helmet from 'helmet';
 import { isDatabaseUnavailable } from './db/pool.js';
 import { promptFor } from './launch.js';
+import { launchRound, roundThreads } from './branch-round.js';
 import { runSync, syncSettings } from './sync.js';
 import { settingsRoutes } from './routes/settings.js';
 import { accountsRoutes } from './routes/accounts.js';
@@ -278,12 +279,17 @@ export function createApp({
   // With the task's prompt and branch, and the T3 threads pm started for it before (so a launch can reopen one), and the app
   // a coding agent would start in (`agent_app`) and the one a research agent would run in (`research_app`): the project's choice, else the account's. Subtasks go in too: the page lists them,
   // and the prompt hands them to the agent as part of the work.
-  const taskForLaunch = async (task) => {
+  // The branch is the task's name for one, and for a task that came back under the same id (a recurring one) the next round's (branch-round.js);
+  // `branch` is the one a launch was queued with, which a rename since would have changed.
+  const taskForLaunch = async (task, { branch } = {}) => {
     const subtasks = await store.listSubtasks(task);
     const project = task.project_id ? await store.getProject(task.project_id) : null;
     const agentApp = project?.agent_app || (await store.getSetting('agent_app')) || defaultAgentApp;
     const researchApp = project?.research_app || (await store.getSetting('research_app')) || defaultResearchApp;
-    return { ...task, subtasks, last_agent_type: await store.lastAgentType(task.id), ...promptFor({ ...task, subtasks }), threads: [...new Set([...await store.launchResults(task.id, 't3'), ...(await store.listThreads(task.id)).filter((thread) => thread.manual && thread.link).map((thread) => thread.link)])], agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp, research_app: researchApps.includes(researchApp) ? researchApp : defaultResearchApp };
+    const runs = await store.listAgentRuns({ taskId: task.id, limit: 200 });
+    const round = launchRound(task, runs);
+    const threads = roundThreads(round, runs, await store.listThreads(task.id));
+    return { ...task, subtasks, last_agent_type: await store.lastAgentType(task.id), ...promptFor({ ...task, subtasks }, branch || round.branch), threads, agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp, research_app: researchApps.includes(researchApp) ? researchApp : defaultResearchApp };
   };
   // `focus` and `planned_for` work for every task. `status` (open, in_progress, done, dropped), `due_date`, `body` (the description,
   // as Markdown) and `project` (the project to move it to: Linear only) change it at its source.
