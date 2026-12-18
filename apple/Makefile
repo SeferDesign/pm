@@ -1,7 +1,7 @@
 PROJECT := PM.xcodeproj
 SCHEME  := PM
 export DEVICE_ID SIMULATOR_ID TEST_ENV
-# TEST_ENV=1 on make build-mac, run, install-mac or install-simulator makes the test build, "PM Test", which starts on the test API.
+# TEST_ENV=1 on make build-mac, run, install-mac or install-simulator makes the test build, "PM Test", which starts on the local stack.
 RUN_APP = $(if $(filter 1,$(TEST_ENV)),build/macos-test/Build/Products/Debug/PM Test.app,build/macos/Build/Products/Debug/PM.app)
 
 .PHONY: help build-mac build-ios test test-contracts test-ios run install-mac install-iphone send-iphone send-iphone-stop install-simulator dev simulators devices beta beta-ios check
@@ -20,7 +20,7 @@ help:
 		'make install-iphone      Build, install and launch on every configured iPhone or iPad (DEVICE_ID, comma-separated)' \
 		'make send-iphone         Build the iPhone app and serve it on your tailnet: open the printed address on the iPhone and tap Install (no cable, no TestFlight)' \
 		'make send-iphone-stop    Stop serving that build' \
-		'TEST_ENV=1               With build-mac, run, install-mac or install-simulator: the test build "PM Test" (its own app, on the test API: npm run local -- testenv start)' \
+		'TEST_ENV=1               With build-mac, run, install-mac or install-simulator: the test build "PM Test" (its own app, on the local stack at 127.0.0.1:9101, never the live server)' \
 		'make simulators          List available simulators and their identifiers' \
 		'make devices             List connected devices and their identifiers' \
 		'make beta                Archive the iPhone and iPad build and upload it to TestFlight (needs apple/.env.beta)' \

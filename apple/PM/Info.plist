@@ -6,8 +6,6 @@
 	<string>$(PM_VERSION)</string>
 	<key>PMDefaultServer</key>
 	<string>$(PM_DEFAULT_SERVER)</string>
-	<key>PMDefaultToken</key>
-	<string>$(PM_DEFAULT_TOKEN)</string>
 	<key>PMEnvironment</key>
 	<string>$(PM_ENVIRONMENT)</string>
 	<key>CFBundleURLTypes</key>

@@ -8,7 +8,6 @@ PM_BUNDLE_SUFFIX =
 APP_BUNDLE_ID = com.seferdesign.pm$(PM_BUNDLE_SUFFIX)
 PM_PRODUCT_NAME = PM
 PM_ENVIRONMENT =
-PM_DEFAULT_TOKEN =
 
 // The release this build belongs to, shown in Settings. The install script passes the real one.
 PM_VERSION = dev

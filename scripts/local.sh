@@ -26,8 +26,6 @@ Commands:
   backups              List the backups
   restore <file> --yes Replace the database with a backup (stop pm agent first; this overwrites everything)
   backup-schedule      Back up every night at 2:30 (a launchd job; backup-unschedule removes it)
-  testenv <command>    The test environment, a second stack with a database of its own for trying things (the Mac app's
-                       `make install-mac TEST_ENV=1`): start, stop, reset (wipes its database), ps, logs [service], urls
 EOF
 }
 
@@ -112,50 +110,6 @@ print_urls() (
 compose_local() {
 	docker compose --env-file "$REPO_ROOT/build.env" -f "$REPO_ROOT/docker-compose.local.yml" "$@"
 }
-
-# The test environment: docker-compose.local.yml again, as the project pm-test (its own containers, network and database volume), on
-# the ports and with the token build.env names. Only the database, API, web app and mail catcher run; the TLS proxy and AdminNeo do not.
-# It has none of your accounts: every token and OAuth client is left empty, so it cannot read or change anything at GitHub, ClickUp,
-# Linear, Google, Biz or Apple, and its encrypted-token key is its own. It only signs in as the SEED_USER_EMAIL of .env (test@example.com
-# without one), with the password example123.
-test_services=(db api web mailpit)
-
-compose_test() (
-	set -a
-	# shellcheck disable=SC1091
-	source "$REPO_ROOT/build.env"
-	set +a
-	local name
-	for name in GITHUB_TOKEN GITHUB_REPOSITORY CLICKUP_API_TOKEN CLICKUP_TEAM_ID GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET CLICKUP_CLIENT_ID \
-		CLICKUP_CLIENT_SECRET LINEAR_CLIENT_ID LINEAR_CLIENT_SECRET LINEAR_API_KEY GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI \
-		BIZ_LIVE_WEB_URL BIZ_LIVE_API_URL BIZ_WEB_URL BIZ_INTERNAL_URL APNS_KEY APNS_KEY_ID APNS_TEAM_ID APNS_TOPIC PM_WEB_URLS; do
-		export "$name="
-	done
-	export PM_PREFIX=pm-test PM_API_PORT="$TEST_API_PORT" PM_WEB_PORT="$TEST_WEB_PORT" PM_DB_PORT="$TEST_DB_PORT" \
-		PM_SMTP_PORT="$TEST_SMTP_PORT" PM_MAIL_PORT="$TEST_MAIL_PORT"
-	export API_ACCESS_TOKEN="$TEST_API_TOKEN" SEED_USER_EMAIL="${SEED_USER_EMAIL:-test@example.com}" SEED_USER_PASSWORD=example123
-	export TOKEN_ENCRYPTION_KEY="${TEST_TOKEN_ENCRYPTION_KEY:-}"
-	if [[ -z "$TOKEN_ENCRYPTION_KEY" ]] && command -v security >/dev/null 2>&1; then
-		TOKEN_ENCRYPTION_KEY="$(security find-generic-password -a "$USER" -s pm-test-token-encryption-key -w 2>/dev/null || true)"
-		if [[ -z "$TOKEN_ENCRYPTION_KEY" ]]; then
-			TOKEN_ENCRYPTION_KEY="$(openssl rand -hex 32)"
-			security add-generic-password -a "$USER" -s pm-test-token-encryption-key -l 'pm test environment token encryption key' -w "$TOKEN_ENCRYPTION_KEY" >/dev/null
-		fi
-	fi
-	export TOKEN_ENCRYPTION_KEY
-	docker compose -p pm-test --env-file "$REPO_ROOT/build.env" -f "$REPO_ROOT/docker-compose.local.yml" "$@"
-)
-
-print_test_urls() (
-	set -a
-	# shellcheck disable=SC1091
-	source "$REPO_ROOT/build.env"
-	set +a
-	printf '\nTest environment (a database of its own; nothing here touches the live pm)\n'
-	printf '  %-12s %s\n' 'Web' "http://localhost:$TEST_WEB_PORT" 'API' "http://127.0.0.1:$TEST_API_PORT/v1" 'Mailpit' "http://127.0.0.1:$TEST_MAIL_PORT" \
-		'MySQL' "mysql://pm:pm@127.0.0.1:$TEST_DB_PORT/pm_db_development"
-	printf '\nSign in as %s with example123. The Mac app: make install-mac TEST_ENV=1 (from apple/).\n\n' "${SEED_USER_EMAIL:-test@example.com}"
-)
 
 # Backups live outside the Docker volume, so `reset` or a lost volume cannot take them along. They hold your projects,
 # pins and settings, and the connected accounts' tokens in their encrypted form (the key is in the macOS Keychain).
@@ -289,38 +243,6 @@ PLIST
 		compose_local down -v --remove-orphans
 		compose_local up -d --build --pull missing
 		print_urls
-		;;
-	testenv)
-		load_local_env
-		action="${1:-}"
-		shift || true
-		case "$action" in
-			start)
-				compose_test up -d --build --remove-orphans "${test_services[@]}"
-				print_test_urls
-				;;
-			stop)
-				compose_test down --remove-orphans
-				;;
-			reset)
-				compose_test down -v --remove-orphans
-				compose_test up -d --build "${test_services[@]}"
-				print_test_urls
-				;;
-			ps)
-				compose_test ps
-				;;
-			logs)
-				compose_test logs -f "$@"
-				;;
-			urls)
-				print_test_urls
-				;;
-			*)
-				printf 'Usage: npm run local -- testenv start|stop|reset|ps|logs [service]|urls\n' >&2
-				exit 2
-				;;
-		esac
 		;;
 	*)
 		printf 'Unknown local command: %s\n\n' "$command_name" >&2

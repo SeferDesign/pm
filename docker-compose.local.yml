@@ -7,10 +7,6 @@
 #
 # Access the app at:  https://pm.loc:9543
 #          the API at: https://api.pm.loc:9543
-#
-# The test environment (npm run local -- testenv start) runs the db, api, web and mailpit services of this file again as the compose
-# project pm-test, with its own database volume, and PM_PREFIX and the PM_*_PORT variables below pointing it at other names and ports
-# (scripts/local.sh sets them from build.env). Left unset, everything is as it was: the live stack.
 
 services:
   nginx:
@@ -38,7 +34,7 @@ services:
       service: api-build-base
     build:
       target: api-local
-    container_name: ${PM_PREFIX:-pm}-api
+    container_name: pm-api
     restart: unless-stopped
     depends_on:
       db:
@@ -95,15 +91,15 @@ services:
       AUTO_PLAN_INTERVAL_SECONDS: ${AUTO_PLAN_INTERVAL_SECONDS:-60}
       # Where the web app is reached from (sign-in links, passkeys, the pm command's browser sign-in): the direct port works
       # without the TLS proxy. Both addresses are allowed to call the API.
-      PUBLIC_APP_URL: http://localhost:${PM_WEB_PORT:-9102}
+      PUBLIC_APP_URL: http://localhost:9102
       PM_WEB_URLS: ${PM_WEB_URLS:-}
-      PUBLIC_API_URL: http://localhost:${PM_API_PORT:-9101}
-      CORS_ALLOWED_ORIGINS: http://localhost:${PM_WEB_PORT:-9102},http://127.0.0.1:${PM_WEB_PORT:-9102},https://pm.loc:9543,http://localhost:3000,http://127.0.0.1:3000
+      PUBLIC_API_URL: http://localhost:9101
+      CORS_ALLOWED_ORIGINS: http://localhost:9102,http://127.0.0.1:9102,https://pm.loc:9543,http://localhost:3000,http://127.0.0.1:3000
     volumes:
       # Bind-mounted for live editing — `node --watch` reloads without a rebuild.
       - ./api:/app/api
     ports:
-      - '127.0.0.1:${PM_API_PORT:-9101}:3000'
+      - '127.0.0.1:9101:3000'
 
   web:
     extends:
@@ -111,7 +107,7 @@ services:
       service: web-build-base
     build:
       target: web-local
-    container_name: ${PM_PREFIX:-pm}-web
+    container_name: pm-web
     restart: unless-stopped
     init: true
     depends_on:
@@ -133,11 +129,11 @@ services:
       - ./web:/app/web
       - /app/web/.next
     ports:
-      - '127.0.0.1:${PM_WEB_PORT:-9102}:3000'
+      - '127.0.0.1:9102:3000'
 
   db:
     image: mysql:${MYSQL_VERSION}
-    container_name: ${PM_PREFIX:-pm}-db
+    container_name: pm-db
     restart: unless-stopped
     environment:
       MYSQL_DATABASE: pm_db_development
@@ -148,7 +144,7 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
     ports:
-      - '127.0.0.1:${PM_DB_PORT:-9532}:3306'
+      - '127.0.0.1:9532:3306'
     healthcheck:
       test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -upm -ppm --silent']
       interval: 10s
@@ -172,11 +168,11 @@ services:
   # Catches the mail pm sends (password resets) so nothing leaves your machine.
   mailpit:
     image: axllent/mailpit:latest
-    container_name: ${PM_PREFIX:-pm}-mailpit
+    container_name: pm-mailpit
     restart: unless-stopped
     ports:
-      - '127.0.0.1:${PM_SMTP_PORT:-11126}:1025'
-      - '127.0.0.1:${PM_MAIL_PORT:-18126}:8025'
+      - '127.0.0.1:11126:1025'
+      - '127.0.0.1:18126:8025'
 
 volumes:
   mysql_data:
