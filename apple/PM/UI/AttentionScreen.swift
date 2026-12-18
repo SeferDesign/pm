@@ -5,15 +5,19 @@ import SwiftUI
 struct AttentionScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
-    private static let icons = ["agents": "sparkles", "work_left": "triangle-alert", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "replies": "message-square", "assigned": "user-round-plus", "wrap_up": "git-merge", "woke": "moon", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
+    private static let icons = ["agents": "sparkles", "work_left": "triangle-alert", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "email": "mail", "replies": "message-square", "assigned": "user-round-plus", "wrap_up": "git-merge", "woke": "moon", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
     private static let urgent: Set<String> = ["agents", "pull_requests", "overdue"]
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Needs Me", subtitle: "Agents, work they left unsaved, pull requests, reviews, mentions, replies, assignments, merged work to wrap up, follow-ups and overdue tasks.") { decideButton; sweepButton }.syncToolbar()
+            PageTitle(title: "Needs Me", subtitle: "Agents, work they left unsaved, pull requests, reviews, mentions, email (when you include it), replies, assignments, merged work to wrap up, follow-ups and overdue tasks.") { decideButton; emailButton; sweepButton }.syncToolbar()
             Hairline()
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 ScrollView {
+                    if let notice = attention.emailNotice {
+                        Text("Email: \(notice). Connect or reconnect Google under Accounts in the web app.").font(Theme.small).foregroundStyle(Theme.secondary)
+                            .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     if attention.sections.isEmpty {
                         EmptyNote(text: "Nothing is waiting on you.")
                     } else {
@@ -29,6 +33,12 @@ struct AttentionScreen: View {
                                     GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
                                     ForEach(section.mentions) { mention in
                                         MentionRow(mention: mention)
+                                        Hairline()
+                                    }
+                                } else if section.key == "email" {
+                                    GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
+                                    ForEach(section.emails) { email in
+                                        EmailRow(email: email)
                                         Hairline()
                                     }
                                 } else if section.key == "wrap_up" {
@@ -54,6 +64,13 @@ struct AttentionScreen: View {
             Button { router.show(.waitingSweep) } label: { Label("Sweep follow-ups", icon: "hourglass") }
                 .buttonStyle(.quiet).help("Go through the follow-ups that are due, one at a time")
         }
+    }
+
+    /// Email on Needs Me (SDC-246): your Gmail inbox joins the list. Yours alone, and off until you turn it on.
+    private var emailButton: some View {
+        Button { Task { await session.setIncludeEmail(!session.includeEmail) } } label: { Label(session.includeEmail ? "Email on" : "Include email", icon: "mail") }
+            .buttonStyle(.quiet).help(session.includeEmail ? "Take your Gmail inbox off this list" : "Add your Gmail inbox to this list")
+            .accessibilityAddTraits(session.includeEmail ? .isSelected : [])
     }
 
     /// Decision mode: one item at a time. Only worth it with more than one thing waiting. In the page's title row on every device, not in the Mac's toolbar.

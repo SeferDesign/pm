@@ -135,6 +135,8 @@ final class AppSession {
     var pullRequests: [PMTask] = []
     /// What needs you now (what Needs Me lists), read with the rest: the sidebar shows the page, with the count, only while there is something.
     var attention = Attention.empty
+    /// Whether Needs Me includes your Gmail inbox (`include_email` in the preferences).
+    var includeEmail = false
     var attentionTasks: [PMTask] { attention.tasks }
     var needsAttention: Bool { attention.count > 0 }
     /// The tasks waiting on someone else, with their follow-up days, kept for the launcher's follow-up line.
@@ -248,6 +250,7 @@ final class AppSession {
             if let saved = await saved {
                 taskPreview = saved.preview
                 if let views = saved.savedViews { savedViews = views }
+                includeEmail = saved.includeEmail ?? false
             }
             await attention
             refreshWidget()

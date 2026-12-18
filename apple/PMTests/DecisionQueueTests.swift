@@ -54,4 +54,20 @@ struct DecisionQueueTests {
         #expect(keys(queue) == ["task:1", "mention:a", "task:2"])
         #expect(queue.items[1].reason == "Mentioned you")
     }
+
+    @Test func anEmailIsAnItemOfItsOwnWithItsNoticeWhenGmailHasTrouble() throws {
+        let json = """
+        {"count":1,"email_notice":"Reconnect me@example.com (Accounts) to include its email","sections":[
+          {"key":"email","title":"Email","items":[{"kind":"email","key":"email:1:t1","email":{"id":"t1","account_id":1,"account":"me@example.com","subject":"Invoice","from_name":"Dana Lee","from_email":"dana@example.com","snippet":"Can you check it?","at":"2026-12-14T10:00:00.000Z","unread":true,"messages":2}}]}
+        ]}
+        """
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let attention = try decoder.decode(Attention.self, from: Data(json.utf8))
+        #expect(attention.emailNotice?.hasPrefix("Reconnect") == true)
+        #expect(attention.sections[0].emails.first?.key == "1:t1")
+        let queue = DecisionQueue(attention: attention)
+        #expect(keys(queue) == ["email:1:t1"])
+        if case .email(let email) = queue.items[0].kind { #expect(email.subject == "Invoice" && email.unread) } else { Issue.record("not an email") }
+    }
 }
