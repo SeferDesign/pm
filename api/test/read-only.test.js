@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
-import { installReadOnly, readOnlyFetch, readOnlySources, sourceWrite } from '../src/read-only.js';
+import { demoData, installReadOnly, readOnlyFetch, readOnlySources, blockedRequest } from '../src/read-only.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const reaches = [];
@@ -57,7 +57,7 @@ test('it is on only when asked, and goes on the global fetch once', () => {
   assert.equal(readOnlySources({}), false);
   assert.equal(readOnlySources({ SOURCES_READ_ONLY: '0' }), false);
   assert.equal(readOnlySources({ SOURCES_READ_ONLY: '1' }), true);
-  assert.equal(sourceWrite('https://api.github.com/x', { method: 'DELETE' }), 'DELETE api.github.com');
+  assert.equal(blockedRequest('https://api.github.com/x', { method: 'DELETE' }), 'DELETE api.github.com');
   const original = globalThis.fetch;
   try {
     assert.equal(installReadOnly({}), false);
@@ -69,6 +69,19 @@ test('it is on only when asked, and goes on the global fetch once', () => {
   } finally {
     globalThis.fetch = original;
   }
+});
+
+test('with demo data nothing goes to a source, not even a read or a sign-in', async () => {
+  reaches.length = 0;
+  const guarded = readOnlyFetch(fake, { offline: true });
+  for (const [url, method] of [['https://api.github.com/user', 'GET'], ['https://api.linear.app/oauth/token', 'POST'], ['https://gmail.googleapis.com/gmail/v1/users/me/threads', 'GET']]) {
+    await assert.rejects(guarded(url, { method }), (error) => error.status === 403 && /Demo data/.test(error.message), `${method} ${url}`);
+  }
+  assert.equal((await guarded('http://mailpit:8025/api')).status, 200);
+  assert.deepEqual(reaches, ['GET http://mailpit:8025/api']);
+  assert.equal(demoData({ DEMO_DATA: '1' }), true);
+  assert.equal(readOnlySources({ DEMO_DATA: '1' }), true, 'demo data is read-only too');
+  assert.equal(demoData({}), false);
 });
 
 test('the pulse says when the server only reads from the sources', async () => {

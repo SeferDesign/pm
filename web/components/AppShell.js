@@ -119,7 +119,7 @@ function SidebarBrand({ brand }) {
 // Pages shown without the app around them: signing in, recovering a password, and approving an app.
 const barePaths = ['/login', '/forgot-password', '/reset-password', '/oauth', '/open'];
 
-function AccountMenu({ user, version, readOnly }) {
+function AccountMenu({ user, version, readOnly, demo }) {
   const router = useRouter();
   async function signOut() {
     try { await apiFetch('/auth/logout', { method: 'POST' }); } catch { /* the cookie is cleared by the redirect below anyway */ }
@@ -147,7 +147,7 @@ function AccountMenu({ user, version, readOnly }) {
         {readOnly ? (
           <div className="flex items-start gap-1.5 px-2 pb-1.5 text-xs text-muted-foreground">
             <Lock className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-            <span>Read-only: pm reads from GitHub, ClickUp, Linear and Google but changes nothing there.</span>
+            <span>{demo ? 'Demo data: made-up work, not connected to GitHub, ClickUp, Linear or Google.' : 'Read-only: pm reads from GitHub, ClickUp, Linear and Google but changes nothing there.'}</span>
           </div>
         ) : null}
       </DropdownMenuContent>
@@ -155,7 +155,7 @@ function AccountMenu({ user, version, readOnly }) {
   );
 }
 
-export default function AppShell({ children, version, readOnly = false, user, brand, foldedSections = [], attentionCount = 0 }) {
+export default function AppShell({ children, version, readOnly = false, demo = false, user, brand, foldedSections = [], attentionCount = 0 }) {
   const pathname = usePathname();
   // Which sections are folded away: saved with the person, so every browser and app of theirs shows the same.
   const [folded, setFolded] = useState(foldedSections);
@@ -199,7 +199,7 @@ export default function AppShell({ children, version, readOnly = false, user, br
         <SidebarFooter>
           <SidebarMenu>
             <SidebarMenuItem><SyncButton variant="sidebar" /></SidebarMenuItem>
-            <SidebarMenuItem><AccountMenu user={user} version={version} readOnly={readOnly} /></SidebarMenuItem>
+            <SidebarMenuItem><AccountMenu user={user} version={version} readOnly={readOnly} demo={demo} /></SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
         <SidebarRail />

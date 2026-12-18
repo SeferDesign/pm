@@ -640,6 +640,8 @@ nonisolated struct Pulse: Decodable, Sendable {
     var latestRelease: LatestRelease?
     /// Whether the server only reads from the sources (GitHub, ClickUp, Linear, Google), as the local stack does: nothing is changed there.
     var sourcesReadOnly: Bool?
+    /// Whether the server holds made-up demo data and no real accounts (the local stack's default).
+    var demoData: Bool?
 
     var updateStatus: UpdateStatus { UpdateStatus.of(apiLevel: apiLevel, minClientLevel: minClientLevel) }
 

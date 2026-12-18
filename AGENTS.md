@@ -60,6 +60,7 @@
 ## Show your work
 - When I ask for a new feature or a change to how something looks, send me a screenshot of it working (at phone width too if the screen has a compact layout), not just a description.
 - When a new feature is ready for review, include one or more screenshots in your response automatically, without waiting to be asked. Show only as many as I need to judge the work (usually one per distinct layout or state); don't pad with extras unless I ask for something specific.
+- Take screenshots from the local stack, which runs on made-up demo data (`api/src/demo-data.js`, see the README): nothing private is in it, and it can't change anything at a source. Don't connect real accounts to it to get a screenshot; add what a screen needs to the demo data instead.
 - Don't commit screenshots to this repo (no `docs/screenshots/`) and don't embed them in pull request descriptions. Show them in the reply only; keep the files in the scratchpad.
 
 ## What you need from me

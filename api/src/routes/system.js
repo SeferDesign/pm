@@ -10,7 +10,7 @@ import { clearedHold } from '../holds.js';
 import { finishesOnMerge, finishTask, movesToReview, moveToReview } from '../review-on-merge.js';
 import { hasMerged } from '../wrap-up.js';
 import { stateForStatus, writers } from '../writes.js';
-import { readOnlySources } from '../read-only.js';
+import { demoData, readOnlySources } from '../read-only.js';
 import { apiLevel, minClientLevel } from '../client-level.js';
 import { branchFor, promptWithComment } from '../launch.js';
 import { commentWriters } from '../comments.js';
@@ -142,7 +142,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     // server read it again, so nothing asks GitHub for a Mac that is asleep or an app that is closed.
     res.json({ version: pulse.version(), long_poll: true, viewing: pulse.viewing(), synced_at: pulse.syncedAt(), api_level: apiLevel, min_client_level: minClientLevel, latest_release: latestRelease.current({ refresh: viewing }),
       // Whether this server only reads from the sources (read-only.js), so a client can say so.
-      ...(readOnlySources() && { sources_read_only: true }) });
+      ...(readOnlySources() && { sources_read_only: true }), ...(demoData() && { demo_data: true }) });
   });
   v1.post('/sync', async (req, res) => {
     const requested = [req.body?.source, req.query.source].find(Boolean);
