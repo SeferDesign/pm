@@ -11,6 +11,8 @@ PM_ENVIRONMENT =
 
 // The release this build belongs to, shown in Settings. The install script passes the real one.
 PM_VERSION = dev
+// The branch a development build was made from, shown beside its version (scripts/version.sh passes it).
+PM_BRANCH =
 
 DEVELOPMENT_TEAM =
 

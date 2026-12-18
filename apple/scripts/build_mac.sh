@@ -10,8 +10,10 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APPLE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$SCRIPT_DIR/local_signing.sh"
 source "$SCRIPT_DIR/test_env.sh"
+source "$SCRIPT_DIR/version.sh"
 use_local_signing "$APPLE_DIR"
 use_test_environment
+branch_settings
 
 SIGNING=(CODE_SIGNING_ALLOWED=NO)
 if has_signing_team "$APPLE_DIR"; then
@@ -22,4 +24,4 @@ fi
 
 cd "$APPLE_DIR"
 xcodebuild -project PM.xcodeproj -scheme PM -configuration Debug \
-  -destination 'platform=macOS' -derivedDataPath "build/macos$BUILD_SUFFIX" "${SIGNING[@]}" ${TEST_SETTINGS[@]+"${TEST_SETTINGS[@]}"} build
+  -destination 'platform=macOS' -derivedDataPath "build/macos$BUILD_SUFFIX" "${SIGNING[@]}" ${TEST_SETTINGS[@]+"${TEST_SETTINGS[@]}"} ${BRANCH_SETTINGS[@]+"${BRANCH_SETTINGS[@]}"} build

@@ -396,11 +396,12 @@ struct BuildLabelLine: View {
         HStack(spacing: 6) {
             // The test build says so, in the warning color, so it is never taken for the live app.
             Lucide(AppEnvironment.isTest ? "flask-conical" : BuildStatus.isDevelopment(BuildStatus.running) ? "code-xml" : "package", size: 10 * Theme.scale).frame(width: 7 * Theme.scale)
-            Text(AppEnvironment.isTest ? "Test environment" : BuildStatus.label(BuildStatus.running)).font(Theme.tiny)
+            Text(AppEnvironment.isTest ? "Test" + (BuildStatus.branch.map { " · \($0)" } ?? " environment") : BuildStatus.runningLabel)
+                .font(Theme.tiny).lineLimit(1).truncationMode(.middle)
             Spacer()
         }
         .foregroundStyle(AppEnvironment.isTest ? Theme.inProgress : Theme.tertiary)
-        .help(AppEnvironment.isTest ? "This is the test build, on the test API, not your live pm. \(BuildStatus.label(BuildStatus.running))" : "")
+        .help(AppEnvironment.isTest ? "This is the test build, on the local stack, not your live pm. \(BuildStatus.runningLabel)" : BuildStatus.runningLabel)
         .padding(.horizontal, 6).padding(.vertical, 4)
         .accessibilityElement(children: .combine)
     }
@@ -423,7 +424,7 @@ struct DevelopmentBuildLine: View {
                         if updating { ProgressView().controlSize(.mini).scaleEffect(0.8) } else { Lucide("code-xml", size: 10 * Theme.scale) }
                     }
                     .frame(width: 7 * Theme.scale)
-                    Text(updating ? "Updating…" : BuildStatus.label(BuildStatus.running)).font(Theme.tiny)
+                    Text(updating ? "Updating…" : BuildStatus.runningLabel).font(Theme.tiny).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     if !updating { Lucide("download", size: 10 * Theme.scale).foregroundStyle(Theme.tertiary) }
                 }
@@ -434,7 +435,7 @@ struct DevelopmentBuildLine: View {
             .buttonStyle(.hover)
             .disabled(updating)
             .help("This is a development build. Install the newest release, \(release.version)")
-            .accessibilityLabel(updating ? "Updating" : "\(BuildStatus.label(BuildStatus.running)). Offers to install the newest release, \(release.version)")
+            .accessibilityLabel(updating ? "Updating" : "\(BuildStatus.runningLabel). Offers to install the newest release, \(release.version)")
             .confirmationDialog("Install release \(release.version)?", isPresented: $asking, titleVisibility: .visible) {
                 Button(fromRepo ? "Install \(release.version)" : "Open \(release.version) on GitHub") { install() }
                 Button("Cancel", role: .cancel) {}

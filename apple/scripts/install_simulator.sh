@@ -22,8 +22,10 @@ fi
 source "$SCRIPT_DIR/load_env.sh"
 source "$SCRIPT_DIR/quiet.sh"
 source "$SCRIPT_DIR/test_env.sh"
+source "$SCRIPT_DIR/version.sh"
 load_device_env "$CONFIG_PATH"
 use_test_environment
+branch_settings
 DERIVED_DATA="$DERIVED_DATA$BUILD_SUFFIX"
 
 if [[ ! "$SIMULATOR_ID" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]; then
@@ -63,6 +65,7 @@ run_quiet "Building for simulator $SIMULATOR_ID" xcodebuild \
   CODE_SIGNING_ALLOWED=YES \
   CODE_SIGN_IDENTITY=- \
   ${TEST_SETTINGS[@]+"${TEST_SETTINGS[@]}"} \
+  ${BRANCH_SETTINGS[@]+"${BRANCH_SETTINGS[@]}"} \
   build
 
 APP_PATH="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/$APP_NAME.app"

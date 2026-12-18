@@ -397,6 +397,7 @@ private struct AboutSection: View {
     var body: some View {
         SettingsSection("About") {
             LabeledContent("Version", value: BuildStatus.running)
+            if let branch = BuildStatus.branch { LabeledContent("Branch", value: branch) }
             if let release = session.buildStatus.installable {
                 LabeledContent("Latest release") {
                     if let link = release.link { Link(release.version, destination: link) } else { Text(release.version) }
