@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { Clock, Utensils } from 'lucide-react';
 import { blockLabel, blockProjectId } from '../lib/combined.js';
 import { minutesOfLocal } from '../lib/plan.js';
-import { durationText } from '../lib/format.js';
+import { clientColor, durationText, nowLocal } from '../lib/format.js';
 import { EventRow } from './EventList.js';
 import TaskRows from './TaskRows.js';
 import { Fold, useLeaving } from './useLeaving.js';
@@ -15,14 +16,24 @@ function BlockCell({ block, tasks }) {
   const label = blockLabel(block, tasks);
   const projectId = blockProjectId(tasks);
   const href = projectId ? `/projects/${projectId}` : block.task_id ? `/tasks/${block.task_id}` : null;
+  // The block the clock is in is tinted (read after mounting, so the server's minute never disagrees with the browser's).
+  const [now, setNow] = useState(null);
+  useEffect(() => {
+    setNow(nowLocal().slice(0, 16));
+    const timer = setInterval(() => setNow(nowLocal().slice(0, 16)), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const isNow = now !== null && block.start_local <= now && now < block.end_local;
   return (
-    <div className="flex min-h-14 items-start justify-between gap-3 bg-muted/40 px-4 py-4 md:border-l md:border-border">
-      <div className="min-w-0 text-sm font-medium leading-snug [overflow-wrap:anywhere]">
+    <div className={`flex min-h-10 items-start justify-between gap-3 py-[7px] pl-4 pr-5 md:border-l md:border-border ${isNow ? 'bg-accent-soft' : 'bg-muted/40'}`}
+      style={{ boxShadow: `inset 3px 0 0 ${isNow ? 'var(--primary)' : clientColor(tasks[0])}` }}>
+      <div className="min-w-0 pt-[3px] text-sm font-medium leading-snug [overflow-wrap:anywhere]">
         {href ? <Link href={href} className="hover:underline">{label}</Link> : label}
+        {isNow ? <span className="ml-2 rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">Now</span> : null}
       </div>
       <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
         <span>{durationText(block.minutes)}</span>
-        <span className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-0.5 font-medium text-foreground"><Clock className="size-3" aria-hidden="true" /><Clocked from={block.start_local} to={block.end_local} /></span>
+        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 font-medium text-foreground"><Clock className="size-3" aria-hidden="true" /><Clocked from={block.start_local} to={block.end_local} /></span>
       </div>
     </div>
   );
@@ -49,7 +60,7 @@ function LunchRow({ lunch }) {
 function FreeRow({ free }) {
   const minutes = minutesOfLocal(free.end_local) - minutesOfLocal(free.start_local);
   return (
-    <div className="flex min-h-7 items-center justify-end gap-2 px-4 py-1 text-xs text-muted-foreground/80">
+    <div className="flex min-h-7 items-center justify-end gap-2 px-5 py-1 text-xs text-muted-foreground/80">
       <span>Free {durationText(minutes)}</span>
       <span><Clocked from={free.start_local} to={free.end_local} /></span>
     </div>
@@ -74,6 +85,11 @@ export default function CombinedDay({ rows, day, links }) {
   return (
     <section aria-label="Tasks and plan">
       <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+        {/* Which column is which: quiet, as a group's header is. */}
+        <div className="hidden bg-muted/70 text-xs font-medium text-muted-foreground md:grid md:grid-cols-2" aria-hidden="true">
+          <span className="px-5 py-1.5">Tasks</span>
+          <span className="border-l border-border py-1.5 pl-4">Plan</span>
+        </div>
         {shown.map(({ item: row, leaving }) => row.kind === 'free' ? (
           <FreeRow key={rowKey(row)} free={row.free} />
         ) : row.kind === 'lunch' ? (

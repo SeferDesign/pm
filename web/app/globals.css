@@ -24,6 +24,9 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
@@ -53,118 +56,121 @@
   color-scheme: light;
   --radius: 0.625rem;
   --background: #ffffff;
-  --foreground: #09090b;
+  --foreground: #1b1c1f;
   --card: #ffffff;
-  --card-foreground: #09090b;
+  --card-foreground: #1b1c1f;
   --popover: #ffffff;
-  --popover-foreground: #09090b;
-  --primary: #18181b;
-  --primary-foreground: #fafafa;
-  --secondary: #f4f4f5;
-  --secondary-foreground: #18181b;
-  --muted: #f4f4f5;
-  --muted-foreground: #71717a;
-  --accent: #f4f4f5;
-  --accent-foreground: #18181b;
-  --destructive: #e11d48;
-  --success: #357052;
+  --popover-foreground: #1b1c1f;
+  --primary: #0f766e;
+  --primary-foreground: #ffffff;
+  --secondary: #f3f3f5;
+  --secondary-foreground: #1b1c1f;
+  --muted: #f3f3f5;
+  --muted-foreground: #62646c;
+  --accent: #f0f0f3;
+  --accent-foreground: #1b1c1f;
+  --accent-soft: #e1f0ee;
+  --destructive: #d14b3b;
+  --success: #2f7a55;
   --success-soft: #edf5ef;
-  --warning: #88621f;
-  --warning-soft: #faf3e3;
+  --warning: #9a6700;
+  --warning-soft: #fbf3df;
   --info: #496d99;
   --info-soft: #eef3f9;
-  --danger: #a34e5a;
-  --danger-soft: #faeef0;
-  --border: #e4e4e7;
-  --input: #e4e4e7;
-  --ring: #a1a1aa;
-  --sidebar: #fafafa;
-  --sidebar-foreground: #09090b;
-  --sidebar-primary: #18181b;
-  --sidebar-primary-foreground: #fafafa;
-  --sidebar-accent: #f4f4f5;
-  --sidebar-accent-foreground: #18181b;
-  --sidebar-border: #e4e4e7;
-  --sidebar-ring: #a1a1aa;
+  --danger: #c2412d;
+  --danger-soft: #fceeeb;
+  --border: #e6e6ea;
+  --input: #e0e0e5;
+  --ring: #9a9ca4;
+  --sidebar: #f3f3f5;
+  --sidebar-foreground: #1b1c1f;
+  --sidebar-primary: #0f766e;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e8e8ec;
+  --sidebar-accent-foreground: #1b1c1f;
+  --sidebar-border: #e6e6ea;
+  --sidebar-ring: #9a9ca4;
 }
 
 /* Light, dark or the system's (the default): Settings → Account → Appearance sets `data-theme` on <html> (none = the system's). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --background: #09090b;
-    --foreground: #fafafa;
-    --card: #18181b;
-    --card-foreground: #fafafa;
-    --popover: #18181b;
-    --popover-foreground: #fafafa;
-    --primary: #fafafa;
-    --primary-foreground: #18181b;
-    --secondary: #27272a;
-    --secondary-foreground: #fafafa;
-    --muted: #27272a;
-    --muted-foreground: #a1a1aa;
-    --accent: #27272a;
-    --accent-foreground: #fafafa;
-    --destructive: #f43f5e;
-    --success: #91c6a4;
+    --background: #141517;
+    --foreground: #edeef0;
+    --card: #1c1d20;
+    --card-foreground: #edeef0;
+    --popover: #1c1d20;
+    --popover-foreground: #edeef0;
+    --primary: #3ccfba;
+    --primary-foreground: #0c0d0e;
+    --secondary: #26272b;
+    --secondary-foreground: #edeef0;
+    --muted: #1c1d20;
+    --muted-foreground: #a0a2aa;
+    --accent: #26272b;
+    --accent-foreground: #edeef0;
+    --accent-soft: #14312e;
+    --destructive: #f08a78;
+    --success: #7fc79d;
     --success-soft: #1c3025;
-    --warning: #d9b573;
+    --warning: #e0b04a;
     --warning-soft: #342c1d;
     --info: #9bb9dc;
     --info-soft: #202d3e;
-    --danger: #e0a0ab;
-    --danger-soft: #382329;
-    --border: #3f3f46;
-    --input: #3f3f46;
-    --ring: #71717a;
-    --sidebar: #111113;
-    --sidebar-foreground: #fafafa;
-    --sidebar-primary: #fafafa;
-    --sidebar-primary-foreground: #18181b;
-    --sidebar-accent: #27272a;
-    --sidebar-accent-foreground: #fafafa;
-    --sidebar-border: #3f3f46;
-    --sidebar-ring: #71717a;
+    --danger: #f08a78;
+    --danger-soft: #3a2420;
+    --border: #2c2d32;
+    --input: #34353a;
+    --ring: #6b6d75;
+    --sidebar: #0c0d0e;
+    --sidebar-foreground: #edeef0;
+    --sidebar-primary: #3ccfba;
+    --sidebar-primary-foreground: #0c0d0e;
+    --sidebar-accent: #1c1d20;
+    --sidebar-accent-foreground: #edeef0;
+    --sidebar-border: #26272b;
+    --sidebar-ring: #6b6d75;
   }
 }
 
 :root[data-theme="dark"], .theme-sample-dark {
   color-scheme: dark;
-  --background: #09090b;
-  --foreground: #fafafa;
-  --card: #18181b;
-  --card-foreground: #fafafa;
-  --popover: #18181b;
-  --popover-foreground: #fafafa;
-  --primary: #fafafa;
-  --primary-foreground: #18181b;
-  --secondary: #27272a;
-  --secondary-foreground: #fafafa;
-  --muted: #27272a;
-  --muted-foreground: #a1a1aa;
-  --accent: #27272a;
-  --accent-foreground: #fafafa;
-  --destructive: #f43f5e;
-  --success: #91c6a4;
+  --background: #141517;
+  --foreground: #edeef0;
+  --card: #1c1d20;
+  --card-foreground: #edeef0;
+  --popover: #1c1d20;
+  --popover-foreground: #edeef0;
+  --primary: #3ccfba;
+  --primary-foreground: #0c0d0e;
+  --secondary: #26272b;
+  --secondary-foreground: #edeef0;
+  --muted: #1c1d20;
+  --muted-foreground: #a0a2aa;
+  --accent: #26272b;
+  --accent-foreground: #edeef0;
+  --accent-soft: #14312e;
+  --destructive: #f08a78;
+  --success: #7fc79d;
   --success-soft: #1c3025;
-  --warning: #d9b573;
+  --warning: #e0b04a;
   --warning-soft: #342c1d;
   --info: #9bb9dc;
   --info-soft: #202d3e;
-  --danger: #e0a0ab;
-  --danger-soft: #382329;
-  --border: #3f3f46;
-  --input: #3f3f46;
-  --ring: #71717a;
-  --sidebar: #111113;
-  --sidebar-foreground: #fafafa;
-  --sidebar-primary: #fafafa;
-  --sidebar-primary-foreground: #18181b;
-  --sidebar-accent: #27272a;
-  --sidebar-accent-foreground: #fafafa;
-  --sidebar-border: #3f3f46;
-  --sidebar-ring: #71717a;
+  --danger: #f08a78;
+  --danger-soft: #3a2420;
+  --border: #2c2d32;
+  --input: #34353a;
+  --ring: #6b6d75;
+  --sidebar: #0c0d0e;
+  --sidebar-foreground: #edeef0;
+  --sidebar-primary: #3ccfba;
+  --sidebar-primary-foreground: #0c0d0e;
+  --sidebar-accent: #1c1d20;
+  --sidebar-accent-foreground: #edeef0;
+  --sidebar-border: #26272b;
+  --sidebar-ring: #6b6d75;
 }
 
 /* Tailwind's `dark:` follows the same choice. */
@@ -201,7 +207,7 @@
   }
 
   .page-heading h1 {
-    @apply text-2xl font-semibold leading-tight;
+    @apply text-[1.75rem] font-semibold leading-tight tracking-tight;
   }
 
   .page-description {
@@ -217,7 +223,7 @@
   }
 
   .section-heading h2 {
-    @apply text-lg font-semibold;
+    @apply text-sm font-medium;
   }
 
   .section-note {
@@ -263,11 +269,31 @@
 
   /* A task row: what it is on the left, where it came from and what you can do with it on the right. */
   .task-list {
-    @apply divide-y divide-border rounded-lg border border-border bg-card;
+    @apply divide-y divide-border overflow-hidden rounded-lg border border-border bg-card;
   }
 
   .task-row {
-    @apply flex min-w-0 flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4;
+    --row-bg: var(--card);
+    @apply relative flex min-w-0 flex-col gap-2 px-5 py-2.5 sm:min-h-10 sm:flex-row sm:items-center sm:gap-4;
+  }
+
+  .task-row:hover {
+    --row-bg: color-mix(in srgb, var(--accent) 70%, var(--card));
+    background-color: var(--row-bg);
+  }
+
+  /* A task's buttons wait until the row is pointed at or has the keyboard (a touch screen always shows them), and sit over the row's
+     right edge, so the title and what the task is about have the whole line. */
+  @media (hover: hover) and (min-width: 48rem) {
+    .task-actions.hover-actions {
+      @apply absolute right-3 top-1/2 -translate-y-1/2 pl-10 opacity-0 transition-opacity;
+      background: linear-gradient(to right, transparent, var(--row-bg) 2rem);
+    }
+    .task-row:hover > .task-actions.hover-actions,
+    .task-row:focus-within > .task-actions.hover-actions,
+    .task-actions.hover-actions:has([aria-expanded='true']) {
+      @apply opacity-100;
+    }
   }
 
   /* A row the person just acted on that the list no longer holds folds away: it fades and shrinks to nothing (its height is set by `useFold`)
@@ -284,17 +310,21 @@
 
   /* On Today, a task that is late has a red edge and tint; an important one (focus, urgent, high priority) an amber one. */
   .task-row[data-urgency='overdue'] {
-    @apply bg-danger-soft/60 shadow-[inset_3px_0_0_var(--danger)];
+    --row-bg: color-mix(in srgb, var(--danger-soft) 60%, var(--card));
+    background-color: var(--row-bg);
+    @apply shadow-[inset_3px_0_0_var(--danger)];
   }
 
   .task-row[data-urgency='important'] {
-    @apply bg-warning-soft/60 shadow-[inset_3px_0_0_var(--warning)];
+    --row-bg: color-mix(in srgb, var(--warning-soft) 60%, var(--card));
+    background-color: var(--row-bg);
+    @apply shadow-[inset_3px_0_0_var(--warning)];
   }
 
   /* An event is taller than a task and marked by its calendar's color: a faint wash and an edge. Its icon, title and trailing parts sit where a task's do. */
   .task-row.event-row {
     --event-color: var(--muted-foreground);
-    @apply min-h-16;
+    @apply min-h-14;
     background-color: color-mix(in srgb, var(--event-color) 7%, transparent);
     box-shadow: inset 3px 0 0 color-mix(in srgb, var(--event-color) 50%, transparent);
   }
@@ -310,7 +340,7 @@
   }
 
   .task-meta {
-    @apply mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground;
+    @apply mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground md:mt-0;
   }
 
   /* A snoozed task stays in the list, dimmed: what it says, not its buttons. */

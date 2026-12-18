@@ -53,7 +53,7 @@ function SidebarProvider({ className, style, children, ...props }) {
       <TooltipPrimitive.Provider delayDuration={0}>
         <div
           data-slot="sidebar-wrapper"
-          style={{ '--sidebar-width': '16rem', '--sidebar-width-icon': '3rem', ...style }}
+          style={{ '--sidebar-width': '15.25rem', '--sidebar-width-icon': '3rem', ...style }}
           className={cn('group/sidebar-wrapper flex min-h-svh w-full', className)}
           {...props}
         >
