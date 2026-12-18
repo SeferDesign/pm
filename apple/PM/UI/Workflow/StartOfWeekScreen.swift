@@ -56,7 +56,6 @@ struct StartOfWeekContent: View {
 
     private let steps = [WorkflowStep(id: "ahead", title: "The week ahead"), WorkflowStep(id: "decide", title: "Decisions"), WorkflowStep(id: "plan", title: "Plan the week")]
 
-    private var events: [CalendarEvent] { kickoff.events.filter { !$0.allDay } }
     private var needRetainers: [RetainerItem] { (retainers ?? []).filter { $0.retainer.available && ($0.warning != nil || $0.retainer.over == true || $0.retainer.pace == "behind") } }
 
     var body: some View {
@@ -91,30 +90,57 @@ struct StartOfWeekContent: View {
 
     private var ahead: some View {
         VStack(alignment: .leading, spacing: 14) {
-            FlowLayout(spacing: 8) {
-                ForEach(kickoff.days) { day in dayCard(day) }
+            calendar
+            if kickoff.events.isEmpty, let problem = kickoff.problems?.first {
+                Text("Nothing on your calendars this week: \(problem)").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             CapacityBanner(warnings: kickoff.capacity.warnings)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
-            heading("Meetings and events", events.count)
-            if events.isEmpty {
-                EmptyNote(text: "Nothing on your calendars this week.")
-            } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(events.prefix(30)) { event in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text("\(Day.label(event.days.first ?? kickoff.week.start).prefix(3)) \(String(event.startLocal.suffix(5)))").font(Theme.small).foregroundStyle(Theme.secondary).frame(width: 88, alignment: .leading)
-                            Text(event.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
-                        }
-                    }
-                }
-            }
             heading("Due this week", kickoff.due.count)
             TaskSections(sections: [TaskSection(title: "Due this week", tasks: kickoff.due, headerless: true)], empty: "Nothing is due this week.")
         }
     }
 
-    private func dayCard(_ day: WeekKickoff.DayLoad) -> some View {
+    /// The week as a seven day calendar: a column a day, its heading on top, the day's events under it. Where seven columns do not fit
+    /// (iPhone), the days run one under another.
+    private var calendar: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(kickoff.days) { day in dayColumn(day).frame(minWidth: 104, maxWidth: .infinity) }
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(kickoff.days) { day in dayColumn(day).frame(maxWidth: .infinity) }
+            }
+        }
+    }
+
+    private func dayColumn(_ day: WeekKickoff.DayLoad) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            dayHeading(day)
+            let events = kickoff.events(on: day.day)
+            if events.isEmpty {
+                Text("No events").font(Theme.small).foregroundStyle(Theme.tertiary).padding(.horizontal, 4)
+            } else {
+                ForEach(events) { entry in
+                    HStack(spacing: 0) {
+                        Rectangle().fill(Color(hex: entry.event.color) ?? Theme.divider).frame(width: 2)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(entry.time).font(Theme.small).monospacedDigit().foregroundStyle(Theme.secondary)
+                            Text(entry.event.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        Spacer(minLength: 0)
+                    }
+                    .background(Theme.hover.opacity(0.5), in: RoundedRectangle(cornerRadius: 4))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .opacity(entry.event.free == true ? 0.6 : 1)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+
+    private func dayHeading(_ day: WeekKickoff.DayLoad) -> some View {
         let share = day.capacityMinutes == 0 ? 0 : min(1, Double(day.plannedMinutes) / Double(day.capacityMinutes))
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -134,11 +160,11 @@ struct StartOfWeekContent: View {
             } else {
                 Text("Day off").font(Theme.small).foregroundStyle(Theme.secondary)
             }
-            Text("\(day.events) \(day.events == 1 ? "event" : "events") · \(day.due) due").font(Theme.small).foregroundStyle(Theme.secondary)
+            Text("\(day.due) due").font(Theme.small).foregroundStyle(Theme.secondary)
         }
-        .padding(10).frame(width: 128, alignment: .leading)
+        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.hover.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(day.overbooked ? Theme.inProgress : Theme.divider, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(day.overbooked ? Theme.inProgress : day.day == kickoff.today ? Theme.accent : Theme.divider, lineWidth: 1))
         .opacity(day.working ? 1 : 0.6)
         .accessibilityElement(children: .combine)
     }

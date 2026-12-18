@@ -36,9 +36,10 @@ from one list (`web/lib/workflows.js`).
 
 A kickoff for the week, in three steps. It reads; it changes only what you decide on step 2, and it never plans for you.
 
-1. **The week ahead**: each day Monday to Friday (Saturday and Sunday open on the coming week) with its meetings and events, the tasks
-   due, the time planned against the working day, and a flag where a day is **overbooked** (with the same one-step *Relieve* the Plan
-   page has). Calendar events come from the calendars you plan with, as everywhere.
+1. **The week ahead**: a seven day calendar, Monday to Sunday (Saturday and Sunday open on the coming week). Each day's heading says
+   how much is planned against the working day and how many tasks are due, with a flag where a day is **overbooked** (with the same
+   one-step *Relieve* the Plan page has); under it are that day's meetings and events (all-day ones first). Calendar events come from
+   the calendars you plan with, as everywhere. On a phone the days run one under another.
 2. **Decisions**: what is behind or waiting on you. **Overdue** tasks, **follow-ups** whose day has come (or a reply came in) and
    **tasks with no due date** that are planned, in progress or in Focus (set the date right there; it is written through the usual
    task update, so it reaches the source where the source has due dates). Below them, the **retainers** that are behind pace or heading

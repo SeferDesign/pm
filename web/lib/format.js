@@ -221,6 +221,12 @@ export function durationText(minutes) {
   return rest ? `${hours}h ${rest}m` : `${hours}h`;
 }
 
+/** A time to the nearest half hour, in hours: 257 -> "4.5h", 600 -> "10h", 10 -> "0h". For places with little room, such as the retainer ring. */
+export function halfHourText(minutes) {
+  const halves = Math.round(Math.max(Number(minutes) || 0, 0) / 30);
+  return `${halves / 2}h`;
+}
+
 /** 1234 -> "1.2k", 3400000 -> "3.4M": a count of tokens. */
 export function tokensText(count) {
   const value = Math.max(Number(count) || 0, 0);

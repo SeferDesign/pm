@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
-import { clientColor, durationText, plural } from '../lib/format.js';
+import { clientColor, halfHourText, plural } from '../lib/format.js';
 import { PaceBadge } from './ClientRetainer.js';
 
 /** A ring that fills as much as `percent` (up to a full turn), with `children` inside it. Red when `over`, amber when `ahead`, else the accent. */
@@ -30,8 +30,8 @@ async function RetainerRing({ retainers, client }) {
   return (
     <div className="flex items-center gap-4">
       <Ring percent={item.percent} tone={tone} label={`${item.percent}% of the retainer used`}>
-        <span className="text-sm font-semibold tabular-nums">{durationText(item.used_minutes)}</span>
-        <span className="text-[11px] text-muted-foreground">of {durationText(item.retainer_minutes)}</span>
+        <span className="text-sm font-semibold tabular-nums">{halfHourText(item.used_minutes)}</span>
+        <span className="text-[11px] text-muted-foreground">of {halfHourText(item.retainer_minutes)}</span>
       </Ring>
       <PaceBadge item={item} />
     </div>

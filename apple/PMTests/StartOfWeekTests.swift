@@ -20,6 +20,26 @@ import Testing
         #expect(kickoff.toSettle == 3)
     }
 
+    @Test func aDayOfTheWeekCalendarListsAllDayFirstThenCarriedOverThenByStart() throws {
+        func event(_ key: String, _ start: String, _ days: [String], allDay: Bool = false) -> String {
+            let list = days.map { "\"\($0)\"" }.joined(separator: ",")
+            return "{\"key\":\"\(key)\",\"title\":\"\(key)\",\"all_day\":\(allDay),\"days\":[\(list)],\"start_local\":\"\(start)\",\"end_local\":\"\(start)\"}"
+        }
+        let events = [
+            event("lunch", "2026-12-21T12:00", ["2026-12-21"]), event("standup", "2026-12-21T09:00", ["2026-12-21"]),
+            event("offsite", "2026-12-21T00:00", ["2026-12-21", "2026-12-22"], allDay: true), event("overnight", "2026-12-20T22:00", ["2026-12-20", "2026-12-21"]),
+            event("elsewhere", "2026-12-22T10:00", ["2026-12-22"])
+        ].joined(separator: ",")
+        let json = Self.sample.replacingOccurrences(of: "\"events\":[]", with: "\"events\":[\(events)]")
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let kickoff = try decoder.decode(WeekKickoff.self, from: Data(json.utf8))
+        let monday = kickoff.events(on: "2026-12-21")
+        #expect(monday.map(\.event.key) == ["offsite", "overnight", "standup", "lunch"])
+        #expect(Array(monday.map(\.time).prefix(2)) == ["All day", "Continues"])
+        #expect(kickoff.events(on: "2026-12-23").isEmpty)
+    }
+
     @Test func theLineShowsOnMondayAndSundayEvening() {
         func date(_ day: String, hour: Int) -> Date {
             var parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: Day.date(day)!)
