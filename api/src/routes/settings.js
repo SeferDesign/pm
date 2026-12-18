@@ -40,7 +40,7 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
   // How each person has the apps set up: theirs alone, so one setting per person (see ../preferences.js).
   v1.get('/preferences', async (req, res) => res.json(await readPreferences(store, req.authUserId)));
   v1.patch('/preferences', async (req, res) => {
-    const { collapsed_sections: sections, terminal_app: terminal, editor_app: editor, task_preview: preview, saved_views: views } = req.body || {};
+    const { collapsed_sections: sections, terminal_app: terminal, editor_app: editor, task_preview: preview, saved_views: views, include_email: includeEmail, email_query: emailQuery } = req.body || {};
     const changes = {};
     if (sections !== undefined) {
       if (!Array.isArray(sections) || sections.some((name) => !sidebarSections.includes(name))) fail(400, `collapsed_sections must be a list of ${sidebarSections.join(', ')}`);
@@ -65,6 +65,15 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
       const checked = cleanSavedViews(views, () => randomUUID().slice(0, 8));
       if (checked.error) fail(400, checked.error);
       changes.saved_views = checked.views;
+    }
+    if (includeEmail !== undefined) {
+      if (typeof includeEmail !== 'boolean') fail(400, 'include_email must be true or false');
+      changes.include_email = includeEmail;
+    }
+    if (emailQuery !== undefined) {
+      if (typeof emailQuery !== 'string' || emailQuery.length > 200) fail(400, 'email_query must be a Gmail search of at most 200 characters');
+      // Blank goes back to the default (the Primary tab of the inbox).
+      changes.email_query = emailQuery.trim() || null;
     }
     if (Object.keys(changes).length) await savePreferences(store, req.authUserId, changes);
     res.json(await readPreferences(store, req.authUserId));

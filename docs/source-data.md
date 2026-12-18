@@ -35,6 +35,7 @@ what it costs, before building on it.
 | Comments, pull request details (checks by name, threads, size) | GitHub, ClickUp, Linear / GitHub | read live, never kept | task page | task page |
 | Who assigned it to you | GitHub, Linear, Jira, ClickUp (webhook) | yes | yes | yes |
 | Calendar events: time, attendees, video link, description, declined, free/busy | Google | yes | yes | yes |
+| Email: conversations in the inbox (subject, sender, snippet, body as plain text) | Gmail | read live, kept a minute in memory, never saved | Needs Me (web and apps) | Needs Me (web and apps) |
 | Time logged, retainer | Biz | yes | yes | yes |
 
 **Sub-issue and checklist progress** (SDC-196): a parent task says "3 of 5" on its row, and its page says "3 of 5 sub-issues done", from

@@ -89,6 +89,7 @@ struct DecisionView: View {
         case .task(let task): TaskDecisionCard(task: task, item: item, decided: decided)
         case .review(let request): ReviewDecisionCard(request: request, item: item, decided: decided)
         case .mention(let mention): MentionDecisionCard(mention: mention, item: item, decided: decided)
+        case .email(let email): EmailDecisionCard(email: email, item: item, decided: decided)
         }
     }
 }

@@ -20,7 +20,7 @@ test('Google returns you to localhost or your Tailscale address, never pm.loc (w
   assert.equal(googleRedirect(oauth, 'https://evil.example.com'), 'http://localhost:9102/connect/google/callback');
   assert.equal(googleRedirect(oauth, 'javascript:1'), 'http://localhost:9102/connect/google/callback');
   const url = new URL(googleAuthorizeUrl(oauth, { state: 's', redirect: 'http://localhost:9102/connect/google/callback' }));
-  assert.deepEqual([url.origin + url.pathname, url.searchParams.get('access_type'), url.searchParams.get('prompt'), url.searchParams.get('scope')], ['https://accounts.google.com/o/oauth2/v2/auth', 'offline', 'consent', 'openid email profile https://www.googleapis.com/auth/calendar']);
+  assert.deepEqual([url.origin + url.pathname, url.searchParams.get('access_type'), url.searchParams.get('prompt'), url.searchParams.get('scope')], ['https://accounts.google.com/o/oauth2/v2/auth', 'offline', 'consent', 'openid email profile https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/gmail.modify']);
 });
 
 test('events count as busy unless cancelled, free, declined, an all-day note, or pm\'s own', () => {
