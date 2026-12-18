@@ -105,6 +105,11 @@ export const launchesMethods = {
     return rows.map((row) => (row.options ? json(row.options) : null)?.text).filter((text) => typeof text === 'string');
   },
 
+  /** The branch an agent actually started on, when the one queued was taken already (a recurring task's earlier round): later rounds count from it. */
+  async setLaunchBranch(id, branch) {
+    await this.pool.query("UPDATE launches SET options = JSON_SET(COALESCE(options, JSON_OBJECT()), '$.branch', ?) WHERE id = ?", [branch, id]);
+  },
+
   async finishLaunch(id, { ok, message, url, output = null }) {
     await this.pool.query("UPDATE launches SET status = ?, message = ?, result_url = ?, output = ?, finished_at = UTC_TIMESTAMP() WHERE id = ? AND status IN ('running', 'queued')",
       [ok ? 'done' : 'failed', message ? String(message).slice(0, 4000) : null, url || null, output == null ? null : JSON.stringify(output), id]);

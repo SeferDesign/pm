@@ -12,7 +12,7 @@ import { hasMerged } from '../wrap-up.js';
 import { stateForStatus, writers } from '../writes.js';
 import { demoData, readOnlySources } from '../read-only.js';
 import { apiLevel, minClientLevel } from '../client-level.js';
-import { promptWithComment } from '../launch.js';
+import { branchFor, promptWithComment } from '../launch.js';
 import { commentWriters } from '../comments.js';
 import { finishResearch, researchPrompt } from '../research.js';
 import { createResearchReplies } from '../research-replies.js';
@@ -380,7 +380,9 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
         prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000) || (comment ? promptWithComment(launching.prompt, comment).slice(0, 60_000) : undefined),
         provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined, repo, terminal,
         // The branch the agent works on, kept with the run: a task renamed later still has its usage found under this name.
-        branch: launching && !followupPrompt ? launching.branch : undefined
+        branch: launching && !followupPrompt ? launching.branch : undefined,
+        // What a branch of this task is named before any round's number, for `pm agent` to count from when the branch is taken already.
+        branch_root: launching && !followupPrompt ? branchFor(task) : undefined
       }).filter(([, value]) => value !== undefined && value !== null))
       : Object.fromEntries(Object.entries({ repo, terminal, editor: action === 'editor' ? preferences.editor_app : undefined }).filter(([, value]) => value !== undefined && value !== null));
     const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action, title: task?.title || project.name, options });
@@ -472,6 +474,9 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       const task = launch.task_id ? await store.getTask(launch.task_id) : null;
       result = await finishResearch({ report: text(req.body?.output?.reply)?.slice(0, maxReply), task, writeAtSource, store, fetch, reply: Boolean(launch.options?.reply_to) });
     }
+    // A new thread on a branch that was taken goes on another: the launch keeps the name it really used, so the next round counts from it.
+    const startedOn = result.ok && agentApps.includes(launch.action) ? text(req.body?.branch)?.slice(0, 255) : undefined;
+    if (startedOn && startedOn !== launch.options?.branch) await store.setLaunchBranch(launch.id, startedOn);
     const finished = await store.finishLaunch(launch.id, result);
     // An agent that could not be started is something you want to know, since nobody is watching it start.
     if (!result.ok && (agentApps.includes(launch.action) || launch.action === 'research') && finished?.status === 'failed') {

@@ -161,5 +161,5 @@ pub(super) fn open_terminal(terminal: Terminal, repo: &Path, tab_dir: &Path, pro
         Terminal::Apple => osascript(&terminal_script(&title, &shell_line(tab_dir, command)))?,
         Terminal::Rex => unreachable!(),
     }
-    Ok(Outcome { message: format!("Opened {name} in {}", tab_dir.display()), url: None })
+    Ok(Outcome { message: format!("Opened {name} in {}", tab_dir.display()), url: None, branch: None })
 }

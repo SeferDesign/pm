@@ -63,7 +63,7 @@ pub(super) fn open_rex_tab(repo: &Path, tab_dir: &Path, project: Option<&Value>,
     if !select_in_rex_app(&rex, &session, window_id.as_deref()) {
         message = format!("{message}; pick it in Rex's sidebar (pm could not switch the Rex app to it)");
     }
-    Ok(Outcome { message, url: None })
+    Ok(Outcome { message, url: None, branch: None })
 }
 
 /// The branch's name as one folder name.
@@ -131,6 +131,7 @@ pub(super) fn start_terminal_agent(action: Action, repo: &Path, project: Option<
             outcome.message
         ),
         url: None,
+        branch: None,
     })
 }
 

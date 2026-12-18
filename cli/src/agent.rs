@@ -83,7 +83,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         let extensions: Vec<String> = options["extensions"].as_array()
             .map(|list| list.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default();
         launch::pick(options["kind"].as_str().unwrap_or("folder"), title, options["start"].as_str(), &extensions)
-            .map(|path| launch::Outcome { message: format!("Chose {path}"), url: Some(path) })
+            .map(|path| launch::Outcome { message: format!("Chose {path}"), url: Some(path), branch: None })
     } else if name == "ai" {
         // A question for AI (tasks from a note, a call's summary, who the speakers are): the answer goes back with the finish, for
         // the page waiting on it.
@@ -158,7 +158,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
     } else if name == "notes-sync" {
         // "Sync now" from the web app or an Apple app: the same sync the agent does when the notes change, and its result goes back.
         pm_notes::sync_folder(api, &pm_notes::today(), true)
-            .map(|report| launch::Outcome { message: report.summary(), url: None })
+            .map(|report| launch::Outcome { message: report.summary(), url: None, branch: None })
     } else if name == "plan" {
         // Claude plans the day or week: it is given the facts and answers in a fixed shape, and pm checks the answer.
         run_plan(api, claim.get("plan"))
@@ -169,7 +169,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         }
     };
     let report = match &result {
-        Ok(outcome) => json!({ "ok": true, "message": outcome.message, "url": outcome.url }),
+        Ok(outcome) => json!({ "ok": true, "message": outcome.message, "url": outcome.url, "branch": outcome.branch }),
         Err(error) => json!({ "ok": false, "message": format!("{error:#}") }),
     };
     out.say(format!("[{name}] {title}: {}", report["message"].as_str().unwrap_or("")));
@@ -279,7 +279,7 @@ fn run_plan(api: &Api, plan: Option<&Value>) -> Result<launch::Outcome> {
     match launch::run_claude(plan) {
         Ok(answer) => {
             api.post(&format!("/plans/{id}/proposal"), &json!({ "output": answer }))?;
-            Ok(launch::Outcome { message: "AI proposed a plan".into(), url: None })
+            Ok(launch::Outcome { message: "AI proposed a plan".into(), url: None, branch: None })
         }
         Err(error) => {
             // Tell the web app too, so it shows the rule-based plan with the reason instead of waiting.
