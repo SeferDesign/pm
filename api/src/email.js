@@ -36,15 +36,19 @@ async function inboxOf(credential, { query, fetch, gmail }) {
  * what keeps some mail from showing (an account to connect again, or Gmail refusing), or is null. A failure never throws: Needs Me still shows the rest.
  * Given the person's `snoozes` (email-snoozes.js) and `today`, a snoozed conversation is left out of `threads` and listed in `snoozed` instead.
  */
-export async function readEmail({ credentials, query, fetch, gmail = realGmail, snoozes = {}, today = null }) {
-  const { ready, reconnect } = emailAccounts(credentials);
+export async function readEmail({ credentials, query, fetch, gmail = realGmail, snoozes = {}, today = null, accountIds = null }) {
+  // `accountIds`: only these Google accounts (the ones this person uses for email); all of them when it is not given.
+  const chosen = (list) => (accountIds ? list.filter((credential) => accountIds.includes(credential.accountId)) : list);
+  const accounts = emailAccounts(credentials);
+  const ready = chosen(accounts.ready);
+  const reconnect = chosen(accounts.reconnect);
   const problems = [];
   const lists = await Promise.all(ready.map((credential) => inboxOf(credential, { query, fetch, gmail }).catch((error) => { problems.push(`${credential.label}: ${error.message}`); return []; })));
   const found = lists.flat().sort((left, right) => String(right.at).localeCompare(String(left.at)));
   const { awake, asleep } = today ? applySnoozes(found, snoozes, today) : { awake: found, asleep: [] };
   const threads = awake.slice(0, emailLimit);
   for (const credential of reconnect) problems.push(`Reconnect ${credential.label} (Accounts) to include its email`);
-  if (!ready.length && !reconnect.length) problems.push('Connect a Google account (Accounts) to include email');
+  if (!ready.length && !reconnect.length) problems.push('Connect a Google account (Accounts) and switch its email on to include email');
   // Not a fault, but the first thing to check when the inbox is not what you expected: what was searched, and where.
   else if (ready.length && !found.length && !problems.length) problems.push(`No conversations in ${ready.map((credential) => credential.label).join(', ')} match the search "${query}"`);
   return { threads, snoozed: asleep, notice: problems.length ? problems.join('. ') : null };

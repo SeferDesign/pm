@@ -9,7 +9,7 @@ once it is 2pm or later (in your planning time zone on the web, on this Mac or p
 
 ## How a plan is made
 
-1. **Free time.** Every calendar you use (Plan → Planning settings → Calendars) is read for the days in question.
+1. **Free time.** Every calendar you use (Plan → Planning settings → Calendars) is read for the days in question. A Google account you switched **Calendar** off for (Accounts → Google; yours alone) is ignored whole, and none of its calendars is offered for booking.
    Declined, cancelled and "free" (transparent) events and all-day events don't block time; out-of-office does. Events
    marked **Free** still show on the day as a dashed outline over the plan, and work can be booked over them.
    What is left of your work day, minus breaks, lunch and a buffer around meetings, is the free time.
@@ -37,9 +37,9 @@ once it is 2pm or later (in your planning time zone on the web, on this Mac or p
    moves to "did not fit"). Blocks are not re-planned until you press **Re-run**, which plans the day again from scratch
    with the same request (your instruction) and settings, counting everything you ignored as free, and asks the AI again when
    it is on. Re-run replaces edits you made by hand, except for blocks you locked. This is for this plan only; a booked plan has to be unbooked first.
-   (To ignore a whole calendar, use Accounts → Google Calendar.)
+   (To ignore a whole calendar, use Accounts → Google.)
    **Nothing is planned in the past**: a day before today, or a week that is over, cannot be planned (the API answers 409, and the apps and web page disable the buttons and say why). A plan already made for such days stays to look at, but cannot be re-run or revised. A week that has begun is planned from today on.
-6. **Booking** creates one calendar event per block on the existing calendar you chose (Accounts → Google Calendar → "Add planned events to", or Planning settings; by default your main calendar). pm never creates a calendar of its own. Each event is titled after the block: "Client - project" in a plan by project (its
+6. **Booking** creates one calendar event per block on the existing calendar you chose (Accounts → Google → "Add planned events to", or Planning settings; by default your main calendar). pm never creates a calendar of its own. Each event is titled after the block: "Client - project" in a plan by project (its
    description is just two links to that project in pm (`App:` opens it in the Mac, iPhone or iPad app, a `seferpm://` link, [see](apple.md#links-into-the-app); `Web:` in the browser; each is an HTML anchor on its own line, which Google Calendar shows as a link), so the detail stays in one place). Every description ends with a blank line and *Added by pm on* the date, time and time zone it was booked, the zone by its plain name (for example `Mon, Dec 14 @ 11:47 AM Central`), the task's title in a plan by task, with its reason and link. **Unbook** removes them; **Discard** removes the plan and its
    events. The events pm creates are marked, and never count as busy time in later plans.
 
@@ -220,9 +220,9 @@ web keep using Claude through `pm agent`; they cannot use the device's model.
 `GET /calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` (both days inclusive, in your planning time zone, at most 200 days) lists the events on
 the calendars that count, for the **Upcoming** page: `events` (each with `key`, `title`, `all_day`, `free`, `days` (the days it falls
 on within the range; an all-day or overnight event can have several), `start` and `end` (instants), `start_local` and `end_local` (in the
-planning zone; for an all-day event its first and last day), `location`, `calendar`, `color`, `description` (the invitation's text, plain), `attendees` (the guests: `email` and `name`) and `video_url`: the video call, or else a location that is itself a link, which Join opens), `problems` (calendars that
+planning zone; for an all-day event its first and last day), `location`, `calendar`, `account` (the Google account the calendar is on; one invitation on several of your calendars is shown once, under the account that owns the calendar rather than one it is shared with), `color`, `description` (the invitation's text, plain), `attendees` (the guests: `email` and `name`) and `video_url`: the video call, or else a location that is itself a link, which Join opens), `problems` (calendars that
 could not be read) and `zone`. Declined events and the ones pm booked itself (those are the plan's tasks, already shown as tasks) are left
-out; events marked Free are kept. pm only reads them.
+out; events marked Free are kept. pm only reads them. An event's details pane names its calendar and Google account.
 
 **Speed.** Everything that reads the calendars (this list, a plan, the meetings to record) shares one cache. Each calendar is read from
 Google at once with the others, asking only for the fields pm uses (if Google refuses the list, for everything), and for a window of days
@@ -337,7 +337,7 @@ Google only signs people in through an app registered with it, so create one. Th
 - *"Google needs connecting again"*: the refresh token was revoked (or the consent screen is still in *Testing*). Connect
   again from Accounts.
 - *The AI never answers*: check `pm status` shows the agent online, and run `claude -p "hi"` in a terminal.
-- *A meeting is missing from the free time*: its calendar is set to Ignore (Accounts → Google Calendar), or the event is marked
+- *A meeting is missing from the free time*: its calendar is set to Ignore (Accounts → Google), or the event is marked
   free (it still shows as a dashed outline), declined or all-day.
 - *There is a gap I did not ask for around noon*: that is lunch. Add an event with "lunch" in its name, or set Lunch to 0 in
   Planning settings.

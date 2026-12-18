@@ -106,4 +106,17 @@ struct DecisionQueueTests {
         """.utf8))
         #expect(email.url?.absoluteString == "https://mail.google.com/mail/u/me@example.com/#all/abc" && email.sender == "Dana")
     }
+
+    @Test func eachGoogleAccountSaysWhatYouUseItForAndEmailIsIncludedWhenAnyIsOn() throws {
+        let json = """
+        {"include_email":true,"google_accounts":[
+          {"account_id":1,"login":"a@example.com","calendar":true,"email":true},
+          {"account_id":2,"login":"b@example.com","calendar":false,"email":true,"disabled":false}]}
+        """
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let saved = try decoder.decode(TaskPreviewPreferences.self, from: Data(json.utf8))
+        #expect(saved.googleAccounts?.count == 2)
+        #expect(saved.googleAccounts?[1].calendar == false && saved.googleAccounts?[1].email == true)
+    }
 }

@@ -15,6 +15,8 @@ nonisolated struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
     var startLocal: String
     var endLocal: String
     var calendar: String?
+    /// The Google account the calendar belongs to.
+    var account: String?
     var color: String?
     var videoUrl: String?
     /// The invitation's text (plain) and the guests, for the details pane.

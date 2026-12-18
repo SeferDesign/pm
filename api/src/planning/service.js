@@ -5,6 +5,7 @@ import { freeSlotsByDay, isLunch } from './availability.js';
 import { groupByProject, projectLabel, projectUnits, rankCandidates } from './candidates.js';
 import { parsePlanOutput, planningRequest } from './claude.js';
 import { proposeBlocks } from './rules.js';
+import { googleUse } from '../preferences.js';
 import { calendarsFor, loadPlanning, planningZone } from './settings.js';
 import { describeRules } from './rule-list.js';
 import { addDays, dayOf, formatLocal, instantAt, localizeTimes, mondayOf, toMinutes, weekdayOf } from './time.js';
@@ -98,7 +99,7 @@ export async function gatherEvents(deps, { from, to, settings = null, staleOk = 
   const { store, credentials, fetch } = deps;
   const google = deps.google || realGoogle;
   // The calendars this person counts (their own choice, else the shared one on the calendar).
-  const calendars = (await calendarsFor(store, settings || await loadPlanning(store, deps.userId))).filter((calendar) => calendar.include_busy);
+  const calendars = (await calendarsFor(store, settings || await loadPlanning(store, deps.userId), deps.userId)).filter((calendar) => calendar.include_busy);
   const problems = [];
   const seen = new Map();
   // Every calendar is read at once (Google answers each in a few hundred milliseconds, so one after another they add up).
@@ -115,7 +116,12 @@ export async function gatherEvents(deps, { from, to, settings = null, staleOk = 
     if (problem) problems.push(problem);
     for (const event of events) {
       const identity = eventKey(event);
-      if (!seen.has(identity) || (event.busy && !seen.get(identity).busy)) seen.set(identity, { ...event, key: identity, account_id: calendar.account_id });
+      // The same invitation on several calendars is one event, shown under the calendar's own account (the one that owns it, not one it is shared with),
+      // and a copy that blocks time beats one that does not.
+      const rank = (copy, owned) => [copy.busy ? 1 : 0, owned ? 1 : 0];
+      const mine = rank(event, calendar.access_role === 'owner');
+      const kept = seen.get(identity);
+      if (!kept || mine[0] > kept.rank[0] || (mine[0] === kept.rank[0] && mine[1] > kept.rank[1])) seen.set(identity, { ...event, key: identity, account_id: calendar.account_id, account_login: calendar.account_login || null, rank: mine });
     }
   }
   return { events: [...seen.values()].sort((a, b) => a.start - b.start), problems };
@@ -164,7 +170,7 @@ export async function calendarEvents(deps, { from, to }) {
       key: event.key, title: event.title, all_day: event.all_day, free: Boolean(event.free), days, location: event.location,
       start: new Date(event.start).toISOString(), end: new Date(event.end).toISOString(),
       start_local: event.all_day ? first : formatLocal(event.start, zone), end_local: event.all_day ? last : formatLocal(event.end, zone),
-      calendar: event.calendar_name, color: event.color || null, video_url: event.video?.url || linkOf(event.location),
+      calendar: event.calendar_name, account: event.account_login || null, color: event.color || null, video_url: event.video?.url || linkOf(event.location),
       // What the event's details pane shows: the invitation's text, and the guests (not you).
       description: event.description || null, attendees: event.attendees || []
     };
@@ -602,12 +608,14 @@ function adjustmentNote(changes, { zone, week }) {
  */
 async function targetCalendar(deps, settings) {
   const { store, credentials } = deps;
-  const calendars = await store.listCalendars();
+  const use = deps.userId ? await googleUse(store, deps.userId) : () => ({ calendar: true });
+  // Events are never added to a Google account this person switched off for calendars.
+  const calendars = (await store.listCalendars()).filter((calendar) => use(calendar.account_id).calendar);
   const tokenFor = (accountId) => googleCredentials(credentials).find((item) => item.accountId === accountId)?.token;
   const writable = (calendar) => ['owner', 'writer'].includes(calendar.access_role);
   if (settings.target_calendar) {
     const chosen = calendars.find((item) => item.account_id === settings.target_calendar.account_id && item.google_id === settings.target_calendar.calendar_id);
-    if (!chosen) fail(409, 'The calendar you chose for planned events is not in your calendar list any more. Pick another in the planning settings');
+    if (!chosen) fail(409, 'The calendar you chose for planned events is not in your calendar list any more, or its Google account is switched off for calendars (Accounts). Pick another in the planning settings');
     if (!writable(chosen)) fail(409, `You can only read ${chosen.name}, so events cannot be added to it. Pick another in the planning settings`);
     const token = tokenFor(chosen.account_id);
     if (!token) fail(409, `${chosen.account_login} is not connected right now`);

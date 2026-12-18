@@ -35,6 +35,9 @@ export function tailnetOrigin(value) {
 
 const preferencesName = (userId) => (userId ? `preferences_user_${Number(userId)}` : 'preferences');
 
+/** What is saved for a person, as it is. */
+export const rawPreferences = (store, userId) => readSaved(store, userId);
+
 async function readSaved(store, userId) {
   try {
     return JSON.parse((await store.getSetting(preferencesName(userId))) || '{}') || {};
@@ -43,9 +46,32 @@ async function readSaved(store, userId) {
   }
 }
 
+/**
+ * What each Google account is used for, by this person: `{ "<account id>": { calendar, email } }` as saved, only well-formed entries. Calendar is on
+ * unless switched off (it always was); email is on only where it was turned on (the old single "include email" choice counts for every account until
+ * an account has its own).
+ */
+export function googleUseOf(saved) {
+  const own = saved?.google_accounts && typeof saved.google_accounts === 'object' && !Array.isArray(saved.google_accounts) ? saved.google_accounts : {};
+  return Object.fromEntries(Object.entries(own).filter(([id, use]) => /^\d+$/.test(id) && use && typeof use === 'object')
+    .map(([id, use]) => [id, { ...(typeof use.calendar === 'boolean' && { calendar: use.calendar }), ...(typeof use.email === 'boolean' && { email: use.email }) }]));
+}
+
+/** `(accountId) => { calendar, email }` for a person, with the defaults applied. */
+export async function googleUse(store, userId) {
+  const saved = await readSaved(store, userId);
+  const own = googleUseOf(saved);
+  return (accountId) => ({ calendar: own[accountId]?.calendar ?? true, email: own[accountId]?.email ?? saved.include_email === true });
+}
+
 /** A person's preferences, with a default for each that was never chosen (or whose app is no longer offered). */
 export async function readPreferences(store, userId) {
   const saved = await readSaved(store, userId);
+  const own = googleUseOf(saved);
+  const accounts = (await store.listAccounts({ provider: 'google' })).map((account) => ({
+    account_id: account.id, login: account.login, name: account.name || null, avatar_url: account.avatar_url || null, status: account.status || 'ok', disabled: Boolean(account.disabled),
+    calendar: own[account.id]?.calendar ?? true, email: own[account.id]?.email ?? saved.include_email === true
+  }));
   return {
     collapsed_sections: sidebarSections.filter((name) => (saved.collapsed_sections || []).includes(name)),
     sidebar_sections: sidebarSections,
@@ -60,7 +86,9 @@ export async function readPreferences(store, userId) {
     saved_views: savedViewsOf(saved.saved_views),
     task_preview_items: taskPreviewItems,
     // Email in Needs Me (Gmail, read when the page loads and never saved): off until chosen, and the search that says which mail counts.
-    include_email: saved.include_email === true,
+    // Which Google accounts this person uses for their calendar and for email on Needs Me (each on its own), and whether any email is on.
+    google_accounts: accounts,
+    include_email: accounts.some((account) => account.email),
     email_query: typeof saved.email_query === 'string' && saved.email_query.trim() ? saved.email_query.trim().slice(0, 200) : defaultEmailQuery
   };
 }
@@ -76,6 +104,7 @@ export async function savePreferences(store, userId, changes) {
     task_preview: saved.task_preview,
     saved_views: saved.saved_views,
     include_email: saved.include_email,
+    google_accounts: saved.google_accounts,
     email_query: saved.email_query,
     ...changes
   };

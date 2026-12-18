@@ -81,10 +81,32 @@ struct AttentionScreen: View {
                     .inLine()
             }
             Spacer(minLength: 0)
-            OptionChip(title: session.includeEmail ? "Email Included" : "Email Excluded", icon: "mail", on: session.includeEmail, label: "Include email") { Task { await session.setIncludeEmail(!session.includeEmail) } }
-                .help(session.includeEmail ? "Take your Gmail inbox off this list" : "Add your Gmail inbox to this list")
+            emailMenu
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
+    }
+
+    /// The email filter (SDC-246): a menu of your Google accounts, each with its email on or off. "Email Included" when any is on.
+    private var emailMenu: some View {
+        Menu {
+            Section("Google accounts to read email from") {
+                ForEach(session.googleAccounts) { account in
+                    Button { Task { await session.setGoogleUse(account, email: !account.email) } } label: {
+                        Label(account.email ? "\(account.login), included" : "\(account.login), off", icon: account.email ? "mail" : "mail-x")
+                    }
+                    .disabled(account.disabled == true)
+                }
+            }
+            Section {
+                Button(session.googleAccounts.isEmpty ? "Connect a Google account" : "Manage Google accounts", icon: "settings") { router.connectionsTab = .accounts; router.show(.connections) }
+            }
+        } label: {
+            OptionChipLabel(title: session.includeEmail ? "Email Included" : "Email Excluded", icon: "mail", on: session.includeEmail)
+        }
+        .menuIcons().menuStyle(.button).buttonStyle(.plain).fixedSize()
+        .help("Choose which Google accounts' email is on this list")
+        .accessibilityLabel("Email accounts")
+        .accessibilityValue(session.includeEmail ? "Included" : "Excluded")
     }
 
     /// Decision mode: one item at a time, offered with even a single thing waiting. In the page's title row on every device, not in the Mac's toolbar.

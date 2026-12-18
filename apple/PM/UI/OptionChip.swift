@@ -12,15 +12,7 @@ struct OptionChip: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Lucide(icon, size: 13).foregroundStyle(on ? Theme.accent : Theme.secondary)
-                if let title { Text(title).lineLimit(1) }
-            }
-            .font(Theme.body).foregroundStyle(Theme.primary)
-            .padding(.horizontal, 8).frame(minHeight: 24)
-            .background(hovering ? Theme.selected : on ? Theme.accent.opacity(0.12) : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 6))
+            OptionChipLabel(title: title, icon: icon, on: on, hovering: hovering)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
@@ -28,6 +20,26 @@ struct OptionChip: View {
         .accessibilityLabel(label ?? title ?? "")
         .accessibilityValue(on ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
+    }
+}
+
+/// How an option chip looks, for a chip that opens a menu instead of switching on and off.
+struct OptionChipLabel: View {
+    var title: String?
+    var icon: String
+    var on: Bool
+    var hovering = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Lucide(icon, size: 13).foregroundStyle(on ? Theme.accent : Theme.secondary)
+            if let title { Text(title).lineLimit(1) }
+        }
+        .font(Theme.body).foregroundStyle(Theme.primary)
+        .padding(.horizontal, 8).frame(minHeight: 24)
+        .background(hovering ? Theme.selected : on ? Theme.accent.opacity(0.12) : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 6))
     }
 }
 

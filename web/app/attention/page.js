@@ -51,7 +51,7 @@ export default async function AttentionPage({ searchParams }) {
       </PageHeading>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <SelectButton />
-        <div className="ml-auto"><EmailToggle on={Boolean(preferences?.include_email)} /></div>
+        <div className="ml-auto"><EmailToggle accounts={preferences?.google_accounts || []} /></div>
       </div>
       {data.email_notice ? <p className="text-sm text-muted-foreground">Email: {data.email_notice}. <Link href="/connections/accounts" className="underline underline-offset-4">Accounts</Link></p> : null}
       <SnoozedEmails emails={data.email_snoozed || []} />

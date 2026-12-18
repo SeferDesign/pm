@@ -2,6 +2,7 @@
 // the 8:30 to 4:30 day is only the starting value. Every signed-in person has their own copy (work hours, calendars, the AI's
 // instructions and the rest); until they save one they plan with the shared values, which a credential with no person behind
 // it (the development token) reads and writes.
+import { googleUse } from '../preferences.js';
 import { canonicalTime, toMinutes } from './time.js';
 import { badRequest as fail } from '../http-error.js';
 
@@ -159,7 +160,14 @@ export function savePlanning(store, userId, changes) {
   return run;
 }
 
-/** Every Google calendar, with `include_busy` as this person's settings say (their own choice, else the shared one). */
-export async function calendarsFor(store, settings) {
-  return (await store.listCalendars()).map((calendar) => ({ ...calendar, include_busy: settings.calendar_use[calendar.id] ?? calendar.include_busy }));
+/**
+ * Every Google calendar, with `include_busy` as this person's settings say (their own choice, else the shared one). With `userId`, a calendar of a
+ * Google account this person switched off for calendars (Accounts) never counts: `include_busy` is false and `account_off` says why.
+ */
+export async function calendarsFor(store, settings, userId = null) {
+  const use = userId ? await googleUse(store, userId) : null;
+  return (await store.listCalendars()).map((calendar) => {
+    const off = use ? !use(calendar.account_id).calendar : false;
+    return { ...calendar, include_busy: !off && (settings.calendar_use[calendar.id] ?? calendar.include_busy), account_off: off };
+  });
 }

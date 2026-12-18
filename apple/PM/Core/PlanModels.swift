@@ -219,6 +219,8 @@ nonisolated struct PlanCalendar: Codable, Hashable, Identifiable, Sendable {
     var includeBusy: Bool
     var isTarget: Bool?
     var googleId: String
+    /// You switched this calendar's Google account off for calendars, so it is never read.
+    var accountOff: Bool?
 }
 
 nonisolated struct TargetCalendar: Codable, Hashable, Sendable {

@@ -101,3 +101,21 @@ test('a page that only shows events gets what was read at once, even after it is
   await get('/calendar/events?from=2030-06-12&to=2030-06-12');
   assert.equal(calls.length, 6);
 });
+
+test('one invitation on calendars of two Google accounts is listed once, under the account that owns the calendar', async () => {
+  const { store } = await setup();
+  await store.saveAccount({ provider: 'google', external_id: 'g2', login: 'second@example.com', token_encrypted: encryptToken('tok2', key), refresh_token_encrypted: encryptToken('ref2', key), token_expires_at: '2099-01-01 00:00:00' });
+  const app = createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth, google: {
+    ...realGoogle,
+    // The first account only reads the shared calendar; the second owns it.
+    listCalendarList: async (token) => [{ google_id: 'shared', name: 'Shared', color: null, access_role: token === 'tok' ? 'reader' : 'owner', is_primary: false, include_busy: true }],
+    listEvents: async (token, calendar) => [{ ...event('same', calendar, 'Standup', '2030-06-12T15:00:00Z', '2030-06-12T16:00:00Z'), ical_uid: 'one-invitation' }]
+  } });
+  const authed = { authorization: 'Bearer t' };
+  await inject(app, { method: 'POST', url: '/v1/calendars/sync', headers: authed });
+  clearEventCache();
+  const { events } = (await inject(app, { method: 'GET', url: '/v1/calendar/events?from=2030-06-12&to=2030-06-12', headers: authed })).json();
+  const standup = events.filter((item) => item.title === 'Standup');
+  assert.equal(standup.length, 1);
+  assert.equal(standup[0].account, 'second@example.com');
+});

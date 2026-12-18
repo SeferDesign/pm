@@ -1,7 +1,16 @@
 # Email on Needs Me
 
 Your Gmail inbox can be a source of rows on **Needs Me** (SDC-246), next to your tasks, without forwarding anything to a pm
-address. Turn on **Include email** on Needs Me (web, Mac, iPhone, iPad); it is yours alone and off until you choose it.
+address. Turn a Google account's **Email** on (Accounts → Google, or the **Email Included / Email Excluded** menu on Needs Me; web, Mac, iPhone,
+iPad); it is yours alone and off until you choose it.
+
+## Which accounts
+
+Every connected Google account has two switches **for you**: **Calendar** (planning reads its calendars) and **Email** (Needs Me lists its inbox).
+Both are per person and per account, so you can read email from two accounts and plan around only one of them, and a colleague who signs in to
+the same pm chooses differently. Calendar starts on and Email off. Switching Calendar off ignores all of that account's calendars (what you chose per
+calendar is kept for when you switch it back on), and it is not offered for booking planned events. The **Email** menu on Needs Me, beside **Select**,
+lists your Google accounts with each one's email on or off, and reads **Email Included** when any is on.
 
 ## What it shows
 
@@ -39,7 +48,7 @@ address. Turn on **Include email** on Needs Me (web, Mac, iPhone, iPad); it is y
 ## Where it lives
 
 No mail is saved in pm. A list is read from Gmail when Needs Me loads and kept in memory for a minute (so the sidebar's count does not ask
-Gmail again), and archiving or replying is done at Gmail. The only things pm keeps are the two preferences, `include_email` and `email_query`,
+Gmail again), and archiving or replying is done at Gmail. The only things pm keeps are your preferences (which Google accounts' email is on, `google_accounts`, with `include_email` true when any is, and `email_query`),
 and your snoozes: for each, the Google account, the conversation's id, the day it returns and when it was set (a setting of yours, `email_snoozes_user_<id>`,
 forgotten a month after its day), and the conversations you connect to a task (`task_emails`: the task, the Google account, the conversation's id, its subject, the sender's name and address and the addresses
 that were on it, which is what suggests a client next time; deleted with the task). Never the text of an email.
@@ -51,7 +60,7 @@ It uses the Google connection that planning uses, with one more scope, `gmail.mo
 1. In the Google Cloud project ([planning.md](planning.md#one-time-setup-google)), enable the **Gmail API** and add the scope to the consent screen.
 2. **Accounts**: connect Google again for each account whose mail should show. An account connected before email says
    *Reconnect … (Accounts) to include its email* on Needs Me until then.
-3. Turn on **Include email**.
+3. Switch **Email** on for that account (Accounts → Google, or the menu on Needs Me).
 
 `gmail.modify` is a *restricted* scope. Google asks for verification and a security assessment only of public apps; for your own use,
 run the app as *Internal* (Google Workspace) or *External* and leave it unverified (a warning screen once; choose *Advanced → continue*). As with

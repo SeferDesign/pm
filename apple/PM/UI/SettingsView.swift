@@ -476,14 +476,16 @@ private struct CalendarsSection: View {
                     HStack(spacing: 6) {
                         Text(calendar.name)
                         if let login = calendar.accountLogin { Text(login).font(Theme.small).foregroundStyle(Theme.secondary) }
+                        if calendar.accountOff == true { Text("Calendars are off for this account").font(Theme.small).foregroundStyle(Theme.secondary) }
                     }
                 }
+                .disabled(calendar.accountOff == true)
             }
             if !calendars.isEmpty {
-                Text("On: events on it are kept clear when planning. Off: it is ignored.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("On: events on it are kept clear when planning. Off: it is ignored. Switch a whole Google account off for calendars under Connections, Accounts.").font(Theme.small).foregroundStyle(Theme.secondary)
                 LabeledContent("Add planned events to") {
                     RichMenuPicker(selection: targetBinding, options: [.init("", "Main calendar (automatic)", mark: .symbol("calendar"))]
-                        + calendars.filter { ["owner", "writer"].contains($0.accessRole ?? "") }.map {
+                        + calendars.filter { ["owner", "writer"].contains($0.accessRole ?? "") && $0.accountOff != true }.map {
                             .init("\($0.accountId):\($0.googleId)", $0.name, detail: $0.accountLogin, mark: .color(Color(hex: $0.color)))
                         })
                 }
