@@ -196,6 +196,7 @@ extension ContractTests {
         let retainer = try decoder.decode(Retainer.self, from: Data(json.utf8))
         #expect(retainer.available && retainer.paceLabel == "Ahead of pace" && retainer.periodName == "week")
         #expect(Retainer.duration(retainer.usedMinutes ?? 0) == "18h" && Retainer.duration(390) == "6h 30m" && Retainer.duration(45) == "45m")
+        #expect([0, 10, 14, 15, 44, 45, 257, 600, 615].map(Retainer.halfHours) == ["0h", "0h", "0h", "0.5h", "0.5h", "1h", "4.5h", "10h", "10.5h"])
         let clients: [Client] = try contract("clients")
         #expect(clients[0].retainerHours == nil && clients[0].retainerPeriod == "monthly")
     }

@@ -124,6 +124,28 @@ nonisolated struct WeekKickoff: Decodable, Sendable {
 
     /// How many things are behind or waiting for a decision (the Decisions step's line).
     var toSettle: Int { overdue.count + followUps.count + noDueDate.count }
+
+    /// One day's column of the week calendar: the events that fall on `day`, all-day ones first, then those carried over from the day
+    /// before, then by start. `time` is the start on the day it begins ("09:30", for the caller to write as a clock), "All day", or "Continues".
+    func events(on day: String) -> [DayEvent] {
+        func rank(_ item: DayEvent) -> Int { item.event.allDay ? 0 : item.startsToday ? 2 : 1 }
+        return events.filter { $0.days.contains(day) }
+            .map { DayEvent(event: $0, startsToday: Clock.day($0.startLocal) == day) }
+            .sorted { left, right in
+                if rank(left) != rank(right) { return rank(left) < rank(right) }
+                if left.event.startLocal != right.event.startLocal { return left.event.startLocal < right.event.startLocal }
+                return left.event.title < right.event.title
+            }
+    }
+
+    /// An event as it appears under one of its days.
+    nonisolated struct DayEvent: Identifiable, Hashable, Sendable {
+        var event: CalendarEvent
+        var startsToday: Bool
+        var id: String { event.key }
+        /// "All day", "Continues" (a day past its start) or its start as a clock.
+        var time: String { event.allDay ? "All day" : startsToday ? Clock.label(event.startLocal) : "Continues" }
+    }
 }
 
 /// What POST /tasks/batch takes to set one due date (or clear it).

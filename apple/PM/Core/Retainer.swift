@@ -25,6 +25,12 @@ nonisolated struct Retainer: Decodable, Sendable {
     var periodName: String { ["weekly": "week", "quarterly": "quarter"][period ?? ""] ?? "month" }
     var paceLabel: String { over == true ? "Over the retainer" : ["ahead": "Ahead of pace", "behind": "Behind pace"][pace ?? ""] ?? "On track" }
 
+    /// A time to the nearest half hour, in hours: 257 gives "4.5h", 600 "10h", 10 "0h". For the retainer ring, which has little room.
+    static func halfHours(_ minutes: Int) -> String {
+        let halves = Int((Double(max(minutes, 0)) / 30).rounded(.toNearestOrAwayFromZero))
+        return halves % 2 == 0 ? "\(halves / 2)h" : "\(halves / 2).5h"
+    }
+
     /// "8h", "6h 30m" or "45m".
     static func duration(_ minutes: Int) -> String {
         let total = max(minutes, 0), hours = total / 60, rest = total % 60

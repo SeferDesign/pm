@@ -284,8 +284,8 @@ private struct ClientCard: View {
             Circle().trim(from: 0, to: fill).stroke(ringTint, style: StrokeStyle(lineWidth: 8, lineCap: .butt)).rotationEffect(.degrees(-90))
             VStack(spacing: 1) {
                 if let retainer, retainer.available, let used = retainer.usedMinutes, let total = retainer.retainerMinutes {
-                    Text(Retainer.duration(used)).font(.system(size: 19, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.primary)
-                    Text("of \(Retainer.duration(total))").font(Theme.tiny).foregroundStyle(Theme.tertiary)
+                    Text(Retainer.halfHours(used)).font(.system(size: 19, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.primary)
+                    Text("of \(Retainer.halfHours(total))").font(Theme.tiny).foregroundStyle(Theme.tertiary)
                 } else {
                     Text("\(client.openCount ?? 0)").font(.system(size: 19, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.primary)
                     Text("open").font(Theme.tiny).foregroundStyle(Theme.tertiary)
