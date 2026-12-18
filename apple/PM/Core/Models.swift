@@ -715,6 +715,12 @@ nonisolated struct TaskDestination: Codable, Hashable, Identifiable, Sendable {
         if text.hasSuffix(" (team)") { text.removeLast(7) }
         return text
     }
+    /// What the closed "Create in" field says: "in Linear · Eng".
+    var closedTitle: String {
+        var text = label
+        if text.hasSuffix(" (team)") { text.removeLast(7) }
+        return "in \(text)"
+    }
     /// "Team", "Project", "List" or "Repository".
     var kindLabel: String {
         switch kind {
@@ -753,6 +759,8 @@ nonisolated struct NewTaskBody: Encodable, Sendable {
     var parentId: Int?
     /// How long it is expected to take, in minutes (a size); left out, it has no estimate. Kept in pm only.
     var estimateMinutes: Int?
+    /// urgent, high, medium or low, set at the source after the task is made (ClickUp and Linear); left out for none.
+    var priority: String?
 }
 
 nonisolated struct CreatedTask: Decodable, Sendable {

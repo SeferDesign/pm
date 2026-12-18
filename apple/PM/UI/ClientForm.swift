@@ -29,7 +29,7 @@ struct ClientFormView: View {
             HStack {
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
                 Button(saving ? "Saving…" : creating ? "Add client" : "Save") { Task { await save() } }
                     .keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(saving || !draft.isValid())
             }

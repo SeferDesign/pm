@@ -190,3 +190,24 @@ test('a size estimate is kept in pm only: made with the task, changed or cleared
   assert.equal(store.tasks.find((task) => task.id === id).estimate_minutes, null);
   assert.equal(calls.length, before);
 });
+
+test('a priority is set at the source once the task is made (ClickUp and Linear), and GitHub has none', async () => {
+  const issue = { id: 'i1', identifier: 'ENG-5', title: 'Search', url: 'https://linear.app/x/issue/ENG-5', state: { name: 'Todo', type: 'unstarted' }, labels: { nodes: [] }, assignee: { name: 'Rob' }, team: { key: 'ENG', name: 'Eng' }, project: { name: 'Site' } };
+  const { calls, post, store } = await setup({ linear_targets: [{ kind: 'project', id: 'abc123', name: 'Site' }] }, { linearToken: 'lin_api_1' }, async (url, options) => {
+    const { query } = JSON.parse(options.body);
+    if (query.includes('issueCreate')) return ok({ data: { issueCreate: { success: true, issue } } });
+    if (query.includes('issueUpdate')) return ok({ data: { issueUpdate: { success: true } } });
+    if (query.includes('issue(id')) return ok({ data: { issue: { id: 'i1' } } });
+    return ok({ data: { viewer: { id: 'me' }, projects: { nodes: [{ id: 'p1', teams: { nodes: [{ id: 't1' }] } }] } } });
+  });
+  assert.equal((await post({ title: 'Search', priority: 'urgent!' })).statusCode, 400);
+  const made = await post({ title: 'Search', priority: 'high' });
+  assert.equal(made.statusCode, 201);
+  assert.equal(made.json().message, 'Created ENG-5 in Site');
+  assert.deepEqual(calls.at(-1).body.variables.input, { priority: 2 });
+  assert.equal(store.tasks.find((task) => task.external_id === 'ENG-5').priority, 'High');
+  // None (or nothing) leaves the priority alone.
+  const before = calls.length;
+  assert.equal((await post({ title: 'Search', priority: 'none' })).statusCode, 201);
+  assert.ok(!calls.slice(before).some((call) => JSON.stringify(call.body).includes('issueUpdate')));
+});

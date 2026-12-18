@@ -144,7 +144,7 @@ struct MeetingFollowUpContent: View {
                     DueDateChip(hasDue: row.hasDue, due: row.due, allowed: dueAllowed)
                     TextField("Waiting on…", text: row.waitingOn).textFieldStyle(.roundedBorder).frame(width: 150)
                     if !row.wrappedValue.waitingOn.isBlank {
-                        DueDateChip(hasDue: row.hasFollowUp, due: row.followUp, allowed: true).help("Follow up on")
+                        DueDateChip(hasDue: row.hasFollowUp, due: row.followUp, allowed: true, placeholder: "No Follow-up").help("Follow up on")
                     }
                 }
             }

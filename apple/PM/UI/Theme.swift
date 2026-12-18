@@ -20,6 +20,8 @@ enum Theme {
     static let raised = Color(light: .init(srgbRed: 0.965, green: 0.965, blue: 0.973, alpha: 1), dark: .init(srgbRed: 0.110, green: 0.114, blue: 0.125, alpha: 1))
     static let hover = Color(light: .init(white: 0, alpha: 0.045), dark: .init(white: 1, alpha: 0.05))
     static let selected = Color(light: .init(white: 0, alpha: 0.075), dark: .init(white: 1, alpha: 0.09))
+    /// The edge of a floating window (the launcher, New task): a little firmer than a divider, so the card stands out from whatever is behind it.
+    static let windowEdge = Color(light: .init(white: 0, alpha: 0.16), dark: .init(white: 1, alpha: 0.18))
     static let divider = Color(light: .init(white: 0, alpha: 0.08), dark: .init(white: 1, alpha: 0.07))
     static let primary = Color(light: .init(srgbRed: 0.106, green: 0.110, blue: 0.122, alpha: 1), dark: .init(srgbRed: 0.929, green: 0.933, blue: 0.941, alpha: 1))
     static let secondary = Color(light: .init(srgbRed: 0.384, green: 0.392, blue: 0.424, alpha: 1), dark: .init(srgbRed: 0.639, green: 0.647, blue: 0.678, alpha: 1))

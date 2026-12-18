@@ -30,12 +30,15 @@ struct RichMenuPicker<Value: Hashable>: View {
         var title: String
         var detail: String?
         var mark: Mark = .none
+        /// What the closed field says when this is the choice, if not its title ("Me" for "Me (rob)": the list has the full name).
+        var closedTitle: String?
 
-        init(_ value: Value, _ title: String, detail: String? = nil, mark: Mark = .none) {
+        init(_ value: Value, _ title: String, detail: String? = nil, mark: Mark = .none, closedTitle: String? = nil) {
             self.value = value
             self.title = title
             self.detail = detail
             self.mark = mark
+            self.closedTitle = closedTitle
         }
     }
 
@@ -77,7 +80,7 @@ struct RichMenuPicker<Value: Hashable>: View {
             HStack(spacing: 6) {
                 if let chosen {
                     Self.markView(chosen.mark)
-                    if !collapsed { Text(chosen.title).lineLimit(1) }
+                    if !collapsed { Text(chosen.closedTitle ?? chosen.title).lineLimit(1) }
                     if let detail = chosen.detail, !quiet, !collapsed { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
                 } else {
                     Text(placeholder).foregroundStyle(Theme.secondary).lineLimit(1)

@@ -99,6 +99,46 @@ struct SnapshotTests {
         #endif
     }
 
+    /// The launcher and the New task window as they float (borderless, no background of their own), drawn over a grey so the corners show (the Mac only).
+    #if os(macOS)
+    @MainActor
+    private func renderFloating<V: View>(_ view: V, name: String, dark: Bool, size: CGSize) async {
+        guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
+        let hosting = NSHostingView(rootView: view.environment(Shared.session).environment(Shared.router))
+        let window = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.contentView = hosting
+        window.orderFrontRegardless()
+        for _ in 0..<6 {
+            try? await Task.sleep(for: .milliseconds(100))
+            hosting.layoutSubtreeIfNeeded()
+        }
+        guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return }
+        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+        let image = NSImage(size: NSSize(width: size.width + 40, height: size.height + 40))
+        image.lockFocus()
+        (dark ? NSColor(white: 0.35, alpha: 1) : NSColor(white: 0.62, alpha: 1)).setFill()
+        NSRect(x: 0, y: 0, width: size.width + 40, height: size.height + 40).fill()
+        NSImage(cgImage: bitmap.cgImage!, size: size).draw(at: NSPoint(x: 20, y: 20), from: .zero, operation: .sourceOver, fraction: 1)
+        image.unlockFocus()
+        if let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: directory).appending(path: "\(name)-\(dark ? "dark" : "light").png"))
+        }
+        window.orderOut(nil)
+    }
+    #endif
+
+    @MainActor @Test func drawsTheFloatingWindows() async {
+        #if os(macOS)
+        for dark in [false, true] {
+            await renderFloating(LauncherView(model: LauncherModel(), close: {}), name: "floating-launcher", dark: dark, size: CGSize(width: 680, height: 460))
+            await renderFloating(NewTaskView(prefillTitle: "Follow up on the kickoff", onClose: {}), name: "floating-new-task", dark: dark, size: CGSize(width: 620, height: 340))
+        }
+        #endif
+    }
+
     /// New task opened from selected text offers "Detect Tasks"; what AI proposed is then reviewed like a note's tasks (the Mac only).
     @Test @MainActor func newTaskFromSelectedText() async {
         #if os(macOS)
@@ -351,7 +391,7 @@ struct SnapshotTests {
         let threads = try decoder.decode([TaskThread].self, from: Data(##"""
         [{"id":1,"thread_id":"t1","link":"https://app.t3.codes/threads/e/t1","title":"Fix the checkout redirect","status":"working","pr_url":"https://github.com/globex/shop/pull/412","pr_state":"open","checked_at":"2026-12-14T08:00:00Z"},
          {"id":2,"thread_id":"t2","link":"https://app.t3.codes/threads/e/t2","title":"Fix the checkout redirect","status":"settled","pr_url":"https://github.com/globex/shop/pull/398","pr_state":"merged","checked_at":"2026-12-13T08:00:00Z"},
-         {"id":3,"thread_id":"t3","link":"https://app.t3.codes/threads/e/t3","title":"Checkout edge cases","status":"idle","manual":true,"checked_at":"2026-12-14T08:00:00Z"},
+         {"id":3,"thread_id":"t3","link":"https://app.t3.codes/threads/e/t3","title":"Checkout edge cases","status":"idle","manual":true,"adopted":true,"work_dirty":3,"work_unpushed":2,"checked_at":"2026-12-14T08:00:00Z"},
          {"id":4,"thread_id":"t4","link":"https://app.t3.codes/threads/e/t4","title":"Checkout edge cases","status":"working","parent_thread_id":"t1","pr_url":"https://github.com/globex/shop/pull/415","pr_state":"open","checked_at":"2026-12-14T08:00:00Z"}]
         """##.utf8))
         let notes = try decoder.decode([PMNote].self, from: Data(##"""

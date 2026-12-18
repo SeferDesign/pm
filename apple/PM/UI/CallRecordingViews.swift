@@ -68,7 +68,7 @@ struct RecordMeetingView: View {
             HStack {
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
                 Button("Start recording") { start() }.keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(!model.canRecord)
             }
             .padding(12)
@@ -251,7 +251,7 @@ struct RenameSpeakersView: View {
                 }
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
                 Button("Rename") {
                     rename(CTTranscript.renaming(text, names))
                     for label in names.keys { CallTranscription.shared.dismissSuggestion(note: noteID, label: label) }

@@ -37,6 +37,16 @@ struct WindowDragHandle: View {
 }
 
 extension View {
+    /// The look of the floating windows (the launcher and New task): the main window's own canvas, opaque, in one continuous rounded
+    /// rectangle with a hairline edge. Everything inside (the footer bar, the selected row) is clipped to it, so no corner pokes out.
+    func floatingCard(radius: CGFloat = 16) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(Theme.canvas)
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(Theme.windowEdge, lineWidth: 1))
+            .movableByTopEdge()
+    }
+
     /// Lets a floating window be moved by its top edge.
     func movableByTopEdge() -> some View {
         overlay(alignment: .top) { WindowDragHandle() }

@@ -29,7 +29,7 @@ import SearchPalette from './SearchPalette.js';
 import BrowserNotifications from './BrowserNotifications.js';
 import SyncButton from './SyncButton.js';
 
-// Needs Me follows Today, and is only there while something needs you (agents, pull requests, reviews, overdue tasks and the like).
+// Needs Me follows Today and is always there: greyed (and still a link) while nothing needs you (agents, pull requests, reviews, overdue tasks and the like).
 const attentionItem = { href: '/attention', label: 'Needs Me', icon: Bell, iconColor: 'text-danger' };
 
 // What you do now, then what is under way, then what is coming.
@@ -66,8 +66,8 @@ function NavItem({ pathname, item }) {
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
-        <Link href={item.href} aria-current={active ? 'page' : undefined} onClick={() => setOpenMobile(false)}>
-          <item.icon className={active && item.iconColor === 'text-muted-foreground' ? 'text-foreground' : item.iconColor} {...item.iconProps} />
+        <Link href={item.href} aria-current={active ? 'page' : undefined} onClick={() => setOpenMobile(false)} className={item.quiet && !active ? 'opacity-50' : undefined}>
+          <item.icon className={active && item.iconColor === 'text-muted-foreground' ? 'text-foreground' : item.quiet ? 'text-muted-foreground' : item.iconColor} {...item.iconProps} />
           <span>{item.label}</span>
           {item.count ? <span className="ml-auto rounded-full bg-danger px-1.5 text-[11px] font-medium leading-5 text-background tabular-nums group-data-[collapsible=icon]:hidden" aria-label={`${item.count} need${item.count === 1 ? 's' : ''} you`}>{item.count}</span> : null}
         </Link>
@@ -164,8 +164,8 @@ export default function AppShell({ children, version, user, brand, foldedSection
       toast.error('Could not save the sidebar', { description: error.message });
     }
   }
-  // After Today. On its own page it stays listed even once the list is empty, so the page does not vanish from under you.
-  const workItems = attentionCount || pathname === attentionItem.href ? [work[0], { ...attentionItem, count: attentionCount }, ...work.slice(1)] : work;
+  // After Today. Greyed while nothing needs you.
+  const workItems = [work[0], { ...attentionItem, count: attentionCount, quiet: !attentionCount }, ...work.slice(1)];
   if (barePaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)) || !user) return <BrandProvider value={brand}>{children}</BrandProvider>;
   return (
     <BrandProvider value={brand}>

@@ -78,7 +78,7 @@ struct BulkBar: View {
                 Text(picked.isEmpty ? "Select tasks" : "\(picked.count) selected").font(Theme.body.weight(.medium))
                 Button(bulk.everyone ? "Select none" : "Select all") { bulk.toggleAll() }.buttonStyle(.quiet)
                 Spacer(minLength: 0)
-                Button("Cancel") { bulk.stop() }.buttonStyle(.quiet)
+                Button("Cancel") { bulk.stop() }.buttonStyle(.cancel)
             }
             FlowLayout(spacing: 6) {
                 planMenu

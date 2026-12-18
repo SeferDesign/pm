@@ -29,7 +29,7 @@ struct TaskDescription: View {
                 HStack {
                     PreviewEye(on: $previewing)
                     Spacer()
-                    Button("Cancel") { editing = false }.buttonStyle(.quiet).disabled(saving)
+                    Button("Cancel") { editing = false }.buttonStyle(.cancel).disabled(saving)
                     Button { save() } label: { Label("Save", icon: "check") }.buttonStyle(.prominent).disabled(saving || text == source)
                 }
                 Group {
