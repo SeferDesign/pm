@@ -19,6 +19,7 @@ import { suggestedAgentType } from '../lib/agent-types.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
+import { clearDraft, readDraft, saveDraft } from '../lib/task-draft.js';
 
 const remembered = 'pm.newTask';
 // A small field for the row of options: the dialog is as compact as Linear's.
@@ -39,6 +40,8 @@ function lastChoice() {
  * With a `parent` ({ id, title, source }) it makes a subtask of that task instead: it goes where the parent is (its project, and
  * its repository, list or team), so there is no client, project or place to choose.
  * `initial` ({ title, body }) starts the title and description with a comment's text each time the dialog opens.
+ * A form closed without making the task is remembered (SDC-251, lib/task-draft.js): the next plain New task opens with the title, description
+ * and options as they were left. A form started from a comment's text, and a subtask's, start from scratch and leave the draft alone.
  */
 export default function NewTaskDialog({ client = null, project = null, parent = null, initial = null, size = 'sm', variant = 'outline', label = parent ? 'Add subtask' : 'New Task', open: controlledOpen, onOpenChange }) {
   const router = useRouter();
@@ -75,13 +78,36 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   const [loaded, setLoaded] = useState(false);
   const [waited, setWaited] = useState(false);
 
-  // A task made from a comment starts with its text.
+  // What the abandoned form had besides its text, kept until the fields it belongs to are in place: the client and project (read when the
+  // projects load), the place and the pull request boxes (read when the project's own are).
+  const draftRef = useRef(null);
+  const draftPlace = useRef(null);
+  const draftBoxes = useRef(null);
+  // A plain New task opens with the form abandoned last time, if there is one; one made from a comment starts with its text.
   useEffect(() => {
-    if (!open || !initial) return;
-    setTitle(initial.title || '');
-    setBody(initial.body || '');
+    draftRef.current = null;
+    draftPlace.current = null;
+    draftBoxes.current = null;
+    if (!open) return;
+    if (initial) {
+      setTitle(initial.title || '');
+      setBody(initial.body || '');
+      setBodyKey((key) => key + 1);
+      return;
+    }
+    if (parent) return;
+    const draft = readDraft(window.localStorage);
+    if (!draft) return;
+    draftRef.current = draft;
+    draftPlace.current = { project: draft.project, key: draft.destination };
+    draftBoxes.current = { project: draft.project, openPr: draft.openPr, autoMerge: draft.autoMerge };
+    setTitle(draft.title || '');
+    setBody(draft.body || '');
     setBodyKey((key) => key + 1);
-  }, [open, initial]);
+    setAssignToMe(draft.assignToMe !== false);
+    setDueDate(draft.dueDate || '');
+    setEstimate(draft.estimate || null);
+  }, [open, initial, parent]);
 
   useEffect(() => {
     if (!open) { setLoaded(false); setWaited(false); return undefined; }
@@ -97,7 +123,9 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       const usable = projectList.filter(connected);
       setClients(clientList.filter((item) => usable.some((candidate) => candidate.client_slug === item.slug)));
       setProjects(projectList);
-      const last = lastChoice();
+      // From a client's or project's page, that is where it starts; elsewhere, where the abandoned form was, else the last pair used.
+      const draft = draftRef.current;
+      const last = draft && !fixedClient && !fixedProject ? { ...lastChoice(), client: draft.client, project: draft.project } : lastChoice();
       const own = fixedProject ? projectList.find((item) => item.id === fixedProject) : null;
       const wantedClient = own?.client_slug || fixedClient || last.client;
       const picked = usable.some((item) => item.client_slug === wantedClient) ? wantedClient : '';
@@ -120,6 +148,14 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   // The boxes follow the chosen project's settings (a project's own pull request choice, else its client's).
   useEffect(() => {
     const chosen = projects.find((item) => String(item.id) === String(projectId));
+    const boxes = draftBoxes.current;
+    if (chosen && boxes && String(boxes.project) === String(projectId)) {
+      // The abandoned form's choice, once: changing the project afterwards starts from that project's settings again.
+      draftBoxes.current = null;
+      setOpenPr(Boolean(boxes.openPr));
+      setAutoMerge(Boolean(boxes.autoMerge));
+      return;
+    }
     setOpenPr(Boolean(chosen && (chosen.auto_pr ?? chosen.client_auto_pr)));
     setAutoMerge(Boolean(chosen?.auto_merge));
   }, [projects, projectId]);
@@ -143,13 +179,26 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       setDestinations(found.destinations);
       setAssignees(found.assignees || {});
       // Where tasks were last made for this project, if it is still one of the places.
+      const place = draftPlace.current;
+      const abandonedKey = place && String(place.project) === String(projectId) ? place.key : null;
+      if (abandonedKey) draftPlace.current = null;
       const rememberedKey = lastChoice().destinations?.[projectId];
-      const kept = found.destinations.find((item) => keyOf(item) === rememberedKey) || found.destinations[0];
+      const kept = found.destinations.find((item) => keyOf(item) === abandonedKey) || found.destinations.find((item) => keyOf(item) === rememberedKey) || found.destinations[0];
       setDestination(kept ? keyOf(kept) : '');
       if (found.problems?.length && !found.destinations.length) setProblem(found.problems[0]);
     }).catch((failure) => live && setProblem(failure.message));
     return () => { live = false; };
   }, [open, parent, projectId]);
+
+  // Closing without making the task keeps what was typed for the next time (not for a subtask or a form started from a comment).
+  function changeOpen(next) {
+    if (!next && open && !parent && !initial) {
+      saveDraft(window.localStorage, {
+        title, body, client: clientSlug, project: projectId ? Number(projectId) : null, destination, assignToMe, dueDate, estimate, openPr, autoMerge
+      });
+    }
+    setOpen(next);
+  }
 
   function chooseClient(slug) {
     setClientSlug(slug);
@@ -180,6 +229,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
           }));
         } catch { /* remembering is a convenience */ }
       }
+      if (!parent && !initial) clearDraft(window.localStorage);
       // Long enough to reach for the button.
       toast.success(made.message || 'Task created', { duration: 8000, action: { label: 'Open', onClick: () => router.push(`/tasks/${made.id}`) } });
       setOpen(false);
@@ -220,7 +270,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   return (
     <>
       {controlled ? null : <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)}><Plus aria-hidden="true" /> {label}</Button>}
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={changeOpen}>
         <DialogContent draggable className="max-w-2xl gap-0 p-0">
           <DialogTitle className="sr-only">{parent ? 'New Subtask' : 'New Task'}</DialogTitle>
           <DialogDescription className="sr-only">{parent ? 'Created at the same source as the task, next to it, as its subtask.' : 'Created at GitHub, ClickUp or Linear, wherever the project follows its tasks.'}</DialogDescription>
@@ -272,7 +322,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}><X aria-hidden="true" /> Cancel</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => changeOpen(false)}><X aria-hidden="true" /> Cancel</Button>
               {!parent ? (
                 <AgentSplitButton submit disabled={cannotCreate} className="" menuLabel="More ways to create"
                   label={busy ? 'Creating…' : mainType === 'coding' ? 'Create & Code' : mainType === 'research' ? 'Create & Research' : 'Create'}

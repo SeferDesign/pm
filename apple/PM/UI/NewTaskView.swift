@@ -56,6 +56,11 @@ struct NewTaskView: View {
     @State private var splitting = false
     @State private var proposed: Proposal?
     @State private var splitProblem: String?
+    /// What an abandoned form had besides its text, kept until the fields it belongs to are in place: the client and project (read when the
+    /// projects load), the place and the pull request switches (read when the project's own are).
+    @State private var pendingDraft: TaskDraft?
+    @State private var pendingPlace: (project: Int, key: String)?
+    @State private var pendingBoxes: (project: Int, openPr: Bool, autoMerge: Bool)?
     @FocusState private var titleFocused: Bool
     #if !os(macOS)
     @State private var keyboardShown = false
@@ -64,6 +69,14 @@ struct NewTaskView: View {
     struct Proposal: Identifiable {
         let id = UUID()
         var tasks: [NoteSuggestion.Suggested]
+    }
+
+    /// Closing the form without making the task keeps what was typed (SDC-251), for the next plain New task. A form started from text (a
+    /// selection, a share, a comment) or a subtask's starts from scratch, and neither reads nor changes the draft.
+    private var keepsDraft: Bool { parent == nil && prefill.isEmpty && prefillTitle.isEmpty && !writeTitle }
+    private var draft: TaskDraft {
+        TaskDraft(title: title, details: details, client: client, project: project, destination: destination, assignToMe: assignToMe,
+                  due: hasDue ? due : nil, estimate: estimate, openPr: openPr, autoMerge: autoMerge)
     }
 
     private var usable: [Project] { projects.filter(\.canCreateTasks) }
@@ -111,6 +124,7 @@ struct NewTaskView: View {
             .task {
                 if details.isEmpty { details = prefill }
                 if title.isEmpty { title = prefillTitle }
+                if keepsDraft, let kept = TaskDraft.read() { adopt(kept) }
                 #if !os(macOS)
                 // The keyboard is up on the title, as on the Mac, unless the title came with the text that was shared.
                 if title.isEmpty { titleFocused = true }
@@ -136,6 +150,22 @@ struct NewTaskView: View {
             .task(id: project) { await loadDestinations() }
             .onChange(of: project) { useProjectDefaults() }
             .onChange(of: previewDetails) { detailsSelection = "" }
+            // Kept as it changes, as the Mac's window is closed from outside the form; only once the form is in place, so its first, empty
+            // moments do not replace the draft it is about to restore.
+            .onChange(of: draft) { if keepsDraft && loaded { TaskDraft.save(draft) } }
+    }
+
+    /// Starts the form from the draft left by the last one closed without making a task.
+    private func adopt(_ kept: TaskDraft) {
+        title = kept.title
+        details = kept.details
+        assignToMe = kept.assignToMe
+        hasDue = kept.due != nil
+        due = kept.due ?? Date()
+        estimate = kept.estimate
+        pendingDraft = kept
+        pendingPlace = kept.destination.isEmpty ? nil : (kept.project, kept.destination)
+        pendingBoxes = (kept.project, kept.openPr, kept.autoMerge)
     }
 
 
@@ -404,6 +434,7 @@ struct NewTaskView: View {
 
     /// The tasks proposed from the text were made: confirm them as a single task is, and close the form.
     private func tasksMade(_ said: String) {
+        if keepsDraft { TaskDraft.clear() }
         if parent == nil {
             lastClient = client
             lastProject = project
@@ -437,10 +468,14 @@ struct NewTaskView: View {
         }
         let own = projectId.flatMap { id in usable.first { $0.id == id } }
             ?? projectRef.flatMap { ref in usable.first { "\($0.clientSlug ?? "")/\($0.slug)" == ref } }
-        let wanted = own?.clientSlug ?? clientSlug ?? lastClient
+        // From a client's or project's page that is where it starts; elsewhere, where the abandoned form was, else the last pair used.
+        let context = own != nil || clientSlug != nil
+        let startClient = context ? lastClient : pendingDraft.flatMap { $0.client.isEmpty ? nil : $0.client } ?? lastClient
+        let startProject = context ? lastProject : pendingDraft.flatMap { $0.project == 0 ? nil : $0.project } ?? lastProject
+        let wanted = own?.clientSlug ?? clientSlug ?? startClient
         client = clients.contains { $0.slug == wanted } ? wanted : ""
         let pool = options
-        let remembered = (own?.id ?? (clientSlug == nil || clientSlug == lastClient ? lastProject : 0))
+        let remembered = (own?.id ?? (clientSlug == nil || clientSlug == startClient ? startProject : 0))
         project = pool.first { $0.id == remembered }?.id ?? (pool.count == 1 ? pool[0].id : 0)
         useProjectDefaults()
         loaded = true
@@ -451,6 +486,13 @@ struct NewTaskView: View {
     /// The boxes start as the chosen project's settings.
     private func useProjectDefaults() {
         let chosen = projects.first { $0.id == project }
+        // The abandoned form's choice, once: changing the project afterwards starts from that project's settings again.
+        if let boxes = pendingBoxes, project != 0, boxes.project == project {
+            pendingBoxes = nil
+            openPr = boxes.openPr
+            autoMerge = boxes.autoMerge
+            return
+        }
         openPr = chosen?.opensPullRequests ?? false
         autoMerge = chosen?.autoMerge ?? false
     }
@@ -483,7 +525,11 @@ struct NewTaskView: View {
     private func use(_ found: TaskDestinations) {
         destinations = found.destinations
         assignees = found.assignees ?? [:]
-        let wanted = destination.isEmpty ? rememberedDestinations[String(project)] : destination
+        var wanted = destination.isEmpty ? rememberedDestinations[String(project)] : destination
+        if destination.isEmpty, let place = pendingPlace, place.project == project {
+            pendingPlace = nil
+            wanted = place.key
+        }
         destination = found.destinations.first { $0.key == wanted }?.key ?? found.destinations.first?.key ?? ""
     }
 
@@ -497,6 +543,7 @@ struct NewTaskView: View {
                 project: parent == nil ? project : nil, title: title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text,
                 dueDate: hasDue && dueDateAllowed ? Day.string(due) : nil,
                 destination: parent == nil ? chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) } : nil, assignToMe: assignToMe, openPr: parent == nil ? openPr : nil, autoMerge: parent == nil ? autoMerge : nil, parentId: parent?.id, estimateMinutes: estimate))
+            if keepsDraft { TaskDraft.clear() }
             if parent == nil {
                 lastClient = client
                 lastProject = project
