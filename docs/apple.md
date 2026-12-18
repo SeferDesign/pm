@@ -515,7 +515,7 @@ the rows. On the Mac the list drops down in a panel the app draws itself (`PM/Ma
 
 - `PM/Core`: models (all fields the screens don't need are left out, and the rest optional), `APIClient`, `Connection`,
   `AppSession` (the shared writes: change a task, launch, sync), `AppRouter`, date helpers.
-- `PM/UI`: the pages, `Theme` (colors and type), `Components` (status and priority icons, chips, rows), the launcher view, `Icon.swift` (`Lucide("calendar-check")` draws a Lucide icon from `Assets.xcassets/Lucide`; add an icon to the list in `scripts/lucide.py` and run it from `apple/`), `ColorField` (every color field uses it).
+- `PM/UI`: the pages, `Theme` (colors and type), `Components` (status and priority icons, chips, rows), `ButtonStyles` (the pointer's fill and the hover, quiet and tinted buttons), the launcher view, `Icon.swift` (`Lucide("calendar-check")` draws a Lucide icon from `Assets.xcassets/Lucide`; add an icon to the list in `scripts/lucide.py` and run it from `apple/`), `ColorField` (every color field uses it).
 - `PM/Mac`: the launcher panel, the global shortcuts and the selected-text reader (macOS only). `PMShare/` is the iPhone and iPad share extension; `PM/Core/NewTaskLink.swift` is the link it opens the app with, compiled into both. `PM/UI/PhoneRoot.swift` is the iPhone's tab layout; `PM/Core/Platform.swift` holds the few differences (pasteboard, device name).
 - `PMTests`: Swift Testing. They cover decoding, date logic, the upcoming buckets, the connection, and (with `PM_LIVE_API=1`) the
   running API. `ContractTests` decodes the API's real answers saved in `contracts/`; `make test-contracts` runs only that.
