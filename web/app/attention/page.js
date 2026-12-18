@@ -42,11 +42,11 @@ export default async function AttentionPage({ searchParams }) {
   return (
     <>
       <PageHeading title="Needs Me" description="What is waiting on you: agents, work they left unsaved, pull requests, reviews, mentions, email (when you include it), replies, new assignments, merged pull requests to wrap up, snoozes that ended, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
-        <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
-        {data.sections.some((section) => section.key === 'follow_up') ? <Button asChild size="sm" variant="outline"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Sweep follow-ups</Link></Button> : null}
-        <EmailToggle on={Boolean(preferences?.include_email)} />
+        {data.sections.some((section) => section.key === 'follow_up') ? <Button asChild size="sm" variant="ghost"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Sweep follow-ups</Link></Button> : null}
         <NewTaskDialog />
+        <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
       </PageHeading>
+      <div className="flex flex-wrap items-center gap-2"><EmailToggle on={Boolean(preferences?.include_email)} /></div>
       {data.email_notice ? <p className="text-sm text-muted-foreground">Email: {data.email_notice}. <Link href="/connections/accounts" className="underline underline-offset-4">Accounts</Link></p> : null}
       {data.sections.length ? data.sections.map((section) => (
         <CollapsibleSection key={section.key} id={`attention.${section.key}`} title={section.title} note={`${section.items.length} · ${notes[section.key]}`}

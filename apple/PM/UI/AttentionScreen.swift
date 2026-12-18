@@ -10,7 +10,9 @@ struct AttentionScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Needs Me", subtitle: "Agents, work they left unsaved, pull requests, reviews, mentions, email (when you include it), replies, assignments, merged work to wrap up, follow-ups and overdue tasks.") { decideButton; emailButton; sweepButton }.syncToolbar()
+            PageTitle(title: "Needs Me", subtitle: "Agents, work they left unsaved, pull requests, reviews, mentions, email (when you include it), replies, assignments, merged work to wrap up, follow-ups and overdue tasks.") { HStack(spacing: 8) { sweepButton; decideButton } }.syncToolbar()
+            Hairline()
+            filterRow
             Hairline()
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 ScrollView {
@@ -66,18 +68,21 @@ struct AttentionScreen: View {
         }
     }
 
-    /// Email on Needs Me (SDC-246): your Gmail inbox joins the list. Yours alone, and off until you turn it on.
-    private var emailButton: some View {
-        Button { Task { await session.setIncludeEmail(!session.includeEmail) } } label: { Label(session.includeEmail ? "Email on" : "Include email", icon: "mail") }
-            .buttonStyle(.quiet).help(session.includeEmail ? "Take your Gmail inbox off this list" : "Add your Gmail inbox to this list")
-            .accessibilityAddTraits(session.includeEmail ? .isSelected : [])
+    /// Email on Needs Me (SDC-246) is a filter, like Tasks' Focus and Stale: an icon until it is on, then "Email". Your Gmail inbox joins the list; yours alone, and off until you turn it on.
+    private var filterRow: some View {
+        HStack(spacing: 8) {
+            OptionChip(title: session.includeEmail ? "Email" : nil, icon: "mail", on: session.includeEmail, label: "Include email") { Task { await session.setIncludeEmail(!session.includeEmail) } }
+                .help(session.includeEmail ? "Take your Gmail inbox off this list" : "Add your Gmail inbox to this list")
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
     }
 
     /// Decision mode: one item at a time. Only worth it with more than one thing waiting. In the page's title row on every device, not in the Mac's toolbar.
     @ViewBuilder private var decideButton: some View {
         if session.attention.count > 1 {
             Button { session.deciding = true } label: { Label("Decide", icon: "layers") }
-                .buttonStyle(.quiet).help("Go through what needs you, one item at a time")
+                .buttonStyle(.prominent).help("Go through what needs you, one item at a time")
         }
     }
 }
