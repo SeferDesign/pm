@@ -7,8 +7,13 @@
 // A read never makes a request wait: a request gets what was read last (null until the first read finishes) and starts a new
 // read when that one is old. A request that is not from a screen (`pm status`) gets what is known and starts nothing. A failed
 // read keeps what was known and is tried again on the next request after a minute.
+//
+// One exception to "never makes a request wait": `check()` is someone clicking the build's own number to ask for a newer one (SDC-260).
+// It reads now, whatever the age of the last read or a failure before it, and answers when GitHub has. To keep one person from
+// spending GitHub's unauthenticated allowance, a read under ten seconds old is reused.
 const fiveMinutes = 5 * 60 * 1000;
 const retryAfterFailure = 60 * 1000;
+const checkAgainAfter = 10 * 1000;
 const releasePattern = /^[0-9]{4}\.(0[1-9]|1[0-2])\.[0-9]{3}$/;
 
 export function createLatestRelease({ fetch = globalThis.fetch, repository = process.env.GITHUB_REPOSITORY, now = () => Date.now(), ttlMs = fiveMinutes } = {}) {
@@ -30,8 +35,10 @@ export function createLatestRelease({ fetch = globalThis.fetch, repository = pro
       // Only numbered releases count: a draft, a pre-release or a hand-made tag that is not YYYY.MM.NNN says nothing about the builds.
       latest = releasePattern.test(version) ? { version, url: String(release.html_url ?? `https://github.com/${repo}/releases/tag/${version}`), published_at: release.published_at ?? null } : null;
       readAt = now();
+      return true;
     } catch {
       nextTry = now() + retryAfterFailure;
+      return false;
     } finally {
       reading = null;
     }
@@ -42,6 +49,13 @@ export function createLatestRelease({ fetch = globalThis.fetch, repository = pro
     current({ refresh = false } = {}) {
       if (refresh && repo && !reading && now() >= nextTry && (readAt === null || now() - readAt > ttlMs)) reading = read();
       return latest;
+    },
+    /** A check someone asked for: reads now (unless a read is under way, or finished in the last ten seconds) and resolves with `{ release, ok }`: the newest release (or what was known), and whether GitHub could be read. `release` is null when the repository is not known. */
+    async check() {
+      if (!repo) return { release: null, ok: false };
+      if (!reading && (readAt === null || now() - readAt > checkAgainAfter)) reading = read();
+      const ok = reading ? await reading : true;
+      return { release: latest, ok };
     },
     /** Resolves when a read that is under way has finished (for tests). */
     settled: async () => { await reading; }

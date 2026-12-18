@@ -398,6 +398,9 @@ private struct AboutSection: View {
         SettingsSection("About") {
             LabeledContent("Version", value: BuildStatus.running)
             if let branch = BuildStatus.branch { LabeledContent("Branch", value: branch) }
+            if !AppEnvironment.isTest {
+                Button(session.checkingForUpdate ? "Checking…" : "Check for updates", icon: "refresh-cw") { Task { await session.checkForUpdate() } }.disabled(session.checkingForUpdate)
+            }
             if let release = session.buildStatus.installable {
                 LabeledContent("Latest release") {
                     if let link = release.link { Link(release.version, destination: link) } else { Text(release.version) }

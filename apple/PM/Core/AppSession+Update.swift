@@ -57,6 +57,24 @@ extension AppSession {
         ask.answer.resume(returning: yes)
     }
 
+    /// What a click on the build's own number does ("Release 2026.12.092"): has the server read GitHub for the newest release now rather
+    /// than at its next five-minute read, then says what it found. A newer one turns the line into "Update available" at once.
+    func checkForUpdate() async {
+        guard !AppEnvironment.isTest, !checkingForUpdate, !updating else { return }
+        checkingForUpdate = true
+        defer { checkingForUpdate = false }
+        do {
+            let found: ReleaseCheck = try await client().send("POST", "/release/check")
+            apply(latestRelease: found.latestRelease)
+            await loadUpdateRepo()
+            let result = BuildStatus.checkResult(running: BuildStatus.running, latest: found.latestRelease, ok: found.ok ?? true)
+            let action = buildStatus.installable.map { _ in BannerAction(label: updatesFromRepo ? "Update" : "Open") { Task { await self.installUpdate() } } }
+            show(result.kind, result.text, action: action)
+        } catch {
+            show(.failure, error.localizedDescription)
+        }
+    }
+
     /// What tapping "Update available" does: updates from the repository when there is one, else opens the release.
     func installUpdate() async {
         guard let release = buildStatus.installable, !updating else { return }

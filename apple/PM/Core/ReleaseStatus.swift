@@ -10,6 +10,12 @@ nonisolated struct LatestRelease: Decodable, Hashable, Sendable {
     var link: URL? { URL(string: url).flatMap { $0.scheme == "https" ? $0 : nil } }
 }
 
+/// What `POST /release/check` answers: the newest release the server read just now (or knew), and whether GitHub could be read.
+nonisolated struct ReleaseCheck: Decodable, Sendable {
+    var latestRelease: LatestRelease?
+    var ok: Bool?
+}
+
 /// Where this build stands against the newest release. Releases are numbered `YYYY.MM.NNN`; a development build (`dev`,
 /// `dev-<commit>`) is not one, so it is never "behind": it is its own kind, and the newest release (when the server says) is what it can
 /// be replaced with.
@@ -40,6 +46,17 @@ nonisolated enum BuildStatus: Sendable, Equatable {
         guard isDevelopment(version) else { return "Release \(version)" }
         let name = version == "dev" ? "Dev build" : "Dev build \(version.dropFirst(4))"
         return branch.map { "\(name) · \($0)" } ?? name
+    }
+
+    /// What a click on the build's own number says once the server has looked for a newer release (SDC-260).
+    static func checkResult(running: String, latest: LatestRelease?, ok: Bool) -> (kind: Banner.Kind, text: String) {
+        switch of(running: running, latest: latest) {
+        case .behind(let release): return (.success, "Update available: \(release.version). You have \(running).")
+        case .development(let release?): return (.success, "The newest release is \(release.version). You have a development build, \(running).")
+        case .current: return (.success, "You have the newest release, \(latest?.version ?? running).")
+        case .development(nil), .unknown:
+            return (.failure, ok ? "The server does not say which release is newest." : "Could not read the newest release from GitHub. Try again in a moment.")
+        }
     }
 
     /// This build's own label, with its branch.
