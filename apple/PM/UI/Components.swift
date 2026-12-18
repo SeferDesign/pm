@@ -22,6 +22,8 @@ struct StatusIcon: View {
             }
         }
         .frame(width: size, height: size)
+        .animation(.easeOut(duration: 0.2), value: state)
+        .pop(on: state)
         .accessibilityLabel(Self.name(state))
     }
 
@@ -481,7 +483,7 @@ struct GroupHeader: View {
 
     var body: some View {
         if let collapsed {
-            Button { collapsed.wrappedValue.toggle() } label: { row(folded: collapsed.wrappedValue) }
+            Button { withAnimation(Motion.fold) { collapsed.wrappedValue.toggle() } } label: { row(folded: collapsed.wrappedValue) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(title)
                 .accessibilityValue(collapsed.wrappedValue ? "Collapsed" : "Expanded")
@@ -598,7 +600,7 @@ struct Loaded<Value: Sendable, Content: View>: View {
     var body: some View {
         Group {
             if let value {
-                content(value, reload).refreshable { await pull() }
+                content(value, reload).refreshable { await pull() }.transition(.opacity)
             } else if let failure {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Could not load this page", icon: "triangle-alert").font(Theme.heading).foregroundStyle(Theme.danger)
@@ -611,6 +613,7 @@ struct Loaded<Value: Sendable, Content: View>: View {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .animation(Motion.reveal, value: value != nil)
         .task(id: session.revision) { await reload() }
     }
 
