@@ -25,6 +25,7 @@ Commands:
   backup               Dump the database to ~/.pm/backups (keeps the newest 14; PM_BACKUP_KEEP changes that)
   backups              List the backups
   restore <file> --yes Replace the database with a backup (stop pm agent first; this overwrites everything)
+  demo reset           Start the demo data again (fresh dates; the demo database only, never your real one)
   backup-schedule      Back up every night at 2:30 (a launchd job; backup-unschedule removes it)
 EOF
 }
@@ -47,6 +48,25 @@ load_local_env() {
 		source "$REPO_ROOT/.env"
 		set +a
 	fi
+	# Demo data (made-up clients and tasks, no real accounts, in a database of its own) is what the local stack runs, unless .env says
+	# DEMO_DATA=0, which is your real database and accounts as before. The real database is never touched by the demo (api/src/demo-data.js).
+	if [[ "${DEMO_DATA:-1}" == "0" ]]; then
+		export DEMO_DATA=0 PM_DATABASE=pm_db_development
+	else
+		export DEMO_DATA=1 PM_DATABASE=pm_db_demo
+	fi
+}
+
+# In demo mode no account of yours reaches the API: every token and OAuth client is left empty (and the API refuses requests to the
+# sources anyway). Called after load_tokens, which would otherwise fill some in.
+demo_environment() {
+	[[ "$DEMO_DATA" == "1" ]] || return 0
+	local name
+	for name in GITHUB_TOKEN GITHUB_REPOSITORY CLICKUP_API_TOKEN CLICKUP_TEAM_ID GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET CLICKUP_CLIENT_ID \
+		CLICKUP_CLIENT_SECRET LINEAR_CLIENT_ID LINEAR_CLIENT_SECRET LINEAR_API_KEY GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REDIRECT_URI \
+		BIZ_LIVE_WEB_URL BIZ_LIVE_API_URL BIZ_WEB_URL BIZ_INTERNAL_URL APNS_KEY APNS_KEY_ID APNS_TEAM_ID APNS_TOPIC PM_WEB_URLS; do
+		export "$name="
+	done
 }
 
 # The tokens and the encryption key the API container starts with. Only commands that create containers (start, restart,
@@ -99,6 +119,9 @@ print_urls() (
 	printf '\nDirect, without the TLS proxy\n'
 	printf '  %-12s %s\n' 'Web' 'http://127.0.0.1:9102' 'API' 'http://127.0.0.1:9101/v1' \
 		'MySQL' 'mysql://pm:pm@127.0.0.1:9532/pm_db_development'
+	if [[ "${DEMO_DATA:-1}" == "1" ]]; then
+		printf '\nDemo data: made-up clients and tasks and no real accounts (npm run local -- demo reset starts it again; DEMO_DATA=0 in .env is your real database).\n'
+	fi
 	if [[ -n "${SEED_USER_EMAIL:-}" ]]; then
 		printf '\nSign in at http://localhost:9102 as %s with %s.\n' "$SEED_USER_EMAIL" "${SEED_USER_PASSWORD:-example123}"
 	else
@@ -136,6 +159,19 @@ take_backup() {
 	# shellcheck disable=SC2012
 	ls -1t "$dir"/pm-*.sql.gz | tail -n +"$((keep + 1))" | while read -r old; do rm -f "$old"; done
 	printf 'Backed up to %s (%s)\n' "$file" "$(du -h "$file" | cut -f1 | tr -d ' ')"
+}
+
+# The demo database lives beside the real one in the same MySQL server (the volume is shared, the data is not). Made when it is missing.
+ensure_demo_database() {
+	[[ "$DEMO_DATA" == "1" ]] || return 0
+	compose_local up -d db >/dev/null
+	local waited=0
+	until [[ "$(docker inspect --format '{{.State.Health.Status}}' pm-db 2>/dev/null)" == "healthy" ]]; do
+		sleep 2
+		waited=$((waited + 2))
+		[[ "$waited" -lt 120 ]] || { printf 'pm-db did not become healthy.\n' >&2; return 1; }
+	done
+	docker exec pm-db mysql -uroot -plocal-root-only -e "CREATE DATABASE IF NOT EXISTS pm_db_demo; GRANT ALL ON pm_db_demo.* TO 'pm'@'%'; FLUSH PRIVILEGES;" 2>/dev/null
 }
 
 backup_plist="$HOME/Library/LaunchAgents/com.seferdesign.pm-backup.plist"
@@ -188,6 +224,8 @@ PLIST
 	start)
 		load_local_env
 		load_tokens
+		demo_environment
+		ensure_demo_database
 		compose_local up -d --pull missing
 		print_urls
 		;;
@@ -197,6 +235,8 @@ PLIST
 	restart)
 		load_local_env
 		load_tokens
+		demo_environment
+		ensure_demo_database
 		compose_local up -d --build --remove-orphans
 		compose_local restart nginx
 		print_urls
@@ -235,14 +275,27 @@ PLIST
 		;;
 	mysql)
 		load_local_env
-		compose_local exec db mysql -upm -ppm pm_db_development "$@"
+		compose_local exec db mysql -upm -ppm "$PM_DATABASE" "$@"
 		;;
 	reset)
 		load_local_env
 		load_tokens
 		compose_local down -v --remove-orphans
+		demo_environment
+		ensure_demo_database
 		compose_local up -d --build --pull missing
 		print_urls
+		;;
+	demo)
+		load_local_env
+		[[ "${1:-}" == "reset" ]] || { printf 'Usage: npm run local -- demo reset\n' >&2; exit 2; }
+		[[ "$DEMO_DATA" == "1" ]] || { printf 'DEMO_DATA=0 in .env: this stack runs your real database, which is not touched here.\n' >&2; exit 2; }
+		load_tokens
+		demo_environment
+		ensure_demo_database
+		docker exec pm-db mysql -uroot -plocal-root-only -e "DROP DATABASE pm_db_demo; CREATE DATABASE pm_db_demo; GRANT ALL ON pm_db_demo.* TO 'pm'@'%'; FLUSH PRIVILEGES;" 2>/dev/null
+		compose_local up -d --force-recreate api
+		printf 'The demo data starts again (refreshed dates) when the API is up.\n'
 		;;
 	*)
 		printf 'Unknown local command: %s\n\n' "$command_name" >&2

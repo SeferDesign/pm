@@ -12,6 +12,8 @@ import { createLatestRelease } from './release.js';
 import { closePool, getPool } from './db/pool.js';
 import { seedUser } from './db/seed-user.js';
 import { installProcessGuards, serveWithShutdown } from './server-lifecycle.js';
+import { seedDemo } from './demo-data.js';
+import { demoData } from './read-only.js';
 
 // A failure to start is printed, so it shows in the container log (and CloudWatch) instead of exiting silently. Once the API is
 // serving, `installProcessGuards` takes over: a stray rejection is logged, not fatal.
@@ -26,10 +28,16 @@ await initializeSchema();
 // `npm run cloud -- user:create`.
 if (process.env.BUILD_ENV === 'local' && !await seedUser(getPool())) console.log('No user was made: set SEED_USER_EMAIL in .env to sign in locally.');
 const store = new MySqlStore();
-const stopSync = startSyncWorker(store);
+// Demo data: made-up clients and tasks, and nothing is read from the sources, so there is nothing to sync (see demo-data.js).
+const demo = demoData();
+if (demo) {
+  const made = await seedDemo(store);
+  console.log(made ? `Demo data made: ${made.clients} clients, ${made.projects} projects, ${made.tasks} tasks, ${made.notes} notes.` : 'Demo data is already there.');
+}
+const stopSync = demo ? () => {} : startSyncWorker(store);
 const notifier = createNotifier({ store, pulse, appUrl: process.env.PUBLIC_APP_URL });
 const stopNotifications = startNotificationWorker(notifier);
-const app = createApp({ store, notifier, latestRelease: createLatestRelease() });
+const app = createApp({ store, notifier, latestRelease: createLatestRelease(), ...(demo && { sync: async () => ({}) }) });
 const stopAutoPlan = startAutoPlanWorker(app.autoPlanner);
 const PORT = process.env.PORT || 3000;
 

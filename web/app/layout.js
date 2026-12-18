@@ -25,6 +25,8 @@ export function generateMetadata() {
 }
 
 export default async function RootLayout({ children }) {
+  // Made-up demo data on a server with no real accounts (the local stack's default), see api/src/demo-data.js.
+  const demo = ['1', 'true'].includes(process.env.DEMO_DATA || '');
   // The session and the preferences are asked for together (lib/shell-data.js); the sidebar simply opens unfolded if they cannot be
   // read. The page's own fetches do not wait for this: Next.js renders a page alongside its layout.
   const { session, locale, preferences, attentionCount } = await readShellData({ get: getApiData, token: sessionToken, locale: requestLocale, today: today() });
@@ -34,7 +36,7 @@ export default async function RootLayout({ children }) {
       <body>
         <LocaleProvider locale={locale}>
           <TaskPreviewProvider preview={preferences.data?.task_preview}>
-            <AppShell version={process.env.APP_VERSION || 'dev'} readOnly={['1', 'true'].includes(process.env.SOURCES_READ_ONLY || '')} user={session.data?.user ?? null} brand={brand()} foldedSections={preferences.data?.collapsed_sections ?? []} attentionCount={attentionCount}>{children}</AppShell>
+            <AppShell version={process.env.APP_VERSION || 'dev'} readOnly={['1', 'true'].includes(process.env.SOURCES_READ_ONLY || '') || demo} demo={demo} user={session.data?.user ?? null} brand={brand()} foldedSections={preferences.data?.collapsed_sections ?? []} attentionCount={attentionCount}>{children}</AppShell>
           </TaskPreviewProvider>
         </LocaleProvider>
         <Toaster />

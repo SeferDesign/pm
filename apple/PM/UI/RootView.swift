@@ -408,21 +408,21 @@ struct BuildLabelLine: View {
     }
 }
 
-/// Said when the server only reads from the sources (the local stack does by default): a change here stays in pm and is never sent to
-/// GitHub, ClickUp, Linear or Google, so someone trying things out with real accounts knows nothing there is touched.
+/// Said when the server holds demo data (the local stack's default: made-up work, no accounts), or only reads from the sources: a change
+/// here stays in pm and is never sent to GitHub, ClickUp, Linear or Google, so nothing there is touched.
 struct ReadOnlyLine: View {
     @Environment(AppSession.self) private var session
 
     var body: some View {
         if session.sourcesReadOnly {
             HStack(spacing: 6) {
-                Lucide("lock", size: 10 * Theme.scale).frame(width: 7 * Theme.scale)
-                Text("Read-only sources").font(Theme.tiny)
+                Lucide(session.demoData ? "flask-conical" : "lock", size: 10 * Theme.scale).frame(width: 7 * Theme.scale)
+                Text(session.demoData ? "Demo data" : "Read-only sources").font(Theme.tiny)
                 Spacer()
             }
             .foregroundStyle(Theme.tertiary)
             .padding(.horizontal, 6).padding(.vertical, 4)
-            .help("This server reads from GitHub, ClickUp, Linear and Google but changes nothing there.")
+            .help(session.demoData ? "This server holds made-up demo data and is not connected to GitHub, ClickUp, Linear or Google." : "This server reads from GitHub, ClickUp, Linear and Google but changes nothing there.")
             .accessibilityElement(children: .combine)
         }
     }

@@ -370,6 +370,8 @@ struct ModelTests {
         // A server that only reads from the sources (the local stack) says so; one that writes, or an older one, says nothing.
         #expect(pulse.sourcesReadOnly == nil)
         #expect(try decoder.decode(Pulse.self, from: Data(#"{"version":"ab12.4","sources_read_only":true}"#.utf8)).sourcesReadOnly == true)
+        #expect(try decoder.decode(Pulse.self, from: Data(#"{"version":"ab12.4","demo_data":true}"#.utf8)).demoData == true)
+        #expect(pulse.demoData == nil)
     }
 
     @Test func syncStatusSaysWhetherTheMacCopyIsInStepWaitingFailingOrNotKept() throws {

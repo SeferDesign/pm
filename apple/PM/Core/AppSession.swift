@@ -157,6 +157,8 @@ final class AppSession {
     private(set) var buildStatus = BuildStatus.unknown
     /// The server only reads from the sources: a change in pm is kept, but never sent to GitHub, ClickUp, Linear or Google.
     private(set) var sourcesReadOnly = false
+    /// The server holds made-up demo data, not anyone's real work.
+    private(set) var demoData = false
     /// Who is signed in, when the server said.
     private(set) var email: String? = UserDefaults.standard.string(forKey: "signedInEmail")
     var banner: Banner?
@@ -308,6 +310,7 @@ final class AppSession {
         }
         updateStatus = pulse.updateStatus
         sourcesReadOnly = pulse.sourcesReadOnly ?? false
+        demoData = pulse.demoData ?? false
         // The test build is never offered an update: installing one would replace the live app, not this one.
         buildStatus = AppEnvironment.isTest ? .unknown : BuildStatus.of(running: BuildStatus.running, latest: pulse.latestRelease)
         if buildStatus.installable != nil && !updateRepoLoaded { Task { await loadUpdateRepo() } }

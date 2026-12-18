@@ -344,7 +344,7 @@ PM_DEFAULT_SERVER = https:/$()/api.example.com
 
 `TEST_ENV=1` on `make install-mac`, `make run`, `make build-mac` or `make install-simulator` (SDC-254) makes the **test build** instead: a separate app,
 **PM Test** (`/Applications/PM Test.app`, bundle id `com.seferdesign.pm.test`), that installs beside PM and starts on the **local stack** (`npm run restart`,
-http://127.0.0.1:9101, the regular containers), so you can run development builds without touching the live pm that `pm login` and PM use. It shares nothing with the live app: not
+http://127.0.0.1:9101, the regular containers), so you can run development builds without touching the live pm that `pm login` and PM use, and take screenshots of it. It shares nothing with the live app: not
 its sign-in (its own Keychain item), its saved settings, or `~/.pm/config.json`, which it never reads. It is never offered
 an update (that would replace PM, not it), and the sidebar says **Test environment** in the warning color where PM says which build it is. Its own build folders
 (`build/release-test`, `build/macos-test`) keep it from reusing PM's output. `make install-mac TEST_ENV=1` and `make run TEST_ENV=1` ask only PM Test to quit, never PM.
@@ -356,7 +356,7 @@ make run TEST_ENV=1               # the Debug build of PM Test
 make install-simulator TEST_ENV=1 # the same in the iOS Simulator, which reaches the Mac's 127.0.0.1
 ```
 
-Things to know: the local stack is the regular one, so it has whatever accounts you connected there, but it is **read-only** toward them by default (`SOURCES_READ_ONLY`, see the [README](../README.md)): a test build can read and sync them, and what it changes in pm stays in pm, never sent to GitHub, ClickUp, Linear or Google. The sidebar says *Read-only sources* (`/v1/pulse` carries `sources_read_only`);
+Things to know: the local stack is the regular one and runs on **demo data** by default (made-up clients and tasks, no accounts, see the [README](../README.md)), so a test build, and any screenshot of it, shows nothing real and can change nothing at GitHub, ClickUp, Linear or Google; with `DEMO_DATA=0` it is your real data, read-only toward the sources. The sidebar says *Demo data* or *Read-only sources* (`/v1/pulse` carries `demo_data` and `sources_read_only`);
 both apps register the `seferpm://` scheme and the global shortcut, so with both open a link or the shortcut goes to whichever macOS picks; `pm agent` on this
 Mac serves the server `pm login` named, so the local stack may show *pm agent offline*. The iPhone is not covered: it cannot reach the Mac's `127.0.0.1`.
 

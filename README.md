@@ -62,11 +62,17 @@ Account tokens are stored encrypted in the database, with a key `npm start` keep
 fallback, `npm start` also passes on `GITHUB_TOKEN` / `CLICKUP_API_TOKEN` from `.env`, or `gh auth token` and
 `~/.config/clickup/env` (read through 1Password's `op`). Neither is written to a file.
 
-**The local stack only reads from your sources.** You can connect real GitHub, ClickUp, Linear and Google accounts and try things out: pm
-reads and syncs them, but nothing is ever sent back (no new task, status, comment, assignee, calendar event, webhook or archived email;
-the API refuses it with a 403 that says so, see `api/src/read-only.js`). What you change in pm itself is kept. The web app's account
-menu and the Mac app's sidebar (*Read-only sources*) say so. To let the local stack write, set `SOURCES_READ_ONLY=0` in `.env` and
-`npm run restart`. The cloud pm is never read-only.
+**The local stack runs on demo data.** It holds made-up clients, projects, tasks and notes (`api/src/demo-data.js`) in a database of its
+own, `pm_db_demo`, beside your real one, and no account is connected: every token is left out and the API refuses any request to GitHub,
+ClickUp, Linear, Jira, Bitbucket or Google, so nothing private is in it and nothing can be changed anywhere. It makes screenshots and
+tests of the apps safe and repeatable. The dates are counted from the day it is made, so `npm run local -- demo reset` makes it again when
+they have gone stale. The web app's account menu and the Mac app's sidebar say *Demo data*.
+
+To use your real database and accounts here instead, set `DEMO_DATA=0` in `.env` and `npm run restart`. Your real database
+(`pm_db_development`) is never touched by the demo, so switching back and forth loses nothing. It is then read-only toward the sources
+(`SOURCES_READ_ONLY`, on by default): pm reads and syncs GitHub, ClickUp, Linear and Google, and nothing is ever sent back (no new task,
+status, comment, assignee, calendar event, webhook or archived email; the API refuses it with a 403, see `api/src/read-only.js`). Set
+`SOURCES_READ_ONLY=0` as well to let it write. The cloud pm is neither demo nor read-only.
 
 Day to day:
 
