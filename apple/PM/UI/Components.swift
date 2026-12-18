@@ -305,7 +305,7 @@ struct TaskRow: View {
             // A reply to what a task was waiting on: its outcomes under the row (outside the row's combined VoiceOver element, so each is its own button).
             if ReplyOutcomes.applies(to: task) {
                 ReplyOutcomes(task: task)
-                    .padding(.leading, (isNarrow ? 14 : 20) + (isNarrow ? 22 : TaskRow.leadingColumns(source: preview.shows(.source)) + 10)).padding(.trailing, 14).padding(.bottom, 8)
+                    .padding(.leading, 20 + (isNarrow ? 22 : TaskRow.leadingColumns(source: preview.shows(.source)) + 10)).padding(.trailing, 20).padding(.bottom, 8)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -337,7 +337,9 @@ struct TaskRow: View {
             }
             if task.focus { Lucide("target", size: 12).foregroundStyle(Theme.inProgress).padding(.top, 2).accessibilityLabel("Focus") }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        // The same 20 pt side margin as the wide row, the group headers and the page title.
+        .padding(.horizontal, 20).padding(.vertical, 10)
+        .frame(minHeight: Theme.rowHeight)
         .background(isSelected ? Theme.selected : .clear)
         .modifier(MarkedRow(tint: urgencyTint))
         .contentShape(Rectangle())
@@ -487,7 +489,7 @@ struct GroupHeader: View {
             Spacer()
         }
         .padding(.horizontal, 20)
-        .frame(height: 36)
+        .frame(height: Theme.headerHeight)
         .background(Theme.raised)
         .contentShape(Rectangle())
     }

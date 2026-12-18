@@ -45,8 +45,17 @@ enum Theme {
     static let title = Font.system(size: 28 * scale, weight: .semibold)
     static let heading = Font.system(size: 14 * scale, weight: .medium)
     static let mono = Font.system(size: 12 * scale, design: .monospaced)
-    /// One task, one line.
+    /// One task, one line, and what a row of a list, the sidebar or a group's header stands at least as tall as: the Mac's pointer is exact, but a finger
+    /// needs 44 pt.
+    #if os(macOS)
     static let rowHeight: CGFloat = 40
+    static let touchHeight: CGFloat = 30
+    static let headerHeight: CGFloat = 36
+    #else
+    static let rowHeight: CGFloat = 44
+    static let touchHeight: CGFloat = 44
+    static let headerHeight: CGFloat = 44
+    #endif
 }
 
 /// A color as plain numbers, so the same palette builds an `NSColor` on the Mac and a `UIColor` on iPhone and iPad.

@@ -317,7 +317,7 @@ private struct Sidebar: View {
                         .accessibilityLabel("\(session.attention.count) \(session.attention.count == 1 ? "needs" : "need") you")
                 }
             }
-            .padding(.horizontal, 10).frame(height: 30)
+            .padding(.horizontal, 10).frame(height: Theme.touchHeight)
             .contentShape(Rectangle())
         }
         // Selected is the darker fill with a darker icon; the others light up under the pointer.
@@ -351,7 +351,7 @@ private struct SidebarSearchField: View {
                 if let shortcut { Text(shortcut).font(Theme.tiny).foregroundStyle(Theme.tertiary) }
             }
             .foregroundStyle(Theme.secondary)
-            .padding(.horizontal, 8).frame(height: 28 * Theme.scale)
+            .padding(.horizontal, 8).frame(height: Theme.touchHeight > 30 ? Theme.touchHeight : 28 * Theme.scale)
             .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).fill(hovering ? Theme.hover : .clear))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1))
