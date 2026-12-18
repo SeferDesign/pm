@@ -305,7 +305,7 @@ struct TaskRow: View {
             // A reply to what a task was waiting on: its outcomes under the row (outside the row's combined VoiceOver element, so each is its own button).
             if ReplyOutcomes.applies(to: task) {
                 ReplyOutcomes(task: task)
-                    .padding(.leading, 14 + (isNarrow ? 22 : TaskRow.leadingColumns(source: preview.shows(.source)) + 10)).padding(.trailing, 14).padding(.bottom, 8)
+                    .padding(.leading, (isNarrow ? 14 : 20) + (isNarrow ? 22 : TaskRow.leadingColumns(source: preview.shows(.source)) + 10)).padding(.trailing, 14).padding(.bottom, 8)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -405,7 +405,7 @@ struct TaskRow: View {
     /// When one line would squeeze the title and wrap the chips, the waiting or review mark, the agent and the pull request go under it.
     private var twoLines: some View {
         HStack(alignment: .top, spacing: 10) {
-            leading.frame(height: 22)
+            leading.frame(height: 24)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {
                     title
@@ -416,7 +416,7 @@ struct TaskRow: View {
                     RowFacts(task: task)
                     whoAndWhere
                 }
-                .frame(height: 22)
+                .frame(height: 24)
                 FlowLayout(spacing: 6) {
                     HoldChip(task: task)
                     parentChip
@@ -424,7 +424,8 @@ struct TaskRow: View {
                 }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
+        // The same side margin and first line as `oneLine`, so a row with a second line stays in step with the rows around it.
+        .padding(.horizontal, 20).padding(.vertical, 8)
     }
 
     private var wideBody: some View {
@@ -907,11 +908,11 @@ struct NeedsYouStrip: View {
                 Lucide("bell", size: 14).foregroundStyle(Theme.danger)
                 Text("\(count) \(count == 1 ? "thing needs" : "things need") you.").font(Theme.body.weight(.semibold)).foregroundStyle(Theme.primary)
                 Spacer(minLength: 8)
-                Button { router.show(.attention) } label: { Label("Decide", icon: "arrow-right") }.buttonStyle(.quiet)
+                Button { router.show(.attention) } label: { Label("Decide", icon: "chevron-right") }.buttonStyle(.quiet)
             }
             .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 7)
             .background(Theme.danger.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
-            .padding(.horizontal, 20).padding(.bottom, 12)
+            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 12)
             .accessibilityElement(children: .contain)
         }
     }
