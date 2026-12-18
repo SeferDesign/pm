@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, Sunrise, Sunset, UserRound, Users } from 'lucide-react';
@@ -153,6 +153,12 @@ export default function AppShell({ children, version, user, brand, foldedSection
   const pathname = usePathname();
   // Which sections are folded away: saved with the person, so every browser and app of theirs shows the same.
   const [folded, setFolded] = useState(foldedSections);
+  // The page rises in once, when the site first opens (SDC-253); moving between pages afterwards is not staged, so it never feels slow.
+  const [arriving, setArriving] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setArriving(false), 1000);
+    return () => clearTimeout(timer);
+  }, []);
   async function toggleSection(id) {
     const before = folded;
     const next = before.includes(id) ? before.filter((name) => name !== id) : [...before, id];
@@ -199,7 +205,7 @@ export default function AppShell({ children, version, user, brand, foldedSection
             <SearchPalette />
           </div>
         </header>
-        <div id="content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col gap-6 p-4 pt-0 outline-none md:p-6 md:pt-0">{children}</div>
+        <div id="content" tabIndex={-1} className={`flex min-w-0 flex-1 flex-col gap-6 p-4 pt-0 outline-none md:p-6 md:pt-0${arriving ? ' motion-arrive' : ''}`}>{children}</div>
         <BrowserNotifications />
       </SidebarInset>
     </SidebarProvider>

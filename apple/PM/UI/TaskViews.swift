@@ -197,8 +197,8 @@ struct TaskSections: View {
     @State private var folded: Set<String> = []
     /// The sections that start folded and have been opened since.
     @State private var opened: Set<String> = []
-    /// False while the page is arriving: its first lanes fade in one after another. Rows that appear later (scrolling, a task added) are not staged.
-    @State private var settled = false
+    /// False while the app's first page is arriving: its first lanes fade in one after another. Later pages, and rows that appear later (scrolling, a task added), are not staged.
+    @State private var settled = Motion.hasArrived
 
     private func isFolded(_ section: TaskSection) -> Bool { section.foldedAtStart ? !opened.contains(section.id) : folded.contains(section.id) }
 
@@ -288,7 +288,12 @@ struct TaskSections: View {
             }
         }
         .rowsLeaving(listed)
-        .task { try? await Task.sleep(for: .seconds(1)); settled = true }
+        .task(id: listed.isEmpty) {
+            guard !listed.isEmpty, !settled else { return }
+            Motion.hasArrived = true
+            try? await Task.sleep(for: .seconds(1))
+            settled = true
+        }
     }
 }
 

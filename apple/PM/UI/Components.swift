@@ -600,7 +600,7 @@ struct Loaded<Value: Sendable, Content: View>: View {
     var body: some View {
         Group {
             if let value {
-                content(value, reload).refreshable { await pull() }.transition(.opacity)
+                content(value, reload).refreshable { await pull() }
             } else if let failure {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Could not load this page", icon: "triangle-alert").font(Theme.heading).foregroundStyle(Theme.danger)
@@ -613,7 +613,6 @@ struct Loaded<Value: Sendable, Content: View>: View {
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .animation(Motion.reveal, value: value != nil)
         .task(id: session.revision) { await reload() }
     }
 

@@ -17,6 +17,9 @@ enum Motion {
     /// Rows beyond the first screenful just appear: nobody sees them arrive, and a long page should not take a second to finish.
     static let staggered = 10
 
+    /// Whether a page has already arrived with its lanes staged since the app opened. Only the first does: every later page just appears, so moving about never feels slow.
+    @MainActor static var hasArrived = false
+
     /// Unit tests draw views without a screen, where nothing runs `onAppear`: a view that starts hidden would be drawn blank.
     static let live = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
 }
