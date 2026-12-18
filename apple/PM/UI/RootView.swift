@@ -394,11 +394,13 @@ struct UpdateAvailableButton: View {
 struct BuildLabelLine: View {
     var body: some View {
         HStack(spacing: 6) {
-            Lucide(BuildStatus.isDevelopment(BuildStatus.running) ? "code-xml" : "package", size: 10 * Theme.scale).frame(width: 7 * Theme.scale)
-            Text(BuildStatus.label(BuildStatus.running)).font(Theme.tiny)
+            // The test build says so, in the warning color, so it is never taken for the live app.
+            Lucide(AppEnvironment.isTest ? "flask-conical" : BuildStatus.isDevelopment(BuildStatus.running) ? "code-xml" : "package", size: 10 * Theme.scale).frame(width: 7 * Theme.scale)
+            Text(AppEnvironment.isTest ? "Test environment" : BuildStatus.label(BuildStatus.running)).font(Theme.tiny)
             Spacer()
         }
-        .foregroundStyle(Theme.tertiary)
+        .foregroundStyle(AppEnvironment.isTest ? Theme.inProgress : Theme.tertiary)
+        .help(AppEnvironment.isTest ? "This is the test build, on the test API, not your live pm. \(BuildStatus.label(BuildStatus.running))" : "")
         .padding(.horizontal, 6).padding(.vertical, 4)
         .accessibilityElement(children: .combine)
     }

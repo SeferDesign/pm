@@ -305,7 +305,8 @@ final class AppSession {
             banner = Banner(kind: pulse.updateStatus == .required ? .failure : .progress, text: message)
         }
         updateStatus = pulse.updateStatus
-        buildStatus = BuildStatus.of(running: BuildStatus.running, latest: pulse.latestRelease)
+        // The test build is never offered an update: installing one would replace the live app, not this one.
+        buildStatus = AppEnvironment.isTest ? .unknown : BuildStatus.of(running: BuildStatus.running, latest: pulse.latestRelease)
         if buildStatus.installable != nil && !updateRepoLoaded { Task { await loadUpdateRepo() } }
         if moved { didChangeData() }
         return pulse.longPoll == true && query["since"] != nil ? .held : .immediate

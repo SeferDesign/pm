@@ -2,8 +2,13 @@
 // (DEVELOPMENT_TEAM = ABCDE12345), which is picked up below when it exists. Without one the app is signed ad hoc,
 // which is enough to run it on this Mac.
 
-// Bundle identifier of the app; the tests append ".tests".
-APP_BUNDLE_ID = com.seferdesign.pm
+// Bundle identifier of the app; the tests append ".tests". The test build (`make install-mac TEST_ENV=1`) adds ".test" and a name
+// of its own, so it installs beside the live app and shares nothing with it (scripts/test_env.sh).
+PM_BUNDLE_SUFFIX =
+APP_BUNDLE_ID = com.seferdesign.pm$(PM_BUNDLE_SUFFIX)
+PM_PRODUCT_NAME = PM
+PM_ENVIRONMENT =
+PM_DEFAULT_TOKEN =
 
 // The release this build belongs to, shown in Settings. The install script passes the real one.
 PM_VERSION = dev

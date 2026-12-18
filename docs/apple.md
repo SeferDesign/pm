@@ -340,6 +340,26 @@ DEVELOPMENT_TEAM = ABCDE12345
 PM_DEFAULT_SERVER = https:/$()/api.example.com
 ```
 
+### The test build
+
+`TEST_ENV=1` on `make install-mac`, `make run`, `make build-mac` or `make install-simulator` (SDC-254) makes the **test build** instead: a separate app,
+**PM Test** (`/Applications/PM Test.app`, bundle id `com.seferdesign.pm.test`), that installs beside PM and starts on the **test API** (`npm run local -- testenv start`,
+see the [README](../README.md#the-test-environment)), so you can run development builds without touching the live pm database. It shares nothing with the live app: not
+its sign-in (its own Keychain item), its saved settings, or `~/.pm/config.json`, which it never reads (that is where `pm login` keeps the live server). It is never offered
+an update (that would replace PM, not it), and the sidebar says **Test environment** in the warning color where PM says which build it is. Its own build folders
+(`build/release-test`, `build/macos-test`) keep it from reusing PM's output. `make install-mac TEST_ENV=1` and `make run TEST_ENV=1` ask only PM Test to quit, never PM.
+
+```bash
+cd apple
+make install-mac TEST_ENV=1       # PM Test.app, beside PM.app; PM is not replaced or quit
+make run TEST_ENV=1               # the Debug build of PM Test
+make install-simulator TEST_ENV=1 # the same in the iOS Simulator, which reaches the Mac's 127.0.0.1
+```
+
+Things to know: both apps register the `seferpm://` scheme and the global shortcut, so with both open a link or the shortcut goes to whichever macOS picks; `pm agent` on this
+Mac serves the live pm, so the test API has no agent (the sidebar says *pm agent offline*) and notes are not copied to `~/.pm/notes`. The iPhone is not covered: it cannot reach the
+Mac's `127.0.0.1`. The ports and token come from `build.env`, and the app is told them when it is built, so rebuild after changing them.
+
 **TestFlight** (`make beta`) needs an App Store Connect API key: copy `apple/.env.beta.sample` to `apple/.env.beta` and fill in
 `ASC_KEY_ID`, `ASC_ISSUER_ID` (and `ASC_KEY_PATH` if the `.p8` is not in `~/.appstoreconnect/private_keys/`). The app also has to
 exist in App Store Connect with the bundle id `com.seferdesign.pm` (see `APP_BUNDLE_ID` in `apple/Config/Base.xcconfig`). The build

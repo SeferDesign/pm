@@ -72,6 +72,22 @@ npm run local -- logs api
 npm run local -- reset     # recreate and wipe the database (notes written in pm go with it; the copies in ~/.pm/notes stay)
 ```
 
+### The test environment
+
+To try a development build of the Mac app (or a change to the API) without touching your live pm, run a second stack beside it:
+
+```bash
+npm run local -- testenv start    # the compose project pm-test: its own database, API on 9201, web on 9202, mail on 18226
+npm run local -- testenv stop     # keeps its database
+npm run local -- testenv reset    # wipes the test database only
+npm run local -- testenv urls     # also: ps, logs [service]
+cd apple && make install-mac TEST_ENV=1    # installs "PM Test.app" beside PM.app, already pointed at the test API
+```
+
+It starts empty (sign in as `SEED_USER_EMAIL`, or `test@example.com`, with `example123`) and has none of your accounts: every GitHub,
+ClickUp, Linear, Google, Biz and Apple token is left out, and its encryption key is its own, so it cannot read or change anything
+outside your Mac. Ports and its token are in `build.env` (`TEST_*`). The Mac app side is in [docs/apple.md](docs/apple.md#the-test-build).
+
 ### Backups
 
 Your clients, projects, pins, plans and settings live in the database, so back it up:

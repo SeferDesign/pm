@@ -5,6 +5,7 @@
 #
 # The simulator shares the Mac's /etc/hosts, so a local stack at https://api.pm.loc:9543 resolves. Its certificate comes
 # from mkcert, so the mkcert root CA is added to the simulator's keychain (once, and only if mkcert is installed).
+# TEST_ENV=1 installs the test build, "PM Test" beside the live one, which starts on the test API (scripts/test_env.sh).
 
 set -euo pipefail
 
@@ -20,7 +21,10 @@ fi
 
 source "$SCRIPT_DIR/load_env.sh"
 source "$SCRIPT_DIR/quiet.sh"
+source "$SCRIPT_DIR/test_env.sh"
 load_device_env "$CONFIG_PATH"
+use_test_environment
+DERIVED_DATA="$DERIVED_DATA$BUILD_SUFFIX"
 
 if [[ ! "$SIMULATOR_ID" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]; then
   echo "Set SIMULATOR_ID in apple/.env or on the command line using a UDID from 'make simulators'. Copy apple/.env.sample to apple/.env if needed." >&2
@@ -58,9 +62,10 @@ run_quiet "Building for simulator $SIMULATOR_ID" xcodebuild \
   -derivedDataPath "$DERIVED_DATA" \
   CODE_SIGNING_ALLOWED=YES \
   CODE_SIGN_IDENTITY=- \
+  ${TEST_SETTINGS[@]+"${TEST_SETTINGS[@]}"} \
   build
 
-APP_PATH="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/PM.app"
+APP_PATH="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/$APP_NAME.app"
 if [[ ! -d "$APP_PATH" ]]; then
   echo "Built app not found: $APP_PATH" >&2
   exit 1

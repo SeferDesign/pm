@@ -113,6 +113,21 @@ struct LogicTests {
         #expect(Connection.load(defaults: defaults, home: home).url == "http://x:1")
     }
 
+    @Test func theTestBuildNeverReadsTheCLIConfig() throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: home.appending(path: ".pm"), withIntermediateDirectories: true)
+        try Data(#"{"url":"https://api.example.com","token":"live-token"}"#.utf8).write(to: home.appending(path: ".pm/config.json"))
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let connection = Connection.load(defaults: defaults, home: home, test: true, testToken: "test-token")
+        #expect(connection.url == Connection.defaultServer)
+        #expect(connection.token == "test-token")
+        defaults.set("http://127.0.0.1:9201", forKey: "apiURL")
+        defaults.set("changed", forKey: "apiToken")
+        let saved = Connection.load(defaults: defaults, home: home, test: true, testToken: "test-token")
+        #expect(saved.url == "http://127.0.0.1:9201" && saved.token == "changed", "what the test build saves for itself is kept")
+        #expect(AppEnvironment.isTest("test") && !AppEnvironment.isTest("") && !AppEnvironment.isTest(nil))
+    }
+
     @Test func todayKeepsOverdueTodayAndTomorrow() {
         func task(_ id: Int, due: String?, planned: String? = nil) -> PMTask {
             PMTask(id: id, title: "T\(id)", source: "github", state: "open", dueDate: due, plannedFor: planned, focus: false)

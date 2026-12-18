@@ -3,6 +3,7 @@
 # Builds the Release macOS app and installs it into /Applications (or DESTINATION_DIR), then opens it unless OPEN=0.
 # Signed with your team if PM/LocalSigning.xcconfig sets DEVELOPMENT_TEAM, else ad hoc, which is enough to run on this Mac.
 # If the installed app already has exactly the version this would install, it says so and stops before building (FORCE=1 installs anyway).
+# TEST_ENV=1 installs the test build instead, "PM Test.app" beside the live app, which starts on the test API (scripts/test_env.sh).
 
 set -euo pipefail
 
@@ -11,7 +12,9 @@ APPLE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$SCRIPT_DIR/version.sh"
 source "$SCRIPT_DIR/quiet.sh"
 source "$SCRIPT_DIR/local_signing.sh"
+source "$SCRIPT_DIR/test_env.sh"
 use_local_signing "$APPLE_DIR"
+use_test_environment
 DESTINATION_DIR="${DESTINATION_DIR:-/Applications}"
 
 if ! command -v xcodebuild >/dev/null 2>&1; then
@@ -25,9 +28,10 @@ fi
 
 release_version_settings
 
-DEST_APP="$DESTINATION_DIR/PM.app"
+DEST_APP="$DESTINATION_DIR/$APP_NAME.app"
 # A release tag or dev-<commit> names the commit, not uncommitted edits, so a dirty checkout never counts as the installed version.
-INSTALLED_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :PMVersion' "$DEST_APP/Contents/Info.plist" 2>/dev/null || true)"
+INSTALLED_VERSION=""
+[[ ! -f "$DEST_APP/Contents/Info.plist" ]] || INSTALLED_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :PMVersion' "$DEST_APP/Contents/Info.plist" 2>/dev/null || true)"
 NEW_VERSION="${VERSION_SETTINGS[0]#PM_VERSION=}"
 REPO_DIR="$(cd "$APPLE_DIR/.." && pwd)"
 if [[ "${FORCE:-0}" != "1" && -n "$INSTALLED_VERSION" && "$INSTALLED_VERSION" == "$NEW_VERSION" && "$NEW_VERSION" != "dev" ]] \
@@ -53,13 +57,14 @@ run_quiet "Building PM (Release)" xcodebuild \
   -scheme PM \
   -configuration Release \
   -destination 'generic/platform=macOS' \
-  -derivedDataPath "$APPLE_DIR/build/release" \
+  -derivedDataPath "$APPLE_DIR/build/release$BUILD_SUFFIX" \
   ${SIGNING[@]+"${SIGNING[@]}"} \
   "${SPEED[@]}" \
   ${VERSION_SETTINGS[@]+"${VERSION_SETTINGS[@]}"} \
+  ${TEST_SETTINGS[@]+"${TEST_SETTINGS[@]}"} \
   build
 
-SOURCE_APP="$APPLE_DIR/build/release/Build/Products/Release/PM.app"
+SOURCE_APP="$APPLE_DIR/build/release$BUILD_SUFFIX/Build/Products/Release/$APP_NAME.app"
 if [[ ! -d "$SOURCE_APP" ]]; then
   echo "Could not find the built app at $SOURCE_APP" >&2
   exit 1
