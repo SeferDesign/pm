@@ -21,6 +21,18 @@ export async function archiveEmail(email) {
   }
 }
 
+/** Delete: into Gmail's Trash (30 days, then Gmail empties it). Returns whether it worked. */
+export async function trashEmail(email) {
+  try {
+    await apiFetch(`/email/${email.account_id}/${email.id}/trash`, { method: 'POST' });
+    toast.success('Moved to Trash');
+    return true;
+  } catch (error) {
+    toast.error('Could not delete that', { description: error.message });
+    return false;
+  }
+}
+
 /**
  * A conversation read from Gmail (as plain text: nothing from an email is shown as HTML, so no tracking pixel loads) and a box to answer it.
  * Sending replies in the same conversation. By default the conversation is archived after, so it leaves Needs Me like a finished task; untick to keep it.

@@ -80,6 +80,7 @@ private struct EmailSheet: View {
             Hairline()
             HStack {
                 Button { Task { if await session.archive(email) { dismiss() } } } label: { Label("Archive", icon: "archive") }.buttonStyle(.quiet)
+                Button { Task { if await session.trash(email) { dismiss() } } } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet).help("Move to Trash: Gmail empties it after 30 days")
                 Spacer()
             }
         }
@@ -120,13 +121,15 @@ struct EmailRow: View {
             .accessibilityHint("Opens the conversation")
             Button { Task { await session.archive(email) } } label: { Lucide("archive", size: 12).padding(6) }
                 .buttonStyle(.quiet).help("Archive").accessibilityLabel("Archive \(email.subject)")
+            Button { Task { await session.trash(email) } } label: { Lucide("trash-2", size: 12).padding(6) }
+                .buttonStyle(.quiet).help("Delete: move to Trash").accessibilityLabel("Delete \(email.subject)")
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .sheet(isPresented: $open) { EmailSheet(email: email) }
     }
 }
 
-/// An email in your inbox: Reply opens the conversation and a box to answer it (archiving it once sent), Archive takes it out of the inbox.
+/// An email in your inbox: Reply opens the conversation and a box to answer it (archiving it once sent), Archive takes it out of the inbox, Delete moves it to Trash.
 struct EmailDecisionCard: View {
     @Environment(AppSession.self) private var session
     var email: Email
@@ -148,7 +151,8 @@ struct EmailDecisionCard: View {
             }
             ActionGrid(actions: [
                 DecisionAction(title: "Reply", icon: "reply") { replying.toggle() },
-                DecisionAction(title: "Archive", icon: "archive") { Task { if await session.archive(email) { decided() } } }
+                DecisionAction(title: "Archive", icon: "archive") { Task { if await session.archive(email) { decided() } } },
+                DecisionAction(title: "Delete", icon: "trash-2", help: "Move to Trash: Gmail empties it after 30 days") { Task { if await session.trash(email) { decided() } } }
             ])
         }
     }

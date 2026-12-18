@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Archive, Check, CheckCheck, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, GitPullRequest, Hourglass, Layers, Mail, MessageSquare, Reply, Rocket, UserRoundPlus } from 'lucide-react';
+import { Archive, Check, CheckCheck, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, GitPullRequest, Hourglass, Layers, Mail, MessageSquare, Reply, Rocket, Trash2, UserRoundPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { decided, decisionQueue, skipped, wentBack } from '../lib/decision.js';
@@ -16,7 +16,7 @@ import { priorityLevel } from '../lib/task-facts.js';
 import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import { emailMeta } from './EmailList.js';
-import EmailThread, { archiveEmail } from './EmailThread.js';
+import EmailThread, { archiveEmail, trashEmail } from './EmailThread.js';
 import LazyMarkdown from './LazyMarkdown.js';
 import SnoozeMenu from './SnoozeMenu.js';
 import { agentMarkOf } from './agentMark.js';
@@ -189,7 +189,7 @@ function MentionCard({ item, onDecided }) {
   );
 }
 
-/** An email in your Gmail inbox: Reply opens the conversation and a box to answer it (and archives it once sent), Archive takes it out of the inbox. */
+/** An email in your Gmail inbox: Reply opens the conversation and a box to answer it (and archives it once sent), Archive takes it out of the inbox, Delete moves it to Trash. */
 function EmailCard({ item, onDecided }) {
   const { email } = item;
   const [replying, setReplying] = useState(false);
@@ -206,6 +206,7 @@ function EmailCard({ item, onDecided }) {
       <div className={actions} role="group" aria-label="Decide">
         <Button type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button>
         <Button type="button" variant="outline" disabled={busy} onClick={async () => { setBusy(true); if (await archiveEmail(email)) onDecided(); else setBusy(false); }}><Archive aria-hidden="true" /> Archive</Button>
+        <Button type="button" variant="outline" disabled={busy} title="Move to Trash: Gmail empties it after 30 days" onClick={async () => { setBusy(true); if (await trashEmail(email)) onDecided(); else setBusy(false); }}><Trash2 aria-hidden="true" /> Delete</Button>
       </div>
     </div>
   );

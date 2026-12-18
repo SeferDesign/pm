@@ -70,6 +70,20 @@ extension AppSession {
         }
     }
 
+    /// Delete: into Gmail's Trash (it empties after 30 days; pm never deletes mail for good); the row leaves Needs Me.
+    @discardableResult func trash(_ email: Email) async -> Bool {
+        do {
+            let _: APIClient.Empty = try await client().send("POST", "/email/\(email.accountId)/\(email.id)/trash")
+            show(.success, "Moved to Trash")
+            didChangeData()
+            await loadOverview()
+            return true
+        } catch {
+            show(.failure, error.localizedDescription)
+            return false
+        }
+    }
+
     /// Sends a reply in the same conversation, and archives it after unless told not to.
     @discardableResult func reply(to email: Email, body: String, all: Bool, archive: Bool) async -> Bool {
         do {

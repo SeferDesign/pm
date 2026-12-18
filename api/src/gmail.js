@@ -126,6 +126,9 @@ export async function getThread(token, id, { account = null, fetch } = {}) {
 /** Out of the inbox (the whole conversation); it stays in All Mail and comes back if someone writes again. */
 export const archiveThread = (token, id, { fetch } = {}) => call(`/threads/${encodeURIComponent(id)}/modify`, { token, fetch, method: 'POST', what: 'Gmail archive', body: { removeLabelIds: ['INBOX'] } });
 
+/** Into Trash (the whole conversation): Gmail empties it after 30 days, and until then it can be restored. This scope cannot delete for good. */
+export const trashThread = (token, id, { fetch } = {}) => call(`/threads/${encodeURIComponent(id)}/trash`, { token, fetch, method: 'POST', what: 'Gmail trash' });
+
 const clean = (value) => String(value ?? '').replace(/[\r\n]+/g, ' ').trim();
 const asHeader = (address) => (address.name ? `"${clean(address.name).replace(/"/g, '')}" <${clean(address.email)}>` : clean(address.email));
 const encodeWord = (text) => (/^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text, 'utf8').toString('base64')}?=`);

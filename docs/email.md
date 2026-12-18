@@ -14,7 +14,8 @@ address. Turn on **Include email** on Needs Me (web, Mac, iPhone, iPad); it is y
   reply. **Reply** goes in the same conversation; **Reply all** adds everyone else; **Archive after sending** (on by default) takes it out of the
   inbox, so it leaves Needs Me like a finished task. If they write back, it returns. **Archive** alone takes it out of the inbox (it
   stays in All Mail). **⌘↵** sends.
-- **Decide** has an email card with **Reply** and **Archive**; Skip is the arrow as for any item.
+- **Delete** moves the conversation to Gmail's Trash, where it can be restored for 30 days before Gmail empties it. pm never deletes mail for good (`gmail.modify` cannot).
+- **Decide** has an email card with **Reply**, **Archive** and **Delete**; Skip is the arrow as for any item.
 - The Mac and iPhone launcher lists the newest few under *Email* (a tap opens Needs Me).
 
 ## Where it lives
@@ -39,4 +40,5 @@ Calendar, set the publishing status to **In production**: in *Testing* Google ex
 
 `GET /v1/attention` carries the section (`key: "email"`, items of `kind: "email"`) and `email_notice`, a sentence on why some mail is not shown.
 `GET /v1/email/:account/:thread` reads a conversation, `POST /v1/email/:account/:thread/archive` archives it and
+`POST /v1/email/:account/:thread/trash` moves it to Trash and
 `POST /v1/email/:account/:thread/reply {"body", "all", "archive"}` answers it. The `pm` CLI has none of this on purpose (it is not part of its core).

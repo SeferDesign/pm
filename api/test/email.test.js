@@ -80,7 +80,7 @@ async function setup({ scopes = `openid ${gmailScope}`, gmailApi } = {}) {
     const reply = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
     if (gmailApi) return gmailApi(url, options, reply);
     if (url.includes('/threads?')) return reply({ threads: [{ id: 't1' }] });
-    if (url.includes('/threads/t1/modify')) return reply({ id: 't1' });
+    if (url.includes('/threads/t1/modify') || url.includes('/threads/t1/trash')) return reply({ id: 't1' });
     if (url.includes('/threads/t1') && url.includes('format=full')) {
       return reply({ id: 't1', messages: [{ ...message('m1', { from: 'Dana <dana@example.com>', subject: 'Invoice', extra: [{ name: 'Message-ID', value: '<m1@mail>' }, { name: 'To', value: 'me@example.com' }] }), payload: { mimeType: 'text/plain', body: { data: b64('Is it right?') }, headers: [{ name: 'From', value: 'Dana <dana@example.com>' }, { name: 'Subject', value: 'Invoice' }, { name: 'Message-ID', value: '<m1@mail>' }, { name: 'To', value: 'me@example.com' }] } }] });
     }
@@ -140,6 +140,15 @@ test('opening a conversation reads it from Gmail; archiving takes it out of the 
   assert.equal((await send('POST', '/email/1/t1/archive')).statusCode, 200);
   const archive = calls.find((call) => call.url.includes('/modify'));
   assert.deepEqual([archive.method, archive.body], ['POST', { removeLabelIds: ['INBOX'] }]);
+});
+
+test('deleting moves the conversation to Trash, which Gmail empties after 30 days', async () => {
+  const { send, calls } = await setup();
+  assert.equal((await send('POST', '/email/1/t1/trash')).statusCode, 200);
+  const trash = calls.find((call) => call.url.endsWith('/threads/t1/trash'));
+  assert.equal(trash.method, 'POST');
+  assert.equal(calls.some((call) => call.method === 'DELETE'), false);
+  assert.equal((await send('POST', '/email/9/t1/trash')).statusCode, 404);
 });
 
 test('a reply is sent in the conversation and archives it unless told not to', async () => {

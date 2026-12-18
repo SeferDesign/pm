@@ -30,6 +30,14 @@ export function emailRoutes({ credentialsNow, fetch, gmail = realGmail, v1 }) {
     res.json({ ok: true });
   });
 
+  // "Delete": into Gmail's Trash, where it stays for 30 days. pm never deletes mail for good.
+  v1.post('/email/:account/:thread/trash', async (req, res) => {
+    const credential = await accountOf(req);
+    await atGmail(gmail.trashThread(credential.token, threadId(req), { fetch }));
+    clearEmailCache(credential.accountId);
+    res.json({ ok: true });
+  });
+
   // body: the reply's text. all: reply to everyone. archive: also take the conversation out of the inbox once it is sent.
   v1.post('/email/:account/:thread/reply', async (req, res) => {
     const credential = await accountOf(req);
