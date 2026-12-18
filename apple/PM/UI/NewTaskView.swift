@@ -45,6 +45,8 @@ struct NewTaskView: View {
     @State private var due = Date()
     /// The size (XS to XL) as minutes: none unless chosen, and then the task has no estimate.
     @State private var estimate: Int?
+    /// urgent, high, medium, low or "none": set at the source once the task is made (ClickUp and Linear).
+    @State private var priority = "none"
     @State private var saving = false
     @State private var writingTitle = false
     @State private var error: String?
@@ -76,7 +78,7 @@ struct NewTaskView: View {
     private var keepsDraft: Bool { parent == nil && prefill.isEmpty && prefillTitle.isEmpty && !writeTitle }
     private var draft: TaskDraft {
         TaskDraft(title: title, details: details, client: client, project: project, destination: destination, assignToMe: assignToMe,
-                  due: hasDue ? due : nil, estimate: estimate, openPr: openPr, autoMerge: autoMerge)
+                  due: hasDue ? due : nil, estimate: estimate, priority: priority == "none" ? nil : priority, openPr: openPr, autoMerge: autoMerge)
     }
 
     private var usable: [Project] { projects.filter(\.canCreateTasks) }
@@ -91,6 +93,8 @@ struct NewTaskView: View {
     private var chosen: TaskDestination? { destinations?.first { $0.key == destination } }
     /// "Me (rob)": the account that makes the task at the chosen place.
     private var meLabel: String { (parent.map { Optional($0.source) } ?? chosen?.source).flatMap { assignees[$0] }.map { "Me (\($0))" } ?? "Me" }
+    /// ClickUp and Linear tasks have a priority pm can set; GitHub's have none (and pm cannot make Jira's).
+    private var priorityAllowed: Bool { ["clickup", "linear"].contains(parent?.source ?? chosen?.source ?? "") }
     private var dueDateAllowed: Bool { parent.map { $0.source != "github" } ?? chosen?.supportsDueDate ?? true }
     /// "Create & Code" needs a folder to work in: the chosen project's repository on this Mac. "Create & Research" needs none.
     private var chosenProject: Project? { projects.first { $0.id == project } }
@@ -163,6 +167,7 @@ struct NewTaskView: View {
         hasDue = kept.due != nil
         due = kept.due ?? Date()
         estimate = kept.estimate
+        priority = kept.priority ?? "none"
         pendingDraft = kept
         pendingPlace = kept.destination.isEmpty ? nil : (kept.project, kept.destination)
         pendingBoxes = (kept.project, kept.openPr, kept.autoMerge)
@@ -207,6 +212,10 @@ struct NewTaskView: View {
         VStack(alignment: .leading, spacing: 10) {
             whereChips
             titleField
+            #if os(macOS)
+            // Marks where the description starts (it has no box of its own).
+            Hairline().padding(.horizontal, 4)
+            #endif
             descriptionField
             if let problem = splitProblem ?? error {
                 Label(problem, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2)
@@ -241,23 +250,34 @@ struct NewTaskView: View {
                     .buttonStyle(.quiet).accessibilityLabel("Hide the keyboard")
             }
             #endif
-            if parent == nil && !details.isBlank {
-                Button { Task { await makeTasks() } } label: {
-                    Label(splitting ? "Asking AI…" : "Detect Tasks", icon: splitting ? "hourglass" : "sparkles")
-                }
-                .buttonStyle(.quiet).disabled(splitting || saving)
-                .help("Ask AI to split the highlighted text, or the whole description when nothing is highlighted, into separate tasks to review, instead of making this one")
-            }
             Spacer()
             #if os(macOS)
-            Button { close() } label: { Label("Cancel", icon: "x") }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
+            createHint
+            Button("Cancel") { close() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
             #endif
             createButtons
         }
         .padding(.horizontal, 12).frame(height: Self.barHeight)
+        #if os(macOS)
+        .background(Theme.sidebar)
+        #endif
     }
 
     #if os(macOS)
+    /// Beside the buttons: why Create is not available yet, or else the key that does it.
+    @ViewBuilder private var createHint: some View {
+        if saving {
+            EmptyView()
+        } else if title.trimmingCharacters(in: .whitespaces).isEmpty {
+            Text("Add a title").font(Theme.small).foregroundStyle(Theme.tertiary)
+        } else if parent == nil && project == 0 {
+            Text(client.isEmpty ? "Choose a client and project" : "Choose a project").font(Theme.small).foregroundStyle(Theme.tertiary)
+        } else if canCreate {
+            Text("⌘↩").font(Theme.tiny.weight(.medium)).foregroundStyle(Theme.secondary)
+                .padding(.horizontal, 5).padding(.vertical, 1).background(Theme.hover, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                .help("Create with ⌘↩ from anywhere in the form")
+        }
+    }
     private static let barHeight: CGFloat = 44
     #else
     private static let barHeight: CGFloat = 52
@@ -322,9 +342,9 @@ struct NewTaskView: View {
                 RichMenuPicker(selection: $client, options: clients.map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }, placeholder: "Client")
                 RichMenuPicker(selection: $project, options: options.map { .init($0.id, $0.name, mark: .color(Color(hex: $0.clientColor))) }, placeholder: "Project")
                     .disabled(client.isEmpty)
-                if let destinations, !destinations.isEmpty {
-                    // Rarely changed from here (it starts on where this project's tasks were last made), so on the Mac it is small grey text, with no box.
-                    RichMenuPicker(selection: $destination, options: destinations.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source)) }, quiet: Self.quietPlace)
+                if let destinations, destinations.count > 1 {
+                    // With only one place there is nothing to choose, so it is not shown. Rarely changed from here (it starts on where this project's tasks were last made), so on the Mac it is small grey text, with no box.
+                    RichMenuPicker(selection: $destination, options: destinations.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source), closedTitle: $0.closedTitle) }, quiet: Self.quietPlace)
                         .help("Where the task is made")
                 }
             }
@@ -364,20 +384,29 @@ struct NewTaskView: View {
     private var optionChips: some View {
         HStack(alignment: .top, spacing: 6) {
             FlowLayout(spacing: 6) {
-                RichMenuPicker(selection: $assignToMe, options: [.init(true, meLabel, mark: .symbol("user-round")), .init(false, "Nobody", mark: .symbol("user-round-x"))])
-                DueDateChip(hasDue: $hasDue, due: $due, allowed: dueDateAllowed)
-                // One small chip, "Estimate" until a size is chosen: the sizes stay in its menu.
-                RichMenuPicker(selection: Binding(get: { estimate ?? 0 }, set: { estimate = $0 > 0 ? $0 : nil }),
-                               options: EstimateSize.allCases.map { .init($0.minutes, $0.title, detail: Clock.duration($0.minutes), mark: .symbol("clock")) }
-                                   + (estimate == nil ? [] : [.init(-1, "No estimate", mark: .symbol("x"))]), placeholder: "Estimate")
+                // The field just says "Me"; the list has the account's name.
+                RichMenuPicker(selection: $assignToMe, collapsedAt: true, label: "Assign to", options: [.init(true, meLabel, mark: .symbol("user-round"), closedTitle: "Me"), .init(false, "Nobody", mark: .symbol("user-round-x"))])
+                DueDateChip(hasDue: $hasDue, due: $due, allowed: dueDateAllowed, iconOnlyWhenEmpty: true)
+                if priorityAllowed {
+                    RichMenuPicker(selection: $priority, collapsedAt: "none", label: "Priority", options: PriorityChoice.choices(includingNone: false).map { .init($0.value, $0.title, mark: .symbol($0.icon)) } + [.init("none", "No Priority", mark: .symbol("flag"))])
+                        .help("Set at its source once the task is made.")
+                }
+                // Just the clock until a size is chosen: the sizes stay in its menu.
+                RichMenuPicker(selection: Binding(get: { estimate ?? 0 }, set: { estimate = $0 > 0 ? $0 : nil }), collapsedAt: 0, label: "Estimate",
+                               options: [.init(0, "No Estimate", mark: .symbol("clock"))]
+                                   + EstimateSize.allCases.map { .init($0.minutes, $0.title, detail: Clock.duration($0.minutes), mark: .symbol("clock")) })
                     .help("How long it is expected to take. Only in pm.")
-                if parent == nil {
+                // What an agent does when it finishes only matters when one is started on the task (Create & Code).
+                if parent == nil && mainType == .coding {
                     #if os(macOS)
-                    // The system's own switches, small, as they were in the grouped form.
-                    Toggle("Open a PR", isOn: $openPr).toggleStyle(.switch).controlSize(.mini).font(Theme.small)
+                    // Set apart from the properties, with their own label.
+                    Rectangle().fill(Theme.divider).frame(width: 1, height: 16).padding(.horizontal, 4)
+                    Text("When done:").font(Theme.small).foregroundStyle(Theme.tertiary).frame(minHeight: 24)
+                    // The system's own switches, small, in the accent color when on.
+                    Toggle("Open a PR", isOn: $openPr).toggleStyle(.switch).controlSize(.mini).font(Theme.small).tint(Theme.accent)
                         .help("Open a pull request when an agent finishes this task. It starts as the project's setting.")
                         .padding(.leading, 4).frame(minHeight: 24)
-                    Toggle("Merge", isOn: $autoMerge).toggleStyle(.switch).controlSize(.mini).font(Theme.small)
+                    Toggle("Merge", isOn: $autoMerge).toggleStyle(.switch).controlSize(.mini).font(Theme.small).tint(Theme.accent)
                         .help("Merge when an agent finishes this task. It starts as the project's setting.")
                         .padding(.leading, 4).frame(minHeight: 24)
                     #else
@@ -387,7 +416,15 @@ struct NewTaskView: View {
                     #endif
                 }
             }
-            PreviewEye(on: $previewDetails)
+            // Detect Tasks, an icon beside the preview button: the form's way of making several tasks from the text.
+            HStack(spacing: 6) {
+                if parent == nil && !details.isBlank {
+                    OptionChip(title: nil, icon: splitting ? "hourglass" : "sparkles", on: splitting, label: "Detect Tasks") { Task { await makeTasks() } }
+                        .disabled(splitting || saving)
+                        .help(splitting ? "Asking AI…" : "Detect Tasks: ask AI to split the highlighted text, or the whole description when nothing is highlighted, into separate tasks to review, instead of making this one")
+                }
+                PreviewEye(on: $previewDetails)
+            }
         }
     }
 
@@ -542,7 +579,7 @@ struct NewTaskView: View {
             let made: CreatedTask = try await session.client().send("POST", "/tasks", body: NewTaskBody(
                 project: parent == nil ? project : nil, title: title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text,
                 dueDate: hasDue && dueDateAllowed ? Day.string(due) : nil,
-                destination: parent == nil ? chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) } : nil, assignToMe: assignToMe, openPr: parent == nil ? openPr : nil, autoMerge: parent == nil ? autoMerge : nil, parentId: parent?.id, estimateMinutes: estimate))
+                destination: parent == nil ? chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) } : nil, assignToMe: assignToMe, openPr: parent == nil ? openPr : nil, autoMerge: parent == nil ? autoMerge : nil, parentId: parent?.id, estimateMinutes: estimate, priority: priorityAllowed && priority != "none" ? priority : nil))
             if keepsDraft { TaskDraft.clear() }
             if parent == nil {
                 lastClient = client
@@ -581,17 +618,13 @@ struct NewTaskView: View {
 }
 
 #if os(macOS)
-/// The floating New task window has no chrome: its own rounded card, like the launcher's. A sheet (a subtask's form) is drawn by the system.
+/// The floating New task window has no chrome: its own rounded card (`floatingCard`), like the launcher's. A sheet (a subtask's form) is drawn by the system.
 private struct FloatingCard: ViewModifier {
     var floating: Bool
 
     func body(content: Content) -> some View {
         if floating {
-            content
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-                .background(Theme.canvas.opacity(0.82), in: RoundedRectangle(cornerRadius: 14))
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.divider))
-                .movableByTopEdge()
+            content.floatingCard()
         } else {
             content.background(Theme.canvas)
         }

@@ -439,7 +439,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     const found = await destinationsFor(project, credentials, { fetch });
     res.json({ ...found, assignees: await assigneesFor(project, found.destinations, credentials, { fetch }) });
   });
-  // Makes a task at its source: { project, title, body?, due_date?, estimate_minutes? (pm's own), destination?: { source, kind, id }, assign_to_me? (default true) }, or, with `parent_id` (instead of project and destination), a subtask of that task.
+  // Makes a task at its source: { project, title, body?, due_date?, priority? (urgent, high, medium or low: ClickUp and Linear), estimate_minutes? (pm's own), destination?: { source, kind, id }, assign_to_me? (default true) }, or, with `parent_id` (instead of project and destination), a subtask of that task.
   // Without a destination, the project's first is used (Linear, then ClickUp, then GitHub). due_date (YYYY-MM-DD) is for ClickUp and Linear. The new task is added to pm straight away.
   v1.post('/tasks', async (req, res) => {
     const body = req.body || {};
@@ -450,6 +450,20 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     if (due.error) fail(400, due.error);
     const estimate = estimateInput(body.estimate_minutes);
     if (estimate.error) fail(400, estimate.error);
+    // A priority (urgent, high, medium or low) is set at the source once the task is made, where the source has one: ClickUp and Linear.
+    const priority = body.priority === undefined || body.priority === null ? null : priorityInput(body.priority) || fail(400, `priority must be one of ${priorityLevels.join(', ')}`);
+    const setPriority = async (source, externalId) => {
+      if (!priority || priority === 'none' || !priorityWriters[source] || !priorityChoices[source].includes(priority)) return '';
+      try {
+        const saved = await store.getTaskByExternalId(source, externalId);
+        await writeAtSource(saved, (token, credential) => priorityWriters[source](saved, priority, { token, credential, fetch }));
+        await store.updateTask(saved.id, { priority: priorityNames[priority] });
+        return '';
+      } catch (error) {
+        // The task is made; only its priority is not.
+        return `, but its priority was not set: ${error.message}`;
+      }
+    };
     // Made inside another task (`parent_id`): it goes where the parent is, at the same source, in the parent's project.
     if (body.parent_id !== undefined && body.parent_id !== null) {
       const parent = await findTask(body.parent_id);
@@ -461,8 +475,9 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
         .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
       const kept = await store.upsertTask({ ...made, client_id: parent.client_id, project_id: home.id, source: parent.source, scope: parent.scope, parent_external_id: parent.external_id, parent_title: parent.title, seen_at: sqlTime() }, { quiet: true });
       if (estimate.minutes) await store.updateTask(kept.id, { estimate_minutes: estimate.minutes });
+      const unset = await setPriority(parent.source, made.external_id);
       sync(refreshOf(parent)).catch(() => {});
-      return res.status(201).json({ ...await store.getTaskByExternalId(parent.source, made.external_id), message: `Created ${made.external_id} under ${parent.external_id}` });
+      return res.status(201).json({ ...await store.getTaskByExternalId(parent.source, made.external_id), message: `Created ${made.external_id} under ${parent.external_id}${unset}` });
     }
     const project = await findProject(body.project_id ?? body.project ?? fail(400, 'Choose a project'));
     const credentials = await credentialsNow();
@@ -485,8 +500,9 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     };
     if (estimate.minutes) choices.estimate_minutes = estimate.minutes;
     if (Object.keys(choices).length) await store.updateTask(saved.id, choices);
+    const unset = await setPriority(destination.source, created.external_id);
     sync({ sources: [destination.source], projectIds: [project.id] }).catch(() => {});
-    res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.label.replace(/^[^·]+· /, '')}` });
+    res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.label.replace(/^[^·]+· /, '')}${unset}` });
   });
   // What the Workflows change tasks with: the same as PATCH /tasks/:id, so a task is changed one way wherever the change starts.
   return { changeTask };

@@ -358,7 +358,7 @@ struct NewNoteView: View {
             HStack {
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
                 Button(saving ? "Creating…" : "Create note") { Task { await create() } }.keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(saving)
             }
             .padding(12)

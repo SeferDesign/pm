@@ -36,15 +36,12 @@ struct QuickActionTests {
     }
 }
 
-/// Needs Me: listed after Today only while something needs you (or while it is open), and decoded as the server answers it.
+/// Needs Me: always listed after Today (greyed while nothing needs you), and decoded as the server answers it.
 struct AttentionRouteTests {
-    @Test func theSidebarListsItAfterTodayOnlyWhenThereIsSomething() {
-        #expect(Route.work(needsAttention: false, selected: .today) == [.today, .inProgress, .upcoming])
-        #expect(Route.work(needsAttention: true, selected: .today) == [.today, .attention, .inProgress, .upcoming])
-        // On its own page it stays listed, so the page does not vanish from under you.
-        #expect(Route.work(needsAttention: false, selected: .attention) == [.today, .attention, .inProgress, .upcoming])
-        // The Go menu's numbers do not shift as it comes and goes.
-        #expect(!Route.sidebarOrder.contains(.attention))
+    @Test func theSidebarAlwaysListsItAfterToday() {
+        #expect(Route.work == [.today, .attention, .inProgress, .upcoming])
+        // The Go menu's numbers follow the sidebar: ⌘2 is Needs Me.
+        #expect(Route.sidebarOrder.prefix(3) == [.today, .attention, .inProgress])
     }
 
     @Test func theAnswerHoldsTasksAndReviewRequestsBySection() throws {

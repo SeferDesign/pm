@@ -138,7 +138,7 @@ export default function NewRepoDialog({ projectName = '', onCreated }) {
             <NewRepoFields repo={repo} />
             {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
               <Button type="submit" disabled={busy || !repo.payload}>{busy ? 'Making…' : 'Make repository'}</Button>
             </div>
           </form>

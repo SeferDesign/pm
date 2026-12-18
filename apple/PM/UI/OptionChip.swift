@@ -45,18 +45,22 @@ struct PreviewEye: View {
     }
 }
 
-/// A due date as a chip that opens a day picker, with Today and "No due date" in it.
+/// A due date as a chip that opens a day picker, with Today and "No Due Date" in it. It reads "No Due Date" until a day is chosen.
 struct DueDateChip: View {
     @Binding var hasDue: Bool
     @Binding var due: Date
     /// GitHub issues have no due date.
     var allowed = true
+    /// What the chip says until a day is chosen.
+    var placeholder = "No Due Date"
+    /// Just the calendar while no day is chosen (New task), the day beside it once one is.
+    var iconOnlyWhenEmpty = false
     @State private var open = false
 
     static func dayLabel(_ date: Date) -> String { date.formatted(.dateTime.month(.abbreviated).day()) }
 
     var body: some View {
-        OptionChip(title: hasDue && allowed ? Self.dayLabel(due) : "Due date", icon: "calendar", on: hasDue && allowed) { open = true }
+        OptionChip(title: hasDue && allowed ? Self.dayLabel(due) : iconOnlyWhenEmpty ? nil : placeholder, icon: "calendar", on: hasDue && allowed, label: hasDue && allowed ? nil : placeholder) { open = true }
             .disabled(!allowed)
             .help(allowed ? "Set a due date" : "GitHub issues have no due date.")
             .picking(isPresented: $open) {
@@ -80,7 +84,7 @@ struct DueDateChip: View {
             HStack {
                 Button("Today") { hasDue = true; due = Day.date(Day.today()) ?? Date(); open = false }.buttonStyle(.quiet)
                 Spacer()
-                if hasDue { Button("No due date") { hasDue = false; open = false }.buttonStyle(.quiet) }
+                if hasDue { Button("No Due Date") { hasDue = false; open = false }.buttonStyle(.quiet) }
             }
         }
         #if os(macOS)

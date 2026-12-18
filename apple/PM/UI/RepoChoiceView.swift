@@ -32,7 +32,7 @@ struct RepoChoiceView: View {
                 }
             }
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider))
-            HStack { Spacer(); Button("Cancel") { session.answerRepoChoice(nil) }.keyboardShortcut(.cancelAction) }
+            HStack { Spacer(); Button("Cancel") { session.answerRepoChoice(nil) }.keyboardShortcut(.cancelAction).buttonStyle(.cancel) }
         }
         .padding(18)
         .frame(minWidth: 320, idealWidth: 420)

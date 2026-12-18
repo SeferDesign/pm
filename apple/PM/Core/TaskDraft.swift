@@ -12,6 +12,8 @@ nonisolated struct TaskDraft: Codable, Equatable {
     /// The due day, or nil for none.
     var due: Date?
     var estimate: Int?
+    /// urgent, high, medium or low, or nil for none.
+    var priority: String?
     var openPr = false
     var autoMerge = false
 

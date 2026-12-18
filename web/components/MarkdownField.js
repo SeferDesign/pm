@@ -14,7 +14,7 @@ import MarkdownEditor from './LazyMarkdownEditor.js';
 export function PreviewToggle({ preview, onChange, what = 'the description', className = '' }) {
   return (
     <button type="button" aria-pressed={preview} aria-label={`Preview ${what}`} title={preview ? 'Back to writing' : `Preview ${what}`} onClick={() => onChange(!preview)}
-      className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-md border text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+      className={cn('inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md border text-xs text-muted-foreground', 'w-7', 'transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
         preview ? 'border-primary/45 bg-primary/10 text-primary' : 'border-border', className)}>
       <Eye className="size-3.5" aria-hidden="true" />
     </button>

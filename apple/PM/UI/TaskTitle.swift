@@ -28,7 +28,7 @@ struct EditTitleView: View {
                 .onSubmit { save() }
             HStack {
                 Spacer()
-                Button("Cancel") { close() }.keyboardShortcut(.cancelAction).disabled(saving)
+                Button("Cancel") { close() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel).disabled(saving)
                 Button { save() } label: { Label("Save", icon: "check") }.buttonStyle(.prominent).disabled(!changed || saving)
             }
         }

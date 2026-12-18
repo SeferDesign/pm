@@ -88,6 +88,39 @@ extension ButtonStyle where Self == QuietButtonStyle {
     static var quietFill: QuietButtonStyle { QuietButtonStyle(fill: true) }
 }
 
+/// The Cancel button of a form or a dialog: plain grey text with no box, lit softly under the pointer, so it does not compete with the action
+/// beside it. Everywhere there is a Cancel button it is this (the web's is the ghost button); Esc does the same.
+struct CancelButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Lit(configuration: configuration)
+    }
+
+    private struct Lit: View {
+        var configuration: ButtonStyleConfiguration
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.isFocused) private var focused
+        @State private var hovering = false
+
+        var body: some View {
+            let lit = (hovering || focused) && enabled
+            configuration.label
+                .labelStyle(.titleAndIcon)
+                .font(Theme.small.weight(.medium))
+                .lineLimit(1).fixedSize()
+                .foregroundStyle(lit ? Theme.primary : Theme.secondary)
+                .padding(.horizontal, 10)
+                .frame(height: 26)
+                .background(configuration.isPressed || lit ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .opacity(!enabled ? 0.4 : 1)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+extension ButtonStyle where Self == CancelButtonStyle {
+    static var cancel: CancelButtonStyle { CancelButtonStyle() }
+}
+
 /// An outlined button in a color (a task's "Mark done" is green), so the main way to finish something stands apart from the quiet ones.
 /// It fills in while pressed, and a little under the pointer.
 struct TintedButtonStyle: ButtonStyle {

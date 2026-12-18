@@ -43,7 +43,7 @@ struct SkillPickerView: View {
             }
             .frame(minHeight: 200, maxHeight: 360)
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider))
-            HStack { Spacer(); Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction) }
+            HStack { Spacer(); Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel) }
         }
         .padding(18)
         .frame(minWidth: 320, idealWidth: 440)

@@ -188,7 +188,7 @@ private struct ComponentRow: View {
                 case .downloading(let fraction):
                     ProgressView(value: fraction).frame(width: 90)
                     Text("Installing \(Int(fraction * 100))%").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit()
-                    Button("Cancel") { installer.cancel(component) }
+                    Button("Cancel") { installer.cancel(component) }.buttonStyle(.cancel)
                 case .verifying:
                     ProgressView().controlSize(.small)
                     Text("Checking…").font(Theme.small).foregroundStyle(Theme.secondary)

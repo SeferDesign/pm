@@ -217,7 +217,7 @@ private struct Sidebar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
-    private var work: [Route] { Route.work(needsAttention: session.needsAttention, selected: router.route) }
+    private let work = Route.work
     private let routine = Route.routine
     private let library = Route.library
     private let system = Route.system
@@ -307,10 +307,12 @@ private struct Sidebar: View {
 
     private func item(for route: Route) -> some View {
         let selected = router.route.sidebarItem == route
+        // Needs Me is always listed; it is greyed (and still opens) while nothing needs you.
+        let quiet = route == .attention && !session.needsAttention
         return Button { router.show(route) } label: {
             HStack(spacing: 10) {
-                Lucide(route.icon, size: 16 * Theme.scale).frame(width: 20).foregroundStyle(selected ? Theme.primary : Theme.tertiary)
-                Text(route.title).font(.system(size: 13.5 * Theme.scale, weight: selected ? .medium : .regular)).foregroundStyle(selected ? Theme.primary : Theme.secondary)
+                Lucide(route.icon, size: 16 * Theme.scale).frame(width: 20).foregroundStyle(selected ? Theme.primary : quiet ? Theme.tertiary.opacity(0.6) : Theme.tertiary)
+                Text(route.title).font(.system(size: 13.5 * Theme.scale, weight: selected ? .medium : .regular)).foregroundStyle(selected ? Theme.primary : quiet ? Theme.tertiary : Theme.secondary)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
                 if route == .attention, session.attention.count > 0 {

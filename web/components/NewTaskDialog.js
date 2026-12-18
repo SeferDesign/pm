@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Clock, Plus, Rocket, Search, UserRound, UserRoundX, X } from 'lucide-react';
+import { CalendarDays, Clock, Flag, Plus, Rocket, Search, UserRound, UserRoundX } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { durationText, sourceLabels, today } from '../lib/format.js';
-import { estimateSizes } from '../lib/task-facts.js';
+import { estimateSizes, priorityChoices } from '../lib/task-facts.js';
 import { launch, research } from '../lib/launch.js';
 import { cn } from '../lib/utils.js';
 import BrandIcon from './BrandIcon.js';
@@ -15,6 +15,8 @@ import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../l
 import { Button } from './ui/button.js';
 import { DropdownMenuItem } from './ui/dropdown-menu.js';
 import AgentSplitButton from './AgentSplitButton.js';
+import { PriorityMark } from './PriorityMenu.js';
+import { Kbd } from './ui/kbd.js';
 import { suggestedAgentType } from '../lib/agent-types.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
@@ -25,6 +27,8 @@ const remembered = 'pm.newTask';
 // A small field for the row of options: the dialog is as compact as Linear's.
 const chip = 'h-7 w-auto max-w-56 gap-1.5 px-2 text-xs [&_svg]:size-3.5';
 const connected = (project) => Boolean(project.github_repo || project.clickup_targets?.length || project.linear_targets?.length);
+
+const dayLabel = (day) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 function lastChoice() {
   try { return JSON.parse(window.localStorage.getItem(remembered)) || {}; } catch { return {}; }
@@ -68,6 +72,8 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   const [dueDate, setDueDate] = useState('');
   // The size (XS to XL) as minutes: none unless chosen, and then the task has no estimate.
   const [estimate, setEstimate] = useState(null);
+  // urgent, high, medium, low or 'none': set at the source once the task is made (ClickUp and Linear).
+  const [priority, setPriority] = useState('none');
   // What happens when an agent finishes this task: they start as the project's settings and can be changed for this one.
   const [openPr, setOpenPr] = useState(false);
   const [autoMerge, setAutoMerge] = useState(false);
@@ -107,6 +113,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     setAssignToMe(draft.assignToMe !== false);
     setDueDate(draft.dueDate || '');
     setEstimate(draft.estimate || null);
+    setPriority(draft.priority || 'none');
   }, [open, initial, parent]);
 
   useEffect(() => {
@@ -143,6 +150,8 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   const chosenDestination = destinations?.find((item) => keyOf(item) === destination) || null;
   // Who "me" is where the task will be made: the account pm uses there.
   const meName = chosenDestination ? assignees[chosenDestination.source] : null;
+  // ClickUp and Linear tasks have a priority pm can set; GitHub's have none (and pm cannot make Jira's).
+  const priorityAllowed = ['clickup', 'linear'].includes(parent ? parent.source : chosenDestination?.source);
   const dueDateAllowed = parent ? parent.source !== 'github' : destinations === null ? true : supportsDueDate(chosenDestination);
 
   // The boxes follow the chosen project's settings (a project's own pull request choice, else its client's).
@@ -194,7 +203,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   function changeOpen(next) {
     if (!next && open && !parent && !initial) {
       saveDraft(window.localStorage, {
-        title, body, client: clientSlug, project: projectId ? Number(projectId) : null, destination, assignToMe, dueDate, estimate, openPr, autoMerge
+        title, body, client: clientSlug, project: projectId ? Number(projectId) : null, destination, assignToMe, dueDate, estimate, priority, openPr, autoMerge
       });
     }
     setOpen(next);
@@ -215,10 +224,10 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     setProblem(null);
     try {
       const made = await apiFetch('/tasks', { method: 'POST', body: parent
-        ? { parent_id: parent.id, title, ...(body.trim() && { body }), assign_to_me: assignToMe, ...(dueDate && dueDateAllowed && { due_date: dueDate }), ...(estimate && { estimate_minutes: estimate }) }
+        ? { parent_id: parent.id, title, ...(body.trim() && { body }), assign_to_me: assignToMe, ...(dueDate && dueDateAllowed && { due_date: dueDate }), ...(estimate && { estimate_minutes: estimate }), ...(priorityAllowed && priority !== 'none' && { priority }) }
         : {
           project: Number(projectId), title, ...(body.trim() && { body }), assign_to_me: assignToMe, open_pr: openPr, auto_merge: autoMerge,
-          ...(dueDate && supportsDueDate(chosen) && { due_date: dueDate }), ...(estimate && { estimate_minutes: estimate }),
+          ...(dueDate && supportsDueDate(chosen) && { due_date: dueDate }), ...(estimate && { estimate_minutes: estimate }), ...(priorityAllowed && priority !== 'none' && { priority }),
           ...(chosen && { destination: { source: chosen.source, kind: chosen.kind, id: chosen.id } })
         } });
       if (!parent) {
@@ -239,6 +248,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       setPreviewing(false);
       setDueDate('');
       setEstimate(null);
+      setPriority('none');
       router.refresh();
       // The task is made either way: the launch reports its own result (and asks which folder, if the project has several).
       if (type === 'coding' && canStartAgent) launch({ taskId: made.id, repos });
@@ -252,6 +262,10 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
 
   const ready = parent ? true : waited || (loaded && (!projectId || destinations !== null));
   const cannotCreate = busy || !title.trim() || (!parent && (!projectId || (destinations !== null && !destination)));
+
+  // Beside the buttons: why Create is not available yet, or else the key that does it.
+  const hint = busy ? null : !title.trim() ? 'Add a title' : !parent && !projectId ? (clientSlug ? 'Choose a project' : 'Choose a client and project') : null;
+  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
   // ⌘↩ (Ctrl+↩) makes the task from anywhere in the form, the description included (where ↩ is a new line), as the main button does.
   const formRef = useRef(null);
@@ -288,33 +302,47 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                     options={clients.map((item) => ({ value: item.slug, label: item.name, icon: <ColorDot color={item.color} /> }))} />
                   <RichSelect aria-label="Project" value={projectId} onValueChange={setProjectId} placeholder="Project" disabled={!clientSlug} className={chip}
                     options={projectOptions.map((item) => ({ value: String(item.id), label: item.name, icon: <ColorDot color={clientColor[clientSlug]} /> }))} />
-                  {destinations?.length ? (
-                    // Rarely changed from here (it starts on where this project's tasks were last made): small grey text, no box until it is pointed at.
+                  {destinations?.length > 1 ? (
+                    // With only one place there is nothing to choose, so it is not shown. Rarely changed from here (it starts on where this project's tasks were last made): small grey text, no box until it is pointed at, reading "in Linear · Eng".
                     <RichSelect aria-label="Create in" value={destination} onValueChange={setDestination} className={cn(chip, 'border-transparent bg-transparent text-muted-foreground shadow-none hover:border-input')}
                       options={destinations.map((item) => {
                         const { text, kind } = destinationParts(item);
-                        return { value: keyOf(item), label: text, description: kind, icon: <BrandIcon source={item.source} title={sourceLabels[item.source]} /> };
+                        return { value: keyOf(item), label: text, triggerLabel: `in ${item.label.replace(/ \(team\)$/, '')}`, description: kind, icon: <BrandIcon source={item.source} title={sourceLabels[item.source]} /> };
                       })} />
                   ) : null}
                 </>}
               </div>
               <Input value={title} onChange={(event) => setTitle(event.target.value)} autoFocus required maxLength={500} aria-label="Title" placeholder="Task title"
                 className="h-auto border-0 px-1 py-0 text-lg font-medium shadow-none focus-visible:ring-0" />
+              {/* Marks where the description starts (it has no box of its own). */}
+              <div className="-mt-1 border-t border-border/70" aria-hidden="true" />
               <MarkdownField key={bodyKey} value={body} onChange={setBody} ariaLabel="Description" placeholder="Add a description…" minHeight="8rem" compact preview={previewing} />
               {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
               {open && !parent && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.</p> : null}
               <div className="flex flex-wrap items-center gap-1.5">
-                <RichSelect aria-label="Assign to" value={assignToMe ? 'me' : 'nobody'} onValueChange={(next) => setAssignToMe(next === 'me')} className={chip}
-                  options={[{ value: 'me', label: meName ? `Me (${meName})` : 'Me', icon: <UserRound /> }, { value: 'nobody', label: 'Nobody', icon: <UserRoundX /> }]} />
+                <RichSelect aria-label="Assign to" compactValue="me" value={assignToMe ? 'me' : 'nobody'} onValueChange={(next) => setAssignToMe(next === 'me')} className={chip}
+                  options={[{ value: 'me', label: meName ? `Me (${meName})` : 'Me', triggerLabel: 'Me', icon: <UserRound /> }, { value: 'nobody', label: 'Nobody', icon: <UserRoundX /> }]} />
+                {/* "No Due Date" until a day is chosen: the date field itself is the invisible layer over the chip, so a click opens its own calendar. */}
                 <span className="flex items-center gap-1">
-                  <input type="date" value={dueDateAllowed ? dueDate : ''} onChange={(event) => setDueDate(event.target.value)} disabled={!dueDateAllowed} aria-label="Due date"
-                    title={dueDateAllowed ? undefined : 'GitHub issues have no due date.'} className={cn(chip, 'rounded-md border border-input bg-background disabled:cursor-not-allowed disabled:opacity-50')} />
-                  <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => setDueDate(today())} disabled={!dueDateAllowed || dueDate === today()}>Today</Button>
+                  <span className={cn(chip, 'form-select relative inline-flex items-center gap-1.5', !dueDateAllowed && 'cursor-not-allowed opacity-50')} title={dueDateAllowed ? (dueDate ? undefined : 'No Due Date') : 'GitHub issues have no due date.'}>
+                    <CalendarDays aria-hidden="true" />
+                    {dueDate && dueDateAllowed ? <span>{dayLabel(dueDate)}</span> : <span className="sr-only">No Due Date</span>}
+                    <input type="date" value={dueDateAllowed ? dueDate : ''} onChange={(event) => setDueDate(event.target.value)} disabled={!dueDateAllowed} aria-label="Due date"
+                      onClick={(event) => event.currentTarget.showPicker?.()} className="absolute inset-0 size-full cursor-pointer opacity-0 disabled:cursor-not-allowed" />
+                  </span>
+                  {dueDate && dueDateAllowed ? <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => setDueDate('')}>No Due Date</Button> : <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => setDueDate(today())} disabled={!dueDateAllowed}>Today</Button>}
                 </span>
+                {priorityAllowed ? (
+                  <RichSelect aria-label="Priority" compactValue="none" value={priority} onValueChange={setPriority} className={chip}
+                    options={[...priorityChoices({ source: parent ? parent.source : chosenDestination?.source }).filter(([value]) => value !== 'none').map(([value, label]) => ({ value, label, icon: <PriorityMark priority={value} decorative /> })), { value: 'none', label: 'No Priority', icon: <Flag /> }]} />
+                ) : null}
                 {/* One small chip, "Estimate" until a size is chosen: the sizes stay in its menu. */}
-                <RichSelect aria-label="Estimate" placeholder="Estimate" value={estimateSizes.find((item) => item.minutes === estimate)?.size ?? ''} onValueChange={(size) => setEstimate(estimateSizes.find((item) => item.size === size)?.minutes ?? null)} className={chip}
-                  options={[...estimateSizes.map((item) => ({ value: item.size, label: item.size, description: durationText(item.minutes), icon: <Clock /> })), ...(estimate ? [{ value: 'none', label: 'No estimate', icon: <X /> }] : [])]} />
-                {parent ? null : <>
+                <RichSelect aria-label="Estimate" compactValue="none" value={estimateSizes.find((item) => item.minutes === estimate)?.size ?? 'none'} onValueChange={(size) => setEstimate(estimateSizes.find((item) => item.size === size)?.minutes ?? null)} className={chip}
+                  options={[{ value: 'none', label: 'No Estimate', icon: <Clock /> }, ...estimateSizes.map((item) => ({ value: item.size, label: item.size, description: durationText(item.minutes), icon: <Clock /> }))]} />
+                {/* What an agent does when it finishes only matters when one is started on the task (Create & Code). */}
+                {parent || mainType !== 'coding' ? null : <>
+                  <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+                  <span className="text-xs text-muted-foreground">When done:</span>
                   <label className="flex items-center gap-1.5 px-1 text-xs" title="Open a pull request when an agent finishes this task. It starts as the project's setting."><input type="checkbox" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a PR</label>
                   <label className="flex items-center gap-1.5 px-1 text-xs" title="Merge when an agent finishes this task. It starts as the project's setting."><input type="checkbox" checked={autoMerge} onChange={(event) => setAutoMerge(event.target.checked)} /> Merge</label>
                 </>}
@@ -322,7 +350,8 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2">
-              <Button type="button" variant="ghost" size="sm" onClick={() => changeOpen(false)}><X aria-hidden="true" /> Cancel</Button>
+              {hint ? <span className="mr-auto text-xs text-muted-foreground sm:mr-1">{hint}</span> : !cannotCreate ? <Kbd className="mr-1" title="Create from anywhere in the form">{mac ? '⌘↩' : 'Ctrl+↩'}</Kbd> : null}
+              <Button type="button" variant="ghost" size="sm" onClick={() => changeOpen(false)}>Cancel</Button>
               {!parent ? (
                 <AgentSplitButton submit disabled={cannotCreate} className="" menuLabel="More ways to create"
                   label={busy ? 'Creating…' : mainType === 'coding' ? 'Create & Code' : mainType === 'research' ? 'Create & Research' : 'Create'}

@@ -82,10 +82,40 @@ private struct DropdownAnchor: NSViewRepresentable {
             window.addChildWindow(panel, ordered: .above)
             panel.makeKeyAndOrderFront(nil)
             self.panel = panel
+            focusSearchField(in: panel)
             observer = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
                 // Choosing a row closes it first; a click anywhere else ends up here.
-                DispatchQueue.main.async { self?.close() }
+                self?.dismissed()
             }
+        }
+
+        /// A list with a search field starts with the cursor in it, so typing narrows the list at once. SwiftUI's own focus does not always land
+        /// (the panel is made key a moment before its first layout), so check a little later and, if the cursor is not in a field, put it there.
+        private func focusSearchField(in panel: DropdownPanel) {
+            for delay in [0.0, 0.03, 0.12, 0.3] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak panel] in
+                    guard let panel, panel.isVisible else { return }
+                    if (panel.firstResponder as? NSTextView)?.isFieldEditor == true { return }
+                    if let field = panel.contentView?.firstEditableTextField() { panel.makeFirstResponder(field) }
+                }
+            }
+        }
+
+        /// The panel lost the keyboard: a click elsewhere, ⌘Tab. The list goes at once, but `isPresented` is only set back once the mouse button is
+        /// up again, so that a click on the control that opened it (which is what took the keyboard) closes it, rather than being read as a
+        /// second click that opens it again.
+        private func dismissed() {
+            replaced = true
+            hide()
+            func finish() {
+                if NSEvent.pressedMouseButtons != 0 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { finish() }
+                } else {
+                    // After the click's own action has run.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.close() }
+                }
+            }
+            finish()
         }
 
         func hide() {
@@ -97,6 +127,15 @@ private struct DropdownAnchor: NSViewRepresentable {
             panel.parent?.removeChildWindow(panel)
             panel.orderOut(nil)
         }
+    }
+}
+
+private extension NSView {
+    /// The first text field in this view's tree that can be typed in.
+    func firstEditableTextField() -> NSTextField? {
+        if let field = self as? NSTextField, field.isEditable, !field.isHidden { return field }
+        for view in subviews { if let found = view.firstEditableTextField() { return found } }
+        return nil
     }
 }
 

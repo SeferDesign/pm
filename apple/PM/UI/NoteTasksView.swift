@@ -77,7 +77,7 @@ struct NoteTasksView: View {
             HStack(spacing: 8) {
                 if let error { Label(error, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
                 Button { Task { await create() } } label: { Label(createLabel, icon: "plus") }
                     .keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(!canCreate)
                     // ⌘↩ too, as in New task: the description's own ↩ is a new line.

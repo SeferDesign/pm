@@ -313,7 +313,7 @@ final class LauncherModel {
     /// The pages of the app, for typing a name and going there. Not listed until you type.
     private var pages: [LauncherItem] {
         // New Meeting, Onboard Client and Sweep Follow-ups are Create commands above, and Retainers is one of the Commands.
-        (Route.sidebarOrder + [.linear] + (Shared.session.needsAttention ? [.attention] : [])).map { route in
+        (Route.sidebarOrder + [.linear]).map { route in
             LauncherItem(id: "page-\(route.rawValue)", section: "Go to", title: route.title, subtitle: "Open the page", icon: route.icon, kind: .command(.goTo(route)))
         }
     }
@@ -775,6 +775,7 @@ struct LauncherView: View {
                 Hint(keys: "esc", text: "Close")
             }
             .padding(.horizontal, 16).frame(height: 34)
+            .background(Theme.sidebar)
             #else
             if let message = model.message {
                 Hairline()
@@ -784,10 +785,7 @@ struct LauncherView: View {
         }
         #if os(macOS)
         .frame(width: 680, height: 460)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
-        .background(Theme.canvas.opacity(0.82), in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.divider))
-        .movableByTopEdge()
+        .floatingCard()
         #else
         .background(Theme.canvas)
         #endif
@@ -861,7 +859,7 @@ struct LauncherRow: View {
             if let subtitle = item.subtitle, !subtitle.isEmpty { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
             Spacer(minLength: 8)
             if let trailing = item.trailing { Text(trailing).font(Theme.small).foregroundStyle(item.trailingTint ?? Theme.tertiary).lineLimit(1).fixedSize() }
-            if let number { Text("⌘\(number)").font(Theme.tiny.weight(.medium)).foregroundStyle(Theme.secondary).padding(.horizontal, 5).padding(.vertical, 1).background(Theme.hover, in: RoundedRectangle(cornerRadius: 4)).fixedSize() }
+            if let number { Text("⌘\(number)").font(Theme.tiny.weight(.medium)).foregroundStyle(Theme.secondary).padding(.horizontal, 5).padding(.vertical, 1).background(Theme.hover, in: RoundedRectangle(cornerRadius: 4, style: .continuous)).fixedSize() }
             #else
             // A phone has no room for both on one line: the title, then what it is; the date at the right.
             VStack(alignment: .leading, spacing: 1) {
@@ -873,8 +871,8 @@ struct LauncherRow: View {
             #endif
         }
         .padding(.horizontal, 10).frame(minHeight: Theme.scale > 1 ? 46 : 34)
-        .background(selected ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 7))
-        .overlay { if outlined { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.accent.opacity(0.7), lineWidth: 1) } }
+        .background(selected ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .overlay { if outlined { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.accent.opacity(0.7), lineWidth: 1) } }
         .padding(.horizontal, 6)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -887,7 +885,7 @@ private struct Hint: View {
     var text: String
     var body: some View {
         HStack(spacing: 5) {
-            Text(keys).font(Theme.tiny.weight(.medium)).padding(.horizontal, 5).padding(.vertical, 1).background(Theme.hover, in: RoundedRectangle(cornerRadius: 4))
+            Text(keys).font(Theme.tiny.weight(.medium)).padding(.horizontal, 5).padding(.vertical, 1).background(Theme.hover, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
             Text(text).font(Theme.tiny)
         }
         .foregroundStyle(Theme.secondary)
