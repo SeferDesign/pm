@@ -17,6 +17,7 @@ struct HoverFill: ViewModifier {
             .background {
                 RoundedRectangle(cornerRadius: radius).fill(pressed ? Theme.selected : (hovering || focused) && enabled ? Theme.hover : .clear).padding(-inset)
             }
+            .animation(.easeOut(duration: 0.12), value: hovering)
             .onHover { hovering = $0 }
     }
 }
@@ -33,7 +34,8 @@ struct HoverButtonStyle: ButtonStyle {
     var inset: CGFloat = 0
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.hoverFill(inset: inset, pressed: configuration.isPressed)
+        // A bare icon gives under the press; a row (no inset) does not shrink, it only fills.
+        configuration.label.hoverFill(inset: inset, pressed: configuration.isPressed).pressFeel(configuration.isPressed && inset > 0, amount: 0.88)
     }
 }
 
@@ -76,6 +78,8 @@ struct QuietButtonStyle: ButtonStyle {
                 .background(prominent ? Theme.accent : configuration.isPressed || lit ? Theme.selected : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(prominent ? .clear : Theme.divider, lineWidth: 1))
                 .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.85 : prominent && lit ? 0.9 : 1)
+                .pressFeel(configuration.isPressed)
+                .animation(.easeOut(duration: 0.12), value: lit)
                 .onHover { hovering = $0 }
         }
     }
@@ -112,6 +116,8 @@ struct CancelButtonStyle: ButtonStyle {
                 .frame(height: 26)
                 .background(configuration.isPressed || lit ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .opacity(!enabled ? 0.4 : 1)
+                .pressFeel(configuration.isPressed)
+                .animation(.easeOut(duration: 0.12), value: lit)
                 .onHover { hovering = $0 }
         }
     }
@@ -149,6 +155,8 @@ struct TintedButtonStyle: ButtonStyle {
                 .background(tint.opacity(configuration.isPressed ? 0.24 : (hovering || focused) && enabled ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.45), lineWidth: 1))
                 .opacity(enabled ? 1 : 0.4)
+                .pressFeel(configuration.isPressed)
+                .animation(.easeOut(duration: 0.12), value: hovering)
                 .onHover { hovering = $0 }
         }
     }

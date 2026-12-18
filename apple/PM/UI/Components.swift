@@ -22,6 +22,8 @@ struct StatusIcon: View {
             }
         }
         .frame(width: size, height: size)
+        .animation(.easeOut(duration: 0.2), value: state)
+        .pop(on: state)
         .accessibilityLabel(Self.name(state))
     }
 
@@ -481,7 +483,7 @@ struct GroupHeader: View {
 
     var body: some View {
         if let collapsed {
-            Button { collapsed.wrappedValue.toggle() } label: { row(folded: collapsed.wrappedValue) }
+            Button { withAnimation(Motion.fold) { collapsed.wrappedValue.toggle() } } label: { row(folded: collapsed.wrappedValue) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(title)
                 .accessibilityValue(collapsed.wrappedValue ? "Collapsed" : "Expanded")

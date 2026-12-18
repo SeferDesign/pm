@@ -197,6 +197,8 @@ struct TaskSections: View {
     @State private var folded: Set<String> = []
     /// The sections that start folded and have been opened since.
     @State private var opened: Set<String> = []
+    /// False while the app's first page arrives: its first lanes fade in one after another; later pages and rows are not staged.
+    @State private var settled = Motion.hasArrived
 
     private func isFolded(_ section: TaskSection) -> Bool { section.foldedAtStart ? !opened.contains(section.id) : folded.contains(section.id) }
 
@@ -247,30 +249,32 @@ struct TaskSections: View {
     private func list(_ visible: [TaskSection]) -> some View {
         let listed = visible.flatMap { section in section.allTasks.map { "\(section.id)/\($0.id)" } }
         return LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-            ForEach(visible) { section in
+            ForEach(Array(visible.enumerated()), id: \.element.id) { lane, section in
+                // Each lane arrives with a fade and a small rise, a beat after the one above (only the first few, so a long page is not slow).
+                let arriving = !settled && lane < Motion.staggered / 2
                 Section {
                     if !isFolded(section) {
                         if let entries = section.entries {
                             ForEach(entries.map { Scoped(section: section.id, item: $0) }) { scoped in
                                 switch scoped.item {
                                 case .event(let event):
-                                    EventRow(entry: event)
+                                    EventRow(entry: event).reveal(order: lane * 2 + 1, enabled: arriving)
                                 case .task(let task, _):
-                                    row(task, highlight: true)
+                                    row(task, highlight: true).reveal(order: lane * 2 + 1, enabled: arriving)
                                 }
                                 Hairline()
                             }
                         }
                         ForEach(section.targets.map { Scoped(section: section.id, item: $0) }) { scoped in
-                            ProjectTargetRow(project: scoped.item)
+                            ProjectTargetRow(project: scoped.item).reveal(order: lane * 2 + 1, enabled: arriving)
                             Hairline()
                         }
                         ForEach(section.events.map { Scoped(section: section.id, item: $0) }) { scoped in
-                            EventRow(entry: scoped.item)
+                            EventRow(entry: scoped.item).reveal(order: lane * 2 + 1, enabled: arriving)
                             Hairline()
                         }
                         ForEach(section.tasks.map { Scoped(section: section.id, item: $0) }) { scoped in
-                            row(scoped.item)
+                            row(scoped.item).reveal(order: lane * 2 + 1, enabled: arriving)
                             Hairline()
                         }
                     }
@@ -278,11 +282,16 @@ struct TaskSections: View {
                     if !section.headerless {
                         GroupHeader(title: section.title, count: section.count, tint: section.tint, icon: section.icon,
                                     collapsed: Binding(get: { isFolded(section) }, set: { setFolded(section, $0) }))
+                            .reveal(order: lane * 2, enabled: arriving)
                     }
                 }
             }
         }
         .rowsLeaving(listed)
+        .task(id: listed.isEmpty) {
+            guard !listed.isEmpty, !settled else { return }
+            Motion.hasArrived = true; try? await Task.sleep(for: .seconds(1)); settled = true
+        }
     }
 }
 
@@ -429,6 +438,8 @@ struct TaskDetailBody: View {
                 moreMenu(toolButtons: false)
             }
         }
+        // Mark done swaps the buttons for the badge: the badge pops in rather than the bar jumping.
+        .animation(Motion.reveal, value: task.isDone)
     }
 
     /// Where it stands and who it is for, as one line under the title (without the sidebar).
@@ -742,6 +753,7 @@ private struct DoneBadge: View {
             .frame(height: 26)
             .fixedSize()
             .background(notPlanned ? Theme.secondary.opacity(0.15) : Theme.success, in: RoundedRectangle(cornerRadius: 6))
+            .transition(.scale(scale: 0.85).combined(with: .opacity))
             .accessibilityElement(children: .combine)
     }
 }
