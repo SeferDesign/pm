@@ -1,0 +1,45 @@
+// Email on Needs Me (SDC-246): the inbox of each connected Google account that has granted Gmail, as rows next to your tasks.
+// Kept in memory for a minute at most and never saved: Gmail is the only place the mail lives (see gmail.js).
+import * as realGmail from './gmail.js';
+import { emailLimit, hasGmailScope } from './gmail.js';
+
+const CACHE_MS = 60_000;
+const cache = new Map();
+const inflight = new Map();
+
+export const clearEmailCache = (accountId = null) => {
+  if (accountId === null) cache.clear();
+  else for (const key of cache.keys()) if (key.startsWith(`${accountId}|`)) cache.delete(key);
+};
+
+/** The Google connections that can read mail, and the ones that connected before email and need connecting again. */
+export function emailAccounts(credentials) {
+  const google = (credentials.google || []).filter((credential) => credential.accountId);
+  return { ready: google.filter((credential) => credential.token && hasGmailScope(credential.scopes)), reconnect: google.filter((credential) => credential.token && !hasGmailScope(credential.scopes)) };
+}
+
+async function inboxOf(credential, { query, fetch, gmail }) {
+  const key = `${credential.accountId}|${query}`;
+  const kept = cache.get(key);
+  if (kept && kept.expires > Date.now()) return kept.threads;
+  if (inflight.has(key)) return inflight.get(key);
+  const promise = gmail.listInbox(credential.token, { query, max: emailLimit, account: credential, fetch })
+    .then((threads) => { cache.set(key, { threads, expires: Date.now() + CACHE_MS }); return threads; })
+    .finally(() => inflight.delete(key));
+  inflight.set(key, promise);
+  return promise;
+}
+
+/**
+ * What is in the inbox of every account that can read mail, newest first (at most `emailLimit`), as `{ threads, notice }`. `notice` says
+ * what keeps some mail from showing (an account to connect again, or Gmail refusing), or is null. A failure never throws: Needs Me still shows the rest.
+ */
+export async function readEmail({ credentials, query, fetch, gmail = realGmail }) {
+  const { ready, reconnect } = emailAccounts(credentials);
+  const problems = [];
+  const lists = await Promise.all(ready.map((credential) => inboxOf(credential, { query, fetch, gmail }).catch((error) => { problems.push(`${credential.label}: ${error.message}`); return []; })));
+  const threads = lists.flat().sort((left, right) => String(right.at).localeCompare(String(left.at))).slice(0, emailLimit);
+  for (const credential of reconnect) problems.push(`Reconnect ${credential.label} (Accounts) to include its email`);
+  if (!ready.length && !reconnect.length) problems.push('Connect a Google account (Accounts) to include email');
+  return { threads, notice: problems.length ? problems.join('. ') : null };
+}

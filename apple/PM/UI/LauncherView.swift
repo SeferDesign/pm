@@ -446,6 +446,11 @@ final class LauncherModel {
                 LauncherItem(id: "mention-\(mention.key)", section: "Mentioned you", title: mention.title, subtitle: [mention.by.map { "by \($0)" }, mention.ref].compactMap { $0 }.joined(separator: " · "),
                              icon: "message-square", tint: Theme.accent, kind: .command(.openLink(mention.url)))
             }
+            // Email you included on Needs Me: a tap goes to the page, where it can be read, answered or archived.
+            list += (session.attention.sections.first { $0.key == "email" }?.emails ?? []).prefix(3).map { email in
+                LauncherItem(id: "email-\(email.key)", section: "Email", title: email.subject, subtitle: email.summary,
+                             icon: "mail", tint: Theme.accent, kind: .command(.goTo(.attention)))
+            }
             list += unique(session.attention.tasks(in: "woke")).prefix(5).map { taskItem($0, section: "Snooze ended") }
             list += unique(session.attention.tasks(in: "replies")).prefix(5).map { taskItem($0, section: "New replies") }
             list += unique(session.attention.tasks(in: "in_review")).prefix(5).map { taskItem($0, section: "In review") }
