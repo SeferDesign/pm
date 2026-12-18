@@ -34,12 +34,16 @@ async function inboxOf(credential, { query, fetch, gmail }) {
  * What is in the inbox of every account that can read mail, newest first (at most `emailLimit`), as `{ threads, notice }`. `notice` says
  * what keeps some mail from showing (an account to connect again, or Gmail refusing), or is null. A failure never throws: Needs Me still shows the rest.
  */
-export async function readEmail({ credentials, query, fetch, gmail = realGmail }) {
-  const { ready, reconnect } = emailAccounts(credentials);
+export async function readEmail({ credentials, query, fetch, gmail = realGmail, accountIds = null }) {
+  // `accountIds`: only these Google accounts (the ones this person uses for email); all of them when it is not given.
+  const chosen = (list) => (accountIds ? list.filter((credential) => accountIds.includes(credential.accountId)) : list);
+  const found = emailAccounts(credentials);
+  const ready = chosen(found.ready);
+  const reconnect = chosen(found.reconnect);
   const problems = [];
   const lists = await Promise.all(ready.map((credential) => inboxOf(credential, { query, fetch, gmail }).catch((error) => { problems.push(`${credential.label}: ${error.message}`); return []; })));
   const threads = lists.flat().sort((left, right) => String(right.at).localeCompare(String(left.at))).slice(0, emailLimit);
   for (const credential of reconnect) problems.push(`Reconnect ${credential.label} (Accounts) to include its email`);
-  if (!ready.length && !reconnect.length) problems.push('Connect a Google account (Accounts) to include email');
+  if (!ready.length && !reconnect.length) problems.push('Connect a Google account (Accounts) and switch its email on to include email');
   return { threads, notice: problems.length ? problems.join('. ') : null };
 }

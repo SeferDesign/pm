@@ -32,7 +32,7 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
 
   router.get('/calendars', async (req, res) => {
     const settings = await loadPlanning(store, userOf(req));
-    const calendars = (await calendarsFor(store, settings)).map((calendar) => ({
+    const calendars = (await calendarsFor(store, settings, userOf(req))).map((calendar) => ({
       ...calendar, is_target: Boolean(settings.target_calendar && settings.target_calendar.account_id === calendar.account_id && settings.target_calendar.calendar_id === calendar.google_id)
     }));
     res.json({ calendars, target: settings.target_calendar });
@@ -40,7 +40,7 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
 
   router.post('/calendars/sync', async (req, res) => {
     const synced = await syncCalendars(await deps(req));
-    res.json({ ...synced, calendars: await calendarsFor(store, await loadPlanning(store, userOf(req))) });
+    res.json({ ...synced, calendars: await calendarsFor(store, await loadPlanning(store, userOf(req)), userOf(req)) });
   });
 
   router.patch('/calendars/:id', async (req, res) => {
@@ -54,7 +54,7 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
       await savePlanning(store, userId, { calendar_use: { ...settings.calendar_use, [id]: Boolean(req.body.include_busy) } });
     } else if (!(await store.updateCalendar(id, { include_busy: Boolean(req.body.include_busy) }))) fail(404, 'Calendar not found');
     clearEventCache();
-    res.json((await calendarsFor(store, await loadPlanning(store, userId))).find((item) => item.id === id));
+    res.json((await calendarsFor(store, await loadPlanning(store, userId), userId)).find((item) => item.id === id));
   });
 
   // The events on the calendars that count, for the days `from` to `to` (YYYY-MM-DD, at most 200 of them): what Upcoming shows beside tasks.

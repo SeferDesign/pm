@@ -2,6 +2,7 @@ import { getApiData } from '../../../lib/api.js';
 import { timeAgo } from '../../../lib/format.js';
 import { AccountActions, AccountStatus, ConnectButton } from '../../../components/AccountButtons.js';
 import { accountState } from '../../../lib/accounts.js';
+import GoogleAccountSwitches from '../../../components/GoogleAccountSwitches.js';
 import JiraConnectForm from '../../../components/JiraConnectForm.js';
 import TokenConnectForm from '../../../components/TokenConnectForm.js';
 import BizEnvironment from '../../../components/BizEnvironment.js';
@@ -25,7 +26,7 @@ const about = {
 
 export default async function AccountsPage({ searchParams }) {
   const { connected, error: signInError } = await searchParams;
-  const { data, error } = await getApiData('/accounts');
+  const [{ data, error }, { data: preferences }] = await Promise.all([getApiData('/accounts'), getApiData('/preferences')]);
   if (error) return <Notice>{error}</Notice>;
   const [connectedProvider, connectedLogin] = (connected || '').split(':');
 
@@ -33,7 +34,7 @@ export default async function AccountsPage({ searchParams }) {
     <>
       <p className="page-description">Connect as many GitHub, ClickUp, Linear, Jira and Bitbucket accounts as you work in. A project reads its repository, lists or teams with the account you pick for it, or with whichever connected account can see it.</p>
       {signInError ? <Notice title="Sign-in did not finish">{signInError}</Notice> : null}
-      {connected ? <p className="text-sm text-success">Connected {about[connectedProvider]?.label} {connectedLogin}. {connectedProvider === 'google' ? 'Choose which of its calendars to plan around in Planning settings.' : 'Its projects are syncing now.'}</p> : null}
+      {connected ? <p className="text-sm text-success">Connected {about[connectedProvider]?.label} {connectedLogin}. {connectedProvider === 'google' ? 'Choose whether to use its calendars and its email below, and which calendars to plan around in Planning settings.' : 'Its projects are syncing now.'}</p> : null}
       <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {Object.entries(about).map(([provider, info]) => {
           const status = data.providers[provider];
@@ -66,13 +67,17 @@ export default async function AccountsPage({ searchParams }) {
                         {accountState(account) === 'needs_reconnect' && account.status_message ? <p className="text-xs text-danger">{account.status_message}</p> : null}
                         {accountState(account) === 'ok' && account.checked_at ? <p className="text-xs text-muted-foreground">Checked {timeAgo(account.checked_at)}.</p> : null}
                         {accountState(account) === 'disabled' ? <p className="text-xs text-muted-foreground">pm is not using this account. Enable it to test it and start using it again.</p> : null}
+                        {provider === 'google' && accountState(account) !== 'disabled' ? (() => {
+                          const use = preferences?.google_accounts?.find((item) => item.account_id === account.id);
+                          return use ? <GoogleAccountSwitches accountId={account.id} calendar={use.calendar} email={use.email} /> : null;
+                        })() : null}
                         <AccountActions account={account} />
                       </li>
                     ))}
                   </ul>
                 ) : <p className="text-muted-foreground">No {info.label} accounts connected.</p>}
                 {provider === 'google' && accounts.length ? (
-                  <p className="text-muted-foreground">Which calendars to plan around, and where planned events go, is each person&apos;s own choice: set it in <Link href="/plan/settings#calendars" className="underline">Planning Settings</Link>.</p>
+                  <p className="text-muted-foreground">What each account is used for (its calendars, its email) is each person&apos;s own choice, set with the boxes above. Which calendars to plan around, and where planned events go, is set in <Link href="/plan/settings#calendars" className="underline">Planning Settings</Link>.</p>
                 ) : null}
                 {provider === 'biz' ? <BizEnvironment environment={status.environment} environments={status.environments} webUrl={status.web_url} connected={accounts.length > 0} /> : null}
                 {provider === 'biz' && !accounts.length ? <p className="text-muted-foreground">pm registers itself with Biz the first time (local Biz has to be running); you approve it on Biz&apos;s own page.</p> : null}

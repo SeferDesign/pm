@@ -1,31 +1,59 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Mail } from 'lucide-react';
+import { Check, Mail, MailX, Settings } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { Button } from './ui/button.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 
-/** Needs Me's "Include email" (SDC-246): your Google inbox's Primary tab joins the list. It is yours alone, and off until you turn it on. */
-export default function EmailToggle({ on }) {
+/**
+ * Needs Me's email filter (SDC-246): a menu of your Google accounts, each with its email on or off. It reads "Email Included"
+ * when any account's email is on. The choice is yours alone, and every account starts off.
+ */
+export default function EmailToggle({ accounts = [] }) {
   const router = useRouter();
+  const [list, setList] = useState(accounts);
   const [busy, setBusy] = useState(false);
-  async function toggle() {
+  const on = list.some((account) => account.email);
+
+  async function toggle(account) {
+    const before = list;
+    setList(list.map((item) => (item.account_id === account.account_id ? { ...item, email: !item.email } : item)));
     setBusy(true);
     try {
-      await apiFetch('/preferences', { method: 'PATCH', body: { include_email: !on } });
+      await apiFetch('/preferences', { method: 'PATCH', body: { google_accounts: { [account.account_id]: { email: !account.email } } } });
       router.refresh();
     } catch (error) {
+      setList(before);
       toast.error('Could not change that', { description: error.message });
     } finally {
       setBusy(false);
     }
   }
+
   return (
-    <Button type="button" variant={on ? 'secondary' : 'outline'} size="sm" className={on ? 'border border-info/50 text-info' : ''} aria-pressed={on} disabled={busy} onClick={toggle}
-      title={on ? 'Email from Gmail is on this list. Click to take it off' : 'Add your Gmail inbox to this list'}>
-      <Mail aria-hidden="true" /> {on ? 'Email Included' : 'Email Excluded'}
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant={on ? 'secondary' : 'outline'} size="sm" className={on ? 'border border-info/50 text-info' : ''} disabled={busy}>
+          <Mail aria-hidden="true" /> {on ? 'Email Included' : 'Email Excluded'}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuGroups groups={[
+          [<DropdownMenuLabel key="label">Google accounts to read email from</DropdownMenuLabel>,
+            ...list.map((account) => (
+              <DropdownMenuItem key={account.account_id} disabled={account.disabled} onSelect={(event) => { event.preventDefault(); toggle(account); }}>
+                {account.email ? <Mail aria-hidden="true" /> : <MailX aria-hidden="true" />}
+                <span className="min-w-0 flex-1 truncate">{account.login}</span>
+                {account.email ? <Check className="text-info" aria-label="Included" /> : <span className="text-xs text-muted-foreground">Off</span>}
+              </DropdownMenuItem>
+            ))],
+          [<DropdownMenuItem key="accounts" asChild><Link href="/connections/accounts"><Settings aria-hidden="true" /> {list.length ? 'Manage Google accounts' : 'Connect a Google account'}</Link></DropdownMenuItem>]
+        ]} />
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

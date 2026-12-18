@@ -10,7 +10,8 @@ export function attentionRoutes({ credentialsNow, fetch, gmail, notifier, store,
     const today = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.today || '')) ? String(req.query.today) : fail(400, 'today must be a day like 2026-12-14');
     // Email is read at Gmail (kept a minute, never saved) and only for people who turned it on; Gmail trouble is a notice, not an error.
     const preferences = await readPreferences(store, req.authUserId);
-    const mail = preferences.include_email ? await readEmail({ credentials: await credentialsNow(), query: preferences.email_query, fetch, gmail }).catch((error) => ({ threads: [], notice: error.message })) : { threads: [], notice: null };
+    const mailAccounts = preferences.google_accounts.filter((account) => account.email && !account.disabled).map((account) => account.account_id);
+    const mail = mailAccounts.length ? await readEmail({ credentials: await credentialsNow(), query: preferences.email_query, fetch, gmail, accountIds: mailAccounts }).catch((error) => ({ threads: [], notice: error.message })) : { threads: [], notice: null };
     const found = await readAttention({
       store, today, email: mail.threads, reviews: (await notifier.reviewRequests?.().catch(() => [])) || [], mentions: (await notifier.mentions?.().catch(() => [])) || []
     });

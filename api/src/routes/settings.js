@@ -3,7 +3,7 @@ import { bizEnvironments } from '../biz.js';
 import { clickupLinkTargets, defaultClickupLinks, defaultLinearLinks, fail } from './inputs.js';
 import { randomUUID } from 'node:crypto';
 import { cleanSavedViews } from '../task-filters.js';
-import { editorApps, readPreferences, savePreferences, sidebarSections, taskPreviewItems, taskPreviewOf, terminalApps } from '../preferences.js';
+import { editorApps, googleUseOf, rawPreferences, readPreferences, savePreferences, sidebarSections, taskPreviewItems, taskPreviewOf, terminalApps } from '../preferences.js';
 
 /** How many days without activity make an open task stale (30 until it is changed). */
 export const defaultStaleDays = 30;
@@ -40,7 +40,7 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
   // How each person has the apps set up: theirs alone, so one setting per person (see ../preferences.js).
   v1.get('/preferences', async (req, res) => res.json(await readPreferences(store, req.authUserId)));
   v1.patch('/preferences', async (req, res) => {
-    const { collapsed_sections: sections, terminal_app: terminal, editor_app: editor, task_preview: preview, saved_views: views, include_email: includeEmail, email_query: emailQuery } = req.body || {};
+    const { collapsed_sections: sections, terminal_app: terminal, editor_app: editor, task_preview: preview, saved_views: views, include_email: includeEmail, email_query: emailQuery, google_accounts: googleAccounts } = req.body || {};
     const changes = {};
     if (sections !== undefined) {
       if (!Array.isArray(sections) || sections.some((name) => !sidebarSections.includes(name))) fail(400, `collapsed_sections must be a list of ${sidebarSections.join(', ')}`);
@@ -66,9 +66,25 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
       if (checked.error) fail(400, checked.error);
       changes.saved_views = checked.views;
     }
-    if (includeEmail !== undefined) {
-      if (typeof includeEmail !== 'boolean') fail(400, 'include_email must be true or false');
-      changes.include_email = includeEmail;
+    if (includeEmail !== undefined || googleAccounts !== undefined) {
+      const known = await store.listAccounts({ provider: 'google' });
+      const use = googleUseOf(await rawPreferences(store, req.authUserId));
+      // include_email: email on (or off) for every Google account.
+      if (includeEmail !== undefined) {
+        if (typeof includeEmail !== 'boolean') fail(400, 'include_email must be true or false');
+        for (const account of known) use[account.id] = { ...use[account.id], email: includeEmail };
+        changes.include_email = includeEmail;
+      }
+      // google_accounts: { "<id>": { calendar, email } }, some of them; the rest keep their choice.
+      if (googleAccounts !== undefined) {
+        if (!googleAccounts || typeof googleAccounts !== 'object' || Array.isArray(googleAccounts)) fail(400, 'google_accounts must say, for some Google account ids, { calendar, email } as true or false');
+        for (const [id, choice] of Object.entries(googleAccounts)) {
+          if (!known.some((account) => String(account.id) === id)) fail(404, `No connected Google account ${id}`);
+          if (!choice || typeof choice !== 'object' || Object.entries(choice).some(([key, value]) => !['calendar', 'email'].includes(key) || typeof value !== 'boolean')) fail(400, 'Each Google account takes calendar and email as true or false');
+          use[id] = { ...use[id], ...choice };
+        }
+      }
+      changes.google_accounts = use;
     }
     if (emailQuery !== undefined) {
       if (typeof emailQuery !== 'string' || emailQuery.length > 200) fail(400, 'email_query must be a Gmail search of at most 200 characters');

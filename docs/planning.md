@@ -9,7 +9,7 @@ once it is 2pm or later (in your planning time zone on the web, on this Mac or p
 
 ## How a plan is made
 
-1. **Free time.** Every calendar you use (Plan → Planning settings → Calendars) is read for the days in question.
+1. **Free time.** Every calendar you use (Plan → Planning settings → Calendars) is read for the days in question. A Google account you switched **Calendar** off for (Accounts → Google; yours alone) is ignored whole, and none of its calendars is offered for booking.
    Declined, cancelled and "free" (transparent) events and all-day events don't block time; out-of-office does. Events
    marked **Free** still show on the day as a dashed outline over the plan, and work can be booked over them.
    What is left of your work day, minus breaks, lunch and a buffer around meetings, is the free time.

@@ -69,7 +69,7 @@ callbacks go to the web app, which hands the code to the API.
    GOOGLE_CLIENT_SECRET=...
    ```
 
-5. **Google** (calendars for planning, and Gmail for [email on Needs Me](email.md)): see [planning.md](planning.md#one-time-setup-google). Google accepts only
+5. **Google** (calendars for planning, and Gmail for [email on Needs Me](email.md); each account has **Calendar** and **Email** switches, per person): see [planning.md](planning.md#one-time-setup-google). Google accepts only
    `localhost` and real domains as callbacks, so its callback is `http://localhost:9102/connect/google/callback` (and
    your Tailscale address), never `pm.loc`; the sign-in page picks the right one for the address you use.
 6. `npm run restart`, then **Accounts → Connect** in the web app.
