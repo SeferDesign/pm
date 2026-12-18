@@ -25,6 +25,7 @@ struct BirthdayTests {
     @Test func theMessageIsFilledInWithTheirFirstName() {
         #expect(event("Jane Doe's birthday").birthdayMessage == "Happy birthday, Jane!")
         #expect(event("Birthday").birthdayMessage == "Happy birthday!")
-        #expect(event("Jane Doe's birthday").birthdayMessageURL?.absoluteString == "sms:&body=Happy%20birthday%2C%20Jane!")
+        #expect(event("Jane Doe's birthday").birthdayMessageURL()?.absoluteString == "sms:?&body=Happy%20birthday%2C%20Jane!")
+        #expect(event("Jane Doe's birthday").birthdayMessageURL(phone: "+14155550111")?.absoluteString == "sms:+14155550111?&body=Happy%20birthday%2C%20Jane!")
     }
 }

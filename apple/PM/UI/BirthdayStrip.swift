@@ -22,6 +22,7 @@ private struct BirthdayChip: View {
     var entry: EventEntry
     var showDay: Bool
     @Environment(\.openURL) private var openURL
+    @Environment(AppSession.self) private var session
     @State private var hovering = false
 
     private var event: CalendarEvent { entry.event }
@@ -40,7 +41,7 @@ private struct BirthdayChip: View {
             Text(event.title).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1)
             if showDay { Text(Day.short(entry.day)).font(Theme.small).foregroundStyle(Theme.tertiary) }
             if showsMessage {
-                Button(action: message) {
+                Button { message() } label: {
                     HStack(spacing: 3) {
                         Lucide("message-square", size: 11)
                         Text("Message").font(Theme.small)
@@ -59,13 +60,25 @@ private struct BirthdayChip: View {
         .contentShape(Capsule())
         .onHover { hovering = $0 }
         .contextMenu {
-            Button("Message", icon: "message-square", action: message).menuIcons()
+            Button("Message", icon: "message-square") { message() }.menuIcons()
         }
         .accessibilityElement(children: .contain)
-        .accessibilityAction(named: "Message", message)
+        .accessibilityAction(named: "Message") { message() }
     }
 
+    /// Looks up their number in your Google contacts, then opens Messages to them; without one, Messages opens with no one chosen.
     private func message() {
-        if let url = event.birthdayMessageURL { openURL(url) }
+        Task {
+            var phone: String?
+            do {
+                var query = ["account": event.account ?? "", "name": event.birthdayName]
+                if let contact = event.birthdayContact { query["contact"] = contact }
+                let found: BirthdayContact = try await session.get("/calendar/birthday-contact", query: query)
+                phone = found.phone
+                if found.reconnect == true { session.show(.failure, "Reconnect Google (Accounts) to message them directly") }
+                else if let problem = found.problem { session.show(.failure, "Could not read your contacts: \(problem)") }
+            } catch {}
+            if let url = event.birthdayMessageURL(phone: phone) { openURL(url) }
+        }
     }
 }

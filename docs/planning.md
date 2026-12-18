@@ -224,6 +224,14 @@ planning zone; for an all-day event its first and last day), `location`, `calend
 could not be read) and `zone`. Declined events and the ones pm booked itself (those are the plan's tasks, already shown as tasks) are left
 out; events marked Free are kept. pm only reads them. An event's details pane names its calendar and Google account.
 
+**Birthdays.** An all-day event with *birthday* in its title is shown as a small chip above the list (a cake and the name), not as a row, with a
+**Message** button that opens Messages with *Happy birthday, Jane!* filled in. An event from Google's own Birthdays calendar also carries
+`birthday_contact` (the contact it is for, "people/c123"). `GET /calendar/birthday-contact?account=<the event's account>&contact=<birthday_contact>&name=<whose>`
+reads that contact's phone number from Google's People API (the `contacts.readonly` scope; a mobile number first), or, with no contact or no
+number on it, searches your contacts for the name, and answers `{ phone }` (null when there is none). `reconnect: true` says the account was
+connected before pm asked to read contacts (connect it again under Accounts), and `problem` that Google refused (the People API is not on in the
+Cloud project). Nothing of a contact is kept; the number is looked up when Message is pressed, and Messages opens with no one chosen when there is none.
+
 **Speed.** Everything that reads the calendars (this list, a plan, the meetings to record) shares one cache. Each calendar is read from
 Google at once with the others, asking only for the fields pm uses (if Google refuses the list, for everything), and for a window of days
 around what was asked (at least a fortnight: three days back, eleven ahead), so stepping from day to day on Today, or opening a plan for
@@ -306,9 +314,9 @@ choice on the calendar itself (on, except for read-only ones such as holidays).
 Google only signs people in through an app registered with it, so create one. This is the part pm cannot do for you.
 
 1. Go to <https://console.cloud.google.com> and create a project (or pick one).
-2. **APIs & Services → Library → Google Calendar API → Enable.** For [email on Needs Me](email.md) also enable the **Gmail API**.
+2. **APIs & Services → Library → Google Calendar API → Enable.** For [email on Needs Me](email.md) also enable the **Gmail API**. For a birthday's **Message** button (below) also enable the **People API**.
 3. **APIs & Services → OAuth consent screen** (Google Auth platform): choose *External*, fill in the app name and your
-   email, and add the scope `https://www.googleapis.com/auth/calendar` (and `https://www.googleapis.com/auth/gmail.modify` for email).
+   email, and add the scope `https://www.googleapis.com/auth/calendar` (and `https://www.googleapis.com/auth/gmail.modify` for email, and `https://www.googleapis.com/auth/contacts.readonly` for the Message button).
    - Under *Audience*, set the publishing status to **In production**. Left as *Testing*, Google expires the sign-in
      after 7 days and you would have to reconnect weekly. (An unverified app in production shows a warning screen once;
      choose *Advanced → continue*. Only you use it.)

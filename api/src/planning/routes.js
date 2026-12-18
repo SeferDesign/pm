@@ -7,7 +7,7 @@ import { weekKickoff } from './kickoff.js';
 import { calendarsFor, loadPlanning, planningZone, savePlanning } from './settings.js';
 import { capacityReport, capacityTasks, relieve } from './capacity.js';
 import { fail } from '../http-error.js';
-import { addProjectToPlan, addTaskToPlan, applyProposal, settleDrafting, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, upcomingMeetings, calendarEvents, completedTasks } from './service.js';
+import { birthdayContact, addProjectToPlan, addTaskToPlan, applyProposal, settleDrafting, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, upcomingMeetings, calendarEvents, completedTasks } from './service.js';
 
 
 export function planningRoutes({ store, credentialsNow, fetch, google, agentStatus }) {
@@ -66,6 +66,14 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
   };
   router.get('/calendar/events', async (req, res) => {
     res.json(await calendarEvents(await deps(req), dayRange(req)));
+  });
+
+  // The phone number to message for a birthday: `account` (the event's), `contact` (its `birthday_contact`) and `name` (whose it is).
+  router.get('/calendar/birthday-contact', async (req, res) => {
+    const text = (value) => (typeof value === 'string' ? value.trim().slice(0, 200) : '');
+    const { account, contact, name } = { account: text(req.query.account), contact: text(req.query.contact), name: text(req.query.name) };
+    if (!account || (!contact && !name)) fail(400, 'Say which account and whose birthday (account, and contact or name)');
+    res.json(await birthdayContact(await deps(req), { account, contact, name }));
   });
 
   // The tasks finished on each day from `from` to `to` (the same range rules), by the day in your planning time zone: the past days of the Upcoming calendar.

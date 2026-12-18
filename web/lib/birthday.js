@@ -21,5 +21,11 @@ export function birthdayMessage(title) {
   return first ? `Happy birthday, ${first}!` : 'Happy birthday!';
 }
 
-/** A link that opens Messages with the text filled in and no one chosen yet (pick them there). */
-export const birthdayMessageUrl = (title) => `sms:&body=${encodeURIComponent(birthdayMessage(title))}`;
+/**
+ * A link that opens Messages with the text filled in, to `phone` when it is known and else to no one yet (pick them there). The
+ * `?&body=` form is the one iOS and macOS both read.
+ */
+export const birthdayMessageUrl = (title, phone = '') => `sms:${phone || ''}?&body=${encodeURIComponent(birthdayMessage(title))}`;
+
+/** What the contact lookup is asked: the event's Google account and contact, and whose birthday it is. */
+export const birthdayContactQuery = (event) => new URLSearchParams({ account: event.account || '', ...(event.birthday_contact && { contact: event.birthday_contact }), name: birthdayName(event.title) });

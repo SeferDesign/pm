@@ -19,6 +19,8 @@ nonisolated struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
     var account: String?
     var color: String?
     var videoUrl: String?
+    /// On Google's Birthdays calendar: whose birthday it is, as a contact ("people/c123"), which is how the number to message is found.
+    var birthdayContact: String?
     /// The invitation's text (plain) and the guests, for the details pane.
     var description: String?
     var attendees: [EventGuest]?
@@ -100,12 +102,21 @@ nonisolated extension CalendarEvent {
         return "Happy birthday, \(first)!"
     }
 
-    /// Opens Messages with the text filled in and no one chosen yet (pick them there).
-    var birthdayMessageURL: URL? {
+    /// Opens Messages with the text filled in, to `phone` when it is known and else to no one yet (pick them there). The `?&body=` form
+    /// is the one iOS and macOS both read.
+    func birthdayMessageURL(phone: String? = nil) -> URL? {
         var allowed = CharacterSet.urlQueryAllowed
         allowed.remove(charactersIn: "&=+,")
-        return birthdayMessage.addingPercentEncoding(withAllowedCharacters: allowed).flatMap { URL(string: "sms:&body=\($0)") }
+        return birthdayMessage.addingPercentEncoding(withAllowedCharacters: allowed).flatMap { URL(string: "sms:\(phone ?? "")?&body=\($0)") }
     }
+}
+
+/// `GET /calendar/birthday-contact`: the number to message for a birthday, found in your Google contacts.
+nonisolated struct BirthdayContact: Decodable, Sendable {
+    var phone: String?
+    /// The Google account was connected before pm could read contacts.
+    var reconnect: Bool?
+    var problem: String?
 }
 
 nonisolated extension AgendaEntry {
