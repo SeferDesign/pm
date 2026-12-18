@@ -19,7 +19,7 @@ const about = {
   linear: { label: 'Linear', reads: 'open issues in the teams and projects you follow', env: 'LINEAR_API_KEY', prefix: 'LINEAR' },
   jira: { label: 'Jira', reads: 'open issues in the Jira projects you follow', env: null, prefix: 'JIRA' },
   bitbucket: { label: 'Bitbucket', reads: 'open pull requests and issues in the repositories you follow', env: null, prefix: 'BITBUCKET' },
-  google: { label: 'Google Calendar', reads: 'your calendars, to plan around your meetings', env: null, prefix: 'GOOGLE' },
+  google: { label: 'Google', reads: 'your calendars, to plan around your meetings, and your Gmail inbox, to show it on Needs Me', env: null, prefix: 'GOOGLE' },
   biz: { label: 'Biz (optional)', reads: 'your clients, to create pm clients from them or tie yours to them', env: null, prefix: 'BIZ' }
 };
 
@@ -45,7 +45,7 @@ export default async function AccountsPage({ searchParams }) {
                 <CardDescription>{provider === 'biz'
                   ? `pm reads ${info.reads}. Nothing is ever written to Biz.`
                   : provider === 'google'
-                    ? `pm reads ${info.reads}, and adds events only when you book a plan.`
+                    ? `pm reads ${info.reads}. It adds calendar events only when you book a plan, and changes mail only when you archive, reply to or delete a conversation.`
                   : provider === 'bitbucket'
                     ? `pm reads ${info.reads}, and changes nothing at Bitbucket.`
                   : `pm reads ${info.reads}, and changes them only when you start, finish, reopen or close one as not planned.`}</CardDescription>
