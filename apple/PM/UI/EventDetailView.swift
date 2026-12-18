@@ -68,7 +68,7 @@ struct EventDetailView: View {
             if let calendar = event.calendar {
                 HStack(spacing: 6) {
                     Circle().stroke(event.colorValue, lineWidth: 1.5).frame(width: 8, height: 8)
-                    Text(calendar).font(Theme.small).foregroundStyle(Theme.secondary)
+                    Text(event.account.map { "\(calendar) · \($0)" } ?? calendar).font(Theme.small).foregroundStyle(Theme.secondary)
                 }
             }
         }
