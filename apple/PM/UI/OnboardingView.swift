@@ -45,6 +45,8 @@ private struct ClientOnboarding: View {
     @State private var team = ""
     @State private var saving = false
     @State private var error: String?
+    /// Whether to go on to Scope a Project, for what was just made, instead of its page.
+    @State private var scopeNext = false
 
     enum Management: String, CaseIterable, Identifiable {
         case `internal`, external
@@ -92,6 +94,7 @@ private struct ClientOnboarding: View {
                     Section { Text("No Linear account is connected. Connect one in the web app, under Connections, Accounts, first.").font(Theme.small).foregroundStyle(Theme.danger) }
                 }
                 Section {
+                    Toggle("Scope the work next", isOn: $scopeNext)
                     if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
                     Button(saving ? "Setting up…" : "Onboard client") { Task { await create() } }
                         .buttonStyle(.prominent).disabled(!canCreate)
@@ -139,7 +142,8 @@ private struct ClientOnboarding: View {
             projectName = ""
             team = ""
             repo = NewRepoDraft()
-            if let created = made.project { router.open(.project("\(made.client.slug)/\(created.slug)")) } else { router.open(.client(made.client.slug)) }
+            if scopeNext { router.openScope(client: made.client.slug, project: made.project?.id) }
+            else if let created = made.project { router.open(.project("\(made.client.slug)/\(created.slug)")) } else { router.open(.client(made.client.slug)) }
         } catch {
             self.error = error.localizedDescription
         }
@@ -162,6 +166,8 @@ private struct ProjectOnboarding: View {
     @State private var team = ""
     @State private var saving = false
     @State private var error: String?
+    /// Whether to go on to Scope a Project, for what was just made, instead of its page.
+    @State private var scopeNext = false
 
     private var tied: [Client] { (clients ?? []).filter { $0.linearInitiative?.id != nil } }
     private var chosenClient: Client? { tied.first { $0.slug == client } }
@@ -204,6 +210,7 @@ private struct ProjectOnboarding: View {
                 Section { Text("No Linear account is connected. Connect one in the web app, under Connections, Accounts, first.").font(Theme.small).foregroundStyle(Theme.danger) }
             }
             Section {
+                Toggle("Scope the work next", isOn: $scopeNext)
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
                 Button(saving ? "Setting up…" : "Onboard project") { Task { await create() } }
                     .buttonStyle(.prominent).disabled(!canCreate)
@@ -257,7 +264,8 @@ private struct ProjectOnboarding: View {
             name = ""
             team = ""
             repo = NewRepoDraft()
-            if let created = made.project { router.open(.project("\(made.client.slug)/\(created.slug)")) } else { router.open(.client(made.client.slug)) }
+            if scopeNext { router.openScope(client: made.client.slug, project: made.project?.id) }
+            else if let created = made.project { router.open(.project("\(made.client.slug)/\(created.slug)")) } else { router.open(.client(made.client.slug)) }
         } catch {
             self.error = error.localizedDescription
         }

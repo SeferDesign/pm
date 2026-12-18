@@ -69,6 +69,7 @@ struct TaskMenu: View {
         }
         // A note about the task, or a recording of a call about it, is rare, so the task's page has no button for either: they are here.
         Section {
+            if task.kind != "pr" { Button("Wrap up…", icon: "package-check") { router.wrapUp(task.id) } }
             Button("New note…", icon: "notebook-pen") { session.noteTask = task }
             #if os(macOS)
             Button("Record meeting…", icon: "mic") { CallTranscription.shared.recordRequest = CTRecordRequest(task: task.id) }

@@ -10,6 +10,7 @@ import TaskComments from '../../../components/TaskComments.js';
 import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
 import { TaskPicturesProvider } from '../../../components/TaskPictures.js';
 import TaskPullRequests from '../../../components/TaskPullRequests.js';
+import TaskWrapUp from '../../../components/TaskWrapUp.js';
 import TaskThreads from '../../../components/TaskThreads.js';
 import AssignedToYou from '../../../components/AssignedToYou.js';
 import TaskList, { TaskRow } from '../../../components/TaskList.js';
@@ -44,6 +45,7 @@ export default async function TaskPage({ params }) {
               <TaskPullRequests task={task} />
               <TaskThreads task={task} />
             </TaskPicturesProvider>
+            <TaskWrapUp task={task} />
             {/* Making a note from a task is rare: with none, there is no section, and New note is in the More menu. */}
             {notes.data?.length ? <NotesSection notes={notes.data} new={<NewNoteButton task={task.id} iconOnly />} empty={null} /> : null}
             {canComment(task) ? <TaskComments key={task.id} task={task} /> : null}

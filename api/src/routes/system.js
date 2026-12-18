@@ -1,4 +1,4 @@
-import { agentApps, defaultAgentApp, defaultResearchApp, launchActions, researchApps } from '../db/store.js';
+import { agentApps, defaultAgentApp, defaultResearchApp, launchActions, researchApps, sqlTime } from '../db/store.js';
 import { createSearchIndex } from '../search-index.js';
 import { listBizClients } from '../biz.js';
 import { slugify } from '../sources/markdown.js';
@@ -7,7 +7,8 @@ import { planningRoutes } from '../planning/routes.js';
 import { providerLabels, readWithCredentials } from '../accounts.js';
 import { refreshOf, sourceNames } from '../sync.js';
 import { clearedHold } from '../holds.js';
-import { movesToReview, moveToReview } from '../review-on-merge.js';
+import { finishesOnMerge, finishTask, movesToReview, moveToReview } from '../review-on-merge.js';
+import { hasMerged } from '../wrap-up.js';
 import { stateForStatus, writers } from '../writes.js';
 import { apiLevel, minClientLevel } from '../client-level.js';
 import { branchFor, promptWithComment } from '../launch.js';
@@ -186,6 +187,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
         // The thread this one was spawned off (a fork, or a thread an agent started from it): `pm agent` finds those in T3 and reports them for the same task.
         parent_thread_id: text(item.parent_thread_id)?.slice(0, 64) || null
       };
+      // When pm first saw a pull request of the thread merged (kept as it was first seen): the Wrap up list is of merged work.
+      report.merged_at = hasMerged(report) ? sqlTime() : null;
       reports.push(report);
       const was = known.get(taskId).find((thread) => thread.thread_id === report.thread_id);
       before.set(`${report.task_id}:${report.thread_id}`, was ? { ...was } : null);
@@ -196,9 +199,12 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       const task = tasks.get(report.task_id);
       const previous = before.get(`${report.task_id}:${report.thread_id}`);
       await observeAgent(store, { task, previous, report }).catch(() => {});
-      // Its pull request was merged: a project can move the task to In Review at its source. A failure here must not fail the report.
+      // Its pull request was merged: a project can finish the task, or move it to In Review, at its source. A failure here must not fail the report.
       const project = task.project_id ? await store.getProject(task.project_id) : null;
-      if (movesToReview({ task, project, previous, report })) {
+      if (finishesOnMerge({ task, project, previous, report })) {
+        const finished = await finishTask({ task, store, writeAtSource, fetch }).then(() => true, () => false);
+        if (finished) sync(refreshOf(task)).catch(() => {});
+      } else if (movesToReview({ task, project, previous, report })) {
         const moved = await moveToReview({ task, store, writeAtSource, fetch }).catch(() => null);
         if (moved) sync(refreshOf(task)).catch(() => {});
       }

@@ -11,6 +11,7 @@ import NewTaskDialog from '../../components/NewTaskDialog.js';
 import PageHeading from '../../components/PageHeading.js';
 import ReviewRequests from '../../components/ReviewRequests.js';
 import TaskList from '../../components/TaskList.js';
+import WrapUpList from '../../components/WrapUpList.js';
 import { Button } from '../../components/ui/button.js';
 
 export const metadata = { title: 'Needs Me' };
@@ -23,6 +24,7 @@ const notes = {
   mentions: 'Someone @-mentioned you on GitHub, Linear or ClickUp.',
   replies: 'You were waiting on someone, and they have answered.',
   assigned: 'Someone put these on your list.',
+  wrap_up: 'Their pull request merged. Record what shipped and tell the client.',
   woke: 'You snoozed it, and its day has come.',
   follow_up: 'Waiting on someone, and the day to follow up has come.',
   overdue: 'The day it was planned for or due has passed.',
@@ -35,7 +37,7 @@ export default async function AttentionPage({ searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Needs Me" description="What is waiting on you: agents, pull requests, reviews, mentions, replies, new assignments, snoozes that ended, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
+      <PageHeading title="Needs Me" description="What is waiting on you: agents, pull requests, reviews, mentions, replies, new assignments, merged pull requests to wrap up, snoozes that ended, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
         <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
         {data.sections.some((section) => section.key === 'follow_up') ? <Button asChild size="sm" variant="outline"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Sweep follow-ups</Link></Button> : null}
         <NewTaskDialog />
@@ -43,7 +45,7 @@ export default async function AttentionPage({ searchParams }) {
       {data.sections.length ? data.sections.map((section) => (
         <CollapsibleSection key={section.key} id={`attention.${section.key}`} title={section.title} note={`${section.items.length} · ${notes[section.key]}`}
           titleClassName={['agents', 'pull_requests', 'overdue'].includes(section.key) ? 'text-danger' : undefined}>
-          {section.key === 'reviews' ? <ReviewRequests requests={section.items.map((item) => item.request)} /> : section.key === 'mentions' ? <Mentions mentions={section.items.map((item) => item.mention)} /> : (
+          {section.key === 'reviews' ? <ReviewRequests requests={section.items.map((item) => item.request)} /> : section.key === 'mentions' ? <Mentions mentions={section.items.map((item) => item.mention)} /> : section.key === 'wrap_up' ? <WrapUpList items={section.items} /> : (
             <>
               {section.key === 'assigned' ? section.items.map((item) => <AssignedToYou key={item.task.id} task={item.task} />) : null}
               <TaskList tasks={section.items.map((item) => item.task)} links={links} />

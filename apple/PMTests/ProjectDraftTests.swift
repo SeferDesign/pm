@@ -70,6 +70,16 @@ struct ProjectDraftTests {
         #expect(try json(draft.body(creating: false))["review_on_merge"] as? Bool == true)
     }
 
+    @Test func finishingOnMergeIsOffByDefaultAndSentWhenSet() throws {
+        var draft = ProjectDraft(clientId: 7)
+        draft.name = "X"
+        #expect(draft.finishOnMerge == false)
+        #expect(try json(draft.body(creating: false))["finish_on_merge"] as? Bool == false)
+        draft.autoMerge = true
+        draft.finishOnMerge = true
+        #expect(try json(draft.body(creating: false))["finish_on_merge"] as? Bool == true)
+    }
+
     @Test func aProjectFromTheServerBecomesADraftAndBack() throws {
         let data = Data(##"""
         {"id":1,"slug":"meal-plans","name":"Meal Plans","status":"paused","description":"d","repo_path":"/p","repos":["/p","/q"],"client_id":4,"client_slug":"acme","client_name":"Acme",

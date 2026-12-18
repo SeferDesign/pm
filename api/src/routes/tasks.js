@@ -4,7 +4,7 @@ import { providerLabels } from '../accounts.js';
 import { readPullPictures } from '../pull-pictures.js';
 import { commentLimit, commentReaders, commentWriters } from '../comments.js';
 import { postedByAi } from '../research.js';
-import { pullRequestDetails, rerunFailedChecks } from '../pulls.js';
+import { githubPullRequest, pullRequestDetails, rerunFailedChecks } from '../pulls.js';
 import { sqlTime, threadIdOf } from '../db/store.js';
 import { keptStatus } from '../outcome.js';
 import { clearedHold, holdKinds, holdOf } from '../holds.js';
@@ -16,12 +16,6 @@ import { refreshOf, sourceNames } from '../sync.js';
 import { presentRun, statistics } from '../agent-runs.js';
 import { fail, text } from './inputs.js';
 import { staleDaysSetting } from './settings.js';
-
-/** The repository and number in the address of a GitHub pull request, or null for any other address. */
-const githubPullRequest = (url) => {
-  const found = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url);
-  return found ? { repo: found[1], number: Number(found[2]) } : null;
-};
 
 /** Who a task waits on: text up to 255 characters, null (or blank) for nobody; `keep` when it was not given. */
 const holdNote = (value, keep) => {
@@ -182,8 +176,8 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
 
   v1.get('/tasks/:id', async (req, res) => {
     const task = await findTask(req.params.id);
-    // Also the pull requests that name this task, and what the agent last saw of its threads.
-    res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id) });
+    // Also the pull requests that name this task, what the agent last saw of its threads, and how it was wrapped up once its pull request merged.
+    res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), wrap_up: await store.getWrapUp(task.id) });
   });
   // Connects an agent thread that already exists (started in T3 Code, not by pm) to a task: `thread` is its id or its link. pm then follows it as
   // it does the ones it started: `pm agent` reads its state, its pull request and its screenshots, and a notification comes when it needs you.

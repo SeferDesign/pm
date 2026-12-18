@@ -1,0 +1,210 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { CircleAlert, CircleCheck, ExternalLink, GitMerge, PackageCheck, Sparkles } from 'lucide-react';
+import { apiFetch } from '../lib/client-api.js';
+import { linkTarget, mayHavePictures, plural, pullRequestLabel, sourceLabels, timeAgo, today } from '../lib/format.js';
+import { ColorDot } from './RichSelect.js';
+import LazyMarkdown from './LazyMarkdown.js';
+import MarkdownField from './MarkdownField.js';
+import { PictureStrip, TaskPicturesProvider } from './TaskPictures.js';
+import { Button } from './ui/button.js';
+import { Input } from './ui/input.js';
+import { Spinner } from './ui/spinner.js';
+
+const pollEvery = 2000;
+const giveUpAfter = 4 * 60 * 1000;
+const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/** What each step said, in words, once the form was sent. */
+function Result({ task, result }) {
+  const { steps, wrap_up: record, unblocked, still_blocked: stillBlocked } = result;
+  const rows = [
+    steps.done ? { ok: steps.done.ok, text: steps.done.ok ? 'Marked the task done' : `Could not mark the task done: ${steps.done.error}` } : null,
+    { ok: true, text: record.outcome_note ? 'Saved what shipped' : 'Saved the wrap-up (no note)' },
+    steps.client_note ? { ok: steps.client_note.ok, text: steps.client_note.ok ? 'Added the update to the client\'s notes' : `Could not add the update to the client's notes: ${steps.client_note.error}`, href: steps.client_note.ok ? `/notes/${steps.client_note.note_id}` : null } : null
+  ].filter(Boolean);
+  return (
+    <div className="grid max-w-3xl gap-4" role="status" data-testid="wrap-up-result">
+      <ul className="grid gap-2 rounded-lg border border-border bg-card px-4 py-3 text-sm">
+        {rows.map((row) => (
+          <li key={row.text} className="flex items-start gap-2">
+            {row.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" /> : <CircleAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden="true" />}
+            <span className={row.ok ? undefined : 'text-danger'}>{row.text}{row.href ? <> · <Link href={row.href} className="underline underline-offset-4">Open the note</Link></> : null}</span>
+          </li>
+        ))}
+      </ul>
+      {unblocked.length ? (
+        <section className="grid gap-2">
+          <div className="section-heading"><h2>Now unblocked</h2></div>
+          <ul className="task-list">{unblocked.map((item) => <li key={item.id} className="task-row"><Link href={`/tasks/${item.id}`} className="task-title hover:underline">{item.title}</Link></li>)}</ul>
+        </section>
+      ) : null}
+      {stillBlocked.length ? <p className="text-sm text-muted-foreground">{plural(stillBlocked.length, 'task')} still {stillBlocked.length === 1 ? 'waits' : 'wait'} on something else: {stillBlocked.map((item) => item.title).join(', ')}.</p> : null}
+      <div className="flex flex-wrap gap-2">
+        <Button asChild variant="outline" size="sm"><Link href={`/tasks/${task.id}`}>Open the task</Link></Button>
+        <Button asChild size="sm"><Link href="/workflows/wrap-up">Wrap up another</Link></Button>
+      </div>
+    </div>
+  );
+}
+
+function Pull({ pull }) {
+  const details = pull.details;
+  return (
+    <li className="grid gap-2 rounded-lg border border-border bg-card px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <GitMerge className="size-4 shrink-0 text-info" aria-hidden="true" />
+        <a href={pull.url} {...linkTarget(pull.url)} className="task-title hover:underline">{details?.title || pullRequestLabel(pull.url)}</a>
+        <span className="text-muted-foreground">{details ? `${details.repo}#${details.number}` : pullRequestLabel(pull.url)}</span>
+        {pull.merged_at ? <span className="text-muted-foreground">merged {timeAgo(pull.merged_at)}</span> : null}
+        <a href={pull.url} {...linkTarget(pull.url)} className="ml-auto text-muted-foreground hover:text-foreground" aria-label={`Open ${pullRequestLabel(pull.url)} where it lives`}><ExternalLink className="size-4" aria-hidden="true" /></a>
+      </div>
+      {details ? (
+        <p className="text-xs text-muted-foreground">
+          {plural(details.changed_files, 'file')} changed, <span className="text-success">+{details.additions}</span> <span className="text-danger">−{details.deletions}</span>{details.author ? ` · by ${details.author}` : ''}
+          {(details.labels || []).length ? ` · ${details.labels.join(', ')}` : ''}
+        </p>
+      ) : <p className="text-xs text-muted-foreground">{pull.problem ? `pm could not read it from GitHub: ${pull.problem}` : 'pm reads the details of GitHub pull requests only.'}</p>}
+      {details?.body?.trim() ? (
+        <details className="group">
+          <summary className="w-fit cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">Description</summary>
+          <div className="mt-2"><LazyMarkdown>{details.body}</LazyMarkdown></div>
+        </details>
+      ) : null}
+      <PictureStrip from="pull_request" link={pull.url} />
+    </li>
+  );
+}
+
+/**
+ * The Wrap up workflow for one task: what merged, then (each optional) mark the task done, say what shipped (the AI drafts it, you edit),
+ * write a line for the client and add it to the client's notes, and see what finishing it frees. `data` is GET /tasks/:id/wrap-up.
+ */
+export default function WrapUpForm({ data }) {
+  const router = useRouter();
+  const { task, pulls, client } = data;
+  const saved = data.wrap_up?.status === 'done' ? data.wrap_up : null;
+  const canFinish = data.can_finish && task.state !== 'done';
+  const [outcome, setOutcome] = useState(saved?.outcome_note || '');
+  const [editorKey, setEditorKey] = useState(0);
+  const [update, setUpdate] = useState(saved?.client_update || '');
+  const [markDone, setMarkDone] = useState(canFinish);
+  const [addNote, setAddNote] = useState(Boolean(client) && !saved?.client_note_id);
+  const [draft, setDraft] = useState({ phase: 'idle', problem: null });
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(null);
+  const [result, setResult] = useState(null);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+
+  async function askAi() {
+    setDraft({ phase: 'asking', problem: null });
+    try {
+      const asked = await apiFetch(`/tasks/${task.id}/wrap-up/draft`, { method: 'POST', body: {} });
+      const started = Date.now();
+      for (;;) {
+        await sleep(pollEvery);
+        if (!alive.current) return;
+        const answer = await apiFetch(`/tasks/${task.id}/wrap-up/draft/${asked.id}`);
+        if (answer.status === 'done') {
+          if (answer.outcome) { setOutcome(answer.outcome); setEditorKey((key) => key + 1); }
+          if (answer.client_update) setUpdate(answer.client_update);
+          setDraft({ phase: 'idle', problem: answer.outcome || answer.client_update ? null : 'AI had nothing to say about it. Write it by hand.' });
+          return;
+        }
+        if (answer.status === 'failed' || answer.status === 'expired') throw new Error(answer.message || 'AI could not answer');
+        if (Date.now() - started > giveUpAfter) throw new Error('AI has not answered in four minutes. Is pm agent running on your Mac?');
+      }
+    } catch (failure) {
+      if (alive.current) setDraft({ phase: 'idle', problem: failure.message });
+    }
+  }
+
+  async function send(body, { leave = false } = {}) {
+    setBusy(true);
+    setProblem(null);
+    try {
+      const answer = await apiFetch(`/tasks/${task.id}/wrap-up`, { method: 'POST', body: { ...body, today: today() } });
+      if (leave) { router.push('/workflows/wrap-up'); router.refresh(); return; }
+      setResult(answer);
+      router.refresh();
+    } catch (failure) {
+      setProblem(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (result) return <Result task={task} result={result} />;
+  const hasUpdate = Boolean(update.trim());
+  const aiTitle = data.agent_online ? 'AI drafts it from the task and its pull requests, through pm agent' : 'AI runs through pm agent on your Mac, and it is not running';
+
+  return (
+    <form className="grid max-w-3xl gap-6" onSubmit={(event) => { event.preventDefault(); send({ mark_done: markDone && canFinish, outcome_note: outcome, client_update: update, add_to_client_notes: addNote && hasUpdate }); }}>
+      <section className="grid gap-2">
+        <div className="section-heading">
+          <h2 className="flex min-w-0 items-center gap-2"><ColorDot color={task.client_color} /><Link href={`/tasks/${task.id}`} className="truncate hover:underline">{task.title}</Link></h2>
+        </div>
+        <p className="text-sm text-muted-foreground">{[task.client_name, task.project_name, task.state === 'done' ? 'Done' : null].filter(Boolean).join(' · ')}</p>
+        <TaskPicturesProvider task={task} enabled={mayHavePictures(task)}>
+          {pulls.length ? <ul className="grid gap-2">{pulls.map((pull) => <Pull key={pull.url} pull={pull} />)}</ul> : (
+            <p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">pm has no merged pull request for this task. You can still record how it ended.</p>
+          )}
+        </TaskPicturesProvider>
+      </section>
+
+      <section className="grid gap-2">
+        <div className="section-heading"><h2>Finish the task</h2></div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={markDone && canFinish} disabled={!canFinish} onChange={(event) => setMarkDone(event.target.checked)} />
+          Mark the task done{sourceLabels[task.source] ? ` at ${sourceLabels[task.source]}` : ''}
+        </label>
+        <p className="form-help">
+          {task.state === 'done' ? 'It is already done.' : !data.can_finish ? 'pm cannot finish this kind of task at its source.' : data.finish_on_merge ? 'This project finishes a task when its pull request merges, so this is already done unless that failed.' : 'This project does not finish tasks when their pull request merges (Project settings → Mark the task done when the pull request is merged).'}
+        </p>
+      </section>
+
+      <section className="grid gap-2">
+        <div className="section-heading">
+          <h2>What shipped</h2>
+          <Button type="button" variant="outline" size="sm" disabled={!data.agent_online || draft.phase === 'asking'} title={aiTitle} onClick={askAi}>
+            {draft.phase === 'asking' ? <Spinner /> : <Sparkles aria-hidden="true" />}{draft.phase === 'asking' ? 'Drafting…' : 'Draft with AI'}
+          </Button>
+        </div>
+        <MarkdownField key={editorKey} value={outcome} onChange={setOutcome} ariaLabel="What shipped" placeholder="A short note of what shipped and anything left to watch…" minHeight="8rem" />
+        {draft.problem ? <p className="text-sm text-danger" role="alert">{draft.problem}</p> : null}
+      </section>
+
+      <section className="grid gap-2">
+        <div className="section-heading"><h2>Tell the client</h2></div>
+        <label className="grid gap-1 text-sm">
+          <span className="form-label">One line for {client?.name || 'the client'} <span className="font-normal text-muted-foreground">(optional)</span></span>
+          <Input value={update} onChange={(event) => setUpdate(event.target.value)} maxLength={500} placeholder="The new checkout is live" />
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={addNote && hasUpdate && Boolean(client)} disabled={!hasUpdate || !client} onChange={(event) => setAddNote(event.target.checked)} />
+          Add it to {client ? `${client.name}'s notes` : 'the client\'s notes'}
+        </label>
+        <p className="form-help">{client ? 'It goes at the top of the client\'s “Client updates” note, with today\'s date.' : 'This task has no client.'}</p>
+      </section>
+
+      <section className="grid gap-2">
+        <div className="section-heading"><h2>{task.state === 'done' ? 'Unblocked' : 'Unblocked once it is done'}</h2></div>
+        {data.unblocked.length ? (
+          <ul className="task-list">{data.unblocked.map((item) => <li key={item.id} className="task-row"><Link href={`/tasks/${item.id}`} className="task-title hover:underline">{item.title}</Link><span className="task-meta">{item.external_id}</span></li>)}</ul>
+        ) : <p className="text-sm text-muted-foreground">Nothing was waiting on this task. pm reads what blocks a task from Linear only.</p>}
+        {data.still_blocked.length ? <p className="text-sm text-muted-foreground">{plural(data.still_blocked.length, 'more task')} also {data.still_blocked.length === 1 ? 'waits' : 'wait'} on something else: {data.still_blocked.map((item) => item.title).join(', ')}.</p> : null}
+      </section>
+
+      {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" disabled={busy}><PackageCheck aria-hidden="true" />{busy ? 'Saving…' : saved ? 'Save the wrap-up' : 'Wrap up'}</Button>
+        {saved ? null : <Button type="button" variant="ghost" disabled={busy} onClick={() => send({ skip: true }, { leave: true })}>Skip it</Button>}
+        <Button asChild variant="ghost"><Link href="/workflows/wrap-up">Back to the list</Link></Button>
+      </div>
+    </form>
+  );
+}

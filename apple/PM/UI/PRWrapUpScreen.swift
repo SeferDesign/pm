@@ -1,0 +1,374 @@
+import SwiftUI
+
+/// Wrap Up, the same workflow as the web app's: after a task's pull request merges, close the loop on it. The page lists the merged work
+/// that is not wrapped up yet; opening one marks the task done, records what shipped (the AI drafts it, you edit it), writes a line for the
+/// client (and adds it to the client's notes) and says what finishing it frees.
+struct PRWrapUpScreen: View {
+    @Environment(AppRouter.self) private var router
+    /// The task being wrapped up; nil shows the list.
+    @State private var taskID: Int?
+
+    var body: some View {
+        Group {
+            if let taskID {
+                WrapUpFlow(taskID: taskID) { self.taskID = nil }.id(taskID)
+            } else {
+                WrapUpQueueView { taskID = $0 }
+            }
+        }
+        // Wrap up… in a task's menu, Needs Me or the launcher names the task to open on.
+        .onAppear(perform: take)
+        .onChange(of: router.wrapUpTaskID) { take() }
+    }
+
+    private func take() {
+        guard let id = router.wrapUpTaskID else { return }
+        taskID = id
+        router.wrapUpTaskID = nil
+    }
+}
+
+/// A task whose pull request merged: its title, where it belongs, when it merged, and the button that starts the workflow. Needs Me's section
+/// and the page's list both draw it.
+struct WrapUpRow: View {
+    var item: WrapUpItem
+    var open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(alignment: .top, spacing: 10) {
+                Lucide("git-merge", size: 14).foregroundStyle(Theme.accent).padding(.top, 2)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.task.title).font(Theme.body).foregroundStyle(Theme.primary).multilineTextAlignment(.leading)
+                    HStack(spacing: 6) {
+                        Chip(item.mergedText, icon: "git-merge", tint: Theme.accent).fixedSize()
+                        if item.task.isDone { Chip("Done", icon: "circle-check", tint: Theme.success).fixedSize() }
+                    }
+                    let place = [item.task.clientName, item.task.projectName].compactMap { $0 }.joined(separator: " · ")
+                    if !place.isEmpty { Text(place).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+                }
+                Spacer(minLength: 8)
+                Label("Wrap up", icon: "package-check").labelStyle(.titleAndIcon).font(Theme.small.weight(.medium)).foregroundStyle(Theme.primary)
+                    .padding(.horizontal, 10).frame(height: 26)
+                    .background(Theme.hover, in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1))
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Wrap up \(item.task.title), \(item.mergedText.lowercased())")
+    }
+}
+
+/// The merged work waiting to be wrapped up, newest first.
+private struct WrapUpQueueView: View {
+    var open: (Int) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PageTitle("Wrap Up", subtitle: "Tasks whose pull request merged in the last 30 days and that you have not wrapped up. Choose one.")
+            Hairline()
+            Loaded(load: { session in try await session.get("/wrap-ups") as WrapUpQueue }) { queue, _ in
+                ScrollView {
+                    if queue.items.isEmpty {
+                        EmptyNote(text: "Nothing to wrap up. A task shows here once its pull request merges. To wrap up any other task, use Wrap up… in its menu.")
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(queue.items) { item in
+                                WrapUpRow(item: item) { open(item.id) }
+                                Hairline()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One task's wrap-up: what merged, then each step you want, then what it freed.
+private struct WrapUpFlow: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+    var taskID: Int
+    var back: () -> Void
+
+    @State private var details: WrapUpDetails?
+    @State private var loadFailure: String?
+    @State private var pictures = TaskPicturesLoader()
+    @State private var outcome = ""
+    @State private var update = ""
+    @State private var markDone = false
+    @State private var addNote = false
+    @State private var drafting = false
+    @State private var draftProblem: String?
+    @State private var draftTask: Task<Void, Never>?
+    @State private var saving = false
+    @State private var error: String?
+    @State private var result: WrapUpResult?
+
+    private var hasUpdate: Bool { !update.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PageTitle(title: "Wrap Up", subtitle: "Finish the task, record what shipped, tell the client and see what it frees.") {
+                Button(action: back) { Label("All merged work", icon: "chevron-left") }.buttonStyle(.quiet)
+            }
+            Hairline()
+            if let result, let details {
+                ResultView(task: details.task, result: result, back: back)
+            } else if let details {
+                form(details)
+            } else if let loadFailure {
+                EmptyNote(text: loadFailure)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task { await load() }
+        .task { await pictures.load(taskID, session: session) }
+        .onDisappear { draftTask?.cancel() }
+    }
+
+    // MARK: The form
+
+    private func form(_ details: WrapUpDetails) -> some View {
+        let task = details.task
+        let canFinish = details.canFinish && !task.isDone
+        return Form {
+            Section {
+                VStack(alignment: .leading, spacing: 4) {
+                    Button { router.openTask(task.id) } label: { Text(task.title).font(Theme.heading).foregroundStyle(Theme.primary).multilineTextAlignment(.leading) }.buttonStyle(.plain)
+                    Text([task.clientName, task.projectName, task.isDone ? "Done" : nil].compactMap { $0 }.joined(separator: " · ")).font(Theme.small).foregroundStyle(Theme.secondary)
+                }
+                if details.pulls.isEmpty {
+                    Text("pm has no merged pull request for this task. You can still record how it ended.").font(Theme.small).foregroundStyle(Theme.secondary)
+                }
+                ForEach(details.pulls) { pull in PullView(pull: pull, pictures: pictures) }
+                if let note = TaskPicturesNote.text(pictures) { Text(note).font(Theme.small).foregroundStyle(Theme.secondary) }
+            } header: { Text("Merged") }
+
+            Section {
+                Toggle("Mark the task done\(task.isDone ? "" : " at \(task.sourceName)")", isOn: Binding(get: { markDone && canFinish }, set: { markDone = $0 })).disabled(!canFinish)
+            } header: { Text("Finish the task") } footer: {
+                Text(finishNote(details))
+            }
+
+            Section {
+                TextField("A short note of what shipped and anything left to watch…", text: $outcome, axis: .vertical).lineLimit(4...14)
+                    .accessibilityLabel("What shipped")
+                if let draftProblem { Text(draftProblem).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
+                Button { draft() } label: { Label(drafting ? "Drafting…" : "Draft with AI", icon: "sparkles") }
+                    .buttonStyle(.quiet).disabled(drafting || !details.agentOnline)
+                    .help(details.agentOnline ? "AI drafts it from the task and its pull requests, through pm agent" : "AI runs through pm agent on your Mac, and it is not running")
+            } header: { Text("What shipped") } footer: {
+                if !details.agentOnline { Text("AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`, or write it by hand.") }
+            }
+
+            Section {
+                TextField("The new checkout is live", text: $update, axis: .vertical).lineLimit(1...3)
+                    .accessibilityLabel("One line for \(details.client?.name ?? "the client")")
+                Toggle("Add it to \(details.client.map { "\($0.name)'s notes" } ?? "the client's notes")", isOn: Binding(get: { addNote && hasUpdate && details.client != nil }, set: { addNote = $0 }))
+                    .disabled(!hasUpdate || details.client == nil)
+            } header: { Text("Tell the client") } footer: {
+                Text(details.client == nil ? "This task has no client." : "One line for \(details.client?.name ?? "the client"), optional. It goes at the top of the client's “Client updates” note, with today's date.")
+            }
+
+            Section {
+                if details.unblocked.isEmpty {
+                    Text("Nothing was waiting on this task. pm reads what blocks a task from Linear only.").font(Theme.small).foregroundStyle(Theme.secondary)
+                }
+                ForEach(details.unblocked) { item in
+                    Button { router.openTask(item.id) } label: { Label(item.title, icon: "circle-dot") }.buttonStyle(.plain)
+                }
+                if !details.stillBlocked.isEmpty {
+                    Text("\(details.stillBlocked.count) more also \(details.stillBlocked.count == 1 ? "waits" : "wait") on something else: \(details.stillBlocked.map(\.title).joined(separator: ", ")).").font(Theme.small).foregroundStyle(Theme.secondary)
+                }
+            } header: { Text(task.isDone ? "Unblocked" : "Unblocked once it is done") }
+
+            Section {
+                if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
+                HStack(spacing: 8) {
+                    Button(saving ? "Saving…" : details.saved != nil ? "Save the wrap-up" : "Wrap up") { Task { await send(details) } }
+                        .buttonStyle(.prominent).disabled(saving).keyboardShortcut(.defaultAction)
+                    if details.saved == nil {
+                        Button("Skip it") { Task { await skip() } }.buttonStyle(.quiet).disabled(saving)
+                    }
+                }
+            }
+        }
+        .pageForm()
+    }
+
+    private func finishNote(_ details: WrapUpDetails) -> String {
+        if details.task.isDone { return "It is already done." }
+        if !details.canFinish { return "pm cannot finish this kind of task at its source." }
+        if details.finishOnMerge { return "This project finishes a task when its pull request merges, so this is already done unless that failed." }
+        return "This project does not finish tasks when their pull request merges (Project settings → Mark the task done when merged)."
+    }
+
+    // MARK: Doing it
+
+    private func load() async {
+        do {
+            let found = try await session.get("/tasks/\(taskID)/wrap-up") as WrapUpDetails
+            outcome = found.saved?.outcomeNote ?? ""
+            update = found.saved?.clientUpdate ?? ""
+            markDone = found.canFinish && !found.task.isDone
+            addNote = found.client != nil && found.saved?.clientNoteId == nil
+            details = found
+        } catch {
+            loadFailure = error.localizedDescription
+        }
+    }
+
+    /// Asks the AI (through pm agent) and waits for its answer, up to four minutes.
+    private func draft() {
+        drafting = true
+        draftProblem = nil
+        draftTask = Task {
+            defer { drafting = false }
+            do {
+                let started: WrapUpDraftStart = try await session.client().send("POST", "/tasks/\(taskID)/wrap-up/draft", body: [String: String]())
+                let began = Date()
+                while !Task.isCancelled {
+                    try await Task.sleep(for: .seconds(2))
+                    let answer = try await session.get("/tasks/\(taskID)/wrap-up/draft/\(started.id)") as WrapUpDraft
+                    switch answer.status {
+                    case "done":
+                        if let text = answer.outcome, !text.isEmpty { outcome = text }
+                        if let line = answer.clientUpdate, !line.isEmpty { update = line }
+                        if (answer.outcome ?? "").isEmpty && (answer.clientUpdate ?? "").isEmpty { draftProblem = "AI had nothing to say about it. Write it by hand." }
+                        return
+                    case "failed", "expired":
+                        draftProblem = answer.message ?? "AI could not answer"
+                        return
+                    default:
+                        if Date().timeIntervalSince(began) > 240 { draftProblem = "AI has not answered in four minutes. Is pm agent running on your Mac?"; return }
+                    }
+                }
+            } catch is CancellationError {
+            } catch {
+                draftProblem = error.localizedDescription
+            }
+        }
+    }
+
+    private func send(_ details: WrapUpDetails) async {
+        let canFinish = details.canFinish && !details.task.isDone
+        await post(WrapUpBody(markDone: markDone && canFinish, outcomeNote: outcome, clientUpdate: update,
+                              addToClientNotes: addNote && hasUpdate && details.client != nil, today: Day.today())) { result = $0 }
+    }
+
+    private func skip() async {
+        await post(WrapUpBody(today: Day.today(), skip: true)) { _ in back() }
+    }
+
+    private func post(_ body: WrapUpBody, then: (WrapUpResult) -> Void) async {
+        saving = true
+        error = nil
+        defer { saving = false }
+        do {
+            let answer: WrapUpResult = try await session.client().send("POST", "/tasks/\(taskID)/wrap-up", body: body)
+            session.didChangeData()
+            await session.loadOverview()
+            then(answer)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// A merged pull request: its title and where it is, how big it was, its description and its screenshots.
+private struct PullView: View {
+    var pull: WrapUpPull
+    var pictures: TaskPicturesLoader
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Lucide("git-merge", size: 13).foregroundStyle(Theme.accent)
+                Button { if let url = URL(string: pull.url) { Platform.open(url) } } label: {
+                    Text(pull.details?.title ?? pull.label).font(Theme.body.weight(.medium)).foregroundStyle(Theme.primary).multilineTextAlignment(.leading)
+                }.buttonStyle(.plain)
+                Spacer(minLength: 4)
+                Lucide("external-link", size: 11).foregroundStyle(Theme.tertiary)
+            }
+            if let details = pull.details {
+                Text(([pull.label, pull.mergedAt.flatMap(ISO8601DateFormatter.moment).map { "merged \($0.formatted(.relative(presentation: .named, unitsStyle: .wide)))" },
+                       "\(details.changedFiles) \(details.changedFiles == 1 ? "file" : "files") changed, +\(details.additions) −\(details.deletions)",
+                       details.author.map { "by \($0)" }, (details.labels ?? []).isEmpty ? nil : details.labels?.joined(separator: ", ")]).compactMap { $0 }.joined(separator: " · "))
+                    .font(Theme.small).foregroundStyle(Theme.secondary)
+                if let body = details.body, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    DisclosureGroup("Description") { MarkdownView(source: body).padding(.top, 4) }.font(Theme.small)
+                }
+            } else {
+                Text(pull.problem.map { "pm could not read it from GitHub: \($0)" } ?? "pm reads the details of GitHub pull requests only.").font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+            TaskPictureStrip(loader: pictures, from: "pull_request", link: pull.url)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// What each step said once it was sent, and what is now unblocked.
+private struct ResultView: View {
+    @Environment(AppRouter.self) private var router
+    var task: PMTask
+    var result: WrapUpResult
+    var back: () -> Void
+
+    private struct Row: Identifiable {
+        var id: String
+        var ok: Bool
+        var text: String
+        var note: Int?
+    }
+
+    private var rows: [Row] {
+        var list: [Row] = []
+        if let done = result.steps.done {
+            list.append(Row(id: "done", ok: done.ok, text: done.ok ? "Marked the task done" : "Could not mark the task done: \(done.error ?? "")", note: nil))
+        }
+        list.append(Row(id: "saved", ok: true, text: (result.wrapUp?.outcomeNote ?? "").isEmpty ? "Saved the wrap-up (no note)" : "Saved what shipped", note: nil))
+        if let note = result.steps.clientNote {
+            list.append(Row(id: "client", ok: note.ok, text: note.ok ? "Added the update to the client's notes" : "Could not add the update to the client's notes: \(note.error ?? "")", note: note.ok ? note.noteId : nil))
+        }
+        return list
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(rows) { row in
+                        HStack(alignment: .top, spacing: 8) {
+                            Lucide(row.ok ? "circle-check" : "circle-alert", size: 14).foregroundStyle(row.ok ? Theme.success : Theme.danger).padding(.top, 2)
+                            Text(row.text).font(Theme.body).foregroundStyle(row.ok ? Theme.primary : Theme.danger).textSelection(.enabled)
+                            if let note = row.note { Button("Open the note") { router.open(.note(note)) }.buttonStyle(.quiet) }
+                        }
+                    }
+                }
+                .padding(14)
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
+                if !result.unblocked.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Now unblocked").font(Theme.heading).foregroundStyle(Theme.primary)
+                        ForEach(result.unblocked) { item in
+                            Button { router.openTask(item.id) } label: { Label(item.title, icon: "circle-dot") }.buttonStyle(.plain)
+                        }
+                    }
+                }
+                if !result.stillBlocked.isEmpty {
+                    Text("\(result.stillBlocked.count) still \(result.stillBlocked.count == 1 ? "waits" : "wait") on something else: \(result.stillBlocked.map(\.title).joined(separator: ", ")).").font(Theme.small).foregroundStyle(Theme.secondary)
+                }
+                HStack(spacing: 8) {
+                    Button { router.openTask(task.id) } label: { Label("Open the task", icon: "panel-right") }.buttonStyle(.quiet)
+                    Button("Wrap up another", action: back).buttonStyle(.prominent)
+                }
+            }
+            .padding(20)
+        }
+    }
+}

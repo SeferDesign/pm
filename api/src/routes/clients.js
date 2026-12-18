@@ -1,4 +1,4 @@
-import { createInLinear, createProjectInLinear, managements, onboardingKinds } from '../onboarding.js';
+import { createInLinear, linearProjectInInitiative, managements, onboardingKinds } from '../onboarding.js';
 import { listLinearInitiatives } from '../directory.js';
 import { readWithCredentials } from '../accounts.js';
 import { dayOf } from '../planning/time.js';
@@ -77,13 +77,6 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
     }
     res.json(await store.updateClient(client.id, input));
   });
-  /** Picks the connected Linear accounts to try, all of them or the one asked for (`linear_account`). */
-  async function linearCandidates(body, only = null) {
-    const wanted = body.linear_account ?? body.linear_account_id;
-    const account = wanted !== undefined && wanted !== null && wanted !== '' ? await store.findAccount('linear', wanted) || fail(400, `No connected Linear account ${wanted}`) : null;
-    const candidates = (await credentialsNow()).linear.filter((credential) => (!account || credential.accountId === account.id) && (only === null || credential.accountId === only));
-    return { account, candidates };
-  }
   /**
    * Checks a request to make a GitHub repository, before anything is made: the name, and that an account is connected to make it
    * with (`account`, an id or login, picks one; otherwise each connected account is tried). Returns what makeRepo needs.
@@ -98,13 +91,7 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
     const teamKey = text(body.linear_team) || fail(400, 'Choose the Linear team the project belongs to');
     const repoPlan = body.new_github_repo ? await prepareRepo(body.new_github_repo, { fallbackName: projectFields.slug }) : null;
     // The initiative lives in one account: make the project there, not in another one the team key might also fit.
-    const credentials = await credentialsNow();
-    if (!credentials.linear.length) fail(409, 'Connect a Linear account under Accounts first: the project is made in Linear');
-    const known = (await listLinearInitiatives(credentials.linear, { fetch }).catch(() => ({ initiatives: [] }))).initiatives.find((item) => item.id === initiative.id);
-    const { candidates } = await linearCandidates(body, known?.account_id ?? null);
-    if (!candidates.length) fail(409, known ? `Connect the Linear account that has ${initiative.name || 'the initiative'} again under Accounts` : `Linear does not show the initiative ${initiative.name || initiative.id}: has it been deleted, or is its account disconnected?`);
-    const linear = await readWithCredentials(candidates, async (token, credential) => ({ ...await createProjectInLinear({ initiativeId: initiative.id, projectName, teamKey }, { token, fetch }), accountId: credential.accountId }),
-      { what: 'Linear' }).catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
+    const linear = await linearProjectInInitiative({ initiative, projectName, teamKey, account: body.linear_account ?? body.linear_account_id }, { credentialsNow, fetch, store });
     const linearMade = `the Linear project ${linear.project.url || linear.project.name} was made`;
     const repo = repoPlan ? await makeRepo(repoPlan).catch((error) => fail(error.status, `${error.message} (${linearMade}; run this again to use it)`)) : null;
     let project;

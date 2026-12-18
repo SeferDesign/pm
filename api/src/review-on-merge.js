@@ -5,13 +5,34 @@
 // Only where the source has a status for it (Linear's "In Review", a ClickUp list's review status, a Jira transition): where it has
 // none, nothing changes, since a mark only in pm would say nothing the pull request does not already.
 import { stateForStatus, writers } from './writes.js';
+import { keptStatus } from './outcome.js';
+import { clearedHold } from './holds.js';
 
+//
+// A project can instead finish the task when its pull request merges (`finish_on_merge`, off unless turned on): the same moment and the
+// same tasks, but it is marked done at its source. That only finishes the task; the outcome and the note to the client are written in the
+// Wrap up workflow, where the task stays listed. A project with both on finishes the task.
 const merged = (state) => String(state || '').toLowerCase() === 'merged';
 
-/** Whether a thread's report is the first to say its pull request was merged, for a task this project moves to In Review. */
+/** Whether a thread's report is the first to say its pull request was merged, for a task that merges when done and whose source can be written to. */
+const firstMerge = ({ task, previous, report }) => Boolean(task?.auto_merge && task.kind !== 'pr' && task.state !== 'done'
+  && merged(report?.pr_state) && !merged(previous?.pr_state) && writers[task.source]);
+
+/** Whether a thread's report is the first to say its pull request was merged, for a task this project moves to In Review (not one it finishes). */
 export function movesToReview({ task, project, previous, report }) {
-  return Boolean(project?.review_on_merge && task?.auto_merge && task.kind !== 'pr' && task.state !== 'done'
-    && merged(report?.pr_state) && !merged(previous?.pr_state) && writers[task.source]);
+  return Boolean(project?.review_on_merge && !project.finish_on_merge && firstMerge({ task, previous, report }));
+}
+
+/** Whether a thread's report is the first to say its pull request was merged, for a task this project finishes. */
+export function finishesOnMerge({ task, project, previous, report }) {
+  return Boolean(project?.finish_on_merge && firstMerge({ task, previous, report }));
+}
+
+/** Marks the task done at its source, as the status menu does (the same change as `PATCH /tasks/:id` with `status: done`). Resolves to the source's message. */
+export async function finishTask({ task, store, writeAtSource, fetch }) {
+  const result = await writeAtSource(task, (token, credential) => writers[task.source](task, 'done', { token, credential, fetch }));
+  await store.updateTask(task.id, { status: keptStatus('done', result.status), state: stateForStatus.done, ...clearedHold });
+  return result.message;
 }
 
 /**

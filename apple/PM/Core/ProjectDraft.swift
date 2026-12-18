@@ -81,6 +81,8 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var autoMerge = false
     /// Move the task to In Review once its pull request is merged (off unless turned on; only for a project that merges when done).
     var reviewOnMerge = false
+    /// Mark the task done once its pull request is merged (off unless turned on; only for a project that merges when done). It takes the place of In Review.
+    var finishOnMerge = false
     var assignedOnly = true
     var agentProvider = ""
     var agentModel = ""
@@ -115,6 +117,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         pullRequest = project.autoPr == nil ? .client : project.autoPr == true ? .yes : .no
         autoMerge = project.autoMerge ?? false
         reviewOnMerge = project.reviewOnMerge ?? false
+        finishOnMerge = project.finishOnMerge ?? false
         assignedOnly = project.assignedOnly ?? true
         agentProvider = project.agentProvider ?? ""
         agentModel = project.agentModel ?? ""
@@ -195,6 +198,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "auto_pr": pullRequest == .client ? .null : .bool(pullRequest == .yes),
             "auto_merge": .bool(autoMerge),
             "review_on_merge": .bool(reviewOnMerge),
+            "finish_on_merge": .bool(finishOnMerge),
             "assigned_only": .bool(assignedOnly),
             "agent_provider": text(agentProvider),
             "agent_model": text(agentModel),

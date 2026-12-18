@@ -241,6 +241,47 @@ struct ModelTests {
         #expect(bare["estimate_minutes"] == nil)
     }
 
+    @Test func aScopeProposalDecodesAndBecomesDraftsGroupedUnderTheirMilestones() throws {
+        let json = """
+        {"id": 7, "status": "done", "proposal": {
+          "project": {"name": "Website", "description": "A new site", "target_date": "2030-03-01"},
+          "milestones": [{"name": "Launch", "date": "2030-03-01"}, {"name": "Design", "date": "2030-02-01"}],
+          "tasks": [
+            {"title": "Wireframes", "body": "Pages", "estimate_minutes": 120, "due_date": "2030-01-20", "milestone": "Design"},
+            {"title": "Go live", "body": "", "estimate_minutes": 45, "due_date": null, "milestone": "Launch"},
+            {"title": "Loose end", "body": "", "estimate_minutes": null, "due_date": null, "milestone": null}]}}
+        """
+        let answer = try decoder.decode(ScopeAnswer.self, from: Data(json.utf8))
+        #expect(answer.isFinished)
+        var drafts = ScopeDrafts(try #require(answer.proposal))
+        #expect(drafts.name == "Website" && drafts.hasTarget)
+        #expect(drafts.keptMilestones.map(\.name) == ["Design", "Launch"])
+        #expect(drafts.groups.map { $0.milestone?.name } == ["Design", "Launch", nil])
+        #expect(drafts.summary == "3 tasks · \(Clock.duration(165)) estimated")
+        // Unticking a milestone moves its tasks under none; unticking a task leaves it out.
+        drafts.milestones[0].include = false
+        drafts.tasks[2].include = false
+        #expect(drafts.groups.map { $0.milestone?.name } == ["Design", nil])
+        #expect(drafts.keptTasks.count == 2)
+        #expect(try decoder.decode(ScopeAnswer.self, from: Data(#"{"id": 8, "status": "running"}"#.utf8)).isFinished == false)
+    }
+
+    @Test func scopingSendsSnakeCaseAndOnlyWhatItWasGiven() throws {
+        let snake = JSONEncoder()
+        snake.keyEncodingStrategy = .convertToSnakeCase
+        func sent<T: Encodable>(_ value: T) throws -> [String: Any] { try #require(JSONSerialization.jsonObject(with: snake.encode(value)) as? [String: Any]) }
+        let ask = try sent(ScopeAskBody(text: nil, noteId: 4, client: "acme", project: nil))
+        #expect(ask["note_id"] as? Int == 4 && ask["client"] as? String == "acme" && ask["text"] == nil && ask["project"] == nil)
+        let body = ScopeProjectBody(client: "acme", project: nil,
+                                    new: .init(name: "Site", description: nil, targetDate: "2030-03-01", place: .init(kind: "same_as", project: 9)),
+                                    milestones: [.init(name: "Launch", date: "2030-03-01")])
+        let made = try sent(body)
+        let new = try #require(made["new"] as? [String: Any])
+        #expect(new["target_date"] as? String == "2030-03-01" && new["description"] == nil)
+        #expect((new["place"] as? [String: Any])?["kind"] as? String == "same_as")
+        #expect((made["milestones"] as? [[String: Any]])?.first?["name"] as? String == "Launch")
+    }
+
     @Test func aSnoozeSendsItsDayOrNullAndSaysUntilWhen() throws {
         func json(_ body: [String: JSONValue]) throws -> [String: Any] { try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]) }
         #expect(try json(AppSession.changeBody(snooze: .some("2026-12-20"))) as NSDictionary == ["snooze": "2026-12-20"] as NSDictionary)

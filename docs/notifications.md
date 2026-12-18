@@ -17,6 +17,8 @@ web app, the `pm` command and the Apple apps all show the same list; each person
 | `retainer` | A client's retainer (hours a week, month or quarter, read from the time logged in Biz; see [retainers](accounts.md#retainers-and-the-time-logged-in-biz)) is **heading for an overrun** (over already, or ahead of pace and heading for more than 10% over, once a quarter of the period is gone) or **for under-use** (behind pace and heading for more than 20% short, once half of it is gone). Once per client, period and kind; pm reads Biz about every half hour. A client on track is never told about. On by default once a channel is chosen. |
 | `source` | A source failed three syncs in a row (an expired token, say), or a connected account needs connecting again. Once per streak. |
 
+A pull request merging is not a notification: the task is listed on Needs Me under **Merged, to wrap up** (see [workflows](workflows.md#wrap-up)).
+
 The first time pm looks for a kind of notification, what is already there (the tasks that are already overdue, the review
 requests already waiting) is kept without announcing it, and more than five new at once are recorded quietly with one
 notification that sums them up. A project's first read is never "new".

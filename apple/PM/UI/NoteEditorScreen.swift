@@ -218,6 +218,8 @@ struct NoteEditorScreen: View {
                     .buttonStyle(.quiet)
                     .disabled(asking || preview || (selection.isBlank && paneSelection.isBlank && text.isBlank))
                     .help("Ask AI to turn the highlighted text into tasks, or the whole note when nothing is highlighted")
+                    Button { router.openScope(note: id) } label: { Label("Scope a project", icon: "ruler") }.buttonStyle(.quiet)
+                        .help("Have AI propose a project, with tasks and milestones, from this note")
                     Button { router.path.append(.followUp(id)) } label: { Label("Follow up", icon: "list-checks") }
                         .buttonStyle(note.followUp == "pending" ? .prominent : .quiet)
                         .help("Go through this meeting's action items and draft a recap")

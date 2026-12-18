@@ -16,13 +16,30 @@ struct ReleaseStatusTests {
         #expect(BuildStatus.of(running: "2027.01.001", latest: release("2026.12.092")) == .current)
     }
 
-    @Test func aDevelopmentBuildOrAServerThatDoesNotSayHasNothingToCompare() {
-        #expect(BuildStatus.of(running: "dev", latest: release("2026.12.092")) == .unknown)
-        #expect(BuildStatus.of(running: "dev-1a2b3c4", latest: release("2026.12.092")) == .unknown)
+    @Test func aDevelopmentBuildIsItsOwnKindAndCanInstallTheNewestRelease() {
+        #expect(BuildStatus.of(running: "dev", latest: release("2026.12.092")) == .development(release("2026.12.092")))
+        #expect(BuildStatus.of(running: "dev-1a2b3c4", latest: release("2026.12.092")) == .development(release("2026.12.092")))
+        #expect(BuildStatus.of(running: "dev-1a2b3c4", latest: nil) == .development(nil))
+        #expect(BuildStatus.of(running: "dev-1a2b3c4", latest: release("v2")) == .development(nil))
+        let dev = BuildStatus.development(release("2026.12.092"))
+        #expect(dev.installable == release("2026.12.092") && dev.isDevelopment)
+        // Not "out of date": that is for a release that is behind.
+        #expect(dev.latest == nil)
+        #expect(BuildStatus.behind(release("2026.12.092")).installable == release("2026.12.092") && !BuildStatus.behind(release("2026.12.092")).isDevelopment)
+    }
+
+    @Test func aServerThatDoesNotSayHasNothingToCompare() {
         #expect(BuildStatus.of(running: "2026.12.090", latest: nil) == .unknown)
         #expect(BuildStatus.of(running: "2026.12.090", latest: release("v2")) == .unknown)
         #expect(BuildStatus.of(running: "2026.12.090.1", latest: release("2026.12.092")) == .unknown)
         #expect(BuildStatus.unknown.latest == nil && BuildStatus.current.latest == nil)
+        #expect(BuildStatus.unknown.installable == nil && BuildStatus.current.installable == nil)
+    }
+
+    @Test func theSidebarNamesTheKindOfBuild() {
+        #expect(BuildStatus.label("2026.12.092") == "Release 2026.12.092")
+        #expect(BuildStatus.label("dev-1a2b3c4") == "Dev build 1a2b3c4")
+        #expect(BuildStatus.label("dev") == "Dev build")
     }
 
     @Test func thePulseCarriesTheNewestReleaseAndOnlyAHttpsLinkOpens() throws {

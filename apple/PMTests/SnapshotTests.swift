@@ -212,10 +212,10 @@ struct SnapshotTests {
     /// The bottom of the sidebar (and of More on the iPhone) when this build is behind the newest release.
     @MainActor @Test func drawsTheUpdateAvailableLine() {
         let release = LatestRelease(version: "2026.12.092", url: "https://github.com/example/pm/releases/tag/2026.12.092", publishedAt: nil)
-        func footer(width: CGFloat) -> some View {
+        func footer<Line: View>(width: CGFloat, @ViewBuilder line: () -> Line) -> some View {
             VStack(alignment: .leading, spacing: 0) {
                 SyncStatusButton().padding(.horizontal, 8)
-                UpdateAvailableLine(release: release, fromRepo: true) {}.padding(.horizontal, 8)
+                line().padding(.horizontal, 8)
                 HStack(spacing: 6) {
                     Circle().fill(Theme.success).frame(width: 7, height: 7)
                     Text("pm agent online").font(Theme.tiny).foregroundStyle(Theme.secondary)
@@ -226,8 +226,12 @@ struct SnapshotTests {
             .frame(width: width).background(Theme.sidebar)
         }
         for dark in [false, true] {
-            render(footer(width: 240), name: "update-available-sidebar", dark: dark, size: CGSize(width: 240, height: 90))
-            render(footer(width: 390), name: "update-available-phone", dark: dark, size: CGSize(width: 390, height: 90))
+            render(footer(width: 240) { UpdateAvailableLine(release: release, fromRepo: true) {} }, name: "update-available-sidebar", dark: dark, size: CGSize(width: 240, height: 90))
+            render(footer(width: 390) { UpdateAvailableLine(release: release, fromRepo: true) {} }, name: "update-available-phone", dark: dark, size: CGSize(width: 390, height: 90))
+            // A development build, which offers the newest release, and the label a build with nothing to install gets.
+            render(footer(width: 240) { DevelopmentBuildLine(release: release, fromRepo: true) {} }, name: "dev-build-sidebar", dark: dark, size: CGSize(width: 240, height: 90))
+            render(footer(width: 390) { DevelopmentBuildLine(release: release, fromRepo: true) {} }, name: "dev-build-phone", dark: dark, size: CGSize(width: 390, height: 90))
+            render(footer(width: 240) { BuildLabelLine() }, name: "build-label-sidebar", dark: dark, size: CGSize(width: 240, height: 90))
         }
     }
 
@@ -265,6 +269,24 @@ struct SnapshotTests {
 
     #if os(macOS)
     /// A proposed plan as it is on the Mac: the header's buttons (each with its icon), the hints, and the calendar with its blocks' edge grips.
+    /// Scope a Project, at the review: the new project's card, the milestones, and the tasks under them with their estimates and dates.
+    @MainActor @Test func drawsTheScopeReview() async throws {
+        let json = #"""
+        {"project":{"name":"Marketing site","description":"A new site for Initech, with the pricing pages and a blog.","target_date":"2030-03-29"},
+         "milestones":[{"name":"Design signed off","date":"2030-02-14"},{"name":"Launch","date":"2030-03-29"}],
+         "tasks":[{"title":"Wireframe the home and pricing pages","body":"Three layouts for **home**, and one for pricing.","estimate_minutes":120,"due_date":"2030-02-07","milestone":"Design signed off"},
+                  {"title":"Collect brand assets from Initech","body":"Logo files, fonts and photos.","estimate_minutes":45,"due_date":"2030-02-01","milestone":"Design signed off"},
+                  {"title":"Build the blog templates","body":"","estimate_minutes":240,"due_date":"2030-03-15","milestone":"Launch"},
+                  {"title":"Point the domain at the new site","body":"","estimate_minutes":15,"due_date":null,"milestone":null}]}
+        """#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let drafts = ScopeDrafts(try decoder.decode(ScopeAnswer.Proposal.self, from: Data(json.utf8)))
+        for dark in [true, false] {
+            await renderInWindow(ScopeProjectScreen(preview: drafts), name: "scope-review", dark: dark, size: CGSize(width: 900, height: 1500))
+        }
+    }
+
     @MainActor @Test func drawsAProposedPlan() async throws {
         let json = #"""
         {"id":3,"kind":"day","by":"task","start_date":"2026-12-14","end_date":"2026-12-14","status":"proposed","source":"rules","summary":"3 blocks, 3h of work.","note":null,"revision":1,
@@ -595,6 +617,26 @@ struct SnapshotTests {
     }
 
     /// A wide row with many chips keeps them on one line while the title has room, and moves the waiting mark and the agent under it when not.
+    /// Merged work waiting to be wrapped up, as Needs Me and the Wrap Up page list it, wide and narrow.
+    @MainActor @Test func drawsTheWrapUpRows() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        func item(_ id: Int, _ title: String, state: String, hoursAgo: Double) throws -> WrapUpItem {
+            let merged = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-hoursAgo * 3600))
+            let json = ##"{"task":{"id":\##(id),"title":"\##(title)","source":"github","state":"\##(state)","focus":false,"client_name":"Acme Co","client_color":"#2f7dd1","project_name":"Online Shop"},"merged_at":"\##(merged)"}"##
+            return try decoder.decode(WrapUpItem.self, from: Data(json.utf8))
+        }
+        let items = [try item(1, "Rebuild the checkout page", state: "active", hoursAgo: 2), try item(2, "Faster product search with filters for every category in the catalogue", state: "done", hoursAgo: 30)]
+        for dark in [true, false] {
+            for width in [760, 390] {
+                render(VStack(spacing: 0) {
+                    GroupHeader(title: "Merged, to wrap up", count: items.count, icon: "git-merge")
+                    ForEach(items) { WrapUpRow(item: $0) {}; Hairline() }
+                }, name: "wrap-up-rows-\(width)", dark: dark, size: CGSize(width: CGFloat(width), height: 220))
+            }
+        }
+    }
+
     @MainActor @Test func drawsCrowdedTaskRows() throws {
         func task(_ id: Int, _ title: String, _ json: String) throws -> PMTask {
             let decoder = JSONDecoder()

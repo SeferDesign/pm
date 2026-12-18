@@ -9,8 +9,9 @@ import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
 import { NewRepoSection, useNewRepo } from './NewGithubRepo.js';
 import { Input } from './ui/input.js';
+import { Ruler } from 'lucide-react';
 
-const teamKey = (team) => `${team.account_id ?? ''}:${team.id}`;
+export const teamKey = (team) => `${team.account_id ?? ''}:${team.id}`;
 
 const kinds = [
   { value: 'client', title: 'A client', help: 'A new client, and optionally its first project.' },
@@ -48,8 +49,23 @@ export default function OnboardingForm({ linearConnected, githubConnected, clien
   );
 }
 
+/** The last step of onboarding: go on to Scope a Project for what was just set up, to have AI propose its tasks and milestones. Off by default. */
+function ScopeNext({ on, onChange }) {
+  return (
+    <fieldset className="form-field form-field-wide">
+      <legend className="sr-only">Scope the work</legend>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={on} onChange={(event) => onChange(event.target.checked)} />
+        <Ruler className="size-3.5" aria-hidden="true" />
+        Scope the work next
+      </label>
+      <span className="form-help">Opens Scope a Project when this is done: paste a brief, an email or a call, and AI proposes tasks and milestones for you to review. Nothing is made until you confirm.</span>
+    </fieldset>
+  );
+}
+
 /** Loads the Linear teams once `wanted` is true. Returns { teams, error }. */
-function useLinearTeams(wanted, onError) {
+export function useLinearTeams(wanted, onError) {
   const [teams, setTeams] = useState(null);
   useEffect(() => {
     if (!wanted || teams) return undefined;
@@ -64,7 +80,31 @@ function useLinearTeams(wanted, onError) {
   return teams;
 }
 
-function TeamSelect({ teams, team, setTeam, help }) {
+/**
+ * The Linear teams a project of `client` (a pm client tied to an initiative) can be made in: only those of the Linear account that has the
+ * initiative, with the team chosen when there is just one. `wanted` is when they are worth loading. Returns { teams, team, setTeam, chosen }
+ * (`teams` is null while loading).
+ */
+export function useInitiativeTeams(client, wanted, onError) {
+  const [team, setTeam] = useState('');
+  const [initiatives, setInitiatives] = useState(null);
+  const loaded = useLinearTeams(wanted, onError);
+  useEffect(() => {
+    if (!wanted || initiatives) return undefined;
+    let live = true;
+    apiFetch('/accounts/linear/initiatives').then((found) => live && setInitiatives(found.initiatives)).catch(() => live && setInitiatives([]));
+    return () => { live = false; };
+  }, [wanted, initiatives]);
+  const account = initiatives?.find((item) => item.id === client?.linear_initiative?.id)?.account_id ?? null;
+  const teams = useMemo(() => (loaded && initiatives ? loaded.filter((item) => account === null || item.account_id === account) : null), [loaded, initiatives, account]);
+  useEffect(() => {
+    if (teams?.length === 1) setTeam(teamKey(teams[0]));
+    else if (teams && !teams.some((item) => teamKey(item) === team)) setTeam('');
+  }, [teams, team]);
+  return { teams, team, setTeam, chosen: teams?.find((item) => teamKey(item) === team) || null };
+}
+
+export function TeamSelect({ teams, team, setTeam, help }) {
   const accounts = new Set((teams || []).map((item) => item.account)).size;
   return (
     <div className="form-field form-field-wide">
@@ -82,29 +122,14 @@ function ProjectOnboarding({ linearConnected, githubConnected, clients }) {
   const router = useRouter();
   const [client, setClient] = useState('');
   const [name, setName] = useState('');
-  const [team, setTeam] = useState('');
-  const [initiatives, setInitiatives] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [repoOn, setRepoOn] = useState(false);
+  const [scopeNext, setScopeNext] = useState(false);
   const repo = useNewRepo(name, repoOn && githubConnected);
-  const teams = useLinearTeams(linearConnected && Boolean(client), setError);
   const chosenClient = clients.find((item) => item.slug === client) || null;
-
   // The project goes in the initiative's own Linear account, so only that account's teams are offered.
-  useEffect(() => {
-    if (!client || initiatives) return undefined;
-    let live = true;
-    apiFetch('/accounts/linear/initiatives').then((found) => live && setInitiatives(found.initiatives)).catch(() => live && setInitiatives([]));
-    return () => { live = false; };
-  }, [client, initiatives]);
-  const account = initiatives?.find((item) => item.id === chosenClient?.linear_initiative?.id)?.account_id ?? null;
-  const offered = useMemo(() => (teams && initiatives ? teams.filter((item) => account === null || item.account_id === account) : null), [teams, initiatives, account]);
-  useEffect(() => {
-    if (offered?.length === 1) setTeam(teamKey(offered[0]));
-    else if (offered && !offered.some((item) => teamKey(item) === team)) setTeam('');
-  }, [offered, team]);
-  const chosen = offered?.find((item) => teamKey(item) === team) || null;
+  const { teams: offered, team, setTeam, chosen } = useInitiativeTeams(chosenClient, linearConnected && Boolean(client), setError);
 
   async function submit(event) {
     event.preventDefault();
@@ -120,7 +145,7 @@ function ProjectOnboarding({ linearConnected, githubConnected, clients }) {
       }
       const made = await apiFetch('/onboarding', { method: 'POST', body });
       toast.success(made.project.name, { description: made.message });
-      router.push(`/projects/${made.project.id}`);
+      router.push(scopeNext ? `/workflows/scope?client=${made.client.slug}&project=${made.project.id}` : `/projects/${made.project.id}`);
       router.refresh();
     } catch (failure) {
       setError(failure.message);
@@ -148,6 +173,7 @@ function ProjectOnboarding({ linearConnected, githubConnected, clients }) {
       </label>
       {client ? <TeamSelect teams={offered} team={team} setTeam={setTeam} help="The Linear team the new project belongs to." /> : null}
       <NewRepoSection repo={repo} on={repoOn} onChange={setRepoOn} connected={githubConnected} />
+      <ScopeNext on={scopeNext} onChange={setScopeNext} />
       {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
       <div className="form-actions">
         <Button type="submit" disabled={busy || !linearConnected || !client || !name.trim() || (repoOn && !repo.payload)}>{busy ? 'Setting up…' : 'Onboard project'}</Button>
@@ -163,6 +189,7 @@ function ClientOnboarding({ linearConnected, githubConnected }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [repoOn, setRepoOn] = useState(false);
+  const [scopeNext, setScopeNext] = useState(false);
   const internal = values.management === 'internal';
   const needsTeam = internal && Boolean(values.project_name.trim());
   const set = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.value }));
@@ -190,7 +217,8 @@ function ClientOnboarding({ linearConnected, githubConnected }) {
       }
       const made = await apiFetch('/onboarding', { method: 'POST', body });
       toast.success(made.client.name, { description: made.message });
-      router.push(made.project ? `/projects/${made.project.id}` : `/clients/${made.client.slug}`);
+      router.push(scopeNext ? `/workflows/scope?client=${made.client.slug}${made.project ? `&project=${made.project.id}` : ''}`
+        : made.project ? `/projects/${made.project.id}` : `/clients/${made.client.slug}`);
       router.refresh();
     } catch (failure) {
       setError(failure.message);
@@ -228,6 +256,7 @@ function ClientOnboarding({ linearConnected, githubConnected }) {
       </label>
       {needsTeam ? <TeamSelect teams={teams} team={team} setTeam={setTeam} help="The Linear team the new project belongs to." /> : null}
       {values.project_name.trim() ? <NewRepoSection repo={repo} on={repoOn} onChange={setRepoOn} connected={githubConnected} /> : null}
+      <ScopeNext on={scopeNext} onChange={setScopeNext} />
       {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
       <div className="form-actions">
         <Button type="submit" disabled={busy || (internal && !linearConnected) || (wantsRepo && !repo.payload)}>{busy ? 'Setting up…' : 'Onboard client'}</Button>
