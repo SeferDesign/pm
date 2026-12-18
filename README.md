@@ -221,9 +221,9 @@ other API tests use, because the two differ in places.
 The browser test (`e2e/`, Playwright) signs in to the built web app against the real API on an in-memory store and opens a task, at desktop and
 phone width. It is a project of its own (like `cdk/`), so the images never install it, and it uses ports 3190 and 3191 and builds into
 `web/.next-e2e`, so it never touches a running stack. One-time: `npm ci --prefix e2e && npx --prefix e2e playwright install chromium`.
-CI runs the CLI's tests (`cargo test`, `cargo clippy`) and this one on every pull request that touches what they cover. It also runs the Apple
-app's unit tests (`make -C apple test`, on a macOS runner, unsigned, on the Mac only) for a pull request that changes `apple/` or `contracts/`, so
-a change to the API's answers that the app cannot read fails there. The iOS simulator tests (`make test-ios`) run by hand.
+CI runs the CLI's tests (`cargo test`, `cargo clippy`) and this one on every pull request that touches what they cover. The Apple app's tests
+(`make -C apple test`, and `make test-ios` for the simulator) run by hand, not in CI: after a change to the API's answers (`npm run contracts:update`),
+run `npm run test:apple` so a model the app cannot decode is caught.
 
 ## Documentation
 

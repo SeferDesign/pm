@@ -2,7 +2,7 @@ name: Changes
 
 # Says which parts of the repository a change touches, so the workflows that call this one can skip the jobs it does not need
 # before a runner is started for them (a skipped job costs nothing; a job that starts only to find nothing to do still waits for
-# a runner, and a macOS one is the slowest to get). Called by CI (every pull request and every push to the default branch) and by
+# a runner). Called by CI (every pull request and every push to the default branch) and by
 # Deploy (is there anything the cloud runs?). It reads the list of changed files from the GitHub API, so it needs no checkout.
 #
 # Every output is 'true' unless the changed files are known and none of them is one the output is about, so any doubt (a manual
@@ -18,12 +18,6 @@ on:
       cli:
         description: "'false' when neither the CLI (cli/) nor the API contracts it is tested against (contracts/) changed."
         value: ${{ jobs.detect.outputs.cli }}
-      apple:
-        description: "'false' when neither the Apple app (apple/) nor the API contracts its tests decode (contracts/) changed."
-        value: ${{ jobs.detect.outputs.apple }}
-      apple_app:
-        description: "'false' when the Apple app itself (apple/) did not change, so a change to the API contracts alone needs only the contract tests, not the whole suite."
-        value: ${{ jobs.detect.outputs.apple_app }}
 
 jobs:
   detect:
@@ -32,8 +26,6 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       cli: ${{ steps.diff.outputs.cli }}
-      apple: ${{ steps.diff.outputs.apple }}
-      apple_app: ${{ steps.diff.outputs.apple_app }}
     steps:
       - id: diff
         env:
@@ -43,8 +35,6 @@ jobs:
         run: |
           code=true
           cli=true
-          apple=true
-          apple_app=true
           files=''
           # A pull request: its own files (a renamed file counts under both names). A push: what it added to the branch.
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
@@ -56,11 +46,7 @@ jobs:
           if [[ -n "$files" && "$(wc -l <<<"$files")" -lt 3000 ]]; then
             if ! grep -qvE '^(apple|cli|docs)/|\.md$' <<<"$files"; then code=false; fi
             if ! grep -qE '^(cli|contracts)/' <<<"$files"; then cli=false; fi
-            if ! grep -qE '^(apple|contracts)/' <<<"$files"; then apple=false; fi
-            if ! grep -qE '^apple/' <<<"$files"; then apple_app=false; fi
           fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "cli=$cli" >> "$GITHUB_OUTPUT"
-          echo "apple=$apple" >> "$GITHUB_OUTPUT"
-          echo "apple_app=$apple_app" >> "$GITHUB_OUTPUT"
-          echo "Needs checking: $code (CLI: $cli, Apple: $apple, Apple app: $apple_app)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Needs checking: $code (CLI: $cli)" >> "$GITHUB_STEP_SUMMARY"

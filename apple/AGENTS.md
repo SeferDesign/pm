@@ -18,7 +18,7 @@ Guide for the Apple app in this folder. See [docs/apple.md](../docs/apple.md) fo
 - Models and `APIClient` are `nonisolated`; UI is main-actor by default. Models decode snake_case, leave out fields the app does not
   use, and make anything that might be absent optional.
 - New Swift files in `PM/` and `PMTests/` are picked up automatically (synchronised folders); do not edit `project.pbxproj` for them.
-- CI runs `make test` on a macOS runner (job `apple`) when `apple/` changes, and only `make test-contracts` when `contracts/` alone changes. It does not gate merging (it is not in `check`), so read its result on the run yourself. It runs nothing else of this folder: `make test-ios` and `PM_LIVE_API=1` are yours. After `npm run contracts:update`, `make test-contracts` is the quick check that the models still decode them.
+- CI does not run this folder's tests (a macOS runner kept queueing and hanging, so the job was removed): `make test`, `make test-ios` and `PM_LIVE_API=1` are yours to run. After `npm run contracts:update`, `make test-contracts` is the quick check that the models still decode them.
 - Run `make test` and `make test-ios` (needs `SIMULATOR_ID` in `apple/.env`) from `apple/` before declaring work done; `PM_LIVE_API=1 make test` also checks the models against the running stack.
 - Never run `make install-mac` or `make install-iphone` unasked: they replace the installed app. `make install-simulator` is fine.
 - The launcher (`PM/UI/LauncherView.swift`) is part of every new feature: add a command, a result or an empty-state line for it, or say in the PR why not (see the root `AGENTS.md`). Keep it quick: lines come from `AppSession`'s data, not new requests on each showing.
