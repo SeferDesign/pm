@@ -5,7 +5,7 @@ import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { encryptToken } from '../src/accounts.js';
 import { clearEmailCache } from '../src/email.js';
-import { bodyText, gmailScope, hasGmailScope, htmlToText, listInbox, parseAddress, parseAddresses, replyMime, replyRecipients } from '../src/gmail.js';
+import { bodyText, defaultEmailQuery, gmailScope, hasGmailScope, htmlToText, listInbox, parseAddress, parseAddresses, replyMime, replyRecipients } from '../src/gmail.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const key = 'k';
@@ -51,7 +51,7 @@ test('the inbox lists conversations newest first, leaving out ones you spoke las
   const rows = await listInbox('tok', { fetch, account: { accountId: 7, label: 'me@example.com' } });
   assert.deepEqual(rows.map((row) => [row.id, row.subject, row.from_name, row.unread, row.account_id]), [['c', 'Site', 'Kai', false, 7], ['a', 'Invoice', 'Dana', true, 7]]);
   assert.equal(rows[1].snippet, "Can you check it's right?");
-  assert.match(seen[0], /q=in%3Ainbox\+category%3Aprimary/);
+  assert.match(seen[0], /q=in%3Ainbox\+-category%3Apromotions\+-category%3Asocial\+-category%3Aupdates\+-category%3Aforums\+-category%3Apurchases/);
   assert.match(seen[1], /format=metadata&metadataHeaders=From&metadataHeaders=Subject/);
 });
 
@@ -110,7 +110,7 @@ test('email is off until chosen, then Needs Me shows the inbox as its own sectio
   assert.equal((await send('GET', '/attention?today=2026-12-14&summary=true')).json().count, 1);
   assert.equal(calls.length, before);
   assert.equal((await send('PATCH', '/preferences', { email_query: 'is:unread' })).json().email_query, 'is:unread');
-  assert.equal((await send('PATCH', '/preferences', { email_query: '  ' })).json().email_query, 'in:inbox category:primary');
+  assert.equal((await send('PATCH', '/preferences', { email_query: '  ' })).json().email_query, defaultEmailQuery);
 });
 
 test('an account connected before email says to connect it again, and nothing breaks', async () => {
@@ -171,4 +171,13 @@ test('Gmail saying 401 does not look like pm signing you out', async () => {
   const { send } = await setup({ gmailApi: async (url, options, reply) => reply({ error: { message: 'Invalid Credentials' } }, 401) });
   const answer = await send('GET', '/email/1/t1');
   assert.equal(answer.statusCode, 502);
+});
+
+test('an empty inbox search says what was searched, and threads that cannot be read say why', async () => {
+  const empty = await setup({ gmailApi: async (url, options, reply) => reply(url.includes('/threads?') ? {} : {}) });
+  await empty.send('PATCH', '/preferences', { include_email: true });
+  assert.match((await empty.send('GET', '/attention?today=2026-12-14')).json().email_notice, /No conversations in me@example.com match the search "in:inbox/);
+  const broken = await setup({ gmailApi: async (url, options, reply) => (url.includes('/threads?') ? reply({ threads: [{ id: 'a' }] }) : reply({ error: { message: 'Request had insufficient authentication scopes' } }, 403)) });
+  await broken.send('PATCH', '/preferences', { include_email: true });
+  assert.match((await broken.send('GET', '/attention?today=2026-12-14')).json().email_notice, /insufficient authentication scopes/);
 });
