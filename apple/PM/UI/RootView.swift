@@ -98,7 +98,7 @@ struct RootView: View {
     private func window(router: AppRouter) -> some View {
         NavigationSplitView(columnVisibility: columnVisibility) {
             Sidebar()
-                .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 244, max: 300)
         } detail: {
             Detail()
         }
@@ -283,7 +283,7 @@ private struct Sidebar: View {
                 Lucide(isFolded ? "chevron-right" : "chevron-down", size: 10 * Theme.scale).foregroundStyle(Theme.tertiary)
                 Spacer()
             }
-            .padding(.horizontal, 14).padding(.top, first ? 6 : 14).padding(.bottom, 6)
+            .padding(.horizontal, 18).padding(.top, first ? 8 : 18).padding(.bottom, 5)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -309,8 +309,8 @@ private struct Sidebar: View {
         let selected = router.route.sidebarItem == route
         return Button { router.show(route) } label: {
             HStack(spacing: 10) {
-                Lucide(route.icon, size: 14 * Theme.scale).frame(width: 20).foregroundStyle(selected ? Theme.accent : Theme.secondary)
-                Text(route.title).font(.system(size: 14 * Theme.scale)).foregroundStyle(selected ? Theme.primary : Theme.secondary)
+                Lucide(route.icon, size: 16 * Theme.scale).frame(width: 20).foregroundStyle(selected ? Theme.primary : Theme.tertiary)
+                Text(route.title).font(.system(size: 13.5 * Theme.scale, weight: selected ? .medium : .regular)).foregroundStyle(selected ? Theme.primary : Theme.secondary)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
                 if route == .attention, session.attention.count > 0 {
@@ -319,10 +319,10 @@ private struct Sidebar: View {
                         .accessibilityLabel("\(session.attention.count) \(session.attention.count == 1 ? "needs" : "need") you")
                 }
             }
-            .padding(.horizontal, 10).frame(height: 32)
+            .padding(.horizontal, 10).frame(height: Theme.touchHeight)
             .contentShape(Rectangle())
         }
-        // Selected is the darker fill with the accent on its icon; the others light up under the pointer.
+        // Selected is the darker fill with a darker icon; the others light up under the pointer.
         .buttonStyle(SidebarItemStyle(selected: selected))
     }
 }
@@ -353,7 +353,7 @@ private struct SidebarSearchField: View {
                 if let shortcut { Text(shortcut).font(Theme.tiny).foregroundStyle(Theme.tertiary) }
             }
             .foregroundStyle(Theme.secondary)
-            .padding(.horizontal, 8).frame(height: 28 * Theme.scale)
+            .padding(.horizontal, 8).frame(height: Theme.touchHeight > 30 ? Theme.touchHeight : 28 * Theme.scale)
             .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).fill(hovering ? Theme.hover : .clear))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1))

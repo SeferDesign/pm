@@ -77,7 +77,7 @@ function StateButton({ task, onChange }) {
   const held = task.state !== 'done' ? task.hold : null;
   const snoozed = held === 'waiting' && Boolean(task.snoozed);
   const Icon = (snoozed ? Moon : held === 'waiting' ? Hourglass : held === 'in_review' ? Eye : { done: CircleCheck, dropped: CircleX, active: CircleDot }[shown]) || Circle;
-  const color = snoozed ? 'text-info' : held === 'waiting' ? 'text-warning' : shown === 'done' ? 'text-success' : shown === 'active' || held ? 'text-info' : 'text-muted-foreground';
+  const color = snoozed ? 'text-info' : held === 'waiting' ? 'text-warning' : shown === 'done' ? 'text-success' : held ? 'text-info' : shown === 'active' ? 'text-warning' : 'text-muted-foreground';
   // Waiting goes back to work, in review goes to done; otherwise the circle cycles open, in progress, done.
   const next = held === 'waiting' ? 'in_progress' : held === 'in_review' ? 'done' : task.state === 'open' ? 'in_progress' : task.state === 'active' ? 'done' : 'open';
   if (snoozed) {
@@ -602,12 +602,12 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   if (detail) return <DetailHeader task={current} links={links} change={change} moreMenu={moreMenu} dialogs={dialogs} body={body}>{children}</DetailHeader>;
 
   return (
-    <li ref={fold} className="task-row" data-urgency={urgency || undefined} data-snoozed={asleep(current) || undefined} data-leaving={leaving || undefined} aria-hidden={leaving || undefined} style={depth ? { paddingLeft: `${1 + depth * 1.75}rem` } : undefined}>
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-        {lead ? <div className="pt-1">{lead}</div> : null}
-        <div className="pt-0.5"><StateButton task={current} onChange={change} /></div>
-        <div className="min-w-0">
-          <div className="flex items-start gap-1.5">
+    <li ref={fold} className="task-row" data-urgency={urgency || undefined} data-snoozed={asleep(current) || undefined} data-leaving={leaving || undefined} aria-hidden={leaving || undefined} style={depth ? { paddingLeft: `${1.25 + depth * 1.75}rem` } : undefined}>
+      <div className="flex min-w-0 flex-1 items-start gap-3 md:items-center">
+        {lead ? <div className="pt-1 md:pt-0">{lead}</div> : null}
+        <div className="pt-0.5 md:pt-0"><StateButton task={current} onChange={change} /></div>
+        <div className="min-w-0 md:flex md:flex-1 md:flex-wrap md:items-center md:justify-between md:gap-x-4 md:gap-y-1">
+          <div className="flex items-start gap-1.5 md:min-w-48 md:max-w-full md:flex-auto">
             {current.state === 'done' || !priorityLevel(current.priority) ? null : <span className="pt-[3px]"><PriorityMark priority={current.priority} /></span>}
             <Link href={`/tasks/${current.id}`} className={`task-title hover:underline ${current.state === 'done' ? 'text-muted-foreground line-through' : ''}`}>
               {current.title}
@@ -640,10 +640,10 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             {(current.labels || []).slice(0, 4).map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}
             {note}
           </div>
-          {current.new_reply ? <div className="mt-2"><ReplyOutcomes task={current} change={change} /></div> : null}
+          {current.new_reply ? <div className="mt-2 md:basis-full"><ReplyOutcomes task={current} change={change} /></div> : null}
         </div>
       </div>
-      {selecting ? null : <div className={`task-actions${detail ? ' flex-wrap' : ''}`}>
+      {selecting ? null : <div className={`task-actions${detail ? ' flex-wrap' : ' hover-actions'}`}>
         {detail ? <DoneButton task={current} onChange={change} /> : null}
         {closed ? null : (
           <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => change({ focus: !current.focus })}

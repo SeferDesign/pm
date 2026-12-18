@@ -9,6 +9,7 @@ import { addDays, bucketLabels, scheduledDay } from '../lib/schedule.js';
 import Agenda from '../components/Agenda.js';
 import CombinedDay from '../components/CombinedDay.js';
 import Notice from '../components/Notice.js';
+import NeedsYouStrip from '../components/NeedsYouStrip.js';
 import NewTaskDialog from '../components/NewTaskDialog.js';
 import CapacityBanner from '../components/CapacityBanner.js';
 import CollapsibleSection from '../components/CollapsibleSection.js';
@@ -139,6 +140,7 @@ export default async function TodayPage({ searchParams }) {
       <PageHeading title={pageTitle(day, now)} detail={pageTitleDate(day, now)} description={isToday ? 'What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow, among your calendar events.' : `Tasks and events for ${dayLabel(day)}. Go back to Today to see what needs you now.`}>
         <NewTaskDialog />
       </PageHeading>
+      {isToday ? <Suspense><NeedsYouStrip today={now} /></Suspense> : null}
       <DayNav day={day} today={now} layout={layout} planned={canCombine} past={day < now} plan={plan} />
       <Suspense><CapacityBanner from={day} to={isToday ? addDays(now, 1) : day} /></Suspense>
       <Suspense fallback={<Listing {...listing} loading />}>

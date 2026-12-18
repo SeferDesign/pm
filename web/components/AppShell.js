@@ -30,28 +30,28 @@ import BrowserNotifications from './BrowserNotifications.js';
 import SyncButton from './SyncButton.js';
 
 // Needs Me follows Today, and is only there while something needs you (agents, pull requests, reviews, overdue tasks and the like).
-const attentionItem = { href: '/attention', label: 'Needs Me', icon: Bell, iconColor: 'text-red-600 dark:text-red-400' };
+const attentionItem = { href: '/attention', label: 'Needs Me', icon: Bell, iconColor: 'text-danger' };
 
 // What you do now, then what is under way, then what is coming.
 const work = [
-  { href: '/', label: 'Today', icon: CalendarCheck, iconColor: 'text-sky-600 dark:text-sky-400' },
-  { href: '/in-progress', label: 'In Progress', icon: CircleDot, iconColor: 'text-amber-600 dark:text-amber-400' },
-  { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-rose-600 dark:text-rose-400' }
+  { href: '/', label: 'Today', icon: CalendarCheck, iconColor: 'text-muted-foreground' },
+  { href: '/in-progress', label: 'In Progress', icon: CircleDot, iconColor: 'text-muted-foreground' },
+  { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-muted-foreground' }
 ];
 
 // The day's rhythm: plan it in the morning, close it in the evening, look back over the week.
 const routine = [
-  { href: '/workflows/start-of-week', label: 'Start of Week', icon: Sunrise, iconColor: 'text-cyan-600 dark:text-cyan-400' },
-  { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-emerald-600 dark:text-emerald-400' },
-  { href: '/wrapup', label: 'End of Day', icon: Sunset, iconColor: 'text-fuchsia-600 dark:text-fuchsia-400' },
-  { href: '/review', label: 'Weekly Review', icon: ClipboardCheck, iconColor: 'text-orange-600 dark:text-orange-400' }
+  { href: '/workflows/start-of-week', label: 'Start of Week', icon: Sunrise, iconColor: 'text-muted-foreground' },
+  { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-muted-foreground' },
+  { href: '/wrapup', label: 'End of Day', icon: Sunset, iconColor: 'text-muted-foreground' },
+  { href: '/review', label: 'Weekly Review', icon: ClipboardCheck, iconColor: 'text-muted-foreground' }
 ];
 
 const library = [
-  { href: '/tasks', label: 'Tasks', icon: ListTodo, iconColor: 'text-blue-600 dark:text-blue-400' },
-  { href: '/projects', label: 'Projects', icon: FolderKanban, iconColor: 'text-violet-600 dark:text-violet-400' },
-  { href: '/clients', label: 'Clients', icon: Users, iconColor: 'text-teal-600 dark:text-teal-400' },
-  { href: '/notes', label: 'Notes', icon: NotebookPen, iconColor: 'text-yellow-600 dark:text-yellow-400' }
+  { href: '/tasks', label: 'Tasks', icon: ListTodo, iconColor: 'text-muted-foreground' },
+  { href: '/projects', label: 'Projects', icon: FolderKanban, iconColor: 'text-muted-foreground' },
+  { href: '/clients', label: 'Clients', icon: Users, iconColor: 'text-muted-foreground' },
+  { href: '/notes', label: 'Notes', icon: NotebookPen, iconColor: 'text-muted-foreground' }
 ];
 
 const system = [
@@ -67,9 +67,9 @@ function NavItem({ pathname, item }) {
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
         <Link href={item.href} aria-current={active ? 'page' : undefined} onClick={() => setOpenMobile(false)}>
-          <item.icon className={item.iconColor} {...item.iconProps} />
+          <item.icon className={active && item.iconColor === 'text-muted-foreground' ? 'text-foreground' : item.iconColor} {...item.iconProps} />
           <span>{item.label}</span>
-          {item.count ? <span className="ml-auto rounded-full bg-red-600 px-1.5 text-[11px] font-medium leading-5 text-white tabular-nums group-data-[collapsible=icon]:hidden" aria-label={`${item.count} need${item.count === 1 ? 's' : ''} you`}>{item.count}</span> : null}
+          {item.count ? <span className="ml-auto rounded-full bg-danger px-1.5 text-[11px] font-medium leading-5 text-background tabular-nums group-data-[collapsible=icon]:hidden" aria-label={`${item.count} need${item.count === 1 ? 's' : ''} you`}>{item.count}</span> : null}
         </Link>
       </SidebarMenuButton>
     </SidebarMenuItem>

@@ -8,6 +8,15 @@ struct CombinedDayView: View {
 
     var body: some View {
         LazyVStack(spacing: 0) {
+            // Which column is which: quiet, as a group's header is.
+            HStack(spacing: 0) {
+                Text("Tasks").frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
+                Hairline()
+                Text("Plan").frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
+            }
+            .font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary)
+            .frame(height: 30).background(Theme.raised)
+            Hairline()
             ForEach(rows) { row in
                 switch row {
                 case .event(let entry):
@@ -19,7 +28,7 @@ struct CombinedDayView: View {
                 case .task(let task):
                     columns(left: { tasks([task]) }, right: { Color.clear })
                 case .slot(let block, let tasks):
-                    columns(left: { self.tasks(tasks) }, right: { BlockCell(block: block, label: CombinedDay.label(block, tasks: tasks), project: CombinedDay.projectRoute(tasks)) })
+                    columns(left: { self.tasks(tasks) }, right: { BlockCell(block: block, label: CombinedDay.label(block, tasks: tasks), project: CombinedDay.projectRoute(tasks), color: tasks.first?.clientColorValue ?? Theme.accent) })
                 }
                 Hairline()
             }
@@ -58,18 +67,28 @@ private struct BlockCell: View {
     var label: String
     /// The project the block is time for, as the address the app opens it by; tapping the cell opens it (else the block's own task).
     var project: String?
+    /// The client's colour: a bar down the block's leading edge, as the plan's timeline draws it.
+    var color: Color = Theme.accent
+
+    /// Whether the block is the one the clock is in (today only: the block's day is not told here, so a block of another day never lines up with now).
+    private var isNow: Bool {
+        guard block.startLocal.hasPrefix(Day.today()) else { return false }
+        let now = Calendar.current.component(.hour, from: Date()) * 60 + Calendar.current.component(.minute, from: Date())
+        return Clock.minutes(block.startLocal) <= now && now < Clock.minutes(block.endLocal)
+    }
 
     var body: some View {
         // As tall as a task's row, so a block beside one task lines up with it; its title first, then when and for how long, as a task has its chips.
-        HStack(spacing: 8) {
-            Text(label).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
+        HStack(alignment: .top, spacing: 8) {
+            Text(label).font(Theme.rowTitle).foregroundStyle(Theme.primary).lineLimit(1).frame(height: Theme.rowHeight)
             Spacer(minLength: 8)
-            Text(Clock.duration(block.minutes)).font(Theme.small).foregroundStyle(Theme.secondary)
-            Chip("\(Clock.label(block.startLocal)) – \(Clock.label(block.endLocal))", icon: "clock", tint: Theme.primary)
+            Text(Clock.duration(block.minutes)).font(Theme.small).foregroundStyle(Theme.tertiary).frame(height: Theme.rowHeight)
+            Chip("\(Clock.label(block.startLocal)) – \(Clock.label(block.endLocal))", icon: "clock", tint: Theme.primary).frame(height: Theme.rowHeight)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 38)
+        .padding(.leading, 14).padding(.trailing, 20)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(isNow ? Theme.accentSoft : .clear)
+        .overlay(alignment: .leading) { Rectangle().fill(isNow ? Theme.accent : color).frame(width: 3) }
         .contentShape(Rectangle())
         .onTapGesture {
             if let project { router.open(.project(project)) } else if let id = block.taskId { router.openTask(id) }
@@ -91,14 +110,14 @@ private struct LunchRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Color.clear.frame(width: TaskRow.leadingColumns(source: session.taskPreview.shows(.source)), height: 1)
+            if session.taskPreview.shows(.source) { Color.clear.frame(width: TaskRow.leadingColumns(source: true), height: 1) }
             Lucide("utensils", size: 14).foregroundStyle(Theme.tertiary).frame(width: 14, height: 14)
             Text("Lunch").font(Theme.body).foregroundStyle(Theme.secondary)
             Spacer(minLength: 8)
             Chip("\(Clock.label(span.startLocal)) – \(Clock.label(span.endLocal))", icon: "clock", tint: Theme.secondary)
         }
-        .padding(.horizontal, 14)
-        .frame(height: 38)
+        .padding(.horizontal, 20)
+        .frame(height: Theme.rowHeight)
         .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).padding(.horizontal, 4).padding(.vertical, 3) }
         .contentShape(Rectangle())
         .onTapGesture { open() }
@@ -130,7 +149,7 @@ private struct FreeRow: View {
             Text("Free \(Clock.duration(Clock.minutes(span.endLocal) - Clock.minutes(span.startLocal)))").font(Theme.small).foregroundStyle(Theme.tertiary)
             Text("\(Clock.label(span.startLocal)) – \(Clock.label(span.endLocal))").font(Theme.small).foregroundStyle(Theme.tertiary)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 20)
         .frame(height: 28)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Free for \(Clock.duration(Clock.minutes(span.endLocal) - Clock.minutes(span.startLocal))), \(Clock.label(span.startLocal)) to \(Clock.label(span.endLocal))")

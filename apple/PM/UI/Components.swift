@@ -3,7 +3,7 @@ import SwiftUI
 /// Linear's status icons: an open circle, a half-filled one for in progress, a check for done, a cross for dropped.
 struct StatusIcon: View {
     var state: String
-    var size: CGFloat = 14
+    var size: CGFloat = 16
 
     var body: some View {
         ZStack {
@@ -100,16 +100,16 @@ struct Chip: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if let color { Circle().fill(color).frame(width: 7, height: 7) }
-            if let icon { Lucide(icon, size: 11).foregroundStyle(iconTint ?? tint) }
+            if let color { Circle().fill(color).frame(width: 8, height: 8) }
+            if let icon { Lucide(icon, size: 12).foregroundStyle(iconTint ?? tint) }
             // Never cut off: a chip longer than the line wraps its text instead.
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .font(Theme.small)
+        .font(Theme.small.weight(.medium))
         .foregroundStyle(tint)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.divider, lineWidth: 1))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 2.5)
+        .overlay(Capsule().strokeBorder(Theme.divider, lineWidth: 1))
     }
 }
 
@@ -257,6 +257,9 @@ struct TaskRow: View {
     var noteTint: Color = Theme.secondary
     /// The width below which the row is laid out as two lines (a half-width column holding fewer chips can ask for less).
     var narrowBelow = TaskRow.narrow
+    /// Whether the row draws its own wash and edge when it needs attention. A list that puts something before the row (the select-mode checkbox) turns this off
+    /// and marks the whole line instead, so the edge is at the line's own.
+    var marked = true
     @State private var hovering = false
     /// How wide the row is, which (not the device) decides its layout: a regular-width iPad or a Mac window can still give a list a
     /// narrow column (beside the sidebar and an open task, or Split View), where one line would squeeze the title away.
@@ -267,9 +270,12 @@ struct TaskRow: View {
 
     /// Below this the chips no longer fit beside the title on one line.
     static let narrow: CGFloat = 560
-    /// What a wide row spends before its status circle (the priority icon's column, and the source's when the row shows it: Settings → Appearance → Preview),
-    /// which an event's row leaves empty so the two line up. It follows the setting, or the icons would part when the source is turned off.
-    static func leadingColumns(source: Bool) -> CGFloat { source ? 14 + 10 + 12 : 14 }
+    /// What a wide row spends before its status circle, apart from the gap after it: the source's column when the row shows it (Settings → Appearance → Preview),
+    /// and nothing otherwise (the priority icon sits before the title, only on a task that has one, so a list is not left with a blank column).
+    /// An event's row leaves it empty so the two line up. It follows the setting, or the icons would part when the source is turned off.
+    static func leadingColumns(source: Bool) -> CGFloat { source ? 12 : 0 }
+    /// The width a wide row spends before its status circle, the gap included: what the rows under it (reply outcomes) are indented by.
+    static func leadingInset(source: Bool) -> CGFloat { source ? leadingColumns(source: true) + 10 : 0 }
 
     private var isNarrow: Bool {
         if let width { return width < narrowBelow }
@@ -282,7 +288,11 @@ struct TaskRow: View {
 
     private var preview: TaskPreview { session.taskPreview }
     private var urgency: TaskUrgency? { highlight ? task.urgency() : nil }
-    private var urgencyTint: Color? { urgency == .overdue ? Theme.danger : urgency == .important ? Theme.inProgress : nil }
+    private var urgencyTint: Color? { Self.tint(of: urgency) }
+    /// The colour of a marked task's wash and edge: red when it is late, amber when it is important.
+    static func tint(of urgency: TaskUrgency?) -> Color? { urgency == .overdue ? Theme.danger : urgency == .important ? Theme.inProgress : nil }
+    /// The colour a row on Today is marked with (nothing off Today, where `highlight` is off).
+    static func markTint(for task: PMTask, highlight: Bool) -> Color? { highlight ? tint(of: task.urgency()) : nil }
 
     /// The day it is planned for, as a chip. On Today the list is already by day, so none is shown (nor the time of day: where a task sits says it).
     private var shownPlan: String? {
@@ -305,7 +315,7 @@ struct TaskRow: View {
             // A reply to what a task was waiting on: its outcomes under the row (outside the row's combined VoiceOver element, so each is its own button).
             if ReplyOutcomes.applies(to: task) {
                 ReplyOutcomes(task: task)
-                    .padding(.leading, 14 + (isNarrow ? 22 : TaskRow.leadingColumns(source: preview.shows(.source)) + 10)).padding(.trailing, 14).padding(.bottom, 8)
+                    .padding(.leading, 20 + (isNarrow ? 22 : TaskRow.leadingInset(source: preview.shows(.source)))).padding(.trailing, 20).padding(.bottom, 8)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -316,7 +326,7 @@ struct TaskRow: View {
         HStack(alignment: .top, spacing: 10) {
             RowStatusIcon(task: task).padding(.top, 2)
             VStack(alignment: .leading, spacing: 5) {
-                Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone)
+                Text(task.title).font(Theme.rowTitle).foregroundStyle(task.isDone ? Theme.tertiary : Theme.primary).strikethrough(task.isDone)
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 FlowLayout(spacing: 6) {
                     markers
@@ -337,22 +347,26 @@ struct TaskRow: View {
             }
             if task.focus { Lucide("target", size: 12).foregroundStyle(Theme.inProgress).padding(.top, 2).accessibilityLabel("Focus") }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        // The same 20 pt side margin as the wide row, the group headers and the page title.
+        .padding(.horizontal, 20).padding(.vertical, 10)
+        .frame(minHeight: Theme.rowHeight)
         .background(isSelected ? Theme.selected : .clear)
-        .modifier(MarkedRow(tint: urgencyTint))
+        .modifier(MarkedRow(tint: marked ? urgencyTint : nil))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
-    /// On a wide row: the task's title, then the chips, all on one line.
+    /// On a wide row: the task's title (after its priority, when it has one), then the chips, all on one line.
     private var title: some View {
-        Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
+        HStack(spacing: 8) {
+            if !task.isDone, PriorityIcon.level(of: task.priority) > 0 { PriorityIcon(priority: task.priority).frame(width: 14) }
+            Text(task.title).font(Theme.rowTitle).foregroundStyle(task.isDone ? Theme.tertiary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
+        }
     }
 
-    /// The priority, the source and the status circle that open a wide row.
+    /// The source and the status circle that open a wide row.
     private var leading: some View {
         HStack(spacing: 10) {
-            ZStack { PriorityIcon(priority: task.priority) }.frame(width: 14, height: 14)
             if preview.shows(.source) { SourceMark(task: task, plain: !preview.shows(.sourceLogo), size: 12).frame(width: 12).help(task.sourceName) }
             RowStatusIcon(task: task)
         }
@@ -398,14 +412,14 @@ struct TaskRow: View {
             TaskMarks(task: task, preview: preview)
             whoAndWhere
         }
-        .padding(.horizontal, 14)
-        .frame(height: 38)
+        .padding(.horizontal, 20)
+        .frame(height: Theme.rowHeight)
     }
 
     /// When one line would squeeze the title and wrap the chips, the waiting or review mark, the agent and the pull request go under it.
     private var twoLines: some View {
         HStack(alignment: .top, spacing: 10) {
-            leading.frame(height: 22)
+            leading.frame(height: 24)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {
                     title
@@ -416,7 +430,7 @@ struct TaskRow: View {
                     RowFacts(task: task)
                     whoAndWhere
                 }
-                .frame(height: 22)
+                .frame(height: 24)
                 FlowLayout(spacing: 6) {
                     HoldChip(task: task)
                     parentChip
@@ -424,7 +438,8 @@ struct TaskRow: View {
                 }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
+        // The same side margin and first line as `oneLine`, so a row with a second line stays in step with the rows around it.
+        .padding(.horizontal, 20).padding(.vertical, 8)
     }
 
     private var wideBody: some View {
@@ -437,7 +452,7 @@ struct TaskRow: View {
             }
         }
         .background(isSelected ? Theme.selected : hovering ? Theme.hover : .clear)
-        .modifier(MarkedRow(tint: urgencyTint))
+        .modifier(MarkedRow(tint: marked ? urgencyTint : nil))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
@@ -445,7 +460,7 @@ struct TaskRow: View {
 }
 
 /// A red or amber wash and edge on a task that needs attention (nothing when `tint` is nil).
-private struct MarkedRow: ViewModifier {
+struct MarkedRow: ViewModifier {
     var tint: Color?
 
     func body(content: Content) -> some View {
@@ -479,13 +494,14 @@ struct GroupHeader: View {
     private func row(folded: Bool?) -> some View {
         HStack(spacing: 8) {
             if let folded { Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary).rotationEffect(.degrees(folded ? -90 : 0)) }
-            if let icon { Lucide(icon, size: 12).foregroundStyle(tint) }
+            if let icon { Lucide(icon, size: 14).foregroundStyle(tint) }
+            else if folded == nil { Circle().strokeBorder(tint == Theme.secondary ? Theme.tertiary : tint, lineWidth: 1.5).frame(width: 14, height: 14) }
             Text(title).font(Theme.heading).foregroundStyle(tint == Theme.secondary ? Theme.primary : tint)
-            if let count { Text("\(count)").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if let count { Text("\(count)").font(Theme.small).foregroundStyle(Theme.tertiary) }
             Spacer()
         }
-        .padding(.horizontal, 14)
-        .frame(height: 34)
+        .padding(.horizontal, 20)
+        .frame(height: Theme.headerHeight)
         .background(Theme.raised)
         .contentShape(Rectangle())
     }
@@ -518,12 +534,12 @@ struct PageTitle<Actions: View>: View {
     @ViewBuilder var actions: Actions
 
     private var heading: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title).font(Theme.title).foregroundStyle(Theme.primary)
-                if let detail { Text(detail).font(.system(size: 15 * Theme.scale, weight: .medium)).foregroundStyle(Theme.secondary) }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(title).font(Theme.title).tracking(-0.5).foregroundStyle(Theme.primary)
+                if let detail { Text(detail).font(.system(size: 15 * Theme.scale)).foregroundStyle(Theme.tertiary) }
             }
-            if let subtitle { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary) }
+            if let subtitle { Text(subtitle).font(Theme.body).foregroundStyle(Theme.secondary) }
         }
     }
 
@@ -547,9 +563,9 @@ struct PageTitle<Actions: View>: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 18)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 24)
+        .padding(.top, 22)
+        .padding(.bottom, 16)
     }
 }
 
@@ -557,129 +573,6 @@ extension PageTitle where Actions == EmptyView {
     init(_ title: String, subtitle: String? = nil) {
         self.init(title: title, subtitle: subtitle) { EmptyView() }
     }
-}
-
-/// The Mac's pointer lighting a control up: a faint fill behind it while the pointer is over it (a press fills it a little more).
-/// `inset` grows the fill past the control, for a bare icon, without moving anything. The iPhone has no pointer, so nothing shows.
-struct HoverFill: ViewModifier {
-    var radius: CGFloat = 6
-    var inset: CGFloat = 0
-    var pressed = false
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.isFocused) private var focused
-    @State private var hovering = false
-
-    func body(content: Content) -> some View {
-        content
-            .background {
-                RoundedRectangle(cornerRadius: radius).fill(pressed ? Theme.selected : (hovering || focused) && enabled ? Theme.hover : .clear).padding(-inset)
-            }
-            .onHover { hovering = $0 }
-    }
-}
-
-extension View {
-    func hoverFill(radius: CGFloat = 6, inset: CGFloat = 0, pressed: Bool = false) -> some View {
-        modifier(HoverFill(radius: radius, inset: inset, pressed: pressed))
-    }
-}
-
-/// A button with no look of its own that lights up under the pointer: the plain style for icon buttons and rows, which the plain
-/// style leaves looking dead on the Mac.
-struct HoverButtonStyle: ButtonStyle {
-    var inset: CGFloat = 0
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.hoverFill(inset: inset, pressed: configuration.isPressed)
-    }
-}
-
-extension ButtonStyle where Self == HoverButtonStyle {
-    /// For a row or a labelled button.
-    static var hover: HoverButtonStyle { HoverButtonStyle() }
-    /// For a bare icon, whose fill reaches 4 pt past it.
-    static var hoverIcon: HoverButtonStyle { HoverButtonStyle(inset: 4) }
-}
-
-/// A button with Linear's quiet look: grey text and a hairline, accent when it is the main action. It darkens under the pointer.
-struct QuietButtonStyle: ButtonStyle {
-    var prominent = false
-    /// Fills the width it is given, with its label at the leading edge, and is a little taller (the buttons of a grid, as in Decision mode).
-    var fill = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        Lit(configuration: configuration, prominent: prominent, fill: fill)
-    }
-
-    private struct Lit: View {
-        var configuration: ButtonStyleConfiguration
-        var prominent: Bool
-        var fill: Bool
-        @Environment(\.isEnabled) private var enabled
-        @Environment(\.isFocused) private var focused
-        @State private var hovering = false
-
-        var body: some View {
-            let lit = (hovering || focused) && enabled
-            configuration.label
-                // A Label in a list or form row on iOS is drawn as its icon alone, which left buttons blank: always show both.
-                .labelStyle(.titleAndIcon)
-                .font(Theme.small.weight(.medium))
-                .lineLimit(1).fixedSize(horizontal: !fill, vertical: true)
-                .foregroundStyle(prominent ? Theme.onAccent : Theme.primary)
-                .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
-                .padding(.horizontal, 10)
-                .frame(height: fill ? 34 : 26)
-                .background(prominent ? Theme.accent : configuration.isPressed || lit ? Theme.selected : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(prominent ? .clear : Theme.divider, lineWidth: 1))
-                .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.85 : prominent && lit ? 0.9 : 1)
-                .onHover { hovering = $0 }
-        }
-    }
-}
-
-extension ButtonStyle where Self == QuietButtonStyle {
-    static var quiet: QuietButtonStyle { QuietButtonStyle() }
-    static var prominent: QuietButtonStyle { QuietButtonStyle(prominent: true) }
-    /// Quiet, as wide as the cell it is in.
-    static var quietFill: QuietButtonStyle { QuietButtonStyle(fill: true) }
-}
-
-/// An outlined button in a color (a task's "Mark done" is green), so the main way to finish something stands apart from the quiet ones.
-/// It fills in while pressed, and a little under the pointer.
-struct TintedButtonStyle: ButtonStyle {
-    var tint: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        Lit(configuration: configuration, tint: tint)
-    }
-
-    private struct Lit: View {
-        var configuration: ButtonStyleConfiguration
-        var tint: Color
-        @Environment(\.isEnabled) private var enabled
-        @Environment(\.isFocused) private var focused
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                // A Label in a list or form row on iOS is drawn as its icon alone, which left buttons blank: always show both.
-                .labelStyle(.titleAndIcon)
-                .font(Theme.small.weight(.medium))
-                .lineLimit(1).fixedSize()
-                .foregroundStyle(tint)
-                .padding(.horizontal, 10)
-                .frame(height: 26)
-                .background(tint.opacity(configuration.isPressed ? 0.24 : (hovering || focused) && enabled ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.45), lineWidth: 1))
-                .opacity(enabled ? 1 : 0.4)
-                .onHover { hovering = $0 }
-        }
-    }
-}
-
-extension ButtonStyle where Self == TintedButtonStyle {
-    static func tinted(_ tint: Color) -> TintedButtonStyle { TintedButtonStyle(tint: tint) }
 }
 
 struct EmptyNote: View {
@@ -893,3 +786,25 @@ struct StepControl: View {
     }
 }
 #endif
+
+/// Today's reminder that something is waiting on you: one quiet coral strip above the day, with a way in to Needs Me. Nothing shows while nothing is waiting.
+struct NeedsYouStrip: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        let count = session.attention.count
+        if count > 0 {
+            HStack(spacing: 12) {
+                Lucide("bell", size: 14).foregroundStyle(Theme.danger)
+                Text("\(count) \(count == 1 ? "thing needs" : "things need") you.").font(Theme.body.weight(.semibold)).foregroundStyle(Theme.primary)
+                Spacer(minLength: 8)
+                Button { router.show(.attention) } label: { Label("Decide", icon: "chevron-right") }.buttonStyle(.quiet)
+            }
+            .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 7)
+            .background(Theme.danger.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 12)
+            .accessibilityElement(children: .contain)
+        }
+    }
+}

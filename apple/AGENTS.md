@@ -8,7 +8,7 @@ Guide for the Apple app in this folder. See [docs/apple.md](../docs/apple.md) fo
   behind `#if !os(macOS)`; platform differences go in `PM/Core/Platform.swift`. A change to a screen has to work on a 390 pt wide
   phone as well as a Mac window (rows wrap rather than truncate, controls go under the title).
 - Nothing about the owner goes in the project: the team id and the default server live in the git-ignored `PM/LocalSigning.xcconfig`.
-- The look is Linear's: dense, quiet, hairline dividers, one accent. Use `Theme`, `Components` and the existing row, chip and
+- The look is Linear's, set in SF Pro: calm and roomy rather than dense (14 pt text, 28 pt page titles, one 40 pt line per task, capsule chips, a quiet strip per group), hairline dividers, one accent. Use `Theme`, `Components` and the existing row, chip and
   header views rather than new styling. A line between two parts of a page is `Hairline()`, never `Divider()` (which paints the system's separator as well and comes out about twice as dark as the card and chip borders); a menu's own `Divider()` is fine.
 - Icons are Lucide's, as on the web: `Lucide("name")` or `Label("Title", icon: "name")` (`PM/UI/Icon.swift`), never an SF Symbol. A new
   icon goes in the list in `scripts/lucide.py`, which you run from `apple/` to rebuild the asset catalog.

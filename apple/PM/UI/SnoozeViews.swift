@@ -6,7 +6,7 @@ struct RowStatusIcon: View {
 
     var body: some View {
         if task.isSnoozed {
-            Lucide("moon", size: 14).foregroundStyle(Theme.accent).frame(width: 14, height: 14).accessibilityLabel("Snoozed")
+            Lucide("moon", size: 16).foregroundStyle(Theme.accent).frame(width: 16, height: 16).accessibilityLabel("Snoozed")
         } else {
             StatusIcon(state: task.shownState)
         }
