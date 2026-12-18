@@ -264,7 +264,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
   if (items.length < 2 && !open) return null;
   return (
     <>
-      <Button type="button" variant="outline" size="sm" onClick={start}><Layers aria-hidden="true" /> Decide</Button>
+      <Button type="button" size="sm" onClick={start}><Layers aria-hidden="true" /> Decide</Button>
       <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
         <DialogContent className="max-w-xl" onKeyDown={keys}>
           <div className="grid gap-1 pr-6">

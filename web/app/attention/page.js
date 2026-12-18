@@ -6,6 +6,7 @@ import AssignedToYou from '../../components/AssignedToYou.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
 import DecisionMode from '../../components/DecisionMode.js';
 import EmailList from '../../components/EmailList.js';
+import { SelectButton, SelectionBar, TaskSelection } from '../../components/BulkBar.js';
 import EmailToggle from '../../components/EmailToggle.js';
 import Notice from '../../components/Notice.js';
 import Mentions from '../../components/Mentions.js';
@@ -39,14 +40,19 @@ export default async function AttentionPage({ searchParams }) {
   const asked = await searchParams;
   const [{ data, error }, links, { data: preferences }] = await Promise.all([getApiData(`/attention${query({ today: today() })}`), getLinks(), getApiData('/preferences')]);
   if (error) return <Notice>{error}</Notice>;
+  // One Select button for every task on the page (not one above each section), in a row with the email filter, as the Tasks page does.
+  const everyTask = data.sections.filter((section) => section.key !== 'wrap_up').flatMap((section) => section.items.map((item) => item.task).filter(Boolean));
   return (
-    <>
+    <TaskSelection tasks={everyTask} barAtPage>
       <PageHeading title="Needs Me" description="What is waiting on you: agents, work they left unsaved, pull requests, reviews, mentions, email (when you include it), replies, new assignments, merged pull requests to wrap up, snoozes that ended, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
-        <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
-        {data.sections.some((section) => section.key === 'follow_up') ? <Button asChild size="sm" variant="outline"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Sweep follow-ups</Link></Button> : null}
-        <EmailToggle on={Boolean(preferences?.include_email)} />
+        {data.sections.some((section) => section.key === 'follow_up') ? <Button asChild size="sm" variant="ghost"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Sweep follow-ups</Link></Button> : null}
         <NewTaskDialog />
+        <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
       </PageHeading>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SelectButton />
+        <div className="ml-auto"><EmailToggle on={Boolean(preferences?.include_email)} /></div>
+      </div>
       {data.email_notice ? <p className="text-sm text-muted-foreground">Email: {data.email_notice}. <Link href="/connections/accounts" className="underline underline-offset-4">Accounts</Link></p> : null}
       {data.sections.length ? data.sections.map((section) => (
         <CollapsibleSection key={section.key} id={`attention.${section.key}`} title={section.title} note={`${section.items.length} · ${notes[section.key]}`}
@@ -61,6 +67,7 @@ export default async function AttentionPage({ searchParams }) {
       )) : (
         <p className="text-sm text-muted-foreground">Nothing is waiting on you. See <Link href="/" className="underline underline-offset-4">Today</Link> for what is on for today.</p>
       )}
-    </>
+      <SelectionBar />
+    </TaskSelection>
   );
 }
