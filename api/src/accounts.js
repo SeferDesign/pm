@@ -236,7 +236,7 @@ export async function loadCredentials(store, { tokenKey, githubToken, clickupTok
       if (error.renew && !error.transient && account.status !== 'needs_reconnect') store.setAccountStatus?.(account.id, 'needs_reconnect', problem)?.catch?.(() => {});
     }
     credentials[account.provider]?.push({
-      accountId: account.id, label: account.login, token, problem, user: { id: account.external_id, login: account.login },
+      accountId: account.id, label: account.login, token, problem, scopes: account.scopes || null, user: { id: account.external_id, login: account.login },
       // When the provider turns a token down early (revoked, or expired sooner than it said), a read swaps it for a new one once.
       ...(refreshable && { renew: (rejected) => renewToken(store, account, { tokenKey, oauth, fetch, rejected }) })
     });

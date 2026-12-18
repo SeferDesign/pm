@@ -1,6 +1,7 @@
 // How each person has pm set up, saved with them (one setting per person, `preferences_user_<id>`): which sidebar sections
 // are folded away, which terminal and editor open on their Mac, where their Mac serves iPhone builds, what a task's row shows, and the Tasks page views they saved.
 // A shared token with no person behind it uses one shared set.
+import { defaultEmailQuery } from './gmail.js';
 
 /** The sidebar's sections, as the web app and the Apple apps name them. */
 export const sidebarSections = ['work', 'routine', 'library', 'system'];
@@ -57,7 +58,10 @@ export async function readPreferences(store, userId) {
     task_preview: taskPreviewOf(saved.task_preview),
     // The Tasks page's filters and sort, kept under a name: [{ id, name, filters }] (task-filters.js).
     saved_views: savedViewsOf(saved.saved_views),
-    task_preview_items: taskPreviewItems
+    task_preview_items: taskPreviewItems,
+    // Email in Needs Me (Gmail, read when the page loads and never saved): off until chosen, and the search that says which mail counts.
+    include_email: saved.include_email === true,
+    email_query: typeof saved.email_query === 'string' && saved.email_query.trim() ? saved.email_query.trim().slice(0, 200) : defaultEmailQuery
   };
 }
 
@@ -71,6 +75,8 @@ export async function savePreferences(store, userId, changes) {
     build_url: saved.build_url,
     task_preview: saved.task_preview,
     saved_views: saved.saved_views,
+    include_email: saved.include_email,
+    email_query: saved.email_query,
     ...changes
   };
   await store.setSetting(preferencesName(userId), JSON.stringify(Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined))));

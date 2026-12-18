@@ -5,6 +5,8 @@ import { today } from '../../lib/format.js';
 import AssignedToYou from '../../components/AssignedToYou.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
 import DecisionMode from '../../components/DecisionMode.js';
+import EmailList from '../../components/EmailList.js';
+import EmailToggle from '../../components/EmailToggle.js';
 import Notice from '../../components/Notice.js';
 import Mentions from '../../components/Mentions.js';
 import NewTaskDialog from '../../components/NewTaskDialog.js';
@@ -23,6 +25,7 @@ const notes = {
   pull_requests: 'Failing checks, changes requested, open comments or a merge conflict.',
   reviews: 'Pull requests someone asked you to review.',
   mentions: 'Someone @-mentioned you on GitHub, Linear or ClickUp.',
+  email: 'In your Gmail inbox. Read from Gmail when this page loads and never saved: archive or reply here and it is done there.',
   replies: 'You were waiting on someone, and they have answered.',
   assigned: 'Someone put these on your list.',
   wrap_up: 'Their pull request merged. Record what shipped and tell the client.',
@@ -34,19 +37,21 @@ const notes = {
 
 export default async function AttentionPage({ searchParams }) {
   const asked = await searchParams;
-  const [{ data, error }, links] = await Promise.all([getApiData(`/attention${query({ today: today() })}`), getLinks()]);
+  const [{ data, error }, links, { data: preferences }] = await Promise.all([getApiData(`/attention${query({ today: today() })}`), getLinks(), getApiData('/preferences')]);
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Needs Me" description="What is waiting on you: agents, work they left unsaved, pull requests, reviews, mentions, replies, new assignments, merged pull requests to wrap up, snoozes that ended, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
+      <PageHeading title="Needs Me" description="What is waiting on you: agents, work they left unsaved, pull requests, reviews, mentions, email (when you include it), replies, new assignments, merged pull requests to wrap up, snoozes that ended, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
         <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
         {data.sections.some((section) => section.key === 'follow_up') ? <Button asChild size="sm" variant="outline"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Sweep follow-ups</Link></Button> : null}
+        <EmailToggle on={Boolean(preferences?.include_email)} />
         <NewTaskDialog />
       </PageHeading>
+      {data.email_notice ? <p className="text-sm text-muted-foreground">Email: {data.email_notice}. <Link href="/connections/accounts" className="underline underline-offset-4">Accounts</Link></p> : null}
       {data.sections.length ? data.sections.map((section) => (
         <CollapsibleSection key={section.key} id={`attention.${section.key}`} title={section.title} note={`${section.items.length} · ${notes[section.key]}`}
           titleClassName={['agents', 'pull_requests', 'overdue'].includes(section.key) ? 'text-danger' : undefined}>
-          {section.key === 'reviews' ? <ReviewRequests requests={section.items.map((item) => item.request)} /> : section.key === 'mentions' ? <Mentions mentions={section.items.map((item) => item.mention)} /> : section.key === 'wrap_up' ? <WrapUpList items={section.items} /> : (
+          {section.key === 'reviews' ? <ReviewRequests requests={section.items.map((item) => item.request)} /> : section.key === 'mentions' ? <Mentions mentions={section.items.map((item) => item.mention)} /> : section.key === 'email' ? <EmailList emails={section.items.map((item) => item.email)} /> : section.key === 'wrap_up' ? <WrapUpList items={section.items} /> : (
             <>
               {section.key === 'assigned' ? section.items.map((item) => <AssignedToYou key={item.task.id} task={item.task} />) : null}
               <TaskList tasks={section.items.map((item) => item.task)} links={links} />
