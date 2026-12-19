@@ -182,6 +182,29 @@ test('a step that fails is reported and does not undo the others', async () => {
   assert.equal((await post(app, `/tasks/${pr}/wrap-up`, { outcome_note: 'x'.repeat(5000) })).statusCode, 400);
 });
 
+test('a source that says to slow down is reported as rate limited, and refresh: false leaves out the read after marking done', async () => {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme Co' });
+  await store.createProject({ client_id: client.id, slug: 'app', name: 'App' });
+  const base = { client_id: client.id, project_id: 1, source: 'github', scope: 'github:acme/app', seen_at: 'z', status: 'open', kind: 'issue', state: 'open' };
+  const first = (await store.upsertTask({ ...base, external_id: 'acme/app#1', title: 'One' })).id;
+  const second = (await store.upsertTask({ ...base, external_id: 'acme/app#2', title: 'Two' })).id;
+  let limited = true;
+  let reads = 0;
+  const app = createApp({ store, apiAccessToken: 't', settings: { githubToken: 'gh' }, sync: async () => { reads += 1; return {}; }, fetch: async (url, options = {}) => (
+    options.method === 'PATCH' && limited ? { ok: false, status: 403, json: async () => ({ message: 'You have exceeded a secondary rate limit.' }) } : ok({})
+  ) });
+  const slow = await post(app, `/tasks/${first}/wrap-up`, { mark_done: true });
+  assert.deepEqual([slow.statusCode, slow.json().steps.done.ok, slow.json().steps.done.rate_limited], [200, false, true]);
+  assert.equal((await store.getTask(first)).state, 'open');
+  limited = false;
+  const again = await post(app, `/tasks/${first}/wrap-up`, { mark_done: true });
+  assert.deepEqual([again.json().steps.done.ok, again.json().steps.done.rate_limited, reads], [true, undefined, 1]);
+  const quiet = await post(app, `/tasks/${second}/wrap-up`, { mark_done: true, refresh: false });
+  assert.deepEqual([quiet.json().steps.done.ok, reads], [true, 1]);
+  assert.equal((await post(app, `/tasks/${second}/wrap-up`, { refresh: 'no' })).statusCode, 400);
+});
+
 test('the AI draft is asked for through pm agent, needs it running, and is read back for that task only', async () => {
   const { store, add, app } = await setup();
   const task = await add('acme/app#7');

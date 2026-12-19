@@ -7,7 +7,7 @@ import { ChevronRight, GitMerge, PackageCheck, SkipForward, Square, SquareCheck 
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { plural, timeAgo, today } from '../lib/format.js';
-import { bulkWrapSummary } from '../lib/wrap-up.js';
+import { bulkWrapSummary, wrapUpInBatches } from '../lib/wrap-up.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { Spinner } from './ui/spinner.js';
@@ -24,6 +24,7 @@ export default function WrapUpList({ items }) {
   const [gone, setGone] = useState([]);
   const [picked, setPicked] = useState([]);
   const [bulk, setBulk] = useState(false);
+  const [progress, setProgress] = useState(null);
   const shown = items.filter(({ task }) => !gone.includes(task.id));
   const chosen = shown.filter(({ task }) => picked.includes(task.id));
   // The bar's buttons act on the ticked rows, or on every row while none is ticked.
@@ -31,10 +32,10 @@ export default function WrapUpList({ items }) {
   const everyone = !chosen.length;
 
   /** One task wrapped up or skipped: the answer, or a thrown error. */
-  async function post(item, skip) {
+  async function post(item, skip, { refresh = true } = {}) {
     const { task } = item;
     const body = skip ? { skip: true } : { mark_done: item.can_finish && task.state !== 'done' };
-    return apiFetch(`/tasks/${task.id}/wrap-up`, { method: 'POST', body: { ...body, today: today() } });
+    return apiFetch(`/tasks/${task.id}/wrap-up`, { method: 'POST', body: { ...body, today: today(), ...(!refresh && { refresh: false }) } });
   }
 
   async function send(item, skip) {
@@ -54,25 +55,27 @@ export default function WrapUpList({ items }) {
     }
   }
 
-  /** Every task in `targets`, one after the other (each marks its task done at its source), then one message for the lot. */
+  /** Every task in `targets`, in batches (each marks its task done at its source, which rations writes), then one message for the lot. */
   async function sendAll(skip) {
     if (!skip && !window.confirm(`Wrap up ${everyone ? 'all ' : ''}${plural(targets.length, 'task')}? Each one that is not done is marked done at its source (GitHub, ClickUp, Linear or Jira), where others will see it. Nothing is said about what shipped.`)) return;
     setBulk(true);
-    const results = [];
+    setProgress({ done: 0, total: targets.length, skip });
     const finished = [];
-    for (const item of targets) {
+    const results = await wrapUpInBatches(targets, async (item) => {
       try {
-        const answer = await post(item, skip);
+        const answer = await post(item, skip, { refresh: false });
+        const failed = !skip && answer.steps?.done && !answer.steps.done.ok ? answer.steps.done : null;
         finished.push(item.task.id);
-        results.push({ task: item.task, notDone: !skip && answer.steps?.done && !answer.steps.done.ok ? answer.steps.done.error : null });
+        return { notDone: failed?.error ?? null, limited: Boolean(failed?.rate_limited) };
       } catch (error) {
-        results.push({ task: item.task, error: error.message });
+        return { error: error.message, limited: error.status === 429 };
       }
-    }
-    setGone((ids) => [...ids, ...finished]);
+    }, { progress: (done, total) => setProgress({ done, total, skip }) });
+    setGone((ids) => [...new Set([...ids, ...finished])]);
     setPicked([]);
     const { level, text, detail } = bulkWrapSummary(results, skip);
     toast[level](text, { description: detail });
+    setProgress(null);
     setBulk(false);
     router.refresh();
   }
@@ -88,7 +91,7 @@ export default function WrapUpList({ items }) {
           <Button type="button" size="sm" variant="ghost" disabled={bulk} aria-pressed={allPicked} onClick={() => setPicked(allPicked ? [] : shown.map(({ task }) => task.id))}>
             <Box aria-hidden="true" /> {allPicked ? 'Select none' : 'Select all'}
           </Button>
-          <span className="text-muted-foreground" aria-live="polite">{chosen.length ? `${chosen.length} selected` : `${shown.length} to wrap up`}</span>
+          <span className="text-muted-foreground" aria-live="polite">{progress ? `${progress.skip ? 'Skipping' : 'Wrapping up'} ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…` : chosen.length ? `${chosen.length} selected` : `${shown.length} to wrap up`}</span>
           <div className="ml-auto flex flex-wrap items-center gap-1">
             <Button type="button" size="sm" disabled={bulk} onClick={() => sendAll(false)} title="Mark each done where pm can and wrap it up, with nothing said">
               {bulk ? <Spinner /> : <PackageCheck aria-hidden="true" />} {everyone ? 'Wrap up all' : `Wrap up ${chosen.length}`}

@@ -2,7 +2,7 @@ import { loadPlanning } from '../planning/settings.js';
 import { finishTask } from '../review-on-merge.js';
 import { githubPullRequest, pullRequestDetails } from '../pulls.js';
 import { refreshOf } from '../sync.js';
-import { writers } from '../writes.js';
+import { isRateLimited, writers } from '../writes.js';
 import { addClientUpdate, canFinish, clientUpdateLimit, mergedPulls, outcomeLimit, readWrapUpDraft, unblockedBy, wrapUpDraftRequest, wrapUpQueue } from '../wrap-up.js';
 import { fail } from './inputs.js';
 
@@ -70,11 +70,13 @@ export function wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, st
 
   // Wraps the task up. `mark_done` finishes it at its source, `outcome_note` and `client_update` are kept, `add_to_client_notes` adds the
   // client's line to the client's updates note, and `skip` takes the task off the list with nothing said. Each step answers for itself: one
-  // that fails (the source refused "done", say) does not undo the others, and the answer says which.
+  // that fails (the source refused "done", say) does not undo the others, and the answer says which (`rate_limited` when the source said to
+  // slow down, so a caller wrapping up many can wait and ask again). `refresh: false` leaves out the read of the source that follows marking a task
+  // done: a caller wrapping up several at once does not ask for one read each.
   v1.post('/tasks/:id/wrap-up', async (req, res) => {
     const task = await findTask(req.params.id);
     const body = req.body || {};
-    for (const name of ['mark_done', 'add_to_client_notes', 'skip']) if (body[name] !== undefined && typeof body[name] !== 'boolean') fail(400, `${name} must be true or false`);
+    for (const name of ['mark_done', 'add_to_client_notes', 'skip', 'refresh']) if (body[name] !== undefined && typeof body[name] !== 'boolean') fail(400, `${name} must be true or false`);
     for (const [name, limit] of [['outcome_note', outcomeLimit], ['client_update', clientUpdateLimit]]) {
       if (body[name] !== undefined && body[name] !== null && typeof body[name] !== 'string') fail(400, `${name} must be text`);
       if (String(body[name] ?? '').length > limit) fail(400, `Keep ${name} under ${limit.toLocaleString('en-US')} characters`);
@@ -94,10 +96,10 @@ export function wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, st
       try {
         if (task.kind === 'pr' || !writers[task.source]) fail(409, task.kind === 'pr' ? 'Pull requests are merged or closed on GitHub' : `pm only reads ${task.source} tasks: it can't finish them`);
         steps.done = { ok: true, message: await finishTask({ task, store, writeAtSource, fetch }) };
-        sync(refreshOf(task)).catch(() => {});
+        if (body.refresh !== false) sync(refreshOf(task)).catch(() => {});
         current = await store.getTask(task.id);
       } catch (error) {
-        steps.done = { ok: false, error: error.message };
+        steps.done = { ok: false, error: error.message, ...(isRateLimited(error) && { rate_limited: true }) };
       }
     }
     let noteId = before?.client_note_id ?? null;

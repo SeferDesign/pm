@@ -16,6 +16,9 @@ const pmOnly = (task, status, why) => ({ pmOnly: true, status: task.status, mess
 /** pm's own state for a status, so the row updates straight away; the next sync brings the source's own wording. */
 export const stateForStatus = { open: 'open', in_progress: 'active', done: 'done', dropped: 'done' };
 
+/** Whether a source turned a change away for asking too much, too fast (HTTP 429, GitHub's 403 for its secondary limit, or the words of ClickUp's and Linear's own): worth asking again after a wait. */
+export const isRateLimited = (error) => error?.status === 429 || /rate.?limit|too many requests|abuse detection|secondary limit/i.test(String(error?.message || ''));
+
 async function send(url, { method = 'GET', headers, body, fetch, what }) {
   const response = await fetch(url, {
     method,

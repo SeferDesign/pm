@@ -133,7 +133,11 @@ shipped and a line for the client. The row goes at once and a message says how i
 wraps up or skips them in one go: the ones you ticked, or every one while none is ticked (once some are, the buttons say *Wrap up 3* and *Skip 3*).
 Each task is wrapped up as by its own *Wrap up* button (marked done where pm can, nothing said), so wrapping up asks first, because it
 closes tasks at their sources; skipping does not. One message at the end says how many went through and which task did not, and why.
-It is a loop over the same `POST /v1/tasks/:id/wrap-up`: there is no separate API.
+It is a loop over the same `POST /v1/tasks/:id/wrap-up`: there is no separate API. Marking a task done is a write at its source, and
+sources ration those, so a long run goes in batches: five tasks one after the other, a short pause, the next five, and the bar says
+*Wrapping up 7 of 12…* as it goes. A task a source turns away for asking too fast (the answer's `steps.done.rate_limited`, or a 429 from pm itself)
+waits 5, 15 and then 30 seconds and is asked again before it is reported as not done. A run also sends `refresh: false`, so pm does not read the source again
+after each task (pm's own row is already changed, and the next refresh brings the source's wording).
 
 **Closing a task yourself counts as wrapping it up.** Marking a task done in pm (its status menu, the row's circle, the CLI's `pm done`)
 when its pull request has merged and it has no wrap-up records it as skipped, so it leaves the list. A task closed at its source, or

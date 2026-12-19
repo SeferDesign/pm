@@ -101,6 +101,7 @@ struct WrapUpRows: View {
     var open: (Int) -> Void
     @State private var picked: Set<Int> = []
     @State private var working = false
+    @State private var progress: (done: Int, total: Int, skip: Bool)?
     @State private var confirming = false
 
     private var chosen: [WrapUpItem] { items.filter { picked.contains($0.id) } }
@@ -112,8 +113,10 @@ struct WrapUpRows: View {
         let batch = targets
         Task {
             working = true
-            await session.wrapUp(batch, skip: skip)
+            progress = (0, batch.count, skip)
+            await session.wrapUp(batch, skip: skip) { done, total in progress = (done, total, skip) }
             picked = []
+            progress = nil
             working = false
         }
     }
@@ -122,7 +125,7 @@ struct WrapUpRows: View {
         HStack(spacing: 8) {
             Button(allPicked ? "Select none" : "Select all", icon: allPicked ? "square-check" : "square") { picked = allPicked ? [] : Set(items.map(\.id)) }
                 .buttonStyle(.quiet)
-            Text(chosen.isEmpty ? "\(items.count) to wrap up" : "\(chosen.count) selected").font(Theme.small).foregroundStyle(Theme.secondary)
+            Text(progress.map { "\($0.skip ? "Skipping" : "Wrapping up") \(min($0.done + 1, $0.total)) of \($0.total)…" } ?? (chosen.isEmpty ? "\(items.count) to wrap up" : "\(chosen.count) selected")).font(Theme.small).foregroundStyle(Theme.secondary)
             Spacer(minLength: 8)
             Button(everyone ? "Wrap up all" : "Wrap up \(chosen.count)", icon: "package-check") { confirming = true }
                 .buttonStyle(.prominent).help("Mark each done where pm can and wrap it up, with nothing said")
