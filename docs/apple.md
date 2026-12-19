@@ -368,13 +368,13 @@ exist in App Store Connect with the bundle id `com.seferdesign.pm` (see `APP_BUN
 number is a UTC timestamp, so every upload is higher than the last. Downloads for the Mac outside the App Store, automatic updates and
 notarization are not set up (`make install-mac` is how the Mac app is installed).
 
-**Away from home** (`make send-iphone`): builds the iPhone and iPad app signed for development (the same Debug build as `make install-iphone`, in a folder of its own that is kept, so only what changed is compiled again: seconds, not an archive), zips it, writes an install page and
-manifest, and serves them with `tailscale serve` (HTTPS with a real certificate, tailnet only, never public). On the iPhone, with
-Tailscale on, open the address it prints (`https://<this-mac>.<tailnet>.ts.net:38443`), tap **Install**, and iOS installs the app over
+**Away from home** (`make send-iphone`): builds the iPhone and iPad app signed for development (the same Debug build as `make install-iphone`, in a folder of its own that is kept, so only what changed is compiled again: seconds, not an archive) and hands it to **tailflight**, a separate tool (its own repository, so other apps send builds the same way), which zips it, writes an install page and
+manifest, and serves them with `tailscale serve` (HTTPS with a real certificate, tailnet only, never public). Install it once with `pipx install` from its repository (see its README), or set `TAILFLIGHT` to a checkout's `bin/tailflight`. pm's part is `apple/scripts/ota.sh`: the build, its name and icon (`PM/Icon.icon/Assets/pm.svg`), and the push below. On the iPhone, with
+Tailscale on, open the address it prints (`https://<this-mac>.<tailnet>.ts.net:38443`). The page shows the app's name and icon, its version and build, when it was built, the **Install** button and how to install; tap **Install**, and iOS installs the app over
 the one already there, with no cable, no TestFlight and no waiting for processing (seconds to build, seconds to install).
 Add that page to the Home Screen once and it is the same two taps every time. Needs Tailscale on the Mac with **HTTPS Certificates**
 turned on (admin console, DNS), the phone registered on your developer account (a first `make install-iphone` does that), and the
-Mac awake and online. Like `make install-iphone` it is a development build, so push uses the sandbox service. `OTA_PORT` (38443; the script refuses 443, so it never takes over a port something else serves) and
+Mac awake and online. Like `make install-iphone` it is a development build, so push uses the sandbox service. `OTA_PORT` (38443; it refuses 443, so it never takes over a port something else serves) and
 `OTA_LOCAL_PORT` change the ports; `OTA_BUILD=0 make send-iphone` serves the last build again (after a restart); `make
 send-iphone-stop` stops serving. It does so by itself after `OTA_MINUTES` (10; 0 keeps it up), since a build is only needed for a few
 minutes and is on your tailnet while it is served: each `make send-iphone` starts the time again, and once it is over the page and
@@ -382,7 +382,7 @@ the app's **Check your Mac** say the Mac is not serving a build. `make install-i
 when the build fails): it prints the address instead of just an error, and `IPHONE_FALLBACK=0` turns that off. T3 has a **Send to
 iPhone over Tailscale** script for it. A development profile lasts a year, so the app stops opening then until you send a new build.
 The files come from a small web server on 127.0.0.1 that `tailscale serve` puts HTTPS in front of, because the Tailscale app is
-sandboxed and cannot read your folders itself.
+sandboxed and cannot read your folders itself. The app reads the page's `latest.json` and `/status.json` (below), which tailflight keeps as they were.
 
 **Told and updated from the phone**: when `make send-iphone` has the build up, it asks pm for a push to your iPhone and iPad
 (`POST /v1/notifications/build`, see [notifications](notifications.md#api); it needs `pm login` and push chosen in Settings →
