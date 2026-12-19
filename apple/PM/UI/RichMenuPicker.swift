@@ -165,6 +165,8 @@ struct RichMenuPicker<Value: Hashable>: View {
         @State private var query = ""
         @State private var lit = 0
         @FocusState private var searching: Bool
+        /// A list with no search field takes the keyboard itself, so the arrows and Return work on its rows.
+        @FocusState private var listFocused: Bool
         @Environment(\.horizontalSizeClass) private var sizeClass
         private var compact: Bool { sizeClass == .compact }
 
@@ -220,10 +222,20 @@ struct RichMenuPicker<Value: Hashable>: View {
                     .frame(maxHeight: compact ? .infinity : 300)
                 }
                 .frame(minWidth: 280, idealWidth: 340)
+                .focusable(!searchable)
+                .focused($listFocused)
+                .focusEffectDisabled()
+                .onKeyPress(.downArrow) { move(1, proxy); return .handled }
+                .onKeyPress(.upArrow) { move(-1, proxy); return .handled }
+                .onKeyPress(.return) { chooseLit(); return .handled }
                 .onChange(of: query) { lit = 0 }
                 .onAppear {
                     lit = options.firstIndex { $0.value == selection } ?? 0
                     searching = searchable
+                    if !searchable {
+                        // The panel is made key a moment before its first layout, so ask again once it has settled.
+                        for delay in [0.0, 0.05, 0.15] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { listFocused = true } }
+                    }
                     // Show the current choice when it is far down a long list.
                     if lit > 4 { DispatchQueue.main.async { proxy.scrollTo(lit, anchor: .center) } }
                 }
