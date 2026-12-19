@@ -90,3 +90,20 @@ test('only a message keeps a reply, and only one that says how the run ended', a
   await inject(app, { method: 'POST', url: `/v1/launches/${claim.launch.id}/finish`, headers: auth, payload: { ok: true, output: { reply: 'no status' } } });
   assert.equal((await inject(app, { url: `/v1/launches/${claim.launch.id}`, headers: auth })).json().output, null);
 });
+
+test('the last message of a thread is read on demand, of any thread pm follows, and comes back with the finish', async () => {
+  const { app, store } = await setup();
+  const read = (payload) => inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { action: 'read-thread', task_id: 1, ...payload } });
+  // A thread that is done can be read, unlike one that is written to.
+  const queued = await read({ thread_id: 'done' });
+  assert.equal(queued.statusCode, 201);
+  assert.deepEqual([queued.json().launch.action, queued.json().launch.options], ['read-thread', { thread_id: 'done', link: 'https://app.t3.codes/threads/env/done' }]);
+  assert.equal((await read({ thread_id: 'elsewhere' })).statusCode, 404);
+  assert.equal((await read({})).statusCode, 400);
+  assert.equal((await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { action: 'read-thread', thread_id: 'live' } })).statusCode, 400);
+  assert.equal(store.launches.length, 1);
+  const claim = (await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } })).json();
+  await inject(app, { method: 'POST', url: `/v1/launches/${claim.launch.id}/finish`, headers: auth, payload: { ok: true, message: 'Read the last message', url: 'https://app.t3.codes/threads/env/done', output: { status: 'read', reply: 'Shipped it.', error: null } } });
+  const finished = (await inject(app, { url: `/v1/launches/${claim.launch.id}`, headers: auth })).json();
+  assert.deepEqual([finished.status, finished.output.status, finished.output.reply], ['done', 'read', 'Shipped it.']);
+});

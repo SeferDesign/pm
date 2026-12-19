@@ -117,6 +117,13 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
             (Some(thread), Some(message)) => launch::send_message(thread, message, options["link"].as_str()),
             _ => Err(anyhow::anyhow!("the message has no thread or no text")),
         }
+    } else if name == "read-thread" {
+        // The last thing the agent said in a thread, asked for on a task's page: read from T3 now, sent back with the finish, kept nowhere.
+        let options = queued.get("options").unwrap_or(&Value::Null);
+        let report = read_thread_report(options["thread_id"].as_str(), options["link"].as_str());
+        out.say(format!("[read-thread] {title}: {}", report["message"].as_str().unwrap_or("")));
+        api.post(&format!("/launches/{id}/finish"), &report)?;
+        return Ok(true);
     } else if name == "research" {
         // The AI looks into a task that is not code, in the background: it finishes with its answer (see `finish_replies`), and pm posts it
         // as a comment on the task.
@@ -211,6 +218,17 @@ fn reply_report(result: Result<launch::Reply>, link: Option<&str>) -> Value {
         }
         Err(error) => json!({ "ok": false, "message": format!("{error:#}"), "url": link }),
     }
+}
+
+/// What goes back for a read of a thread's last message: what the agent said (`reply`, none when it has said nothing yet), or why T3 could not be asked.
+fn read_thread_report(thread: Option<&str>, link: Option<&str>) -> Value {
+    let Some(thread) = thread else { return json!({ "ok": false, "message": "the read has no thread" }) };
+    let Some(shown) = launch::thread_messages(thread) else {
+        return json!({ "ok": false, "message": "could not read the thread: is T3's command on PATH and the thread still there?", "url": link });
+    };
+    let reply = launch::last_agent_message(&shown).map(|text| text.chars().take(REPLY_CHARS).collect::<String>());
+    let message = if reply.is_some() { "Read the agent's last message" } else { "The agent has not said anything yet" };
+    json!({ "ok": true, "message": message, "url": link, "output": { "status": "read", "reply": reply, "error": null } })
 }
 
 /// What goes back for an update that ran to its end: that it installed, or the last of what it said when it did not.

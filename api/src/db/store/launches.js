@@ -19,12 +19,13 @@ export const launchesMethods = {
   /**
    * Launches are a queue, not a history: finished ones go after 30 days. The exceptions are the agents' (T3 Code, Claude Code,
    * Codex and research), which are the history of what was tried on a task and how it went, and a T3 thread's link is how pm finds the
-   * thread for a task again: those are kept for a year.
+   * thread for a task again: those are kept for a year. A read of a thread's last message holds the agent's words, so it goes after a day.
    */
   async pruneLaunches() {
     const [result] = await this.pool.query(`DELETE FROM launches WHERE status IN ('done', 'failed', 'expired') AND (
       (finished_at < UTC_TIMESTAMP() - INTERVAL 30 DAY AND action NOT IN ('t3', 'claude', 'codex', 'research'))
-      OR finished_at < UTC_TIMESTAMP() - INTERVAL 365 DAY)`);
+      OR finished_at < UTC_TIMESTAMP() - INTERVAL 365 DAY
+      OR (action = 'read-thread' AND finished_at < UTC_TIMESTAMP() - INTERVAL 1 DAY))`);
     return result.affectedRows;
   },
 

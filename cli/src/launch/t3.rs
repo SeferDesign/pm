@@ -311,6 +311,16 @@ pub fn thread_messages(thread_id: &str) -> Option<Value> {
     serde_json::from_str(ran.stdout.trim()).ok()
 }
 
+/// The last thing the agent said in a thread: its latest message with text, whoever wrote after it. None when it has said nothing yet.
+pub fn last_agent_message(shown: &Value) -> Option<String> {
+    let messages = shown.get("messages").and_then(Value::as_array)?;
+    messages.iter().rev()
+        .filter(|message| message["role"] == "assistant")
+        .filter_map(|message| message["text"].as_str().map(str::trim))
+        .find(|text| !text.is_empty())
+        .map(String::from)
+}
+
 /// The pictures an agent sent since you last wrote to it: Markdown images with an absolute path to a picture file
 /// (`![what it shows](/abs/path/shot.png)`) in its messages after your latest one, as (alt text, path), at most eight, the
 /// latest kept, each once. A web address or a relative path is not one: only what is on this Mac can be sent on.

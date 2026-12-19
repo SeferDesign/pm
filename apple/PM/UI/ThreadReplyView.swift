@@ -1,20 +1,30 @@
 import SwiftUI
 
-/// What an agent said in answer to a message that waited for its reply. It is the agent's last message, shown as Markdown.
+/// What an agent said: its reply to a message that waited for it, or the last message it sent in a thread (read on demand). Shown as Markdown.
 struct ThreadReplyView: View {
     @Environment(AppSession.self) private var session
     var reply: ThreadReply
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(reply.status == "waiting" ? "The agent is waiting for your answer" : "The agent replied").font(Theme.heading)
+            Text(reply.isLast ? "The agent's last message" : reply.status == "waiting" ? "The agent is waiting for your answer" : "The agent replied").font(Theme.heading)
             if let label = reply.label, !label.isEmpty {
                 Text(label).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(2)
             }
             ScrollView {
-                MarkdownView(source: reply.text, taskChips: false)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
+                Group {
+                    if reply.loading {
+                        HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Reading the thread…").foregroundStyle(Theme.secondary) }
+                    } else if let error = reply.error {
+                        Text(error).foregroundStyle(Theme.danger)
+                    } else if reply.isLast && reply.text.isEmpty {
+                        Text("The agent has not said anything in this thread yet.").foregroundStyle(Theme.secondary)
+                    } else {
+                        MarkdownView(source: reply.text, taskChips: false)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
             }
             .frame(minHeight: 160, maxHeight: 420)
             .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
