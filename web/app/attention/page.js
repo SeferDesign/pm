@@ -1,17 +1,21 @@
 import Link from 'next/link';
-import { Hourglass } from 'lucide-react';
+import { Bot, CalendarX2, Eye, FolderKanban, GitMerge, GitPullRequest, Hourglass, Layers, ListFilter, Mail, MessageSquare, Moon, TriangleAlert, UserRoundPlus, Users } from 'lucide-react';
 import { getApiData, getLinks, query } from '../../lib/api.js';
-import { today } from '../../lib/format.js';
+import { sourceLabels, today } from '../../lib/format.js';
+import { attentionChoices, attentionFilters, filterAttention } from '../../lib/attention.js';
 import AssignedToYou from '../../components/AssignedToYou.js';
+import BrandIcon from '../../components/BrandIcon.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
 import DecisionMode from '../../components/DecisionMode.js';
 import EmailList, { SnoozedEmails } from '../../components/EmailList.js';
 import { SelectButton, SelectionBar, TaskSelection } from '../../components/BulkBar.js';
 import EmailToggle from '../../components/EmailToggle.js';
+import FilterSelect from '../../components/FilterSelect.js';
 import Notice from '../../components/Notice.js';
 import Mentions from '../../components/Mentions.js';
 import NewTaskDialog from '../../components/NewTaskDialog.js';
 import PageHeading from '../../components/PageHeading.js';
+import { ColorDot } from '../../components/RichSelect.js';
 import ReviewRequests from '../../components/ReviewRequests.js';
 import TaskList from '../../components/TaskList.js';
 import WrapUpList from '../../components/WrapUpList.js';
@@ -36,12 +40,23 @@ const notes = {
   in_review: 'In review, by you or by someone else.'
 };
 
+// The icon of each reason in the "Why" filter, as the Apple app's section headers have them.
+const reasonIcons = { agents: <Bot />, work_left: <TriangleAlert />, pull_requests: <GitPullRequest />, reviews: <Eye />, mentions: <MessageSquare />, email: <Mail />, replies: <MessageSquare />, assigned: <UserRoundPlus />, wrap_up: <GitMerge />, woke: <Moon />, follow_up: <Hourglass />, overdue: <CalendarX2 />, in_review: <Eye /> };
+
+/** A filter's choices, with the one in the address kept even when nothing on the page matches it any more. */
+const withChosen = (choices, chosen, label) => (chosen && !choices.some((choice) => choice.value === chosen) ? [...choices, { value: chosen, label: label(chosen), count: 0 }] : choices);
+
 export default async function AttentionPage({ searchParams }) {
   const asked = await searchParams;
   const [{ data, error }, links, { data: preferences }] = await Promise.all([getApiData(`/attention${query({ today: today() })}`), getLinks(), getApiData('/preferences')]);
   if (error) return <Notice>{error}</Notice>;
+  // The filters (SDC-281) narrow what is listed; the sidebar's count and the choices they offer stay those of everything that needs you.
+  const filters = attentionFilters(asked);
+  const filtered = Object.keys(filters).length > 0;
+  const choices = attentionChoices(data.sections);
+  const sections = filterAttention(data.sections, filters);
   // One Select button for every task on the page (not one above each section), in a row with the email filter, as the Tasks page does.
-  const everyTask = data.sections.filter((section) => section.key !== 'wrap_up').flatMap((section) => section.items.map((item) => item.task).filter(Boolean));
+  const everyTask = sections.filter((section) => section.key !== 'wrap_up').flatMap((section) => section.items.map((item) => item.task).filter(Boolean));
   return (
     <TaskSelection tasks={everyTask} barAtPage>
       <PageHeading title="Needs Me">
@@ -49,13 +64,28 @@ export default async function AttentionPage({ searchParams }) {
         <NewTaskDialog />
         <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
       </PageHeading>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* Select is at the left and the filters after it, as on Tasks; the email menu is the last of them. */}
+      <form key={JSON.stringify(filters)} className="filter-row" action="/attention">
         <SelectButton />
+        {choices.reasons.length ? (
+          <>
+            <FilterSelect name="reason" compactValue="" defaultValue={filters.reason || ''} className="w-[calc(50%-0.5rem)] sm:w-56" aria-label="Why it needs you"
+              options={[{ value: '', label: 'Any reason', icon: <ListFilter /> }, ...withChosen(choices.reasons, filters.reason, (value) => value).map((choice) => ({ value: choice.value, label: choice.label, description: String(choice.count), icon: reasonIcons[choice.value] }))]} />
+            <FilterSelect name="client" compactValue="" defaultValue={filters.client || ''} className="w-[calc(50%-0.5rem)] sm:w-48" aria-label="Client"
+              options={[{ value: '', label: 'All clients', icon: <Users /> }, ...withChosen(choices.clients, filters.client, (value) => value).map((choice) => ({ value: choice.value, label: choice.label, description: String(choice.count), icon: <ColorDot color={choice.color} /> }))]} />
+            <FilterSelect name="project" compactValue="" defaultValue={filters.project || ''} className="w-[calc(50%-0.5rem)] sm:w-48" aria-label="Project"
+              options={[{ value: '', label: 'All projects', icon: <FolderKanban /> }, ...withChosen(choices.projects, filters.project, (value) => `Project ${value}`).map((choice) => ({ value: choice.value, label: choice.label, description: String(choice.count), icon: <ColorDot color={choice.color} /> }))]} />
+            <FilterSelect name="source" compactValue="" defaultValue={filters.source || ''} className="w-[calc(50%-0.5rem)] sm:w-40" aria-label="Source"
+              options={[{ value: '', label: 'All sources', icon: <Layers /> }, ...withChosen(choices.sources, filters.source, (value) => value).map((choice) => ({ value: choice.value, label: sourceLabels[choice.value] || choice.label, description: String(choice.count), icon: <BrandIcon source={choice.value} /> }))]} />
+            <Button type="submit" variant="outline" size="sm">Filter</Button>
+            {filtered ? <Link href="/attention" className="text-sm text-muted-foreground hover:underline">Clear</Link> : null}
+          </>
+        ) : null}
         <div className="ml-auto"><EmailToggle accounts={preferences?.google_accounts || []} /></div>
-      </div>
+      </form>
       {data.email_notice ? <p className="text-sm text-muted-foreground">Email: {data.email_notice}. <Link href="/connections/accounts" className="underline underline-offset-4">Accounts</Link></p> : null}
       <SnoozedEmails emails={data.email_snoozed || []} />
-      {data.sections.length ? data.sections.map((section) => (
+      {sections.length ? sections.map((section) => (
         <CollapsibleSection key={section.key} id={`attention.${section.key}`} title={section.title} note={`${section.items.length} · ${notes[section.key]}`}
           titleClassName={['agents', 'pull_requests', 'overdue'].includes(section.key) ? 'text-danger' : undefined}>
           {section.key === 'reviews' ? <ReviewRequests requests={section.items.map((item) => item.request)} /> : section.key === 'mentions' ? <Mentions mentions={section.items.map((item) => item.mention)} /> : section.key === 'email' ? <EmailList emails={section.items.map((item) => item.email)} /> : section.key === 'wrap_up' ? <WrapUpList items={section.items} /> : (
@@ -65,7 +95,9 @@ export default async function AttentionPage({ searchParams }) {
             </>
           )}
         </CollapsibleSection>
-      )) : (
+      )) : filtered && data.sections.length ? (
+        <p className="py-6 text-base text-muted-foreground">Nothing that needs you matches these filters. <Link href="/attention" className="underline underline-offset-4">Clear them</Link> to see all {data.count}.</p>
+      ) : (
         <p className="py-6 text-xl font-semibold text-foreground">Nothing is waiting on you. <span className="text-base font-normal text-muted-foreground">See <Link href="/" className="underline underline-offset-4">Today</Link> for what is on for today.</span></p>
       )}
       <SelectionBar />

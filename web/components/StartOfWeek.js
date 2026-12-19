@@ -28,7 +28,7 @@ function DayColumn({ day, events }) {
   const share = day.capacity_minutes ? Math.min(100, Math.round((day.planned_minutes / day.capacity_minutes) * 100)) : 0;
   const today = day.day === day.today;
   return (
-    <li className="grid content-start gap-2" data-testid="week-day" data-overbooked={day.overbooked || undefined}>
+    <li className="grid min-w-0 content-start gap-2" data-testid="week-day" data-overbooked={day.overbooked || undefined}>
       <div className={cn('grid gap-1 rounded-md border bg-card px-3 py-2 text-sm', day.overbooked ? 'border-amber-500/60' : today ? 'border-primary/60' : 'border-border', !day.working && 'opacity-60')}>
         <div className="flex items-center justify-between gap-2"><h3 className="font-medium">{weekday(day.day)}</h3><span className="text-xs text-muted-foreground">{dayLabel(day.day).split(', ')[1]}</span></div>
         {day.working ? (
@@ -70,9 +70,12 @@ export default function StartOfWeek({ kickoff, links, retainers }) {
       finish={<Button asChild><Link href={planLink}><CalendarClock aria-hidden="true" /> {kickoff.plan ? 'Open the week\'s plan' : 'Plan the week'}</Link></Button>}>
       {step === 'ahead' ? (
         <>
-          <ul className="grid gap-4 lg:grid-cols-7 lg:gap-2" data-testid="week-calendar">
-            {kickoff.days.map((day) => <DayColumn key={day.day} day={{ ...day, today: kickoff.today }} events={eventsOnDay(kickoff.events, day.day)} />)}
-          </ul>
+          {/* A column a day wherever the page has room for seven (SDC-281): measured on the page itself, not the window, which has the sidebar taking some of it. */}
+          <div className="@container">
+            <ul className="grid gap-4 @3xl:grid-cols-7 @3xl:gap-2" data-testid="week-calendar">
+              {kickoff.days.map((day) => <DayColumn key={day.day} day={{ ...day, today: kickoff.today }} events={eventsOnDay(kickoff.events, day.day)} />)}
+            </ul>
+          </div>
           {!kickoff.events.length && kickoff.problems.length ? <p className="text-sm text-muted-foreground">Nothing on your calendars this week: {kickoff.problems[0]}</p> : null}
           <CapacityWarning warnings={kickoff.capacity.warnings} />
           <section className="grid gap-2">

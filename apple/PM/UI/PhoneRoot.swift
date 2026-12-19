@@ -19,7 +19,7 @@ struct PhoneRoot: View {
 
     /// More lists the sidebar's sections, under the sidebar's own names, leaving out the pages that are tabs (Today, Needs Me and Plan).
     private var moreSections: [(title: String, routes: [Route])] {
-        [("Work", Route.work), ("Routine", Route.routine), ("Library", Route.library), ("System", Route.system)]
+        [("Focus", Route.work), ("Day & Week", Route.routine), ("Browse", Route.library), ("Agents & Accounts", Route.system)]
             .map { ($0.0, $0.1.filter { ![.today, .attention, .plan].contains($0) }) }
     }
 

@@ -236,10 +236,10 @@ private struct Sidebar: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    section("work", "Work", work, first: true)
-                    section("routine", "Routine", routine)
-                    section("library", "Library", library)
-                    section("system", "System", system)
+                    section("work", "Focus", work, first: true)
+                    section("routine", "Day & Week", routine)
+                    section("library", "Browse", library)
+                    section("system", "Agents & Accounts", system)
                 }
                 .padding(.horizontal, 8)
             }

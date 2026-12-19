@@ -33,14 +33,14 @@ import SyncButton from './SyncButton.js';
 // Needs Me follows Today and is always there: greyed (and still a link) while nothing needs you (agents, pull requests, reviews, overdue tasks and the like).
 const attentionItem = { href: '/attention', label: 'Needs Me', icon: Bell, iconColor: 'text-danger' };
 
-// What you do now, then what is under way, then what is coming.
+// Focus: what you do now, then what is under way, then what is coming. (The sections keep their saved ids, work, routine, library and system, so what you folded stays folded.)
 const work = [
   { href: '/', label: 'Today', icon: CalendarCheck, iconColor: 'text-muted-foreground' },
   { href: '/in-progress', label: 'In Progress', icon: CircleDot, iconColor: 'text-muted-foreground' },
   { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-muted-foreground' }
 ];
 
-// The day's rhythm: plan it in the morning, close it in the evening, look back over the week.
+// Day & Week: the rhythm of it. Look ahead over the week, plan it, close each day, look back over the week.
 const routine = [
   { href: '/workflows/start-of-week', label: 'Start of Week', icon: Sunrise, iconColor: 'text-muted-foreground' },
   { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-muted-foreground' },
@@ -48,6 +48,7 @@ const routine = [
   { href: '/review', label: 'Weekly Review', icon: ClipboardCheck, iconColor: 'text-muted-foreground' }
 ];
 
+// Browse: every task, project, client and note, whatever its day.
 const library = [
   { href: '/tasks', label: 'Tasks', icon: ListTodo, iconColor: 'text-muted-foreground' },
   { href: '/projects', label: 'Projects', icon: FolderKanban, iconColor: 'text-muted-foreground' },
@@ -55,6 +56,7 @@ const library = [
   { href: '/notes', label: 'Notes', icon: NotebookPen, iconColor: 'text-muted-foreground' }
 ];
 
+// Agents & Accounts: what ran for you, what it cost, and what pm is connected to.
 const system = [
   { href: '/agents', label: 'Agent Runs', icon: Bot, iconColor: 'text-muted-foreground' },
   { href: '/usage', label: 'Usage', icon: Gauge, iconColor: 'text-muted-foreground' },
@@ -217,10 +219,10 @@ export default function AppShell({ children, version, readOnly = false, demo = f
         </SidebarHeader>
         <SidebarContent>
           <nav aria-label="Main navigation">
-            <NavGroup pathname={pathname} id="work" label="Work" items={workItems} folded={folded.includes('work')} onToggle={toggleSection} />
-            <NavGroup pathname={pathname} id="routine" label="Routine" items={routine} folded={folded.includes('routine')} onToggle={toggleSection} />
-            <NavGroup pathname={pathname} id="library" label="Library" items={library} folded={folded.includes('library')} onToggle={toggleSection} />
-            <NavGroup pathname={pathname} id="system" label="System" items={system} folded={folded.includes('system')} onToggle={toggleSection} />
+            <NavGroup pathname={pathname} id="work" label="Focus" items={workItems} folded={folded.includes('work')} onToggle={toggleSection} />
+            <NavGroup pathname={pathname} id="routine" label="Day & Week" items={routine} folded={folded.includes('routine')} onToggle={toggleSection} />
+            <NavGroup pathname={pathname} id="library" label="Browse" items={library} folded={folded.includes('library')} onToggle={toggleSection} />
+            <NavGroup pathname={pathname} id="system" label="Agents & Accounts" items={system} folded={folded.includes('system')} onToggle={toggleSection} />
           </nav>
         </SidebarContent>
         <SidebarFooter>

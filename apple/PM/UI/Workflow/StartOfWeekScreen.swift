@@ -101,16 +101,26 @@ struct StartOfWeekContent: View {
         }
     }
 
-    /// The week as a seven day calendar: a column a day, its heading on top, the day's events under it. Where seven columns do not fit
-    /// (iPhone), the days run one under another.
-    private var calendar: some View {
+    /// The week as a seven day calendar: a column a day, its heading on top, the day's events under it. On the Mac it is always columns
+    /// (SDC-281): a window with the sidebar open can be narrower than the minimum a column asks of the iPad, and stacked days wasted the screen.
+    /// Elsewhere, where seven columns do not fit (iPhone), the days run one under another.
+    @ViewBuilder private var calendar: some View {
+        #if os(macOS)
+        columns(minWidth: 0)
+        #else
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 8) {
-                ForEach(kickoff.days) { day in dayColumn(day).frame(minWidth: 104, maxWidth: .infinity) }
-            }
+            columns(minWidth: 104)
+            columns(minWidth: 84)
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(kickoff.days) { day in dayColumn(day).frame(maxWidth: .infinity) }
             }
+        }
+        #endif
+    }
+
+    private func columns(minWidth: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            ForEach(kickoff.days) { day in dayColumn(day).frame(minWidth: minWidth, maxWidth: .infinity) }
         }
     }
 
