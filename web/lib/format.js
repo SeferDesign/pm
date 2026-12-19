@@ -72,6 +72,9 @@ export const canChangeStatus = (task) => task.source !== 'bitbucket';
 /** Snoozed and still asleep: set aside in pm until a day that has not come (SDC-196). */
 export const asleep = (task, now = today(), moment = Date.now()) => Boolean(task.snoozed) && task.state !== 'done' && Boolean(task.follow_up_on) && (task.snoozed_until ? Date.parse(task.snoozed_until) > moment : task.follow_up_on > now);
 
+/** Soonest to wake first: by the day it wakes, then by the time of day (a snooze made without a time wakes as the day starts). */
+export const byWaking = (a, b) => String(a.follow_up_on ?? '').localeCompare(String(b.follow_up_on ?? '')) || (a.snoozed_until ? Date.parse(a.snoozed_until) : 0) - (b.snoozed_until ? Date.parse(b.snoozed_until) : 0);
+
 /** Whether pm can change the task's due date at its source: ClickUp, Linear and Jira tasks (GitHub issues have none of their own). */
 export const canChangeDueDate = (task) => ['clickup', 'linear', 'jira'].includes(task.source) && task.kind !== 'pr';
 

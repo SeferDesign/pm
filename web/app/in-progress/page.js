@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { getApiData, getLinks, requestLocale } from '../../lib/api.js';
-import { durationText, plural, sourceLabels, timeAgo, today } from '../../lib/format.js';
+import { asleep, byWaking, durationText, plural, sourceLabels, timeAgo, today } from '../../lib/format.js';
 import { clock, dayLabel } from '../../lib/plan.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
 import Notice from '../../components/Notice.js';
@@ -16,7 +16,11 @@ export default async function OverviewPage() {
   if (error) return <Notice>{error}</Notice>;
   const planned = todaysPlans.data?.filter((plan) => plan.status !== 'discarded').sort((a, b) => b.id - a.id)[0];
   const todaysPlan = planned ? (await getApiData(`/plans/${planned.id}`)).data : null;
-  const { projects, focus, active, sync, agent } = data;
+  const { projects, sync, agent } = data;
+  // Snoozed tasks that are still asleep sit in a group of their own, the soonest to wake first, rather than among the work in progress.
+  const sleeping = [...new Map([...data.focus, ...data.active].filter((task) => asleep(task)).map((task) => [task.id, task])).values()].sort(byWaking);
+  const focus = data.focus.filter((task) => !asleep(task));
+  const active = data.active.filter((task) => !asleep(task));
   const lastSync = sync.map((run) => run.finished_at).filter(Boolean).sort().at(-1);
   const failing = sync.filter((run) => !run.ok && run.finished_at);
 
@@ -60,6 +64,12 @@ export default async function OverviewPage() {
       <CollapsibleSection id="in-progress.active" title="In progress" note="Open pull requests, and ClickUp, Linear and Jira tasks in a working status.">
         <TaskList tasks={active.filter((task) => !task.focus)} links={links} empty="Nothing in progress." />
       </CollapsibleSection>
+
+      {sleeping.length ? (
+        <CollapsibleSection id="in-progress.sleeping" title="Sleeping" note="Snoozed until a later day, the soonest to wake first.">
+          <TaskList tasks={sleeping} links={links} />
+        </CollapsibleSection>
+      ) : null}
 
       <CollapsibleSection id="in-progress.projects" title="Active projects" note={<>{projects.length ? `${projects.length} · ` : ''}<Link href="/projects/new" className="underline-offset-4 hover:underline">Add a project</Link></>} defaultCollapsed>
         {projects.length ? (

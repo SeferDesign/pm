@@ -301,6 +301,13 @@ struct ModelTests {
         // A snooze to a time is asleep until that moment, even on its day.
         let task = try decoder.decode(PMTask.self, from: Data(##"{"id":8,"title":"Call","source":"linear","state":"open","focus":false,"hold":"waiting","snoozed":true,"follow_up_on":"2026-12-17","snoozed_until":"2026-12-18T00:00:00.000Z"}"##.utf8))
         #expect(task.asleep(on: "2026-12-17", now: at("2026-12-17T23:00:00Z")) && !task.asleep(on: "2026-12-17", now: at("2026-12-18T00:00:01Z")))
+        // Sleeping tasks list the soonest to wake first: by day, then time, a day with no time first.
+        func sleeper(_ id: Int, _ day: String, _ at: String? = nil) throws -> PMTask {
+            let until = at.map { ",\"snoozed_until\":\"\($0)\"" } ?? ""
+            return try decoder.decode(PMTask.self, from: Data("{\"id\":\(id),\"title\":\"Call\",\"source\":\"linear\",\"state\":\"open\",\"focus\":false,\"hold\":\"waiting\",\"snoozed\":true,\"follow_up_on\":\"\(day)\"\(until)}".utf8))
+        }
+        let sleepers = [try sleeper(1, "2026-12-26"), try sleeper(2, "2026-12-20", "2026-12-20T22:00:00.000Z"), try sleeper(3, "2026-12-20", "2026-12-20T14:00:00.000Z"), try sleeper(4, "2026-12-20")]
+        #expect(sleepers.sorted(by: PMTask.wakesSooner).map(\.id) == [4, 3, 2, 1])
         let later = try decoder.decode(PMTask.self, from: Data(##"{"id":9,"title":"Call","source":"linear","state":"open","focus":false,"hold":"waiting","snoozed":true,"follow_up_on":"2099-01-01","snoozed_until":"2099-01-01T15:00:00.000Z"}"##.utf8))
         #expect(later.waitingText(today: "2098-12-31").hasPrefix("Snoozed until") && later.isAsleep)
     }

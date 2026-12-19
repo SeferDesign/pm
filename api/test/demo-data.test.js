@@ -27,6 +27,8 @@ test('its days count from today, and it reaches the screens that matter', async 
   assert.ok(tasks.some((task) => due(task) === '2026-12-18'), 'something is due today');
   assert.ok(tasks.some((task) => due(task) > '2026-12-18'), 'something is coming up');
   assert.deepEqual([...new Set(tasks.map((task) => task.source))].sort(), ['clickup', 'github', 'linear']);
+  const sleeping = (await get('/v1/overview')).active.filter((task) => task.snoozed);
+  assert.equal(sleeping.length, 3, 'a few tasks in progress are snoozed, for the In Progress page\'s Sleeping group');
   const needsMe = await get('/v1/attention?today=2026-12-18');
   assert.ok(JSON.stringify(needsMe).includes('Checkout fails when a discount code has a space'), 'a task assigned to you shows under Needs Me');
 });

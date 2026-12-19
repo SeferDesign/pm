@@ -247,10 +247,13 @@ struct InProgressScreen: View {
                             Text("pm agent is not running, so launches will wait. Run `pm agent install` on this Mac.").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.top, 12)
                         }
                         TodayPlanCard().padding(.horizontal, 20).padding(.vertical, 12)
+                        // Snoozed tasks still asleep sit in a group of their own, the soonest to wake first.
+                        let sleeping = Dictionary((overview.focus + overview.active).filter(\.isAsleep).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }).values.sorted(by: PMTask.wakesSooner)
                         TaskSections(sections: [
                             TaskSection(title: "Agents", tasks: (overview.agents ?? []).sorted { ($0.threadStatus == "needs_you" ? 0 : 1) < ($1.threadStatus == "needs_you" ? 0 : 1) }, icon: "sparkles"),
-                            TaskSection(title: "Focus", tasks: overview.focus, tint: Theme.inProgress, icon: "target"),
-                            TaskSection(title: "In progress", tasks: overview.active.filter { !$0.focus }, icon: "circle-dot")
+                            TaskSection(title: "Focus", tasks: overview.focus.filter { !$0.isAsleep }, tint: Theme.inProgress, icon: "target"),
+                            TaskSection(title: "In progress", tasks: overview.active.filter { !$0.focus && !$0.isAsleep }, icon: "circle-dot"),
+                            TaskSection(title: "Sleeping", tasks: sleeping, icon: "moon")
                         ], empty: "Nothing in progress. Focus a task to pin it here.")
                         if !overview.projects.isEmpty {
                             GroupHeader(title: "Active projects", count: overview.projects.count, icon: "folder-kanban", collapsed: $projectsFolded)
