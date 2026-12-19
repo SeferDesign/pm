@@ -81,3 +81,18 @@ struct WrapUpLauncherTests {
         #expect(failed.hasFailure && !fine.hasFailure)
     }
 }
+
+/// What wrapping up or skipping several merged tasks at once says at its end (SDC-278), as the web app's `bulkWrapSummary` does.
+struct BulkWrapUpTests {
+    private func result(_ id: Int, error: String? = nil, notDone: String? = nil) -> BulkWrapUp.Result {
+        .init(title: "Task \(id)", error: error, notDone: notDone)
+    }
+
+    @Test func saysHowMuchWentThrough() {
+        #expect(BulkWrapUp.summary([result(1), result(2)], skip: false) == (true, "Wrapped up 2 tasks"))
+        #expect(BulkWrapUp.summary([result(1)], skip: true) == (true, "Skipped 1 task"))
+        #expect(BulkWrapUp.summary([result(1), result(2, notDone: "no access")], skip: false) == (false, "Wrapped up 2 tasks, but 1 is not done. Task 2 is not done: no access"))
+        #expect(BulkWrapUp.summary([result(1), result(2, error: "gone")], skip: false) == (false, "Wrapped up 1 of 2 tasks. Task 2: gone"))
+        #expect(BulkWrapUp.summary([result(1, error: "x"), result(2, error: "y")], skip: true) == (false, "Could not skip 2 tasks. Task 1: x; Task 2: y"))
+    }
+}
