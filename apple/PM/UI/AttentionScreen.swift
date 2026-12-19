@@ -78,29 +78,19 @@ struct AttentionScreen: View {
         }
     }
 
-    /// One row, as the Tasks page's: Select (every task on the page, not one button above each section) at the left and the filter at the right.
-    /// Email on Needs Me (SDC-246) is that filter: "Email Included" or "Email Excluded". Your Gmail inbox joins the list; yours alone, and off until you turn it on.
+    /// The filter bar (`FilterBar`, as Tasks has): Select (every task on the page, not one button above each section) at the left, then the
+    /// filters as chips: why it needs you, client, project, source (SDC-281) and email (SDC-246). Each is only its icon while nothing is chosen, and
+    /// the choices are what is on the page now, so there is never one that shows nothing; one you had chosen stays in its list until you clear it.
     private func filterRow(_ attention: Attention, shown: [Attention.Section]) -> some View {
         let tasks = shown.filter { $0.key != "wrap_up" }.flatMap(\.tasks)
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                if tasks.filter({ !$0.isDone }).count > 1 {
-                    SelectModeButton(on: session.bulk.selecting) { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(tasks) } }
-                        .inLine()
-                }
-                Spacer(minLength: 0)
-                emailMenu
+        let choices = AttentionFilter.choices(in: attention.sections)
+        return FilterBar(isActive: filter.isActive, onClear: { filter = AttentionFilter() }) {
+            if tasks.filter({ !$0.isDone }).count > 1 {
+                SelectModeButton(on: session.bulk.selecting) { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(tasks) } }
+                    .inLine()
             }
-            filterChips(AttentionFilter.choices(in: attention.sections))
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-    }
-
-    /// Why, client, project and source (SDC-281), as chips under Select and the email filter: each is only its icon while nothing is chosen. The
-    /// choices are what is on the page now, so there is never one that shows nothing; one you had chosen stays in its list until you clear it.
-    @ViewBuilder private func filterChips(_ choices: AttentionFilter.Choices) -> some View {
-        if !choices.reasons.isEmpty {
-            HStack(spacing: 8) {
+        } chips: {
+            if !choices.reasons.isEmpty {
                 RichMenuPicker(selection: $filter.reason, collapsedAt: "", label: "Why it needs you",
                                options: [.init("", "Any reason", mark: .symbol("list-filter"))] + Self.kept(choices.reasons, filter.reason, none: "") { $0 }.map { .init($0.value, $0.label, detail: "\($0.count)", mark: .symbol(Self.icons[$0.value] ?? "circle")) })
                 RichMenuPicker(selection: $filter.client, collapsedAt: "", label: "Client",
@@ -109,11 +99,8 @@ struct AttentionScreen: View {
                                options: [.init(0, "All projects", mark: .symbol("folder-kanban"))] + Self.kept(choices.projects, filter.project, none: 0) { "Project \($0)" }.map { .init($0.value, $0.label, detail: "\($0.count)", mark: .color(Color(hex: $0.color))) })
                 RichMenuPicker(selection: $filter.source, collapsedAt: "", label: "Source",
                                options: [.init("", "All sources", mark: .symbol("layers"))] + Self.kept(choices.sources, filter.source, none: "") { TaskSource.name($0) }.map { .init($0.value, $0.label, detail: "\($0.count)", mark: .source($0.value)) })
-                if filter.isActive {
-                    Button("Clear") { filter = AttentionFilter() }.buttonStyle(.quiet).accessibilityLabel("Clear filters")
-                }
-                Spacer(minLength: 0)
             }
+            emailMenu
         }
     }
 
@@ -123,7 +110,8 @@ struct AttentionScreen: View {
         return choices + [.init(value: chosen, label: label(chosen), color: nil, count: 0)]
     }
 
-    /// The email filter (SDC-246): a menu of your Google accounts, each with its email on or off. "Email Included" when any is on.
+    /// The email filter (SDC-246), a chip in the filter bar: a menu of your Google accounts, each with its email on or off. Your Gmail inbox joins the
+    /// list when any is on (yours alone, and off until you turn it on). Included it is just the mail icon, lit; excluded it says "Email Excluded".
     private var emailMenu: some View {
         Menu {
             Section("Google accounts to read email from") {
@@ -135,10 +123,10 @@ struct AttentionScreen: View {
                 }
             }
             Section {
-                Button(session.googleAccounts.isEmpty ? "Connect a Google account" : "Manage Google accounts", icon: "settings") { router.connectionsTab = .accounts; router.show(.connections) }
+                Button(session.googleAccounts.isEmpty ? "Connect a Google account" : "Manage Google accounts", icon: "settings") { router.show(.accounts) }
             }
         } label: {
-            OptionChipLabel(title: session.includeEmail ? "Email Included" : "Email Excluded", icon: "mail", on: session.includeEmail)
+            OptionChipLabel(title: session.includeEmail ? nil : "Email Excluded", icon: session.includeEmail ? "mail" : "mail-x", on: session.includeEmail)
         }
         .menuIcons().menuStyle(.button).buttonStyle(.plain).fixedSize()
         .help("Choose which Google accounts' email is on this list")

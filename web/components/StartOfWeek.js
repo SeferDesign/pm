@@ -14,7 +14,9 @@ import TaskList from './TaskList.js';
 import { Button } from './ui/button.js';
 import WorkflowSteps from './workflow/WorkflowSteps.js';
 
-const steps = [{ key: 'ahead', title: 'The week ahead' }, { key: 'decide', title: 'Decisions' }, { key: 'plan', title: 'Plan the week' }];
+const defaultSteps = [{ key: 'ahead', title: 'The week ahead' }, { key: 'decide', title: 'Decisions' }, { key: 'plan', title: 'Plan the week' }];
+// The current week also has what has happened in it so far (the look back of Week), after the week ahead.
+const stepsWithReview = [defaultSteps[0], { key: 'sofar', title: 'So far' }, defaultSteps[1], defaultSteps[2]];
 const weekday = (day) => dayLabel(day).split(',')[0];
 const hoursText = (minutes) => `${Math.round(minutes / 6) / 10}h`.replace(/\.0h$/, 'h');
 
@@ -58,7 +60,8 @@ function DayColumn({ day, events }) {
  * (what is behind, the follow-ups waiting for you, tasks that need a due date and the retainers that need a look) and the planner, which
  * the last step opens for the week. Everything on the way is done where it is (a task's own menu, the due date button, the overbooking one).
  */
-export default function StartOfWeek({ kickoff, links, retainers }) {
+export default function StartOfWeek({ kickoff, links, retainers, review = null }) {
+  const steps = review ? stepsWithReview : defaultSteps;
   const [step, setStep] = useState('ahead');
   const [reached, setReached] = useState('ahead');
   const go = (key) => { setStep(key); setReached((was) => (steps.findIndex((item) => item.key === key) > steps.findIndex((item) => item.key === was) ? key : was)); };
@@ -84,6 +87,7 @@ export default function StartOfWeek({ kickoff, links, retainers }) {
           </section>
         </>
       ) : null}
+      {step === 'sofar' ? review : null}
       {step === 'decide' ? (
         <>
           <p className="text-sm text-muted-foreground">{settled ? `${plural(settled, 'thing')} to settle before the week is planned.` : 'Nothing is behind, and nothing is waiting for you.'} Each row has its own menu: finish it, snooze it, plan it for a day.</p>

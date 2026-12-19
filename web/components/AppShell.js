@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, Sunrise, Sunset, UserRound, Users, Lock } from 'lucide-react';
+import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ChevronDown, ChevronsUpDown, CircleDot, FolderKanban, Gauge, KeyRound, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, UserRound, Users, Lock } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -40,12 +40,10 @@ const work = [
   { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-muted-foreground' }
 ];
 
-// Day & Week: the rhythm of it. Look ahead over the week, plan it, close each day, look back over the week.
+// Plan and Review: plan a day or a week, and look at a week (ahead for the ones to come, back at the ones gone). Ending the day is on Today.
 const routine = [
-  { href: '/workflows/start-of-week', label: 'Start of Week', icon: Sunrise, iconColor: 'text-muted-foreground' },
   { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-muted-foreground' },
-  { href: '/wrapup', label: 'End of Day', icon: Sunset, iconColor: 'text-muted-foreground' },
-  { href: '/review', label: 'Weekly Review', icon: ClipboardCheck, iconColor: 'text-muted-foreground' }
+  { href: '/week', label: 'Week', icon: CalendarRange, iconColor: 'text-muted-foreground' }
 ];
 
 // Browse: every task, project, client and note, whatever its day.
@@ -56,16 +54,17 @@ const library = [
   { href: '/notes', label: 'Notes', icon: NotebookPen, iconColor: 'text-muted-foreground' }
 ];
 
-// Agents & Accounts: what ran for you, what it cost, and what pm is connected to.
+// Connect: where tasks come from (Sources), who pm reads them as (Accounts), and what the agents did and cost. Linear's page is part of Sources.
 const system = [
+  { href: '/connections/sources', label: 'Sources', icon: Plug, iconColor: 'text-muted-foreground', also: ['/connections/linear'] },
+  { href: '/connections/accounts', label: 'Accounts', icon: KeyRound, iconColor: 'text-muted-foreground' },
   { href: '/agents', label: 'Agent Runs', icon: Bot, iconColor: 'text-muted-foreground' },
-  { href: '/usage', label: 'Usage', icon: Gauge, iconColor: 'text-muted-foreground' },
-  { href: '/connections', label: 'Connections', icon: Plug, iconColor: 'text-muted-foreground' }
+  { href: '/usage', label: 'Usage', icon: Gauge, iconColor: 'text-muted-foreground' }
 ];
 
 function NavItem({ pathname, item }) {
   const { setOpenMobile } = useSidebar();
-  const active = item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const active = item.href === '/' ? pathname === '/' : [item.href, ...(item.also || [])].some((href) => pathname === href || pathname.startsWith(`${href}/`));
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
@@ -220,9 +219,9 @@ export default function AppShell({ children, version, readOnly = false, demo = f
         <SidebarContent>
           <nav aria-label="Main navigation">
             <NavGroup pathname={pathname} id="work" label="Focus" items={workItems} folded={folded.includes('work')} onToggle={toggleSection} />
-            <NavGroup pathname={pathname} id="routine" label="Day & Week" items={routine} folded={folded.includes('routine')} onToggle={toggleSection} />
+            <NavGroup pathname={pathname} id="routine" label="Plan and Review" items={routine} folded={folded.includes('routine')} onToggle={toggleSection} />
             <NavGroup pathname={pathname} id="library" label="Browse" items={library} folded={folded.includes('library')} onToggle={toggleSection} />
-            <NavGroup pathname={pathname} id="system" label="Agents & Accounts" items={system} folded={folded.includes('system')} onToggle={toggleSection} />
+            <NavGroup pathname={pathname} id="system" label="Connect" items={system} folded={folded.includes('system')} onToggle={toggleSection} />
           </nav>
         </SidebarContent>
         <SidebarFooter>

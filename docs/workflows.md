@@ -26,7 +26,7 @@ How they behave, for all of them:
 | **Meeting Follow-up** | Notes → a note's **Follow up** button, `/workflows/meeting/<note>/follow-up`; the list of waiting meetings at `/workflows/meeting/follow-up` | Turns a meeting's action items into tasks you tick, and drafts a recap email. |
 | **Hand Off or Pause a Client** | A client's page, Clients, `/workflows/client-pause` | Going away or handing a client over: a decision for each open task, a status note, an away message, and the client out of planning until you are back. |
 | **Sweep Follow-ups** | Needs Me and Tasks → Waiting, `/workflows/waiting-sweep` | Goes through every task you are waiting on whose follow-up day has come: nudge (AI drafts a chaser), snooze, resolve or drop. See [planning.md](planning.md#sweeping-follow-ups). |
-| **Start of Week** | Day & Week → Start of Week, `/workflows/start-of-week` | A Monday kickoff: the week ahead, what needs a decision, then the week's plan. |
+| **Week** (Start of Week) | Plan and Review → Week, `/week` (`/workflows/start-of-week` redirects) | A Monday kickoff: the week ahead, what needs a decision, then the week's plan. |
 | **Wrap up** | Needs Me → *Merged, to wrap up*, a task's More menu → *Wrap up…*, `/workflows/wrap-up` | Closes the loop on a task once its pull request merged: mark it done, record what shipped, tell the client, see what is unblocked. See [Wrap up](#wrap-up). |
 
 The launcher (⌘K on the web, ⌃⌥Space on the Mac, the search sheet on iPhone and iPad) has a command for each, and the web palette lists them
@@ -34,7 +34,9 @@ from one list (`web/lib/workflows.js`).
 
 ## Start of Week
 
-A kickoff for the week, in three steps. It reads; it changes only what you decide on step 2, and it never plans for you.
+Start of Week is the kickoff half of the **Week** page (`/week`, SDC-281), and the Weekly Review is its look-back half. Which one you get depends on where the week is: a **week to come** shows the kickoff alone; the **current week** shows the kickoff with a fourth step, **So far** (after *The week ahead*): the totals and each client's tasks, done, slipped, in progress, waiting and coming up; a **week that is over** shows the review alone (*Done*, and *Not finished*: tasks planned or due in that week that are still open; pm does not keep what was under way or waiting back then). The arrows step a week, *This Week* returns, and `?week=` takes any day of a week. The review's API is `GET /review?week=<Monday>&today=<day>` (it answers `mode`: `past`, `current` or `future`, and `week`); `GET /review?days=7` is unchanged. Old links to `/review` and `/workflows/start-of-week` open Week.
+
+The kickoff is a three step flow. It reads; it changes only what you decide on step 2, and it never plans for you.
 
 1. **The week ahead**: a seven day calendar, Monday to Sunday (Saturday and Sunday open on the coming week), a column a day wherever the page is wide enough for seven (on the Mac always; the days stack on a phone; SDC-281). Each day's heading says
    how much is planned against the working day and how many tasks are due, with a flag where a day is **overbooked** (with the same
@@ -50,7 +52,7 @@ A kickoff for the week, in three steps. It reads; it changes only what you decid
 **Copy as markdown** (on the page, and `markdown` in the API answer) gives the whole kickoff as text. `GET /workflows/start-of-week?week=YYYY-MM-DD`
 answers it (`api/src/planning/kickoff.js`), and the read-only MCP tool `get_week_kickoff` returns the same ([mcp-server.md](mcp-server.md)).
 
-The launcher has a **Start of Week** command (Agenda) and, on a Monday (and on Sunday from 2pm, when the planner starts opening on the
+The launcher has a **Week** command (Agenda) and, on a Monday (and on Sunday from 2pm, when the planner starts opening on the
 next day) while no plan for that week exists, a line in its empty state: *It's Monday: plan the week*. It reads the week's plans with
 the other things the launcher reads when it opens, and only on those days.
 

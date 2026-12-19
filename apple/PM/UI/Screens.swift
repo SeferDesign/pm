@@ -157,14 +157,15 @@ struct TodayScreen: View {
                     VStack(alignment: .leading, spacing: 0) {
                         CombinedDayView(rows: Self.combinedRows(content, showFreeTime: content.showFreeTime))
                         if later.contains(where: { $0.count > 0 }) { Hairline(); TaskSections(sections: later) }
+                        if content.day == Day.today() { EndOfDaySection() }
                     }
                 }
             } else if phone {
                 // One column: the day's plan, then the tasks and events.
-                ScrollView { VStack(alignment: .leading, spacing: 0) { if planned { sidebar; Hairline() }; list } }
+                ScrollView { VStack(alignment: .leading, spacing: 0) { if planned { sidebar; Hairline() }; list; if content.day == Day.today() { EndOfDaySection() } } }
             } else {
                 HStack(spacing: 0) {
-                    ScrollView { list }
+                    ScrollView { VStack(spacing: 0) { list; if content.day == Day.today() { EndOfDaySection() } } }
                     if planned {
                         Hairline()
                         sidebar.frame(width: 320)
@@ -457,45 +458,35 @@ struct TasksScreen: View {
         assignees = await people ?? assignees
     }
 
-    /// Every filter, as chips: a filter with nothing chosen is just its icon and opens into its value once one is chosen; the search is one too,
-    /// and opens into its field.
-    private var chips: some View {
-        HStack(spacing: 8) {
-            SearchChip(prompt: "Filter tasks", text: $filters.query)
-            statePicker
-            sourcePicker
-            clientPicker
-            projectPicker
-            duePicker
-            priorityPicker
-            assigneePicker
-            sortPicker
-            OptionChip(title: filters.focusOnly ? "Focus" : nil, icon: "target", on: filters.focusOnly, label: "Focus tasks only") { filters.focusOnly.toggle() }
-                .help("Focus tasks only")
-            OptionChip(title: filters.staleOnly ? "Stale" : nil, icon: "hourglass", on: filters.staleOnly, label: "Stale tasks only") { filters.staleOnly.toggle() }
-                .help("Stale tasks only: no activity for a while")
-            OptionChip(title: filters.unplanned ? "Unplanned" : nil, icon: "calendar-off", on: filters.unplanned, label: "Unplanned tasks only") { filters.unplanned.toggle() }
-                .help("Only tasks with no day planned")
-            viewsMenu
-            if filters.isSet {
-                Button("Clear") { filters = TaskFilters() }.buttonStyle(.quiet)
-            }
-        }
+    /// Every filter, as chips of the `FilterBar`: a filter with nothing chosen is just its icon and opens into its value once one is chosen; the
+    /// search is one too, and opens into its field.
+    @ViewBuilder private var chips: some View {
+        SearchChip(prompt: "Filter tasks", text: $filters.query)
+        statePicker
+        sourcePicker
+        clientPicker
+        projectPicker
+        duePicker
+        priorityPicker
+        assigneePicker
+        sortPicker
+        OptionChip(title: filters.focusOnly ? "Focus" : nil, icon: "target", on: filters.focusOnly, label: "Focus tasks only") { filters.focusOnly.toggle() }
+            .help("Focus tasks only")
+        OptionChip(title: filters.staleOnly ? "Stale" : nil, icon: "hourglass", on: filters.staleOnly, label: "Stale tasks only") { filters.staleOnly.toggle() }
+            .help("Stale tasks only: no activity for a while")
+        OptionChip(title: filters.unplanned ? "Unplanned" : nil, icon: "calendar-off", on: filters.unplanned, label: "Unplanned tasks only") { filters.unplanned.toggle() }
+            .help("Only tasks with no day planned")
+        viewsMenu
     }
 
-    /// One row: Select at the left and every filter at the right. When the filters do not fit beside it (a phone, a narrow window) they scroll sideways instead.
+    /// One row, the `FilterBar`: Select at the left and every filter at the right. When the filters do not fit beside it (a phone, a narrow window) they scroll sideways instead.
     private var filterRow: some View {
-        HStack(spacing: 8) {
+        FilterBar(isActive: filters.isSet, overflow: .scroll, onClear: { filters = TaskFilters() }) {
             if listed.filter({ !$0.isDone }).count > 1 {
                 SelectModeButton(on: session.bulk.selecting) { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(listed) } }
                     .inLine()
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 0) { Spacer(minLength: 0); chips }
-                ScrollView(.horizontal, showsIndicators: false) { chips }
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8)
+        } chips: { chips }
     }
 
     /// On the waiting view: the Waiting-on sweep.

@@ -529,6 +529,9 @@ nonisolated struct WeeklyReview: Decodable, Sendable {
     var totals: Totals
     var clients: [ClientReview]
     var markdown: String
+    /// Asked for a week (`GET /review?week=`, SDC-281): which one, and whether it is `past`, `current` or `future` (see `WeekMode`). Absent for the last days.
+    var week: WeekKickoff.Span?
+    var mode: String?
 }
 
 /// GET /wrapup: a day's done tasks and what is still open from its plan or due dates, with the next working day to carry them to.

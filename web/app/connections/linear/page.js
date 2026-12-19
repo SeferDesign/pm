@@ -4,11 +4,12 @@ import { getApiData, getLinks } from '../../../lib/api.js';
 import { clientColor, linkTarget, plural, sourceUrl } from '../../../lib/format.js';
 import { issueUsage, newClientHref, newProjectHref, planName } from '../../../lib/linear.js';
 import BrandIcon from '../../../components/BrandIcon.js';
+import PageHeading from '../../../components/PageHeading.js';
 import Notice from '../../../components/Notice.js';
 import { Badge } from '../../../components/ui/badge.js';
 import { Button } from '../../../components/ui/button.js';
 
-export const metadata = { title: 'Connections: Linear' };
+export const metadata = { title: 'Sources: Linear' };
 
 const finished = (project) => ['completed', 'canceled'].includes(project.status_type);
 
@@ -104,14 +105,11 @@ export default async function LinearPage({ searchParams }) {
   const tied = data.initiatives.filter((initiative) => initiative.client).length;
   return (
     <>
-      <div className="section-heading">
-        <div className="grid gap-1">
-          <h2>Linear</h2>
-          <p className="page-description">Every project and initiative your connected Linear accounts can see, and whether pm follows it. Creating a project or client here starts it tied to the Linear one.</p>
-        </div>
+      <PageHeading title="Linear" description="Every project and initiative your connected Linear accounts can see, and whether pm follows it. Creating a project or client here starts it tied to the Linear one.">
+        <Button asChild size="sm" variant="outline"><Link href="/connections/sources">Sources</Link></Button>
         <Button asChild size="sm" variant="outline"><Link href={`/connections/linear?${new URLSearchParams({ ...(show && { show }), refresh: 'true' })}`}><RefreshCw aria-hidden="true" /> Refresh</Link></Button>
-      </div>
-      {!data.connected ? <Notice title="No Linear account connected">Connect one under Connections, Accounts to see its projects and initiatives here.</Notice> : (
+      </PageHeading>
+      {!data.connected ? <Notice title="No Linear account connected">Connect one under Accounts to see its projects and initiatives here.</Notice> : (
         <>
           <nav className="filter-row text-sm" aria-label="Show">
             <Link href="/connections/linear" className={waiting ? 'text-muted-foreground hover:text-foreground' : 'font-semibold'}>All</Link>

@@ -55,8 +55,47 @@ import Testing
         #expect(StartOfWeekLine.week(now: date("2026-12-23", hour: 9)) == nil)
     }
 
-    @Test func theRoutineListsStartOfWeekFirst() {
-        #expect(Route.routine.first == .startOfWeek)
-        #expect(Route.startOfWeek.sidebarItem == .startOfWeek)
+    @Test func planAndReviewHoldsPlanAndWeek() {
+        // Week is the old Start of Week and Weekly Review together; End of Day is a section of Today (SDC-281).
+        #expect(Route.routine == [.plan, .week])
+        #expect(Route.week.sidebarItem == .week)
+        #expect(Route.system == [.sources, .accounts, .agentRuns, .usage])
+        #expect(Route.linear.sidebarItem == .sources)
+    }
+
+    @Test @MainActor func oldLinksLandOnThePagesThatHoldThemNow() {
+        let router = AppRouter()
+        for (link, route) in [("start-of-week", Route.week), ("review", .week), ("week", .week), ("wrapup", .today), ("connections", .sources), ("connections/accounts", .accounts), ("sources", .sources), ("accounts", .accounts)] {
+            router.route = .tasks
+            router.handle(URL(string: "seferpm://\(link)")!)
+            #expect(router.route == route, "seferpm://\(link)")
+        }
+    }
+
+    @Test func aWeekIsPastCurrentOrFutureFromToday() {
+        // 2026-12-16 is a Wednesday.
+        #expect(WeekMode.of(start: "2026-12-07", today: "2026-12-16") == .past)
+        #expect(WeekMode.of(start: "2026-12-14", today: "2026-12-16") == .current)
+        #expect(WeekMode.of(start: "2026-12-14", today: "2026-12-20") == .current)
+        #expect(WeekMode.of(start: "2026-12-14", today: "2026-12-21") == .past)
+        #expect(WeekMode.of(start: "2026-12-21", today: "2026-12-20") == .future)
+    }
+
+    @Test func theWeekPageOpensOnThisWeekAndOnNextFromTheWeekend() {
+        #expect(WeekMode.defaultStart(today: "2026-12-16") == "2026-12-14")
+        #expect(WeekMode.defaultStart(today: "2026-12-14") == "2026-12-14")
+        #expect(WeekMode.defaultStart(today: "2026-12-19") == "2026-12-21")
+        #expect(WeekMode.defaultStart(today: "2026-12-20") == "2026-12-21")
+    }
+
+    @Test func aReviewOfAWeekSaysWhichWeekAndWhereItIs() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let json = ##"{"week":{"start":"2026-12-07","end":"2026-12-13"},"mode":"past","totals":{"finished":1,"slipped":1,"active":0,"waiting":0,"upcoming":0},"clients":[],"markdown":"# Weekly review\n"}"##
+        let review = try decoder.decode(WeeklyReview.self, from: Data(json.utf8))
+        #expect(review.mode == "past" && review.week?.start == "2026-12-07")
+        // An older server answers without them.
+        let older = try decoder.decode(WeeklyReview.self, from: Data(##"{"totals":{"finished":0,"slipped":0,"active":0,"upcoming":0},"clients":[],"markdown":""}"##.utf8))
+        #expect(older.mode == nil && older.week == nil)
     }
 }

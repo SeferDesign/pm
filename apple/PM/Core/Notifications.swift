@@ -152,8 +152,6 @@ nonisolated enum PushToken {
 nonisolated enum NotificationLink: Equatable {
     case task(Int)
     case route(Route)
-    /// The Connections page on one of its tabs.
-    case connections(ConnectionsTab)
     case settings
     case external(URL)
     /// A build waiting on your Mac, as the tailnet address that serves it: opens iOS's install prompt (`BuildUpdates`).
@@ -169,10 +167,12 @@ nonisolated enum NotificationLink: Equatable {
         case nil: return .route(.today)
         case "tasks": return parts.dropFirst().first.flatMap(Int.init).map(task) ?? .route(.tasks)
         case "settings": return .settings
-        case "connections": return .connections(parts.dropFirst().first == "accounts" ? .accounts : .sources)
-        // The addresses before Sources and Accounts became tabs of Connections.
-        case "sources": return .connections(.sources)
-        case "accounts": return .connections(.accounts)
+        // Sources and Accounts are pages of their own (SDC-281); the web keeps them under /connections.
+        case "connections": return .route(parts.dropFirst().first == "accounts" ? .accounts : .sources)
+        // The pages that were folded into others: Start of Week and Weekly Review are Week, End of Day is a section of Today.
+        case "review": return .route(.week)
+        case "wrapup": return .route(.today)
+        case "workflows" where parts.dropFirst().first == "start-of-week": return .route(.week)
         case let name?: return Route.allCases.first { $0.rawValue.lowercased() == name.lowercased() }.map(route)
         }
     }

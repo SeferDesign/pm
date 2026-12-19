@@ -284,12 +284,12 @@ final class LauncherModel {
             list.append(line("plan-day", "Agenda", todaysPlan?.isDrafting == true ? "AI is planning today…" : "Plan My Day", "From your calendars and tasks, with AI",
                                 icon: "sparkles", tint: Theme.accent, keywords: "agenda schedule today", .planDay))
         }
-        list.append(line("start-of-week", "Agenda", "Start of Week", "Look ahead, settle what needs a decision, then plan", icon: "sunrise", keywords: "agenda monday kickoff week ahead overbooked retainers", .goTo(.startOfWeek)))
+        list.append(line("week", "Agenda", "Week", "Look ahead and settle what needs a decision, or look back over a past week", icon: "calendar-range", keywords: "agenda start of week weekly review monday kickoff week ahead overbooked retainers summary slipped last done", .goTo(.week)))
         list.append(line("plan-week", "Agenda", "Plan My Week", "Monday to Friday, around your meetings", icon: "calendar", keywords: "agenda schedule", .planWeek))
         list.append(line("plan-tomorrow", "Agenda", "Plan Tomorrow", icon: "sunrise", keywords: "agenda schedule", .planTomorrow))
         list.append(line("waiting", "Agenda", "Waiting on Others", "Tasks with the client or someone else, and when to follow up", icon: "hourglass", keywords: "agenda client waiting follow up review blocked", .waitingOnOthers))
-        list.append(line("wrapup", "Agenda", "End of Day", "What got done, and carry the rest to tomorrow", icon: "sunset", keywords: "agenda wrap up end evening close carry over tomorrow shutdown", .goTo(.wrapup)))
-        list.append(line("weekly-review", "Agenda", "Weekly Review", "Done, slipped and coming up, across clients", icon: "clipboard-check", keywords: "agenda summary week slipped last done", .goTo(.review)))
+        // End of Day is a section at the bottom of Today (SDC-281).
+        list.append(line("wrapup", "Agenda", "End of Day", "What got done, and carry the rest to tomorrow (on Today)", icon: "sunset", keywords: "agenda wrap up end evening close carry over tomorrow shutdown", .goTo(.today)))
         // The Tasks page's saved views (Tasks → Views), each a command that opens it that way.
         for view in session.savedViews {
             list.append(line("view-\(view.id)", "Views", view.name, "Saved view of Tasks", icon: "bookmark", keywords: "saved view tasks filter", .openView(view)))
@@ -388,7 +388,7 @@ final class LauncherModel {
             }
             // Monday (or Sunday evening) with no week plan yet.
             if !weekPlanned, StartOfWeekLine.week() != nil {
-                list.append(LauncherItem(id: "start-of-week-line", section: "Start of week", title: StartOfWeekLine.title(), subtitle: "Look ahead, decide, then plan", icon: "sunrise", tint: Theme.accent, kind: .command(.goTo(.startOfWeek))))
+                list.append(LauncherItem(id: "start-of-week-line", section: "Start of week", title: StartOfWeekLine.title(), subtitle: "Look ahead, decide, then plan", icon: "sunrise", tint: Theme.accent, kind: .command(.goTo(.week))))
             }
             // Days booked past what the working day holds, with the one-step fix.
             list += session.overbooked.prefix(2).map { warning in

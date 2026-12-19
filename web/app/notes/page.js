@@ -3,11 +3,11 @@ import { Handshake } from 'lucide-react';
 import { getApiData, query } from '../../lib/api.js';
 import NewNoteButton from '../../components/NewNoteButton.js';
 import NotesSyncStatus from '../../components/NotesSyncStatus.js';
+import FilterBar from '../../components/FilterBar.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
 import PmNotesList from '../../components/PmNotesList.js';
 import { Button } from '../../components/ui/button.js';
-import { Input } from '../../components/ui/input.js';
 
 export const metadata = { title: 'Notes' };
 
@@ -22,11 +22,7 @@ export default async function NotesPage({ searchParams }) {
         <NewNoteButton />
       </PageHeading>
       {sync ? <NotesSyncStatus initial={sync} /> : null}
-      <form className="filter-row" action="/notes">
-        <Input name="q" defaultValue={params.q || ''} placeholder="Search titles, text, clients and projects…" className="w-80" aria-label="Search" />
-        <Button type="submit" variant="outline" size="sm">Filter</Button>
-        <Link href="/notes" className="text-sm text-muted-foreground hover:underline">Clear</Link>
-      </form>
+      <FilterBar action="/notes" active={Boolean(params.q)} search={{ name: 'q', defaultValue: params.q, placeholder: 'Search titles, text, clients and projects…', className: 'w-full sm:w-80' }} />
       <PmNotesList notes={data} empty={params.q ? 'No notes match.' : "No notes yet. Start one here, or on a client's or project's Notes tab."} />
     </>
   );

@@ -10,6 +10,7 @@ import DecisionMode from '../../components/DecisionMode.js';
 import EmailList, { SnoozedEmails } from '../../components/EmailList.js';
 import { SelectButton, SelectionBar, TaskSelection } from '../../components/BulkBar.js';
 import EmailToggle from '../../components/EmailToggle.js';
+import FilterBar from '../../components/FilterBar.js';
 import FilterSelect from '../../components/FilterSelect.js';
 import Notice from '../../components/Notice.js';
 import Mentions from '../../components/Mentions.js';
@@ -64,9 +65,8 @@ export default async function AttentionPage({ searchParams }) {
         <NewTaskDialog />
         <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
       </PageHeading>
-      {/* Select is at the left and the filters after it, as on Tasks; the email menu is the last of them. */}
-      <form key={JSON.stringify(filters)} className="filter-row" action="/attention">
-        <SelectButton />
+      {/* Select, the filters and the email menu are one bar, as on Tasks (SDC-281). */}
+      <FilterBar action="/attention" formKey={JSON.stringify(filters)} active={filtered} start={<SelectButton />} end={<EmailToggle accounts={preferences?.google_accounts || []} />}>
         {choices.reasons.length ? (
           <>
             <FilterSelect name="reason" compactValue="" defaultValue={filters.reason || ''} className="w-[calc(50%-0.5rem)] sm:w-56" aria-label="Why it needs you"
@@ -77,12 +77,9 @@ export default async function AttentionPage({ searchParams }) {
               options={[{ value: '', label: 'All projects', icon: <FolderKanban /> }, ...withChosen(choices.projects, filters.project, (value) => `Project ${value}`).map((choice) => ({ value: choice.value, label: choice.label, description: String(choice.count), icon: <ColorDot color={choice.color} /> }))]} />
             <FilterSelect name="source" compactValue="" defaultValue={filters.source || ''} className="w-[calc(50%-0.5rem)] sm:w-40" aria-label="Source"
               options={[{ value: '', label: 'All sources', icon: <Layers /> }, ...withChosen(choices.sources, filters.source, (value) => value).map((choice) => ({ value: choice.value, label: sourceLabels[choice.value] || choice.label, description: String(choice.count), icon: <BrandIcon source={choice.value} /> }))]} />
-            <Button type="submit" variant="outline" size="sm">Filter</Button>
-            {filtered ? <Link href="/attention" className="text-sm text-muted-foreground hover:underline">Clear</Link> : null}
           </>
         ) : null}
-        <div className="ml-auto"><EmailToggle accounts={preferences?.google_accounts || []} /></div>
-      </form>
+      </FilterBar>
       {data.email_notice ? <p className="text-sm text-muted-foreground">Email: {data.email_notice}. <Link href="/connections/accounts" className="underline underline-offset-4">Accounts</Link></p> : null}
       <SnoozedEmails emails={data.email_snoozed || []} />
       {sections.length ? sections.map((section) => (

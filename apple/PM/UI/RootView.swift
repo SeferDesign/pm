@@ -151,11 +151,9 @@ private struct Detail: View {
         case .today: TodayScreen()
         case .attention: AttentionScreen()
         case .inProgress: InProgressScreen()
-        case .startOfWeek: StartOfWeekScreen()
+        case .week: WeekScreen()
         case .plan: PlanScreen()
         case .upcoming: UpcomingScreen()
-        case .review: ReviewScreen()
-        case .wrapup: WrapupScreen()
         case .agentRuns: AgentRunsScreen()
         case .usage: UsageScreen()
         case .tasks: TasksScreen()
@@ -166,7 +164,8 @@ private struct Detail: View {
         case .prWrapUp: PRWrapUpScreen()
         case .scope: ScopeProjectScreen()
         case .waitingSweep: WaitingSweepScreen()
-        case .connections: ConnectionsScreen()
+        case .sources: SourcesScreen()
+        case .accounts: AccountsScreen()
         case .linear: LinearScreen()
         case .projects, .clients: EmptyView()
         }
@@ -237,9 +236,9 @@ private struct Sidebar: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     section("work", "Focus", work, first: true)
-                    section("routine", "Day & Week", routine)
+                    section("routine", "Plan and Review", routine)
                     section("library", "Browse", library)
-                    section("system", "Agents & Accounts", system)
+                    section("system", "Connect", system)
                 }
                 .padding(.horizontal, 8)
             }

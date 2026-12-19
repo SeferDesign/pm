@@ -6,25 +6,19 @@ nonisolated enum AppLink {
     static let scheme = "seferpm"
 }
 
-/// The two tabs of the Connections page.
-enum ConnectionsTab: String, CaseIterable, Identifiable {
-    case sources, accounts
-
-    var id: String { rawValue }
-    var title: String { self == .sources ? "Sources" : "Accounts" }
-}
-
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, attention, inProgress, startOfWeek, clientPause, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, prWrapUp, scope, waitingSweep, connections, linear
+    case today, attention, inProgress, week, clientPause, plan, upcoming, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, prWrapUp, scope, waitingSweep, sources, accounts, linear
 
     var id: String { rawValue }
 
     /// The sidebar's sections, in the order shown. The Go menu's ⌘1–⌘9 follow the same order. Needs Me always follows Today (greyed
     /// while nothing needs you), so the numbers never shift.
     static let work: [Route] = [.today, .attention, .inProgress, .upcoming]
-    static let routine: [Route] = [.startOfWeek, .plan, .wrapup, .review]
+    /// Plan and Review: Week is the old Start of Week and Weekly Review together (SDC-281), and End of Day is a section of Today.
+    static let routine: [Route] = [.plan, .week]
     static let library: [Route] = [.tasks, .projects, .clients, .notes]
-    static let system: [Route] = [.agentRuns, .usage, .connections]
+    /// Connect: Sources and Accounts were the two tabs of Connections.
+    static let system: [Route] = [.sources, .accounts, .agentRuns, .usage]
     static let sidebarOrder: [Route] = work + routine + library + system
 
     var title: String {
@@ -32,11 +26,9 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .today: "Today"
         case .attention: "Needs Me"
         case .inProgress: "In Progress"
-        case .startOfWeek: "Start of Week"
+        case .week: "Week"
         case .plan: "Plan"
         case .upcoming: "Upcoming"
-        case .review: "Weekly Review"
-        case .wrapup: "End of Day"
         case .agentRuns: "Agent Runs"
         case .usage: "Usage"
         case .tasks: "Tasks"
@@ -49,7 +41,8 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .prWrapUp: "Wrap Up"
         case .scope: "Scope a Project"
         case .waitingSweep: "Sweep Follow-ups"
-        case .connections: "Connections"
+        case .sources: "Sources"
+        case .accounts: "Accounts"
         case .linear: "Linear"
         }
     }
@@ -59,11 +52,9 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .today: "calendar-check"
         case .attention: "bell"
         case .inProgress: "circle-dot"
-        case .startOfWeek: "sunrise"
+        case .week: "calendar-range"
         case .plan: "calendar-clock"
         case .upcoming: "calendar-days"
-        case .review: "clipboard-check"
-        case .wrapup: "sunset"
         case .agentRuns: "bot"
         case .usage: "gauge"
         case .tasks: "list-todo"
@@ -76,13 +67,14 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .prWrapUp: "package-check"
         case .scope: "ruler"
         case .waitingSweep: "hourglass"
-        case .connections: "plug"
+        case .sources: "plug"
+        case .accounts: "key-round"
         case .linear: "link-2"
         }
     }
 
     /// The sidebar item that stays selected on a page the sidebar does not list: Onboard Client belongs to Clients, New Meeting to Notes,
-    /// Wrap Up and Sweep Follow-ups to Needs Me and Linear to Connections.
+    /// Wrap Up and Sweep Follow-ups to Needs Me and Linear to Sources.
     var sidebarItem: Route {
         switch self {
         case .onboarding, .clientPause: .clients
@@ -90,7 +82,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .prWrapUp: .attention
         case .scope: .projects
         case .waitingSweep: .attention
-        case .linear: .connections
+        case .linear: .sources
         default: self
         }
     }
@@ -166,8 +158,6 @@ final class AppRouter {
     }
     /// The client the Hand Off or Pause a Client page starts on (a client's page, the launcher). Whatever opens the page sets it, or clears it; the page only reads it, so it survives the page being drawn again.
     var clientPauseSlug: String?
-    /// The tab the Connections page shows (`seferpm://sources` and `seferpm://accounts` choose one).
-    var connectionsTab = ConnectionsTab.sources
     var selectedTaskID: Int? {
         didSet { if selectedTaskID != nil { selectedEvent = nil; selectedPullRequest = nil } }
     }
@@ -313,8 +303,11 @@ final class AppRouter {
         // The retainers are on the Clients page now; an old link still lands there.
         case ("retainers", _): show(.clients)
         case ("note", let id?): if let id = Int(id) { open(.note(id)) }
-        case ("sources", _): connectionsTab = .sources; show(.connections)
-        case ("accounts", _): connectionsTab = .accounts; show(.connections)
+        // The pages that were folded into others (SDC-281): an old link still lands on the page that has them now.
+        case ("start-of-week", _), ("startofweek", _), ("review", _), ("weekly-review", _): show(.week)
+        case ("wrapup", _), ("end-of-day", _): show(.today)
+        case ("connections", let tab?): show(tab == "accounts" ? .accounts : .sources)
+        case ("connections", _): show(.sources)
         case (let name?, _): if let route = Route.allCases.first(where: { $0.rawValue.lowercased() == name.lowercased() || $0.title.lowercased() == name.lowercased() }) { show(route) }
         default: break
         }

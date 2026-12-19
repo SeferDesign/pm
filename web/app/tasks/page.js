@@ -4,6 +4,7 @@ import { ArrowDownAZ, ArrowUpDown, CalendarCheck, CalendarClock, CalendarOff, Ca
 import { plural, sourceLabels, today } from '../../lib/format.js';
 import BrandIcon from '../../components/BrandIcon.js';
 import { SelectButton, TaskSelection } from '../../components/BulkBar.js';
+import FilterBar from '../../components/FilterBar.js';
 import FilterSelect from '../../components/FilterSelect.js';
 import Notice from '../../components/Notice.js';
 import NewTaskDialog from '../../components/NewTaskDialog.js';
@@ -13,7 +14,6 @@ import { ColorDot } from '../../components/RichSelect.js';
 import SettingSelect from '../../components/SettingSelect.js';
 import TaskList from '../../components/TaskList.js';
 import { Button } from '../../components/ui/button.js';
-import { Input } from '../../components/ui/input.js';
 
 export const metadata = { title: 'Tasks' };
 
@@ -65,11 +65,8 @@ export default async function TasksPage({ searchParams }) {
         <NewTaskDialog />
       </PageHeading>
       <SavedViews views={views} activeId={view?.id} filters={current} />
-      {/* Select is at the left of the filter row and everything else at the right (on a phone the filters wrap under it). */}
-      <form key={JSON.stringify(current)} className="filter-row items-start justify-between" action="/tasks">
-        <SelectButton />
-        <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-4 gap-y-3 sm:flex-1 sm:basis-0 sm:justify-end">
-          <Input name="q" defaultValue={params.q || ''} placeholder="Search…" className="w-full sm:w-56" aria-label="Search" />
+      {/* Select is at the left of the filter bar and everything else at the right (on a phone the filters wrap under it). */}
+      <FilterBar action="/tasks" formKey={JSON.stringify(current)} active={filtered} start={<SelectButton />} search={{ name: 'q', defaultValue: params.q }}>
           <FilterSelect name="client" compactValue="" defaultValue={params.client || ''} className="w-[calc(50%-0.5rem)] sm:w-48" aria-label="Client"
             options={[{ value: '', label: 'All clients', icon: <Users /> }, ...(clients.data || []).map((client) => ({ value: client.slug, label: client.name, icon: <ColorDot color={client.color} /> }))]} />
           <FilterSelect name="project" compactValue="" defaultValue={params.project || ''} className="w-[calc(50%-0.5rem)] sm:w-48" aria-label="Project"
@@ -89,10 +86,7 @@ export default async function TasksPage({ searchParams }) {
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="unplanned" value="true" defaultChecked={params.unplanned === 'true'} /> Unplanned only</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="focus" value="true" defaultChecked={params.focus === 'true'} /> Focus only</label>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="stale" value="true" defaultChecked={params.stale === 'true'} /> Stale only</label>
-          <Button type="submit" variant="outline" size="sm">Filter</Button>
-          <Link href="/tasks" className="text-sm text-muted-foreground hover:underline">Clear</Link>
-        </div>
-      </form>
+      </FilterBar>
       {params.stale === 'true' ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <SettingSelect name="stale_days" label="Stale after" value={String(staleDays)} options={staleOptions(staleDays)} />

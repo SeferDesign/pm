@@ -39,23 +39,38 @@ export function reviewMarkdown({ since, today, until, clients, totals, truncated
  * The last `days` days across every client: tasks finished (not ones that just left your list), tasks planned or due before
  * `today` and still open (slipped), tasks under way, and open ones planned or due in the next `days`. `today` is a day
  * ("2026-12-12", in the person's time zone; the server's UTC day when not given). Clients with nothing are left out.
+ *
+ * With `week` (the Monday of a week, SDC-281) it is that week instead, and what it says depends on where the week is (`mode`):
+ * - `past`: what was finished in it, and what was planned or due in it and is still open (`slipped`). Nothing is told of being under way,
+ *   waiting or coming up: pm does not keep what was true then.
+ * - `current`: finished since Monday, slipped (planned or due before today, still open), under way, waiting, and open ones coming up by Sunday.
+ * - `future`: only what is planned or due in it (`upcoming`).
  */
-export async function weeklyReview(store, { days = 7, today = null, now = new Date() } = {}) {
+export async function weeklyReview(store, { days = 7, today = null, now = new Date(), week = null } = {}) {
   const todayDay = today || now.toISOString().slice(0, 10);
-  const since = addDays(todayDay, -days);
-  const until = addDays(todayDay, days);
+  const weekEnd = week ? addDays(week, 6) : null;
+  const mode = !week ? null : weekEnd < todayDay ? 'past' : week > todayDay ? 'future' : 'current';
+  const since = week || addDays(todayDay, -days);
+  const until = week ? weekEnd : addDays(todayDay, days);
+  const empty = [];
   // One read of everything open (the most a list gives); what is under way, scheduled or waiting is told from it.
   const [finishedAll, held] = await Promise.all([
-    store.listTasks({ state: 'done', finishedSince: `${since}T00:00:00Z`, limit: doneLimit }),
+    mode === 'future' ? empty : store.listTasks({ state: 'done', finishedSince: `${since}T00:00:00Z`, ...(mode === 'past' && { finishedBefore: `${addDays(weekEnd, 1)}T00:00:00Z` }), limit: doneLimit }),
     store.listTasks({ state: 'open', limit: openLimit })
   ]);
-  const active = held.filter((task) => task.state === 'active');
+  const looking = mode === 'past' || mode === 'future';
+  const active = looking ? [] : held.filter((task) => task.state === 'active');
   const scheduled = held.filter((task) => task.planned_for || task.due_date || task.follow_up_on);
   const truncated = finishedAll.length >= doneLimit || held.length >= openLimit;
-  const waiting = held.filter((task) => task.hold === 'waiting' && !task.snoozed && task.kind !== 'pr');
+  const waiting = looking ? [] : held.filter((task) => task.hold === 'waiting' && !task.snoozed && task.kind !== 'pr');
   const finished = finishedAll.filter((task) => !task.vanished);
-  const slipped = scheduled.filter((task) => task.state !== 'active' && task.hold !== 'waiting' && scheduledOn(task) < todayDay);
-  const upcoming = scheduled.filter((task) => task.state !== 'active' && task.hold !== 'waiting' && scheduledOn(task) >= todayDay && scheduledOn(task) <= until);
+  const idle = (task) => task.state !== 'active' && task.hold !== 'waiting';
+  const slipped = mode === 'future' ? []
+    : mode === 'past' ? scheduled.filter((task) => idle(task) && scheduledOn(task) >= since && scheduledOn(task) <= until)
+      : scheduled.filter((task) => idle(task) && scheduledOn(task) < todayDay);
+  const upcoming = mode === 'past' ? []
+    : mode === 'future' ? scheduled.filter((task) => idle(task) && scheduledOn(task) >= since && scheduledOn(task) <= until)
+      : scheduled.filter((task) => idle(task) && scheduledOn(task) >= todayDay && scheduledOn(task) <= until);
   const byDay = (left, right) => scheduledOn(left).localeCompare(scheduledOn(right));
   const clients = new Map();
   const add = (list, tasks) => {
@@ -71,6 +86,6 @@ export async function weeklyReview(store, { days = 7, today = null, now = new Da
   add('upcoming', [...upcoming].sort(byDay));
   const list = [...clients.values()].sort((left, right) => left.name.localeCompare(right.name));
   const totals = { finished: finished.length, slipped: slipped.length, active: active.filter((task) => task.hold !== 'waiting').length, waiting: waiting.length, upcoming: upcoming.length };
-  const review = { since, today: todayDay, until, days, totals, clients: list };
+  const review = { since, today: mode === 'past' ? weekEnd : todayDay, until, days, totals, clients: list, ...(week && { week: { start: week, end: weekEnd }, mode }) };
   return { ...review, markdown: reviewMarkdown({ ...review, truncated }) };
 }

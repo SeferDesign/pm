@@ -168,6 +168,24 @@ nonisolated struct BatchAnswer: Decodable, Sendable {
     var results: [Result]
 }
 
+/// Where a week is against today, which decides what the Week page shows (SDC-281): a past week its review, the current one both, a future one the look ahead.
+nonisolated enum WeekMode: String, Sendable {
+    case past, current, future
+
+    /// The mode of the week that starts on `start` (a Monday), seen from `today`.
+    static func of(start: String, today: String = Day.today()) -> WeekMode {
+        let end = Day.adding(6, to: start)
+        return end < today ? .past : start > today ? .future : .current
+    }
+
+    /// The Monday the Week page opens on: this week, or next from Saturday (what `GET /workflows/start-of-week` does with no week).
+    static func defaultStart(today: String = Day.today()) -> String {
+        let monday = Day.monday(of: today)
+        guard let date = Day.date(today), [1, 7].contains(Calendar(identifier: .gregorian).component(.weekday, from: date)) else { return monday }
+        return Day.adding(7, to: monday)
+    }
+}
+
 /// The launcher's "It's Monday: plan the week" line: Monday (and Sunday from the hour the planner opens on tomorrow) until a week plan exists.
 nonisolated enum StartOfWeekLine {
     /// The Monday of the week the line is about, or nil when it is not the time for it.

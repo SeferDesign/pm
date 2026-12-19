@@ -19,7 +19,7 @@ struct PhoneRoot: View {
 
     /// More lists the sidebar's sections, under the sidebar's own names, leaving out the pages that are tabs (Today, Needs Me and Plan).
     private var moreSections: [(title: String, routes: [Route])] {
-        [("Focus", Route.work), ("Day & Week", Route.routine), ("Browse", Route.library), ("Agents & Accounts", Route.system)]
+        [("Focus", Route.work), ("Plan and Review", Route.routine), ("Browse", Route.library), ("Connect", Route.system)]
             .map { ($0.0, $0.1.filter { ![.today, .attention, .plan].contains($0) }) }
     }
 
@@ -215,15 +215,13 @@ struct PhoneRoot: View {
 
     @ViewBuilder private func screen(_ route: Route) -> some View {
         switch route {
-        case .startOfWeek: StartOfWeekScreen()
+        case .week: WeekScreen()
         case .attention: AttentionScreen()
         case .tasks: TasksScreen()
         case .inProgress: InProgressScreen()
         case .notes: NotesScreen(stacked: false)
         case .projects: ProjectsScreen(stacked: false)
         case .upcoming: UpcomingScreen()
-        case .review: ReviewScreen()
-        case .wrapup: WrapupScreen()
         case .agentRuns: AgentRunsScreen()
         case .usage: UsageScreen()
         case .clients: ClientsScreen(stacked: false)
@@ -233,7 +231,8 @@ struct PhoneRoot: View {
         case .prWrapUp: PRWrapUpScreen()
         case .scope: ScopeProjectScreen()
         case .waitingSweep: WaitingSweepScreen()
-        case .connections: ConnectionsScreen()
+        case .sources: SourcesScreen()
+        case .accounts: AccountsScreen()
         case .linear: LinearScreen()
         default: EmptyView()
         }

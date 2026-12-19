@@ -218,7 +218,7 @@ export class MemoryStore {
   async deleteStaleScopes(source, liveScopes) {
     this.tasks = this.tasks.filter((task) => task.source !== source || liveScopes.includes(task.scope));
   }
-  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, workLeft = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), priority, assignee, unplanned = false, sort, activeClients = false } = {}) {
+  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, finishedBefore, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, workLeft = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), priority, assignee, unplanned = false, sort, activeClients = false } = {}) {
     const decorated = this.tasks.map((task) => this.decorate(task));
     const found = decorated.filter((task) => (!projectId || task.project_id === projectId) && (!clientId || task.client_id === clientId)
       && (!activeClients || (this.clients.find((client) => client.id === task.client_id)?.status ?? 'active') === 'active')
@@ -236,6 +236,7 @@ export class MemoryStore {
       && (!assignee || (assignee === 'none' ? !(task.assignees || []).length : (task.assignees || []).includes(assignee)))
       && (!unplanned || !task.planned_for)
       && (!finishedSince || (task.state === 'done' && task.completed_at && task.completed_at >= finishedSince))
+      && (!finishedBefore || (task.state === 'done' && task.completed_at && task.completed_at < finishedBefore))
       && (linkedPullRequests || !(task.kind === 'pr' && task.closes_key && decorated.some((other) => other.external_key === task.closes_key && other.state !== 'done'))));
     // A list leaves out each task's description and instructions, as the database's answer does (getTask keeps them).
     const listed = found.map(({ body: _body, client_instructions: _client, project_instructions: _project, ...task }) => task);

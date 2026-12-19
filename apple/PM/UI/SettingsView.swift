@@ -472,7 +472,7 @@ private struct CalendarsSection: View {
     var body: some View {
         SettingsSection("Calendars to plan around") {
             if calendars.isEmpty {
-                Text(message ?? "No calendars yet. Connect a Google account in the web app, under Connections, Accounts.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text(message ?? "No calendars yet. Connect a Google account in the web app, under Accounts.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             ForEach(calendars) { calendar in
                 Toggle(isOn: binding(calendar)) {
@@ -485,7 +485,7 @@ private struct CalendarsSection: View {
                 .disabled(calendar.accountOff == true)
             }
             if !calendars.isEmpty {
-                Text("On: events on it are kept clear when planning. Off: it is ignored. Switch a whole Google account off for calendars under Connections, Accounts.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("On: events on it are kept clear when planning. Off: it is ignored. Switch a whole Google account off for calendars under Accounts.").font(Theme.small).foregroundStyle(Theme.secondary)
                 LabeledContent("Add planned events to") {
                     RichMenuPicker(selection: targetBinding, options: [.init("", "Main calendar (automatic)", mark: .symbol("calendar"))]
                         + calendars.filter { ["owner", "writer"].contains($0.accessRole ?? "") && $0.accountOff != true }.map {
