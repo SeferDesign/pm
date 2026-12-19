@@ -112,6 +112,8 @@ nonisolated struct WrapUpBody: Encodable, Sendable {
     var addToClientNotes: Bool?
     var today: String
     var skip: Bool?
+    /// false leaves out the read of the source after marking done: several at once do not ask for one each.
+    var refresh: Bool?
 }
 
 /// What it answers: each step says for itself how it went, so one that failed does not hide the others.
@@ -132,6 +134,8 @@ nonisolated struct WrapUpResult: Decodable, Sendable {
         var message: String?
         var error: String?
         var noteId: Int?
+        /// The source said to slow down, so a run of several waits and asks again.
+        var rateLimited: Bool?
     }
 }
 
@@ -165,17 +169,19 @@ extension AppSession {
 }
 
 extension AppSession {
-    /// Wraps up or skips several merged tasks one after the other (SDC-278), then reloads once and says how it went in one banner.
-    func wrapUp(_ items: [WrapUpItem], skip: Bool = false) async {
-        var results: [BulkWrapUp.Result] = []
-        for item in items {
-            let body = skip ? WrapUpBody(today: Day.today(), skip: true)
-                            : WrapUpBody(markDone: (item.canFinish ?? false) && !item.task.isDone, today: Day.today())
+    /// Wraps up or skips several merged tasks in batches (SDC-280: marking each done is a write at its source, which rations them), then reloads once and says
+    /// how it went in one banner. `progress` hears how many are settled.
+    func wrapUp(_ items: [WrapUpItem], skip: Bool = false, progress: @escaping @MainActor (Int, Int) -> Void = { _, _ in }) async {
+        let results = await BulkWrapUp.run(items, progress: progress) { item in
+            let body = skip ? WrapUpBody(today: Day.today(), skip: true, refresh: false)
+                            : WrapUpBody(markDone: (item.canFinish ?? false) && !item.task.isDone, today: Day.today(), refresh: false)
             do {
                 let answer: WrapUpResult = try await client().send("POST", "/tasks/\(item.id)/wrap-up", body: body)
-                results.append(.init(title: item.task.title, error: nil, notDone: !skip && answer.hasFailure ? (answer.steps.done?.error ?? "the source refused") : nil))
+                let failed = !skip && answer.hasFailure
+                return .init(title: item.task.title, error: nil, notDone: failed ? (answer.steps.done?.error ?? "the source refused") : nil, limited: failed && answer.steps.done?.rateLimited == true)
             } catch {
-                results.append(.init(title: item.task.title, error: error.localizedDescription, notDone: nil))
+                if case APIError.server(429, _) = error { return .init(title: item.task.title, error: error.localizedDescription, notDone: nil, limited: true) }
+                return .init(title: item.task.title, error: error.localizedDescription, notDone: nil)
             }
         }
         didChangeData()
@@ -193,6 +199,31 @@ nonisolated enum BulkWrapUp {
         var error: String?
         /// The task was wrapped up but its source refused to mark it done.
         var notDone: String?
+        /// The request or the source said to slow down: worth asking again after a wait (`run` does, and the answer it gives has this false).
+        var limited = false
+    }
+
+    /// How a run paces itself: this many tasks, then a pause, and a task a source said to slow down on waits these many seconds before each new try (the web app's `wrapUpPacing`).
+    static let size = 5
+    static let pause = 1.5
+    static let waits: [Double] = [5, 15, 30]
+
+    /// Settles `items` in batches, one task after another with a pause after each batch; `send` answers for one task and does not throw. `sleep` is a seam for tests.
+    static func run(_ items: [WrapUpItem], pause: Double = BulkWrapUp.pause, waits: [Double] = BulkWrapUp.waits, sleep: @escaping @Sendable (Double) async -> Void = { try? await Task.sleep(for: .seconds($0)) },
+                    progress: @MainActor (Int, Int) -> Void = { _, _ in }, send: (WrapUpItem) async -> Result) async -> [Result] {
+        var results: [Result] = []
+        for (index, item) in items.enumerated() {
+            if index > 0, index % size == 0 { await sleep(pause) }
+            var outcome = await send(item)
+            for wait in waits where outcome.limited {
+                await sleep(wait)
+                outcome = await send(item)
+            }
+            outcome.limited = false
+            results.append(outcome)
+            await progress(results.count, items.count)
+        }
+        return results
     }
 
     static func summary(_ results: [Result], skip: Bool) -> (ok: Bool, text: String) {

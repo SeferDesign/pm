@@ -96,3 +96,32 @@ struct BulkWrapUpTests {
         #expect(BulkWrapUp.summary([result(1, error: "x"), result(2, error: "y")], skip: true) == (false, "Could not skip 2 tasks. Task 1: x; Task 2: y"))
     }
 }
+
+/// A long run wraps up in batches, waits when a source says to slow down, and asks that task again (SDC-280), as the web app's `wrapUpInBatches` does.
+struct BulkWrapUpPacingTests {
+    nonisolated private final class Log: @unchecked Sendable {
+        var sleeps: [Double] = []
+        var tries: [Int] = []
+        var limits: [Int: Int] = [3: 2, 5: 9]
+    }
+
+    private func item(_ id: Int) -> WrapUpItem {
+        WrapUpItem(task: PMTask(id: id, title: "Task \(id)", source: "linear", state: "open", focus: false), mergedAt: nil, canFinish: true)
+    }
+
+    @Test func pausesBetweenBatchesAndAsksAgainWhenLimited() async {
+        let log = Log()
+        let results = await BulkWrapUp.run((1...7).map(item), pause: 100, waits: [10, 20], sleep: { log.sleeps.append($0) }) { item in
+            log.tries.append(item.id)
+            let left = log.limits[item.id] ?? 0
+            guard left > 0 else { return .init(title: "Task \(item.id)", error: nil, notDone: nil) }
+            log.limits[item.id] = left - 1
+            return .init(title: "Task \(item.id)", error: nil, notDone: "rate limit exceeded", limited: true)
+        }
+        // Batches of five: 1-5 and 6-7, a pause between. Task 3 was limited twice and then went through; task 5 never did.
+        #expect(log.sleeps == [10, 20, 10, 20, 100])
+        #expect(log.tries == [1, 2, 3, 3, 3, 4, 5, 5, 5, 6, 7])
+        #expect(results.map(\.notDone) == [nil, nil, nil, nil, "rate limit exceeded", nil, nil])
+        #expect(results.allSatisfy { !$0.limited })
+    }
+}
