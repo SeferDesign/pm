@@ -53,12 +53,22 @@ struct RichMenuPicker<Value: Hashable>: View {
     var searchFrom = 5
     /// A field that is rarely changed: small grey text with no box until the pointer is over it (New task's "Create in").
     var quiet = false
+    /// A digit that opens the list with ⌘ held (New task's ⌘1, ⌘2 and ⌘3). Mac only, and not while the field is disabled.
+    var shortcut: KeyEquivalent?
 
     @Environment(\.isEnabled) private var enabled
     @State private var open = false
 
     private var chosen: Option? { options.first { $0.value == selection } }
     private var collapsed: Bool { collapsedAt != nil && collapsedAt == selection && chosen != nil }
+
+    /// The tooltip of a field with a shortcut: "Client ⌘1" (the placeholder names the field when there is no label).
+    private var shortcutHint: String {
+        #if os(macOS)
+        if let shortcut { return "\(label ?? placeholder) ⌘\(shortcut.character)" }
+        #endif
+        return ""
+    }
 
     @ViewBuilder fileprivate static func markView(_ mark: Mark) -> some View {
         switch mark {
@@ -98,8 +108,16 @@ struct RichMenuPicker<Value: Hashable>: View {
         .opacity(enabled ? 1 : 0.4)
         .accessibilityLabel(label ?? chosen?.title ?? placeholder)
         .accessibilityValue(chosen?.title ?? placeholder)
-        .help(collapsed ? (label ?? chosen?.title ?? "") : "")
+        .help(collapsed ? (label ?? chosen?.title ?? "") : shortcutHint)
         .accessibilityHint("Opens a list to choose from")
+        #if os(macOS)
+        .background {
+            if let shortcut {
+                Button("") { open = true }.keyboardShortcut(shortcut, modifiers: .command)
+                    .opacity(0).frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        #endif
         .picking(isPresented: $open) {
             Chooser(options: options, selection: selection, searchable: options.count >= searchFrom) { value in
                 selection = value
@@ -147,6 +165,8 @@ struct RichMenuPicker<Value: Hashable>: View {
         @State private var query = ""
         @State private var lit = 0
         @FocusState private var searching: Bool
+        /// A list with no search field takes the keyboard itself, so the arrows and Return work on its rows.
+        @FocusState private var listFocused: Bool
         @Environment(\.horizontalSizeClass) private var sizeClass
         private var compact: Bool { sizeClass == .compact }
 
@@ -202,10 +222,20 @@ struct RichMenuPicker<Value: Hashable>: View {
                     .frame(maxHeight: compact ? .infinity : 300)
                 }
                 .frame(minWidth: 280, idealWidth: 340)
+                .focusable(!searchable)
+                .focused($listFocused)
+                .focusEffectDisabled()
+                .onKeyPress(.downArrow) { move(1, proxy); return .handled }
+                .onKeyPress(.upArrow) { move(-1, proxy); return .handled }
+                .onKeyPress(.return) { chooseLit(); return .handled }
                 .onChange(of: query) { lit = 0 }
                 .onAppear {
                     lit = options.firstIndex { $0.value == selection } ?? 0
                     searching = searchable
+                    if !searchable {
+                        // The panel is made key a moment before its first layout, so ask again once it has settled.
+                        for delay in [0.0, 0.05, 0.15] { DispatchQueue.main.asyncAfter(deadline: .now() + delay) { listFocused = true } }
+                    }
                     // Show the current choice when it is far down a long list.
                     if lit > 4 { DispatchQueue.main.async { proxy.scrollTo(lit, anchor: .center) } }
                 }

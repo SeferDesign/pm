@@ -363,12 +363,12 @@ struct NewTaskView: View {
                 }
                 .font(Theme.body).padding(.horizontal, 4).frame(minHeight: 24)
             } else {
-                RichMenuPicker(selection: $client, options: clients.map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }, placeholder: "Client")
-                RichMenuPicker(selection: $project, options: options.map { .init($0.id, $0.name, mark: .color(Color(hex: $0.clientColor))) }, placeholder: "Project")
+                RichMenuPicker(selection: $client, options: clients.map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }, placeholder: "Client", shortcut: "1")
+                RichMenuPicker(selection: $project, options: options.map { .init($0.id, $0.name, mark: .color(Color(hex: $0.clientColor))) }, placeholder: "Project", shortcut: "2")
                     .disabled(client.isEmpty)
                 if let destinations, destinations.count > 1 {
                     // With only one place there is nothing to choose, so it is not shown. Rarely changed from here (it starts on where this project's tasks were last made), so on the Mac it is small grey text, with no box.
-                    RichMenuPicker(selection: $destination, options: destinations.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source), closedTitle: $0.closedTitle) }, quiet: Self.quietPlace)
+                    RichMenuPicker(selection: $destination, label: "Create in", options: destinations.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source), closedTitle: $0.closedTitle) }, quiet: Self.quietPlace, shortcut: "3")
                         .help("Where the task is made")
                 }
             }

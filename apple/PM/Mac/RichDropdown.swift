@@ -144,5 +144,16 @@ final class DropdownPanel: NSPanel {
     var onEscape: () -> Void = {}
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { onEscape() }
+
+    /// The panel is the key window while it is open, so a ⌘ and a digit would go to the app's menu (Go → Today) rather than to the window it
+    /// dropped from. Hand them to that window first, so New task's ⌘1, ⌘2 and ⌘3 still open their lists (each replacing this one).
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) { return true }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == .command, let digit = event.charactersIgnoringModifiers, digit.count == 1, "123456789".contains(digit), let parent {
+            return parent.performKeyEquivalent(with: event)
+        }
+        return false
+    }
 }
 #endif
