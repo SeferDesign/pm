@@ -53,7 +53,15 @@ nonisolated struct ThreadMessageBody: Encodable, Sendable {
     var wait: Bool?
 }
 
-/// What an agent replied to a message that waited for it, for the sheet that shows it.
+/// A request to read the last message an agent sent in a thread (the `read-thread` launch): pm agent reads it from T3 Code when asked.
+nonisolated struct ThreadReadBody: Encodable, Sendable {
+    var action = "read-thread"
+    var taskId: Int
+    var threadId: String
+}
+
+/// What an agent said, for the sheet that shows it: its reply to a message that waited for it, or (`isLast`) the last thing it said in a
+/// thread, read on demand, which is `loading` until pm agent has read it and has an `error` when it could not.
 struct ThreadReply: Identifiable {
     let id = UUID()
     var text: String
@@ -62,6 +70,9 @@ struct ThreadReply: Identifiable {
     /// The thread's name, when known.
     var label: String?
     var link: String?
+    var isLast = false
+    var loading = false
+    var error: String?
 }
 
 nonisolated struct RerunResult: Decodable, Sendable {
@@ -628,6 +639,44 @@ final class AppSession {
             show(.progress, "Still waiting for pm agent.")
         } catch {
             show(.failure, error.localizedDescription)
+        }
+    }
+
+    /// Shows the last thing an agent said in a thread. pm agent reads it from T3 Code on this Mac when asked and pm shows it in `threadReply`
+    /// and forgets it: nothing is kept. Works for a thread that is done too.
+    func readLastMessage(taskId: Int, threadId: String, label: String? = nil, link: String? = nil) async {
+        var reply = ThreadReply(text: "", label: label, link: link, isLast: true, loading: true)
+        let mine = reply.id
+        threadReply = reply
+        // Closing the sheet drops the read: nothing is shown after that.
+        func show(_ update: (inout ThreadReply) -> Void) {
+            guard threadReply?.id == mine else { return }
+            update(&reply)
+            threadReply = reply
+        }
+        do {
+            let queued: LaunchResult = try await client().send("POST", "/launches", body: ThreadReadBody(taskId: taskId, threadId: threadId))
+            guard queued.agent.online else {
+                show { $0.loading = false; $0.error = "pm agent is not running. Run `pm agent install` on this Mac, then try again." }
+                return
+            }
+            for attempt in 0..<40 {
+                try await Task.sleep(for: .milliseconds(attempt == 0 ? 400 : 750))
+                guard threadReply?.id == mine else { return }
+                let state: LaunchState = try await get("/launches/\(queued.launch.id)")
+                switch state.status {
+                case "done":
+                    show { $0.loading = false; $0.text = state.output?.reply ?? ""; if let url = state.resultUrl, !url.isEmpty { $0.link = url } }
+                    return
+                case "failed", "expired":
+                    show { $0.loading = false; $0.error = state.message ?? "Could not read the thread" }
+                    return
+                default: continue
+                }
+            }
+            show { $0.loading = false; $0.error = "pm agent did not answer. Is it running on this Mac?" }
+        } catch {
+            show { $0.loading = false; $0.error = error.localizedDescription }
         }
     }
 

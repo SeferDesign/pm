@@ -169,6 +169,35 @@ async function followReply(launchId, id, label) {
   progressToast('Still waiting for the agent to reply', { id, description: 'See the thread for what it says.' });
 }
 
+// A read of a thread's last message that the viewer still shows: closing the viewer (or starting another read) drops it.
+let readNumber = 0;
+export const cancelRead = () => { readNumber += 1; };
+
+/**
+ * Shows the last thing an agent said in a thread, in the reply viewer. pm agent reads it from T3 Code on your Mac when you ask, and the answer
+ * is shown and then forgotten: pm keeps no copy. Works for a thread that is done too.
+ */
+export async function readLastMessage({ taskId, threadId, label, link }) {
+  readNumber += 1;
+  const mine = readNumber;
+  const show = (state) => { if (mine === readNumber) showReply?.({ last: true, label, link, ...state }); };
+  show({ loading: true });
+  try {
+    const { agent, launch } = await apiFetch('/launches', { method: 'POST', body: { action: 'read-thread', task_id: taskId, thread_id: threadId } });
+    if (!agent.online) return show({ error: 'pm agent is not running. Run `pm agent` on your Mac (or `pm agent install` to keep it running), then try again.' });
+    // pm agent answers within a second or two; it gives up on a launch nobody took after ten minutes, so this stops sooner.
+    for (let tries = 0; tries < 40 && mine === readNumber; tries += 1) {
+      await wait(tries ? 750 : 400);
+      const current = await apiFetch(`/launches/${launch.id}`);
+      if (current.status === 'done') return show({ reply: current.output?.reply || '', link: current.result_url || link });
+      if (current.status === 'failed' || current.status === 'expired') return show({ error: current.message || 'Could not read the thread' });
+    }
+    return show({ error: 'pm agent did not answer. Is it running on your Mac?' });
+  } catch (error) {
+    return show({ error: error.message });
+  }
+}
+
 /**
  * Sends a message to an agent thread that is already open on a task. pm agent hands it to T3 Code as typed, so `/skill` lines work as
  * they do in the agent's own prompt; a thread that is busy takes it as its next turn, and one waiting on a question as the answer.

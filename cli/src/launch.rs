@@ -547,6 +547,20 @@ mod tests {
     }
 
     #[test]
+    fn the_last_thing_an_agent_said_is_its_latest_message_with_text() {
+        let shown = json!({ "messages": [
+            { "role": "assistant", "text": "First." },
+            { "role": "user", "text": "Go on" },
+            { "role": "assistant", "text": "  Done with the header.\n\nShall I do the footer?  " },
+            { "role": "assistant", "text": "   " },
+            { "role": "user", "text": "Yes please" },
+        ] });
+        assert_eq!(last_agent_message(&shown).as_deref(), Some("Done with the header.\n\nShall I do the footer?"));
+        assert_eq!(last_agent_message(&json!({ "messages": [{ "role": "user", "text": "Hello" }] })), None);
+        assert_eq!(last_agent_message(&json!({})), None);
+    }
+
+    #[test]
     fn the_pictures_an_agent_sent_are_the_markdown_images_with_a_path_in_its_last_reply() {
         let shown = json!({ "messages": [
             { "role": "assistant", "text": "Old: ![Before](/tmp/old.png)" },

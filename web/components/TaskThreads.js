@@ -8,6 +8,7 @@ import { Button } from './ui/button.js';
 import { PictureStrip } from './TaskPictures.js';
 import { DisconnectThreadButton } from './ConnectThread.js';
 import StartAgentButtons from './StartAgentButtons.js';
+import ThreadLastMessage from './ThreadLastMessage.js';
 import ThreadMessage from './ThreadMessage.js';
 import ThreadSkillMenu from './ThreadSkillMenu.js';
 
@@ -17,7 +18,7 @@ import ThreadSkillMenu from './ThreadSkillMenu.js';
  * are small thumbnails under it. (Its pull requests are the section above.) The section is always there for an open task: it holds the
  * button that starts an agent (or opens the one already on the task), with a menu beside it for the rarer ones (another agent, connecting a
  * thread that already exists). A thread T3 spawned off one of them (a fork, or one an agent started from it) is listed too, saying which
- * it came from; its state and its pull request count for the task like the others'. What each agent can be told or shown is an icon button on its row: they are small and quiet, since there can be several.
+ * it came from; its state and its pull request count for the task like the others'. What each agent can be told or shown (its last message, read on demand; a message to send; a skill to run) is an icon button on its row: they are small and quiet, since there can be several.
  */
 export default function TaskThreads({ task }) {
   const threads = task.thread_states || [];
@@ -54,6 +55,8 @@ export default function TaskThreads({ task }) {
                     </div>
                   </div>
                   <div className="flex max-w-full shrink-0 flex-wrap items-center gap-0.5">
+                    {/* What the agent said last, read on demand; a thread that is done can still be read. */}
+                    {thread.thread_id ? <ThreadLastMessage taskId={task.id} threadId={thread.thread_id} label={thread.title} link={thread.link || null} /> : null}
                     {/* A thread that is done takes no more messages; start a new agent instead. */}
                     {thread.thread_id && thread.status !== 'settled' ? <ThreadMessage taskId={task.id} threadId={thread.thread_id} label={thread.title} /> : null}
                     {thread.thread_id && thread.status !== 'settled' ? <ThreadSkillMenu taskId={task.id} threadId={thread.thread_id} /> : null}

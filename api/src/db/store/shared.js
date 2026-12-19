@@ -18,10 +18,11 @@ export const defaultResearchApp = 'claude';
 /**
  * `agent` is resolved to one of agentApps (the project's choice, else the account's) before it is queued. `terminal` opens the
  * person's terminal (Rex, Ghostty, iTerm 2 or Terminal); `rex` is what it was called before, and is queued as `terminal`.
- * `message` sends text to a T3 thread that is already open (it starts nothing). `research` has an AI look into the task on the web,
+ * `message` sends text to a T3 thread that is already open (it starts nothing). `read-thread` reads the last thing the agent said in a thread,
+ * on demand (nothing is kept but the launch's answer, which is pruned after a day). `research` has an AI look into the task on the web,
  * with no repository, and report back as a comment on the task (research.js).
  */
-export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor', 'message', 'research'];
+export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor', 'message', 'read-thread', 'research'];
 /** The type of agent a launch action is: what "last used" remembers, for the button a task or a new task offers first. */
 export const agentTypeOfAction = { t3: 'coding', claude: 'coding', codex: 'coding', research: 'research' };
 export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'status'];

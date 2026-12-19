@@ -209,11 +209,11 @@ struct TaskThreadsSection: View {
                             HStack(spacing: 10) {
                                 threadFacts(thread)
                                 Spacer(minLength: 8)
-                                HStack(spacing: 2) { messageButton(thread); skillMenu(thread); disconnectButton(thread); openButton(thread) }
+                                HStack(spacing: 2) { lastMessageButton(thread); messageButton(thread); skillMenu(thread); disconnectButton(thread); openButton(thread) }
                             }
                             VStack(alignment: .leading, spacing: 6) {
                                 FlowLayout(spacing: 8) { threadFacts(thread) }
-                                HStack(spacing: 2) { messageButton(thread); skillMenu(thread); disconnectButton(thread); openButton(thread) }
+                                HStack(spacing: 2) { lastMessageButton(thread); messageButton(thread); skillMenu(thread); disconnectButton(thread); openButton(thread) }
                             }
                         }
                         .font(Theme.small)
@@ -246,6 +246,16 @@ struct TaskThreadsSection: View {
         if let duration = thread.statusDuration() { Text(duration).foregroundStyle(Theme.tertiary).lineLimit(1) }
         if let checked = thread.checkedAt.flatMap(ISO8601DateFormatter.moment) {
             Text("checked \(checked.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.tertiary).lineLimit(1)
+        }
+    }
+
+    /// Reads the last thing the agent said, on demand: pm agent asks T3 Code on this Mac and nothing is kept. A thread that is done can be read too.
+    @ViewBuilder private func lastMessageButton(_ thread: TaskThread) -> some View {
+        if let threadId = thread.threadId {
+            Button { Task { await session.readLastMessage(taskId: task.id, threadId: threadId, label: thread.title, link: thread.link) } } label: { Lucide("message-square-text").frame(width: 26, height: 22).contentShape(Rectangle()) }
+                .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary)
+                .accessibilityLabel("Read the agent's last message")
+                .help("Read the agent's last message")
         }
     }
 

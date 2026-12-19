@@ -297,6 +297,15 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'message', title: task.title, options: { thread_id: threadId, text: message, ...(body.wait === true && { wait: true }), ...(thread.link && { link: thread.link }) } });
     return { launch, agent: await agentStatus() };
   }
+  // The last thing an agent said in a thread pm follows, read on demand: `pm agent` asks T3 Code on the Mac and the answer comes back with the
+  // finish (`output.reply`), for the page that is waiting on it. Nothing is kept: the launch is pruned after a day. A thread that is done can be read too.
+  async function queueRead(body) {
+    const task = body.task_id ? await findTask(body.task_id) : fail(400, 'Reading a thread needs a task');
+    const threadId = text(body.thread_id) || fail(400, 'Reading a thread needs a thread');
+    const thread = (await store.listThreads(task.id)).find((row) => row.thread_id === threadId) || fail(404, 'pm does not follow that thread for this task');
+    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'read-thread', title: task.title, options: { thread_id: threadId, ...(thread.link && { link: thread.link }) } });
+    return { launch, agent: await agentStatus() };
+  }
   // Starting work on a task that is not started also starts it, at its source (in progress, as the status menu does). The launch is already
   // queued, so a source that refuses (no in-progress status, no credentials) never stops it. Resolves to what the source said, or null.
   async function startAtSource(task) {
@@ -343,6 +352,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const body = req.body || {};
     if (!launchActions.includes(body.action)) fail(400, `Action must be one of ${launchActions.join(', ')}`);
     if (body.action === 'message') return res.status(201).json(await queueMessage(body));
+    if (body.action === 'read-thread') return res.status(201).json(await queueRead(body));
     if (body.action === 'research') return res.status(201).json(await queueResearch(body));
     const comment = commentOf(body.comment);
     const task = body.task_id ? await findTask(body.task_id) : null;
@@ -473,7 +483,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   });
   v1.post('/launches/:id/finish', async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
-    let result = { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output: launch.action === 'ai' && req.body?.output !== undefined ? req.body.output : launch.action === 'message' ? messageReply(req.body?.output) : launch.action === 'update' ? updateOutput(req.body?.output) : null };
+    let result = { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output: launch.action === 'ai' && req.body?.output !== undefined ? req.body.output : ['message', 'read-thread'].includes(launch.action) ? messageReply(req.body?.output) : launch.action === 'update' ? updateOutput(req.body?.output) : null };
     // The AI's answer to a research is posted on the task now, with the account that reads it, which `pm agent` has no access to.
     if (launch.action === 'research' && result.ok) {
       const task = launch.task_id ? await store.getTask(launch.task_id) : null;
