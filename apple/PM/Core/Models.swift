@@ -188,6 +188,12 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
         if let moment = snoozedUntil.flatMap(ISO8601DateFormatter.moment) { return moment > now }
         return (followUpOn ?? "") > today
     }
+    /// Soonest to wake first: by the day it wakes, then the time (a snooze made without a time wakes as the day starts).
+    static func wakesSooner(_ left: PMTask, _ right: PMTask) -> Bool {
+        let (leftDay, rightDay) = (left.followUpOn ?? "", right.followUpOn ?? "")
+        if leftDay != rightDay { return leftDay < rightDay }
+        return (left.snoozedUntil.flatMap(ISO8601DateFormatter.moment) ?? .distantPast) < (right.snoozedUntil.flatMap(ISO8601DateFormatter.moment) ?? .distantPast)
+    }
     /// "Waiting on Dana · 3 days · follow up Dec 18": who it waits on, for how long and when to follow up, as far as pm knows.
     func waitingText(today: String = Day.today()) -> String {
         if isSnoozed { return asleep(on: today) ? "Snoozed until \(SnoozeChoice.text(day: followUpOn, moment: snoozedUntil))" : "Snooze ended" }
