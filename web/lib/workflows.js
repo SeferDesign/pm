@@ -4,7 +4,6 @@
  * (starts something) or `Commands` (opens a routine).
  */
 export const workflows = [
-  { key: 'start-of-week', label: 'Start of Week', hint: 'Look ahead at the week, settle what needs you, then plan it', href: '/workflows/start-of-week', words: 'monday kickoff week ahead plan overbooked retainer follow up due', group: 'Commands' },
   { key: 'new-meeting', label: 'New Meeting', hint: 'Start a note for a meeting', href: '/workflows/meeting', words: 'agenda call notes', group: 'Create' },
   { key: 'scope-project', label: 'Scope a Project', hint: 'AI proposes a new project from a brief', href: '/workflows/scope', words: 'brief email transcript call estimate milestones proposal plan project tasks', group: 'Create' },
   { key: 'meeting-followup', label: 'Meeting Follow-up', hint: 'Go through a meeting\'s action items and draft a recap', href: '/workflows/meeting/follow-up', words: 'action items tasks recap email notes after call', group: 'Create' },

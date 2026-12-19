@@ -62,6 +62,8 @@ export function projectsRoutes({ accountInput, findClient, findProject, store, s
   // caller's day (YYYY-MM-DD), so "slipped" follows the person's time zone, not the server's.
   v1.get('/review', async (req, res) => {
     const today = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.today || '')) ? String(req.query.today) : null;
-    res.json(await weeklyReview(store, { days: Math.min(Math.max(Number(req.query.days) || 7, 1), 90), today }));
+    // `week` (a Monday) reviews that week instead of the last `days` days: a past week's done and unfinished, the current one's so far, a future one's plan.
+    const week = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.week || '')) ? String(req.query.week) : null;
+    res.json(await weeklyReview(store, { days: Math.min(Math.max(Number(req.query.days) || 7, 1), 90), today, week }));
   });
 }

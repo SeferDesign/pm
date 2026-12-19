@@ -4,6 +4,7 @@ import { getApiData, query } from '../../lib/api.js';
 import BizClients from '../../components/BizClients.js';
 import ClientCard from '../../components/ClientCard.js';
 import FilterSelect from '../../components/FilterSelect.js';
+import FilterBar from '../../components/FilterBar.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
 import { Button } from '../../components/ui/button.js';
@@ -28,12 +29,10 @@ export default async function ClientsPage({ searchParams }) {
         <Button asChild size="sm" variant="outline"><Link href="/workflows/onboarding"><Rocket aria-hidden="true" /> Onboard Client</Link></Button>
         <Button asChild size="sm"><Link href="/clients/new"><Plus aria-hidden="true" /> Add Client</Link></Button>
       </PageHeading>
-      <form className="filter-row" action="/clients">
+      <FilterBar action="/clients" active={Boolean(params.status)}>
         <FilterSelect name="status" defaultValue={status} className="w-40" aria-label="Status"
           options={Object.entries(statuses).map(([value, label]) => ({ value, label, icon: statusIcons[value] }))} />
-        <Button type="submit" variant="outline" size="sm">Filter</Button>
-        <Link href="/clients" className="text-sm text-muted-foreground hover:underline">Clear</Link>
-      </form>
+      </FilterBar>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-4">
         {data.map((client) => <ClientCard key={client.id} client={client} retainers={retainers} />)}
       </div>

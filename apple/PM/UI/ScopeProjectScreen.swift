@@ -196,7 +196,7 @@ struct ScopeProjectScreen: View {
                     }
                     field("Where its tasks live") {
                         if placeOptions.isEmpty {
-                            Text("There is nowhere to make tasks yet: connect Linear or GitHub in the web app, under Connections, Accounts, or add a project for \(chosenClient?.name ?? "the client") that has a repository or task list.")
+                            Text("There is nowhere to make tasks yet: connect Linear or GitHub in the web app, under Accounts, or add a project for \(chosenClient?.name ?? "the client") that has a repository or task list.")
                                 .font(Theme.small).foregroundStyle(Theme.danger)
                         } else {
                             RichMenuPicker(selection: $place, options: placeOptions).disabled(busy)

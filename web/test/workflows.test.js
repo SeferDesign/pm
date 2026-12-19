@@ -16,8 +16,8 @@ test('every workflow has a name, a hint, a page and a place in the palette', () 
 
 test('the palette lists the workflows of each group, and finds them by what they do', () => {
   assert.deepEqual(workflowItems('Create').map((item) => item.key), ['new-meeting', 'scope-project', 'meeting-followup', 'client-pause', 'onboard-client', 'wrap-up', 'sweep-follow-ups']);
-  assert.deepEqual(workflowItems('Commands').map((item) => item.key), ['start-of-week']);
-  assert.deepEqual(paletteCommands('monday').Commands.map((item) => item.href), ['/workflows/start-of-week']);
+  assert.deepEqual(workflowItems('Commands').map((item) => item.key), []);
+  assert.deepEqual(paletteCommands('monday').Commands.map((item) => item.href), ['/week']);
   assert.equal(workflowByKey('onboard-client').href, '/workflows/onboarding');
   assert.equal(workflowByKey('nope'), null);
   const everything = paletteCommands('');

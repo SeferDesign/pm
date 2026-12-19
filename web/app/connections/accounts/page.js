@@ -9,10 +9,11 @@ import BizEnvironment from '../../../components/BizEnvironment.js';
 import Link from 'next/link';
 import BrandIcon from '../../../components/BrandIcon.js';
 import Notice from '../../../components/Notice.js';
+import PageHeading from '../../../components/PageHeading.js';
 import { Badge } from '../../../components/ui/badge.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../components/ui/card.js';
 
-export const metadata = { title: 'Connections: Accounts' };
+export const metadata = { title: 'Accounts' };
 
 const about = {
   github: { label: 'GitHub', reads: 'open issues and pull requests', env: 'GITHUB_TOKEN (or `gh auth token`)', prefix: 'GITHUB' },
@@ -32,7 +33,7 @@ export default async function AccountsPage({ searchParams }) {
 
   return (
     <>
-      <p className="page-description">Connect as many GitHub, ClickUp, Linear, Jira and Bitbucket accounts as you work in. A project reads its repository, lists or teams with the account you pick for it, or with whichever connected account can see it.</p>
+      <PageHeading title="Accounts" description="Connect as many GitHub, ClickUp, Linear, Jira and Bitbucket accounts as you work in. A project reads its repository, lists or teams with the account you pick for it, or with whichever connected account can see it." />
       {signInError ? <Notice title="Sign-in did not finish">{signInError}</Notice> : null}
       {connected ? <p className="text-sm text-success">Connected {about[connectedProvider]?.label} {connectedLogin}. {connectedProvider === 'google' ? 'Choose whether to use its calendars and its email below, and which calendars to plan around in Planning settings.' : 'Its projects are syncing now.'}</p> : null}
       <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">

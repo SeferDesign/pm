@@ -1,33 +1,35 @@
 import SwiftUI
 
-/// Wrapping up the day: what got done, and what is still open from today's plan or due dates, each ticked to be planned for the next
-/// working day. The same answer as the web app's End of Day page. Carrying over only changes the day pm keeps for a
-/// task: nothing changes at its source or on your calendar.
-struct WrapupScreen: View {
+/// End of day (SDC-281: it was a page of its own, End of Day): at the bottom of Today, folded until you want it. What got done today, and what is
+/// still open from today's plan or due dates, each ticked to be planned for the next working day. The same answer as the web app's section
+/// (`GET /wrapup`). Carrying over only changes the day pm keeps for a task: nothing changes at its source or on your calendar.
+struct EndOfDaySection: View {
     @Environment(AppSession.self) private var session
+    @State private var wrapup: DayWrapup?
+    @State private var folded = true
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "End of Day") {
-                Button { Task { await copy() } } label: { Label("Copy", icon: "clipboard").labelStyle(.titleAndIcon) }
-                    .buttonStyle(.quiet)
-            }
             Hairline()
-            Loaded(load: { session in try await session.get("/wrapup") as DayWrapup }) { wrapup, _ in
-                ScrollView { WrapupContent(wrapup: wrapup) }
-                    .id(wrapup.unfinished.map(\.id))
+            HStack(spacing: 0) {
+                GroupHeader(title: "End of day", count: wrapup?.unfinished.count, icon: "sunset", collapsed: $folded)
+                if !folded, wrapup != nil {
+                    Button { copy() } label: { Label("Copy", icon: "clipboard").labelStyle(.titleAndIcon) }
+                        .buttonStyle(.quiet).padding(.trailing, 14).accessibilityLabel("Copy the end of day as markdown")
+                }
+            }
+            .background(Theme.raised)
+            if !folded, let wrapup {
+                WrapupContent(wrapup: wrapup).id(wrapup.unfinished.map(\.id))
             }
         }
+        .task(id: session.revision) { wrapup = try? await session.get("/wrapup") as DayWrapup }
     }
 
-    private func copy() async {
-        do {
-            let wrapup: DayWrapup = try await session.get("/wrapup")
-            Pasteboard.copy(wrapup.markdown)
-            session.show(.success, "Copied the wrap-up")
-        } catch {
-            session.show(.failure, error.localizedDescription)
-        }
+    private func copy() {
+        guard let wrapup else { return }
+        Pasteboard.copy(wrapup.markdown)
+        session.show(.success, "Copied the wrap-up")
     }
 }
 

@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import { CircleCheck, CircleDot, CirclePause, Layers, Plus, Ruler, Users } from 'lucide-react';
 import { getApiData, getLinks, query } from '../../lib/api.js';
+import FilterBar from '../../components/FilterBar.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
 import FilterSelect from '../../components/FilterSelect.js';
 import { Button } from '../../components/ui/button.js';
-import { Input } from '../../components/ui/input.js';
 import ProjectCard from '../../components/ProjectCard.js';
 import { ColorDot } from '../../components/RichSelect.js';
 
@@ -25,15 +25,12 @@ export default async function ProjectsPage({ searchParams }) {
         <Button asChild size="sm" variant="outline"><Link href="/workflows/scope"><Ruler aria-hidden="true" /> Scope a Project</Link></Button>
         <Button asChild size="sm"><Link href="/projects/new"><Plus aria-hidden="true" /> Add Project</Link></Button>
       </PageHeading>
-      <form className="filter-row" action="/projects">
-        <Input name="q" defaultValue={params.q || ''} placeholder="Search…" className="w-56" aria-label="Search" />
+      <FilterBar action="/projects" active={Boolean(params.q || params.client || params.status)} search={{ name: 'q', defaultValue: params.q, className: 'w-full sm:w-56' }}>
         <FilterSelect name="client" defaultValue={params.client || ''} className="w-48" aria-label="Client"
           options={[{ value: '', label: 'All clients', icon: <Users /> }, ...(clients.data || []).map((client) => ({ value: client.slug, label: client.name, icon: <ColorDot color={client.color} /> }))]} />
         <FilterSelect name="status" defaultValue={status} className="w-40" aria-label="Status"
           options={Object.entries(statuses).map(([value, label]) => ({ value, label, icon: statusIcons[value] }))} />
-        <Button type="submit" variant="outline" size="sm">Filter</Button>
-        <Link href="/projects" className="text-sm text-muted-foreground hover:underline">Clear</Link>
-      </form>
+      </FilterBar>
       {data.length ? <div className="project-grid">{data.map((project) => <ProjectCard key={project.id} project={project} links={links} />)}</div> : <p className="text-sm text-muted-foreground">No projects match.</p>}
     </>
   );

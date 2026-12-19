@@ -131,7 +131,7 @@ Technically: `PATCH /planning/settings` takes `auto_day`, `auto_day_days` (0 is 
 
 ## Wrapping up the day
 
-**End of Day** (web and Mac, iPhone and iPad; the `get_day_wrapup` MCP tool; in the Mac launcher *End of Day*, under Agenda) closes the day. It lists what got **done** today
+**End of day** (a folded section at the bottom of Today on web, Mac, iPhone and iPad, since SDC-281; the `get_day_wrapup` MCP tool; in the launcher *End of Day*, which opens Today) closes the day. `/wrapup` redirects to it. It lists what got **done** today
 (by the day in your planning time zone) and what is **still open**: tasks planned for today (**Planned today**), due today with no plan (**Due today**) and anything planned or due
 earlier that is still open (**From earlier**), each as the standard task row (status, chips, actions, the same as in any list) with a tick before it and the reason after its chips; a task you have not finished is never drawn as a plain line like the done ones. Every open task is ticked; **Carry** plans the ticked ones for the next working day (from your work days setting, so a Friday carries to Monday)
 and **Plan** opens that day's plan, to book what is left of it.
@@ -147,14 +147,14 @@ A task its source starts again (a monthly ClickUp task, or a Linear one made by 
 
 ## Reviewing the week
 
-**Weekly Review** (web and Mac, iPhone and iPad; the `get_weekly_review` MCP tool) looks back across every client at once, before you plan
+**Weekly Review** (the look-back half of the **Week** page, for a week that is over, and its *So far* step for the current week; web, Mac, iPhone and iPad; the `get_weekly_review` MCP tool, which takes `week` for one week) looks back across every client at once, before you plan
 the next week: what got **done**, what **slipped** (planned or due before today and still open), what is **in progress** and what is
 **coming up**, grouped by client, for the last 7, 14 or 30 days, with the same thing as Markdown to copy into an update. A client's own
-page has the same for one client under *Summary*. In the Mac launcher it is *Weekly Review*, under Agenda.
+page has the same for one client under *Summary*. In the launcher it is *Week*, under Agenda.
 
 ## Starting the week
 
-**Start of Week** (Routine; web, Mac, iPhone and iPad; the `get_week_kickoff` MCP tool) is the look-ahead before the week planner: the week's
+**Start of Week** (the kickoff half of **Week**, under Plan and Review; web, Mac, iPhone and iPad; the `get_week_kickoff` MCP tool) is the look-ahead before the week planner: the week's
 days with their meetings and due tasks, the days that are overbooked, what is overdue or waiting for a follow-up, tasks that have no due date
 and the retainers behind pace, then a button to the week planner. See [workflows.md](workflows.md#start-of-week). On a Monday the Mac launcher's
 empty state says *It's Monday: plan the week* until the week has a plan.

@@ -135,6 +135,20 @@ test('merged work is listed on Needs Me and in the wrap-up list until it is wrap
   assert.equal((await get(app, '/attention?today=2026-12-17')).json().sections.some((item) => item.key === 'wrap_up'), false);
 });
 
+test('a task finished long ago is not listed to wrap up, though its pull request merged inside the window', async () => {
+  const { store, add, app } = await setup();
+  const recent = await add('acme/app#1', { state: 'done', completed_at: new Date(Date.now() - 86_400_000).toISOString() });
+  const longDone = await add('acme/app#2', { state: 'done', completed_at: new Date(Date.now() - 20 * 86_400_000).toISOString() });
+  const open = await add('acme/app#3');
+  for (const id of [recent, longDone, open]) await merge(store, id, new Date(Date.now() - 15 * 86_400_000).toISOString());
+  await merge(store, recent, new Date(Date.now() - 3_600_000).toISOString());
+  // Finished a day ago and merged an hour ago: listed. Finished 20 days ago: not. Still open, merged 15 days ago: listed.
+  const queue = (await get(app, '/wrap-ups')).json();
+  assert.deepEqual(queue.items.map((item) => item.task.id).sort(), [recent, open].sort());
+  const attention = (await get(app, '/attention?today=2026-12-17')).json();
+  assert.equal(attention.sections.find((item) => item.key === 'wrap_up').items.some((item) => item.task.id === longDone), false);
+});
+
 test('wrapping up finishes the task, keeps the note, adds the client\'s line to the client\'s notes and says what it frees', async () => {
   const { store, add, calls, app } = await setup();
   const blocker = await add('acme/app#9', { source: 'linear', external_id: 'ENG-1', scope: 'linear:1', status: 'In Progress', state: 'active' });

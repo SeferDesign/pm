@@ -91,7 +91,7 @@ private struct ClientOnboarding: View {
                 }
                 if !project.isEmpty { NewRepoSection(draft: repo, project: project, connected: githubConnected) }
                 if management == .internal && !linearConnected {
-                    Section { Text("No Linear account is connected. Connect one in the web app, under Connections, Accounts, first.").font(Theme.small).foregroundStyle(Theme.danger) }
+                    Section { Text("No Linear account is connected. Connect one in the web app, under Accounts, first.").font(Theme.small).foregroundStyle(Theme.danger) }
                 }
                 Section {
                     Toggle("Scope the work next", isOn: $scopeNext)
@@ -207,7 +207,7 @@ private struct ProjectOnboarding: View {
             }
             NewRepoSection(draft: repo, project: name.trimmingCharacters(in: .whitespaces), connected: githubConnected)
             if !linearConnected {
-                Section { Text("No Linear account is connected. Connect one in the web app, under Connections, Accounts, first.").font(Theme.small).foregroundStyle(Theme.danger) }
+                Section { Text("No Linear account is connected. Connect one in the web app, under Accounts, first.").font(Theme.small).foregroundStyle(Theme.danger) }
             }
             Section {
                 Toggle("Scope the work next", isOn: $scopeNext)

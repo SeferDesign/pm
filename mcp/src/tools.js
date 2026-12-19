@@ -58,8 +58,8 @@ export const tools = [
   {
     name: 'get_weekly_review', access: 'read', annotations: read, title: 'Review the week across clients',
     description: 'Every client\'s last week at once: what was finished, what slipped (planned or due earlier and still open), what is in progress and what is coming up, with text ready to read or send.',
-    input: { days: z.number().int().min(1).max(90).default(7).describe('How many days back (and ahead) to look'), today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Your current day, YYYY-MM-DD; defaults to the server\'s') },
-    request: ({ days, today }) => ({ path: '/review', query: { days, today } })
+    input: { days: z.number().int().min(1).max(90).default(7).describe('How many days back (and ahead) to look'), today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Your current day, YYYY-MM-DD; defaults to the server\'s'), week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('The Monday of one week to review instead of the last days: a past week gives what was finished and what was planned in it and is still open, the current week its progress so far, a future week what is planned for it') },
+    request: ({ days, today, week }) => ({ path: '/review', query: { days, today, week } })
   },
   {
     name: 'get_day_wrapup', access: 'read', annotations: read, title: 'Wrap up the day',

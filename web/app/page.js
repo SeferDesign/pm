@@ -14,6 +14,7 @@ import NewTaskDialog from '../components/NewTaskDialog.js';
 import CapacityBanner from '../components/CapacityBanner.js';
 import CollapsibleSection from '../components/CollapsibleSection.js';
 import DayNav from '../components/DayNav.js';
+import EndOfDay from '../components/EndOfDay.js';
 import PageHeading from '../components/PageHeading.js';
 import TaskList from '../components/TaskList.js';
 
@@ -146,6 +147,7 @@ export default async function TodayPage({ searchParams }) {
       <Suspense fallback={<Listing {...listing} loading />}>
         <Listing {...listing} calendar={calendar} />
       </Suspense>
+      {isToday ? <Suspense><EndOfDay /></Suspense> : null}
     </>
   );
 }

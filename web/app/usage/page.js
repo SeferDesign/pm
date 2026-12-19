@@ -3,11 +3,11 @@ import { Calendar, CalendarDays, CalendarRange } from 'lucide-react';
 import { getApiData, query } from '../../lib/api.js';
 import { costText, tokensText } from '../../lib/format.js';
 import FilterSelect from '../../components/FilterSelect.js';
+import FilterBar from '../../components/FilterBar.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
 import UsageLimits from '../../components/UsageLimits.js';
 import UsageReading from '../../components/UsageReading.js';
-import { Button } from '../../components/ui/button.js';
 
 export const metadata = { title: 'Usage' };
 
@@ -53,10 +53,9 @@ export default async function UsagePage({ searchParams }) {
   return (
     <>
       <PageHeading title="Usage" description="What agents used on this Mac and what it cost. The cost is an estimate: tokens at each model's list price (a model with no price shows its tokens only)." />
-      <form className="filter-row" action="/usage">
+      <FilterBar action="/usage" submit="Show">
         <FilterSelect name="by" defaultValue={by} className="w-40" aria-label="Group by" options={Object.entries(groupings).map(([value, text]) => ({ value, label: text, icon: groupingIcons[value] }))} />
-        <Button type="submit" variant="outline" size="sm">Show</Button>
-      </form>
+      </FilterBar>
       <UsageReading reading={data.reading} />
       <UsageLimits limits={data.limits} />
       <section className="grid gap-1 rounded-lg border border-border bg-card p-4">

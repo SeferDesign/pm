@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Globe, Link2 } from 'lucide-react';
 import BrandIcon from '../../../components/BrandIcon.js';
 import Notice from '../../../components/Notice.js';
+import PageHeading from '../../../components/PageHeading.js';
 import { agentAppLabels, agentAppOptions, editorAppIcons, editorAppLabels, researchAppLabels, researchAppOptions, terminalAppIcons, terminalAppLabels } from '../../../components/agentApps.js';
 import RepoPathSetting from '../../../components/RepoPathSetting.js';
 import SettingSelect from '../../../components/SettingSelect.js';
@@ -14,7 +15,7 @@ import WebhookSetup from '../../../components/WebhookSetup.js';
 import { Badge } from '../../../components/ui/badge.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../components/ui/card.js';
 
-export const metadata = { title: 'Connections: Sources' };
+export const metadata = { title: 'Sources' };
 
 const setup = {
   github: 'Connect a GitHub account under Accounts (or set GITHUB_TOKEN). Add a repository to a project to follow its issues and pull requests.',
@@ -32,7 +33,7 @@ export default async function SourcesPage() {
   const hooks = Object.fromEntries((webhookData.data?.webhooks || []).map((hook) => [hook.source, hook]));
   return (
     <>
-      <p className="page-description">Where tasks come from (GitHub, ClickUp, Linear, Jira and Bitbucket). Sources tell pm when something changes (live updates) and pm also refreshes them on a timer; sync now to refresh straight away.</p>
+      <PageHeading title="Sources" description="Where tasks come from (GitHub, ClickUp, Linear, Jira and Bitbucket). Sources tell pm when something changes (live updates) and pm also refreshes them on a timer; sync now to refresh straight away." />
       <div className="project-grid">
         {Object.entries(sourceLabels).map(([source, label]) => {
           const run = runs[source];

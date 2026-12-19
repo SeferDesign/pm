@@ -169,6 +169,37 @@ test('the weekly review gathers every client: done, slipped, in progress and com
   assert.deepEqual(answer.totals, review.totals);
 });
 
+test('the review of one week depends on where the week is: a past one looks back, the current one is so far, a future one is its plan', async () => {
+  const { weeklyReview } = await import('../src/review.js');
+  const store = new MemoryStore();
+  const acme = await store.createClient({ slug: 'acme', name: 'Acme Co' });
+  const base = { source: 'linear', scope: 's', seen_at: 'zzz', status: 'x', project_id: null, client_id: acme.id };
+  const finish = async (id, at) => {
+    store.clock = () => at;
+    await store.upsertTask({ ...base, external_id: id, title: id, state: 'open', seen_at: 'a' });
+    await store.upsertTask({ ...base, external_id: id, title: id, state: 'done', seen_at: 'a' });
+  };
+  await finish('Last week', '2026-12-09T10:00:00Z');
+  await finish('This week', '2026-12-15T10:00:00Z');
+  await store.upsertTask({ ...base, external_id: 'Missed', title: 'Missed', state: 'open', due_date: '2026-12-10' });
+  await store.upsertTask({ ...base, external_id: 'Working', title: 'Working', state: 'active' });
+  await store.upsertTask({ ...base, external_id: 'Later', title: 'Later', state: 'open', due_date: '2026-12-22' });
+  const titles = (review, key) => review.clients.flatMap((client) => client[key].map((task) => task.title));
+  const today = '2026-12-16';
+  const past = await weeklyReview(store, { today, week: '2026-12-07' });
+  assert.deepEqual([past.mode, past.week], ['past', { start: '2026-12-07', end: '2026-12-13' }]);
+  assert.deepEqual([titles(past, 'finished'), titles(past, 'slipped'), past.totals.active, past.totals.upcoming], [['Last week'], ['Missed'], 0, 0]);
+  const current = await weeklyReview(store, { today, week: '2026-12-14' });
+  assert.equal(current.mode, 'current');
+  assert.deepEqual([titles(current, 'finished'), titles(current, 'slipped'), titles(current, 'active'), titles(current, 'upcoming')], [['This week'], ['Missed'], ['Working'], []]);
+  const future = await weeklyReview(store, { today, week: '2026-12-21' });
+  assert.equal(future.mode, 'future');
+  assert.deepEqual([titles(future, 'upcoming'), future.totals.finished, future.totals.slipped], [['Later'], 0, 0]);
+  const app = createApp({ store, apiAccessToken: 't', settings: {} });
+  const answer = (await inject(app, { url: '/v1/review?week=2026-12-07&today=2026-12-16', headers: auth })).json();
+  assert.equal(answer.mode, 'past');
+});
+
 test('a waiting task leaves the schedule (its day is its follow-up day), shows under Waiting, and a follow-up that is due is told once', async () => {
   const { weeklyReview } = await import('../src/review.js');
   const { followUpTasks, followUpNotification, overdueSince } = await import('../src/notifications/detect.js');

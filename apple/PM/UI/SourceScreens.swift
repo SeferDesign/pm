@@ -1,40 +1,25 @@
 import SwiftUI
 
-// The web app's Connections page: the sources tasks come from, and the accounts connected to them, as two tabs.
+// The web app's Sources and Accounts pages (SDC-281; they were the two tabs of Connections): the sources tasks come from, and the accounts
+// connected to them.
 
-// MARK: Connections
-
-struct ConnectionsScreen: View {
-    @Environment(AppSession.self) private var session
-    @Environment(AppRouter.self) private var router
-
-    var body: some View {
-        @Bindable var router = router
-        VStack(spacing: 0) {
-            PageTitle(title: "Connections") {
-                if router.connectionsTab == .sources {
-                    Button { Task { await session.sync() } } label: { Label("Sync now", icon: "refresh-cw") }.buttonStyle(.quiet)
-                }
-            }
-            Picker("Show", selection: $router.connectionsTab) {
-                ForEach(ConnectionsTab.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden()
-            .padding(.horizontal, 20).padding(.bottom, 12)
-            Hairline()
-            switch router.connectionsTab {
-            case .sources: SourcesScreen()
-            case .accounts: AccountsScreen()
-            }
-        }
-    }
-}
+// MARK: Sources
 
 struct SourcesScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
     var body: some View {
+        VStack(spacing: 0) {
+            PageTitle(title: "Sources") {
+                Button { Task { await session.sync() } } label: { Label("Sync now", icon: "refresh-cw") }.buttonStyle(.quiet)
+            }
+            Hairline()
+            list
+        }
+    }
+
+    private var list: some View {
         Loaded(load: { session in
             SourcesData(runs: try await session.get("/sync") as [SyncRun], webhooks: (try? await session.get("/webhooks") as WebhookList)?.webhooks ?? [])
         }) { data, _ in
@@ -83,9 +68,17 @@ struct AccountsScreen: View {
     @State private var busy: Int?
 
     var body: some View {
+        VStack(spacing: 0) {
+            PageTitle("Accounts")
+            Hairline()
+            list
+        }
+    }
+
+    private var list: some View {
         Loaded(load: { session in try await session.get("/accounts") as Accounts }) { accounts, reload in
             ScrollView {
-                if accounts.accounts.isEmpty { EmptyNote(text: "No accounts connected. Connect one in the web app, under Connections, Accounts.") }
+                if accounts.accounts.isEmpty { EmptyNote(text: "No accounts connected. Connect one in the web app, under Accounts.") }
                 LazyVStack(spacing: 0) {
                     ForEach(accounts.accounts) { account in
                         row(account, reload: reload)
@@ -175,7 +168,7 @@ struct AccountsScreen: View {
                 if result.working == true {
                     session.show(.success, "Enabled \(account.login)")
                 } else {
-                    session.show(.failure, "\(account.login) no longer works. Reconnect it in the web app, under Connections, Accounts.")
+                    session.show(.failure, "\(account.login) no longer works. Reconnect it in the web app, under Accounts.")
                     await reload()
                     await reconnect()
                     return

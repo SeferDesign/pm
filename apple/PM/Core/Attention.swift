@@ -43,6 +43,78 @@ nonisolated struct Attention: Decodable, Sendable {
     func tasks(in key: String) -> [PMTask] { sections.first { $0.key == key }?.tasks ?? [] }
 }
 
+/// What Needs Me's filters (SDC-281) narrow the page to, the same as the web page's: why it is there (a section's key), a client (its slug), a
+/// project (its id, 0 for any) and a source. An empty one filters nothing.
+nonisolated struct AttentionFilter: Equatable, Sendable {
+    var reason = ""
+    var client = ""
+    var project = 0
+    var source = ""
+
+    var isActive: Bool { !reason.isEmpty || !client.isEmpty || project != 0 || !source.isEmpty }
+
+    /// Where an item comes from: a task's source, a review request's (GitHub), a mention's. Email has none.
+    private static func source(of item: Attention.Item) -> String? {
+        item.task?.source ?? (item.request != nil ? "github" : item.mention?.source)
+    }
+
+    /// Whether an item passes. A review request, mention or email belongs to no client or project, so those two filters leave it out.
+    private func matches(_ item: Attention.Item) -> Bool {
+        if !client.isEmpty, item.task?.clientSlug != client { return false }
+        if project != 0, item.task?.projectId != project { return false }
+        if !source.isEmpty, Self.source(of: item) != source { return false }
+        return true
+    }
+
+    /// The sections with only the items that pass; a section left with none is dropped.
+    func apply(to sections: [Attention.Section]) -> [Attention.Section] {
+        guard isActive else { return sections }
+        return sections.filter { reason.isEmpty || $0.key == reason }.compactMap { section in
+            var kept = section
+            kept.items = section.items.filter(matches)
+            return kept.items.isEmpty ? nil : kept
+        }
+    }
+
+    /// One choice of a filter, with how many items it holds.
+    nonisolated struct Choice<Value: Hashable & Sendable>: Hashable, Sendable {
+        var value: Value
+        var label: String
+        var color: String?
+        var count: Int
+    }
+
+    /// What the filters can offer, from what is on the page now (a client with nothing waiting is not a choice).
+    nonisolated struct Choices: Sendable {
+        var reasons: [Choice<String>] = []
+        var clients: [Choice<String>] = []
+        var projects: [Choice<Int>] = []
+        var sources: [Choice<String>] = []
+    }
+
+    static func choices(in sections: [Attention.Section]) -> Choices {
+        var found = Choices()
+        func add<V: Hashable & Sendable>(_ list: inout [Choice<V>], _ value: V, _ label: String, _ color: String?) {
+            if let at = list.firstIndex(where: { $0.value == value }) { list[at].count += 1 } else { list.append(Choice(value: value, label: label, color: color, count: 1)) }
+        }
+        for section in sections {
+            found.reasons.append(Choice(value: section.key, label: section.title, color: nil, count: section.items.count))
+            for item in section.items {
+                if let task = item.task {
+                    if let slug = task.clientSlug { add(&found.clients, slug, task.clientName ?? slug, task.clientColor) }
+                    if let id = task.projectId { add(&found.projects, id, task.projectName ?? "Project \(id)", task.clientColor) }
+                }
+                if let source = source(of: item) { add(&found.sources, source, TaskSource.name(source), nil) }
+            }
+        }
+        let byLabel: (String, String) -> Bool = { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        found.clients.sort { byLabel($0.label, $1.label) }
+        found.projects.sort { byLabel($0.label, $1.label) }
+        found.sources.sort { byLabel($0.label, $1.label) }
+        return found
+    }
+}
+
 /// A pull request GitHub says you were asked to review.
 nonisolated struct ReviewRequest: Decodable, Hashable, Identifiable, Sendable {
     var repo: String

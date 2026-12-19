@@ -37,8 +37,10 @@ export default function EmailToggle({ accounts = [] }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant={on ? 'secondary' : 'outline'} size="sm" className={on ? 'border border-info/50 text-info' : ''} disabled={busy}>
-          <Mail aria-hidden="true" /> {on ? 'Email Included' : 'Email Excluded'}
+        {/* In the filter bar (SDC-281), as the filters beside it: only the icon while email is included, and what it is while it is not. */}
+        <Button type="button" variant={on ? 'secondary' : 'outline'} size="sm" className={on ? 'border border-info/50 px-2.5 text-info [&_svg:not([class*="size-"])]:size-4' : ''} disabled={busy}
+          aria-label={on ? 'Email included' : 'Email excluded'} title={on ? 'Email included: choose which accounts' : undefined}>
+          <Mail aria-hidden="true" />{on ? null : ' Email Excluded'}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">

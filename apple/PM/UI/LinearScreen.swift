@@ -28,7 +28,7 @@ struct LinearScreen: View {
                     Hairline()
                     list(overview)
                 } else {
-                    EmptyNote(text: "No Linear account is connected. Connect one in the web app, under Connections, Accounts.")
+                    EmptyNote(text: "No Linear account is connected. Connect one in the web app, under Accounts.")
                     Spacer()
                 }
             }

@@ -14,7 +14,9 @@ import TaskList from './TaskList.js';
 import { Button } from './ui/button.js';
 import WorkflowSteps from './workflow/WorkflowSteps.js';
 
-const steps = [{ key: 'ahead', title: 'The week ahead' }, { key: 'decide', title: 'Decisions' }, { key: 'plan', title: 'Plan the week' }];
+const defaultSteps = [{ key: 'ahead', title: 'The week ahead' }, { key: 'decide', title: 'Decisions' }, { key: 'plan', title: 'Plan the week' }];
+// The current week also has what has happened in it so far (the look back of Week), after the week ahead.
+const stepsWithReview = [defaultSteps[0], { key: 'sofar', title: 'So far' }, defaultSteps[1], defaultSteps[2]];
 const weekday = (day) => dayLabel(day).split(',')[0];
 const hoursText = (minutes) => `${Math.round(minutes / 6) / 10}h`.replace(/\.0h$/, 'h');
 
@@ -28,7 +30,7 @@ function DayColumn({ day, events }) {
   const share = day.capacity_minutes ? Math.min(100, Math.round((day.planned_minutes / day.capacity_minutes) * 100)) : 0;
   const today = day.day === day.today;
   return (
-    <li className="grid content-start gap-2" data-testid="week-day" data-overbooked={day.overbooked || undefined}>
+    <li className="grid min-w-0 content-start gap-2" data-testid="week-day" data-overbooked={day.overbooked || undefined}>
       <div className={cn('grid gap-1 rounded-md border bg-card px-3 py-2 text-sm', day.overbooked ? 'border-amber-500/60' : today ? 'border-primary/60' : 'border-border', !day.working && 'opacity-60')}>
         <div className="flex items-center justify-between gap-2"><h3 className="font-medium">{weekday(day.day)}</h3><span className="text-xs text-muted-foreground">{dayLabel(day.day).split(', ')[1]}</span></div>
         {day.working ? (
@@ -58,7 +60,8 @@ function DayColumn({ day, events }) {
  * (what is behind, the follow-ups waiting for you, tasks that need a due date and the retainers that need a look) and the planner, which
  * the last step opens for the week. Everything on the way is done where it is (a task's own menu, the due date button, the overbooking one).
  */
-export default function StartOfWeek({ kickoff, links, retainers }) {
+export default function StartOfWeek({ kickoff, links, retainers, review = null }) {
+  const steps = review ? stepsWithReview : defaultSteps;
   const [step, setStep] = useState('ahead');
   const [reached, setReached] = useState('ahead');
   const go = (key) => { setStep(key); setReached((was) => (steps.findIndex((item) => item.key === key) > steps.findIndex((item) => item.key === was) ? key : was)); };
@@ -70,9 +73,12 @@ export default function StartOfWeek({ kickoff, links, retainers }) {
       finish={<Button asChild><Link href={planLink}><CalendarClock aria-hidden="true" /> {kickoff.plan ? 'Open the week\'s plan' : 'Plan the week'}</Link></Button>}>
       {step === 'ahead' ? (
         <>
-          <ul className="grid gap-4 lg:grid-cols-7 lg:gap-2" data-testid="week-calendar">
-            {kickoff.days.map((day) => <DayColumn key={day.day} day={{ ...day, today: kickoff.today }} events={eventsOnDay(kickoff.events, day.day)} />)}
-          </ul>
+          {/* A column a day wherever the page has room for seven (SDC-281): measured on the page itself, not the window, which has the sidebar taking some of it. */}
+          <div className="@container">
+            <ul className="grid gap-4 @3xl:grid-cols-7 @3xl:gap-2" data-testid="week-calendar">
+              {kickoff.days.map((day) => <DayColumn key={day.day} day={{ ...day, today: kickoff.today }} events={eventsOnDay(kickoff.events, day.day)} />)}
+            </ul>
+          </div>
           {!kickoff.events.length && kickoff.problems.length ? <p className="text-sm text-muted-foreground">Nothing on your calendars this week: {kickoff.problems[0]}</p> : null}
           <CapacityWarning warnings={kickoff.capacity.warnings} />
           <section className="grid gap-2">
@@ -81,6 +87,7 @@ export default function StartOfWeek({ kickoff, links, retainers }) {
           </section>
         </>
       ) : null}
+      {step === 'sofar' ? review : null}
       {step === 'decide' ? (
         <>
           <p className="text-sm text-muted-foreground">{settled ? `${plural(settled, 'thing')} to settle before the week is planned.` : 'Nothing is behind, and nothing is waiting for you.'} Each row has its own menu: finish it, snooze it, plan it for a day.</p>

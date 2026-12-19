@@ -6,6 +6,8 @@ import { writers } from './writes.js';
 
 /** Merged work is listed for this long. */
 export const windowDays = 30;
+/** A task that is already done is listed for this long after it was finished (not for the whole merge window). */
+export const doneWindowDays = 7;
 export const outcomeLimit = 4000;
 export const clientUpdateLimit = 500;
 /** The title of the note each client's updates go to. */
@@ -34,7 +36,7 @@ export const canFinish = (task) => task.kind !== 'pr' && Boolean(writers[task.so
  * wrapping it up straight from the list may mark it done).
  */
 export async function wrapUpQueue(store, { limit = 100 } = {}) {
-  const candidates = await store.listWrapUpCandidates({ days: windowDays, limit });
+  const candidates = await store.listWrapUpCandidates({ days: windowDays, doneDays: doneWindowDays, limit });
   const tasks = await store.tasksByIds(candidates.map((candidate) => candidate.task_id));
   return candidates.map((candidate) => ({ task: tasks.find((task) => task.id === candidate.task_id), merged_at: candidate.merged_at }))
     .filter((item) => item.task).map((item) => ({ ...item, can_finish: canFinish(item.task) }));

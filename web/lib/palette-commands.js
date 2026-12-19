@@ -6,9 +6,9 @@ import { bucketTasks } from './schedule.js';
 import { workflowItems } from './workflows.js';
 
 export const pages = [
-  ['Today', '/'], ['Needs Me', '/attention'], ['In Progress', '/in-progress'], ['Upcoming', '/upcoming'], ['Start of Week', '/workflows/start-of-week'], ['Plan', '/plan'], ['End of Day', '/wrapup'], ['Weekly Review', '/review'], ['Tasks', '/tasks'], ['Projects', '/projects'],
+  ['Today', '/'], ['Needs Me', '/attention'], ['In Progress', '/in-progress'], ['Upcoming', '/upcoming'], ['Plan', '/plan'], ['Week', '/week'], ['Tasks', '/tasks'], ['Projects', '/projects'],
   ['Clients', '/clients'], ['Notes', '/notes'], ['Agent Runs', '/agents'], ['Usage', '/usage'],
-  ['Connections: Sources', '/connections/sources'], ['Connections: Accounts', '/connections/accounts'], ['Connections: Linear', '/connections/linear']
+  ['Sources', '/connections/sources'], ['Accounts', '/connections/accounts'], ['Sources: Linear', '/connections/linear']
 ];
 
 // Commands are found by what they do as well as by name (`calendar` finds Plan my day), as in the launcher.
@@ -17,8 +17,8 @@ const commands = [
   { key: 'plan-day', label: 'Plan My Day', hint: 'From your calendar and tasks', href: '/plan', words: 'agenda calendar schedule today' },
   { key: 'decide', label: 'Decide What Needs Me', hint: 'Go through Needs Me one item at a time', href: '/attention?decide', words: 'decision mode needs me attention triage inbox snooze done' },
   { key: 'waiting', label: 'Waiting on Others', hint: 'Tasks with the client or someone else', href: '/tasks?state=waiting', words: 'client follow up with hold blocked' },
-  { key: 'wrapup', label: 'End of Day', hint: 'What got done, and carry the rest to tomorrow', href: '/wrapup', words: 'end evening close carry over tomorrow shutdown done' },
-  { key: 'review', label: 'Weekly Review', hint: 'What got done and what slipped', href: '/review', words: 'week summary slipped done last' },
+  { key: 'wrapup', label: 'End of Day', hint: 'What got done, and carry the rest to tomorrow', href: '/#end-of-day', words: 'end evening close carry over tomorrow shutdown done' },
+  { key: 'week', label: 'Week', hint: 'Look ahead at the week, see how it is going, or look back at one', href: '/week', words: 'start of week review weekly monday kickoff week ahead overbooked retainer follow up due summary slipped done last' },
   ...workflowItems('Commands'),
   { key: 'new-note', label: 'Notes', hint: 'Write or open a note', href: '/notes', words: 'new note write meeting' },
   { key: 'settings', label: 'Settings', hint: 'Your account and preferences', href: '/settings/account', words: 'preferences account password security api keys notifications' }

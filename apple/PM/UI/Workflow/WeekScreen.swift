@@ -1,44 +1,63 @@
 import SwiftUI
 
-/// Start of Week, the same as the web app's page: the week ahead (each day, its events, what is due and how full it is), the decisions (what
-/// is behind, follow-ups waiting for you, tasks with a plan and no due date, retainers that need a look) and the planner, which the last step
-/// opens for the week. It only reads; each change is made where the task already has its own control.
-struct StartOfWeekScreen: View {
+/// Week (SDC-281), the old Start of Week and Weekly Review in one page, by where the week is: a past week shows its review (what was done, what
+/// was planned in it and is still open), the current week the look ahead with a "So far" step of its review, and a future week only the look
+/// ahead (the week ahead, the decisions and the planner). The same as the web app's Week page. It only reads; each change is made where the
+/// task already has its own control.
+struct WeekScreen: View {
     @Environment(AppSession.self) private var session
-    @State private var week: String?
+    /// The Monday of the week shown; this week (next from Saturday) until you move.
+    @State private var start = WeekMode.defaultStart()
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Start of Week") {
+            PageTitle(title: "Week", detail: "\(Day.label(start)) to \(Day.label(Day.adding(6, to: start)))") {
                 HStack(spacing: 6) {
-                    Button { move(-7) } label: { Lucide("chevron-left", size: 14) }.buttonStyle(.quiet).accessibilityLabel("Previous week")
-                    Button { move(7) } label: { Lucide("chevron-right", size: 14) }.buttonStyle(.quiet).accessibilityLabel("Next week")
+                    Button { start = Day.adding(-7, to: start) } label: { Lucide("chevron-left", size: 14) }.buttonStyle(.quiet).accessibilityLabel("Previous week")
+                    Button { start = Day.adding(7, to: start) } label: { Lucide("chevron-right", size: 14) }.buttonStyle(.quiet).accessibilityLabel("Next week")
                     Button { Task { await copy() } } label: { Label("Copy", icon: "clipboard").labelStyle(.titleAndIcon) }.buttonStyle(.quiet)
                 }
             }
             Hairline()
-            Loaded(load: { session in try await session.get("/workflows/start-of-week", query: week.map { ["week": $0] } ?? [:]) as WeekKickoff }) { kickoff, _ in
-                ScrollView { StartOfWeekContent(kickoff: kickoff).id(kickoff.week.start) }
+            Loaded(load: { [start] session in try await WeekData.load(session, start: start) }) { data, _ in
+                ScrollView {
+                    switch data.mode {
+                    case .past:
+                        if let review = data.review { ReviewContent(review: review).id(start) }
+                    default:
+                        if let kickoff = data.kickoff { StartOfWeekContent(kickoff: kickoff, review: data.review).id(start) }
+                    }
+                }
             }
-            .id(week ?? "now")
-        }
-    }
-
-    private func move(_ days: Int) {
-        Task {
-            let current: WeekKickoff? = try? await session.get("/workflows/start-of-week", query: week.map { ["week": $0] } ?? [:])
-            if let start = week ?? current?.week.start { week = Day.adding(days, to: start) }
+            .id(start)
         }
     }
 
     private func copy() async {
         do {
-            let kickoff: WeekKickoff = try await session.get("/workflows/start-of-week", query: week.map { ["week": $0] } ?? [:])
-            Pasteboard.copy(kickoff.markdown)
+            let data = try await WeekData.load(session, start: start)
+            Pasteboard.copy(data.markdown)
             session.show(.success, "Copied the week")
         } catch {
             session.show(.failure, error.localizedDescription)
         }
+    }
+}
+
+/// What the Week page reads for a week: the look ahead (not for a past week) and the review (not for a future one).
+nonisolated struct WeekData: Sendable {
+    var mode: WeekMode
+    var kickoff: WeekKickoff?
+    var review: WeeklyReview?
+
+    /// The text Copy puts on the clipboard: the look ahead, then the review, as far as the week has them.
+    var markdown: String { [kickoff?.markdown, review?.markdown].compactMap { $0 }.joined(separator: "\n") }
+
+    static func load(_ session: AppSession, start: String, today: String = Day.today()) async throws -> WeekData {
+        let mode = WeekMode.of(start: start, today: today)
+        let kickoff: WeekKickoff? = mode == .past ? nil : try await session.get("/workflows/start-of-week", query: ["week": start]) as WeekKickoff
+        let review: WeeklyReview? = mode == .future ? nil : try await session.get("/review", query: ["week": start, "today": today]) as WeeklyReview
+        return WeekData(mode: mode, kickoff: kickoff, review: review)
     }
 }
 
@@ -47,6 +66,8 @@ struct StartOfWeekContent: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
     var kickoff: WeekKickoff
+    /// The week's review so far: only the current week has this step (a future week has nothing done, a past one is the review page).
+    var review: WeeklyReview?
     @State private var step = "ahead"
     @State private var reached = "ahead"
     @State private var retainers: [RetainerItem]?
@@ -54,17 +75,22 @@ struct StartOfWeekContent: View {
     @State private var gone: Set<Int> = []
     @State private var problems: [Int: String] = [:]
 
-    private let steps = [WorkflowStep(id: "ahead", title: "The week ahead"), WorkflowStep(id: "decide", title: "Decisions"), WorkflowStep(id: "plan", title: "Plan the week")]
+    private var steps: [WorkflowStep] {
+        [WorkflowStep(id: "ahead", title: "The week ahead")]
+            + (review == nil ? [] : [WorkflowStep(id: "sofar", title: "So far")])
+            + [WorkflowStep(id: "decide", title: "Decisions"), WorkflowStep(id: "plan", title: "Plan the week")]
+    }
 
     private var needRetainers: [RetainerItem] { (retainers ?? []).filter { $0.retainer.available && ($0.warning != nil || $0.retainer.over == true || $0.retainer.pace == "behind") } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("\(Day.label(kickoff.week.start)) to \(Day.label(kickoff.week.end)). Look at the week before you plan it; the planner opens at the end.")
+            Text("Look at the week before you plan it\(review == nil ? "" : ", and at how it has gone so far"); the planner opens at the end.")
                 .font(Theme.body).foregroundStyle(Theme.secondary)
             WorkflowStepper(steps: steps, current: step, reached: reached) { step = $0 }
             switch step {
             case "ahead": ahead
+            case "sofar": if let review { ReviewContent(review: review).padding(.horizontal, -20) }
             case "decide": decide
             default: plan
             }
@@ -101,16 +127,26 @@ struct StartOfWeekContent: View {
         }
     }
 
-    /// The week as a seven day calendar: a column a day, its heading on top, the day's events under it. Where seven columns do not fit
-    /// (iPhone), the days run one under another.
-    private var calendar: some View {
+    /// The week as a seven day calendar: a column a day, its heading on top, the day's events under it. On the Mac it is always columns
+    /// (SDC-281): a window with the sidebar open can be narrower than the minimum a column asks of the iPad, and stacked days wasted the screen.
+    /// Elsewhere, where seven columns do not fit (iPhone), the days run one under another.
+    @ViewBuilder private var calendar: some View {
+        #if os(macOS)
+        columns(minWidth: 0)
+        #else
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 8) {
-                ForEach(kickoff.days) { day in dayColumn(day).frame(minWidth: 104, maxWidth: .infinity) }
-            }
+            columns(minWidth: 104)
+            columns(minWidth: 84)
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(kickoff.days) { day in dayColumn(day).frame(maxWidth: .infinity) }
             }
+        }
+        #endif
+    }
+
+    private func columns(minWidth: CGFloat) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            ForEach(kickoff.days) { day in dayColumn(day).frame(minWidth: minWidth, maxWidth: .infinity) }
         }
     }
 

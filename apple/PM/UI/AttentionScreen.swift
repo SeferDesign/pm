@@ -7,14 +7,17 @@ struct AttentionScreen: View {
     @Environment(AppRouter.self) private var router
     private static let icons = ["agents": "sparkles", "work_left": "triangle-alert", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "email": "mail", "replies": "message-square", "assigned": "user-round-plus", "wrap_up": "git-merge", "woke": "moon", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
     private static let urgent: Set<String> = ["agents", "pull_requests", "overdue"]
+    /// What the filters (SDC-281) narrow the page to: why it is there, its client, its project, its source. Kept while you are on the page.
+    @State private var filter = AttentionFilter()
 
     var body: some View {
         VStack(spacing: 0) {
             PageTitle(title: "Needs Me") { HStack(spacing: 8) { sweepButton; decideButton } }.syncToolbar()
             Hairline()
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
+                let sections = filter.apply(to: attention.sections)
                 VStack(spacing: 0) {
-                    filterRow(attention)
+                    filterRow(attention, shown: sections)
                     Hairline()
                     ScrollView {
                         if let notice = attention.emailNotice {
@@ -22,12 +25,18 @@ struct AttentionScreen: View {
                                 .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                         }
                         SnoozedEmailsView(emails: attention.emailSnoozed ?? [])
-                        if attention.sections.isEmpty {
+                        if sections.isEmpty && filter.isActive && !attention.sections.isEmpty {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Nothing that needs you matches these filters.").font(Theme.body).foregroundStyle(Theme.secondary)
+                                Button("Clear filters") { filter = AttentionFilter() }.buttonStyle(.quiet)
+                            }
+                            .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                        } else if sections.isEmpty {
                             Text("Nothing is waiting on you.").font(.system(size: 20 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.primary)
                                 .padding(20).frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             LazyVStack(spacing: 0) {
-                                ForEach(attention.sections) { section in
+                                ForEach(sections) { section in
                                     if section.key == "reviews" {
                                         GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
                                         ForEach(section.requests) { request in
@@ -69,22 +78,40 @@ struct AttentionScreen: View {
         }
     }
 
-    /// One row, as the Tasks page's: Select (every task on the page, not one button above each section) at the left and the filter at the right.
-    /// Email on Needs Me (SDC-246) is that filter: "Email Included" or "Email Excluded". Your Gmail inbox joins the list; yours alone, and off until you turn it on.
-    private func filterRow(_ attention: Attention) -> some View {
-        let tasks = attention.sections.filter { $0.key != "wrap_up" }.flatMap(\.tasks)
-        return HStack(spacing: 8) {
+    /// The filter bar (`FilterBar`, as Tasks has): Select (every task on the page, not one button above each section) at the left, then the
+    /// filters as chips: why it needs you, client, project, source (SDC-281) and email (SDC-246). Each is only its icon while nothing is chosen, and
+    /// the choices are what is on the page now, so there is never one that shows nothing; one you had chosen stays in its list until you clear it.
+    private func filterRow(_ attention: Attention, shown: [Attention.Section]) -> some View {
+        let tasks = shown.filter { $0.key != "wrap_up" }.flatMap(\.tasks)
+        let choices = AttentionFilter.choices(in: attention.sections)
+        return FilterBar(isActive: filter.isActive, onClear: { filter = AttentionFilter() }) {
             if tasks.filter({ !$0.isDone }).count > 1 {
                 SelectModeButton(on: session.bulk.selecting) { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(tasks) } }
                     .inLine()
             }
-            Spacer(minLength: 0)
+        } chips: {
+            if !choices.reasons.isEmpty {
+                RichMenuPicker(selection: $filter.reason, collapsedAt: "", label: "Why it needs you",
+                               options: [.init("", "Any reason", mark: .symbol("list-filter"))] + Self.kept(choices.reasons, filter.reason, none: "") { $0 }.map { .init($0.value, $0.label, detail: "\($0.count)", mark: .symbol(Self.icons[$0.value] ?? "circle")) })
+                RichMenuPicker(selection: $filter.client, collapsedAt: "", label: "Client",
+                               options: [.init("", "All clients", mark: .symbol("users"))] + Self.kept(choices.clients, filter.client, none: "") { $0 }.map { .init($0.value, $0.label, detail: "\($0.count)", mark: .color(Color(hex: $0.color))) })
+                RichMenuPicker(selection: $filter.project, collapsedAt: 0, label: "Project",
+                               options: [.init(0, "All projects", mark: .symbol("folder-kanban"))] + Self.kept(choices.projects, filter.project, none: 0) { "Project \($0)" }.map { .init($0.value, $0.label, detail: "\($0.count)", mark: .color(Color(hex: $0.color))) })
+                RichMenuPicker(selection: $filter.source, collapsedAt: "", label: "Source",
+                               options: [.init("", "All sources", mark: .symbol("layers"))] + Self.kept(choices.sources, filter.source, none: "") { TaskSource.name($0) }.map { .init($0.value, $0.label, detail: "\($0.count)", mark: .source($0.value)) })
+            }
             emailMenu
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
     }
 
-    /// The email filter (SDC-246): a menu of your Google accounts, each with its email on or off. "Email Included" when any is on.
+    /// A filter's choices with the one chosen kept in the list even when nothing on the page matches it any more.
+    private static func kept<V: Hashable & Sendable>(_ choices: [AttentionFilter.Choice<V>], _ chosen: V, none: V, label: (V) -> String) -> [AttentionFilter.Choice<V>] {
+        guard chosen != none, !choices.contains(where: { $0.value == chosen }) else { return choices }
+        return choices + [.init(value: chosen, label: label(chosen), color: nil, count: 0)]
+    }
+
+    /// The email filter (SDC-246), a chip in the filter bar: a menu of your Google accounts, each with its email on or off. Your Gmail inbox joins the
+    /// list when any is on (yours alone, and off until you turn it on). Included it is just the mail icon, lit; excluded it says "Email Excluded".
     private var emailMenu: some View {
         Menu {
             Section("Google accounts to read email from") {
@@ -96,10 +123,10 @@ struct AttentionScreen: View {
                 }
             }
             Section {
-                Button(session.googleAccounts.isEmpty ? "Connect a Google account" : "Manage Google accounts", icon: "settings") { router.connectionsTab = .accounts; router.show(.connections) }
+                Button(session.googleAccounts.isEmpty ? "Connect a Google account" : "Manage Google accounts", icon: "settings") { router.show(.accounts) }
             }
         } label: {
-            OptionChipLabel(title: session.includeEmail ? "Email Included" : "Email Excluded", icon: "mail", on: session.includeEmail)
+            OptionChipLabel(title: session.includeEmail ? nil : "Email Excluded", icon: session.includeEmail ? "mail" : "mail-x", on: session.includeEmail)
         }
         .menuIcons().menuStyle(.button).buttonStyle(.plain).fixedSize()
         .help("Choose which Google accounts' email is on this list")

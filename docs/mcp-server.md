@@ -28,7 +28,7 @@ do, so it lists every tool and the API refuses what the key is not allowed.
 Each tool has typed inputs, a description written for a model, and annotations saying whether it only reads or changes things, so a
 client can let the read tools run without asking and ask before the others.
 
-**Read** (`GET` only): `get_overview`, `list_clients`, `get_client`, `get_client_summary` (done, in progress, waiting and coming up, plus one line on the retainer's hours when the client has a retainer and Biz could be read; the text is ready to send as an update), `get_client_retainer`, `list_retainers`, `get_weekly_review`, `get_day_wrapup`, `get_week_kickoff`, `list_projects`, `get_project`, `list_tasks`,
+**Read** (`GET` only): `get_overview`, `list_clients`, `get_client`, `get_client_summary` (done, in progress, waiting and coming up, plus one line on the retainer's hours when the client has a retainer and Biz could be read; the text is ready to send as an update), `get_client_retainer`, `list_retainers`, `get_weekly_review` (`week` reviews one week: a past one's done and unfinished, the current one so far, a future one's plan), `get_day_wrapup`, `get_week_kickoff`, `list_projects`, `get_project`, `list_tasks`,
 `get_task`, `list_task_comments`, `search`, `get_pull_request`, `get_pull_request_followup_prompt`, `get_sync_status`, `get_linear_ties`, `list_plans`, `get_plan`, `get_capacity`, `get_usage`.
 
 **Write** (need the `write` scope):
