@@ -129,6 +129,12 @@ tasks never need the page above: **Wrap up** marks the task done where pm can (n
 only reads) and records it with nothing said; **Skip** takes it off the list; **Details** opens the page above for it, to write what
 shipped and a line for the client. The row goes at once and a message says how it went.
 
+**Several at once.** With more than one task listed, each row has a box and a bar above the list (*Select all*, *Wrap up all*, *Skip all*)
+wraps up or skips them in one go: the ones you ticked, or every one while none is ticked (once some are, the buttons say *Wrap up 3* and *Skip 3*).
+Each task is wrapped up as by its own *Wrap up* button (marked done where pm can, nothing said), so wrapping up asks first, because it
+closes tasks at their sources; skipping does not. One message at the end says how many went through and which task did not, and why.
+It is a loop over the same `POST /v1/tasks/:id/wrap-up`: there is no separate API.
+
 **Closing a task yourself counts as wrapping it up.** Marking a task done in pm (its status menu, the row's circle, the CLI's `pm done`)
 when its pull request has merged and it has no wrap-up records it as skipped, so it leaves the list. A task closed at its source, or
 finished by *Mark the task done when the pull request is merged*, is not touched by this: that one stays listed so you can say what shipped.

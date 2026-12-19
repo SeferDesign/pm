@@ -48,10 +48,7 @@ struct AttentionScreen: View {
                                         }
                                     } else if section.key == "wrap_up" {
                                         GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
-                                        ForEach(section.wrapUps) { item in
-                                            WrapUpRow(item: item, open: { router.wrapUp(item.id) }, wrap: { await session.wrapUp(item) }, skip: { await session.wrapUp(item, skip: true) })
-                                            Hairline()
-                                        }
+                                        WrapUpRows(items: section.wrapUps) { router.wrapUp($0) }
                                     } else {
                                         TaskSections(sections: [TaskSection(title: section.title, tasks: section.tasks, tint: Self.urgent.contains(section.key) ? Theme.danger : Theme.secondary, icon: Self.icons[section.key])], selectButton: false)
                                     }

@@ -93,6 +93,79 @@ struct WrapUpRow: View {
     }
 }
 
+/// The rows of merged work to wrap up, with the bar that wraps up or skips several at once (SDC-278): each row has a box, and the bar acts on the ticked
+/// rows, or on every row while none is ticked. Needs Me's section and the page's list both draw it.
+struct WrapUpRows: View {
+    @Environment(AppSession.self) private var session
+    var items: [WrapUpItem]
+    var open: (Int) -> Void
+    @State private var picked: Set<Int> = []
+    @State private var working = false
+    @State private var confirming = false
+
+    private var chosen: [WrapUpItem] { items.filter { picked.contains($0.id) } }
+    private var everyone: Bool { chosen.isEmpty }
+    private var targets: [WrapUpItem] { everyone ? items : chosen }
+    private var allPicked: Bool { !items.isEmpty && chosen.count == items.count }
+
+    private func run(skip: Bool) {
+        let batch = targets
+        Task {
+            working = true
+            await session.wrapUp(batch, skip: skip)
+            picked = []
+            working = false
+        }
+    }
+
+    private var bar: some View {
+        HStack(spacing: 8) {
+            Button(allPicked ? "Select none" : "Select all", icon: allPicked ? "square-check" : "square") { picked = allPicked ? [] : Set(items.map(\.id)) }
+                .buttonStyle(.quiet)
+            Text(chosen.isEmpty ? "\(items.count) to wrap up" : "\(chosen.count) selected").font(Theme.small).foregroundStyle(Theme.secondary)
+            Spacer(minLength: 8)
+            Button(everyone ? "Wrap up all" : "Wrap up \(chosen.count)", icon: "package-check") { confirming = true }
+                .buttonStyle(.prominent).help("Mark each done where pm can and wrap it up, with nothing said")
+            Button(everyone ? "Skip all" : "Skip \(chosen.count)", icon: "skip-forward") { run(skip: true) }
+                .buttonStyle(.quiet).help("Take them off this list, with nothing said")
+        }
+        .disabled(working)
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Wrap up several at once")
+        .confirmationDialog("Wrap up \(everyone ? "all " : "")\(targets.count) \(targets.count == 1 ? "task" : "tasks")?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Wrap up") { run(skip: false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Each one that is not done is marked done at its source (GitHub, ClickUp, Linear or Jira), where others will see it. Nothing is said about what shipped.")
+        }
+    }
+
+    var body: some View {
+        if items.count > 1 {
+            bar
+            Hairline()
+        }
+        ForEach(items) { item in
+            HStack(spacing: 0) {
+                if items.count > 1 {
+                    Button { if picked.contains(item.id) { picked.remove(item.id) } else { picked.insert(item.id) } } label: {
+                        Lucide(picked.contains(item.id) ? "square-check" : "square", size: 16)
+                            .foregroundStyle(picked.contains(item.id) ? Theme.accent : Theme.secondary)
+                            .padding(.leading, 14).padding(.vertical, 12)
+                    }
+                    .buttonStyle(.plain).disabled(working)
+                    .accessibilityLabel("Select \(item.task.title)")
+                    .accessibilityValue(picked.contains(item.id) ? "Selected" : "Not selected")
+                    .accessibilityAddTraits(.isToggle)
+                }
+                WrapUpRow(item: item, open: { open(item.id) }, wrap: { await session.wrapUp(item) }, skip: { await session.wrapUp(item, skip: true) })
+            }
+            Hairline()
+        }
+    }
+}
+
 /// The merged work waiting to be wrapped up, newest first.
 private struct WrapUpQueueView: View {
     @Environment(AppSession.self) private var session
@@ -108,10 +181,7 @@ private struct WrapUpQueueView: View {
                         EmptyNote(text: "Nothing to wrap up. A task shows here once its pull request merges. To wrap up any other task, use Wrap up… in its menu.")
                     } else {
                         LazyVStack(spacing: 0) {
-                            ForEach(queue.items) { item in
-                                WrapUpRow(item: item, open: { open(item.id) }, wrap: { await session.wrapUp(item) }, skip: { await session.wrapUp(item, skip: true) })
-                                Hairline()
-                            }
+                            WrapUpRows(items: queue.items, open: open)
                         }
                     }
                 }

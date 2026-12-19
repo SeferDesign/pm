@@ -164,6 +164,55 @@ extension AppSession {
     }
 }
 
+extension AppSession {
+    /// Wraps up or skips several merged tasks one after the other (SDC-278), then reloads once and says how it went in one banner.
+    func wrapUp(_ items: [WrapUpItem], skip: Bool = false) async {
+        var results: [BulkWrapUp.Result] = []
+        for item in items {
+            let body = skip ? WrapUpBody(today: Day.today(), skip: true)
+                            : WrapUpBody(markDone: (item.canFinish ?? false) && !item.task.isDone, today: Day.today())
+            do {
+                let answer: WrapUpResult = try await client().send("POST", "/tasks/\(item.id)/wrap-up", body: body)
+                results.append(.init(title: item.task.title, error: nil, notDone: !skip && answer.hasFailure ? (answer.steps.done?.error ?? "the source refused") : nil))
+            } catch {
+                results.append(.init(title: item.task.title, error: error.localizedDescription, notDone: nil))
+            }
+        }
+        didChangeData()
+        await loadOverview()
+        let summary = BulkWrapUp.summary(results, skip: skip)
+        show(summary.ok ? .success : .failure, summary.text)
+    }
+}
+
+/// What a run of wrapping up or skipping several tasks says at its end (the web app's `bulkWrapSummary`).
+nonisolated enum BulkWrapUp {
+    struct Result: Sendable {
+        var title: String
+        /// The request failed.
+        var error: String?
+        /// The task was wrapped up but its source refused to mark it done.
+        var notDone: String?
+    }
+
+    static func summary(_ results: [Result], skip: Bool) -> (ok: Bool, text: String) {
+        let verb = skip ? "Skipped" : "Wrapped up"
+        let failed = results.filter { $0.error != nil }
+        let notDone = results.filter { $0.error == nil && $0.notDone != nil }
+        let total = "\(results.count) \(results.count == 1 ? "task" : "tasks")"
+        let done = results.count - failed.count
+        var lines = failed.map { "\($0.title): \($0.error ?? "")" } + notDone.map { "\($0.title) is not done: \($0.notDone ?? "")" }
+        let more = lines.count > 3 ? " and \(lines.count - 3) more" : ""
+        lines = Array(lines.prefix(3))
+        let detail = lines.isEmpty ? "" : ". " + lines.joined(separator: "; ") + more
+        if !failed.isEmpty {
+            return (false, (done > 0 ? "\(verb) \(done) of \(total)" : "Could not \(skip ? "skip" : "wrap up") \(total)") + detail)
+        }
+        if !notDone.isEmpty { return (false, "\(verb) \(total), but \(notDone.count) \(notDone.count == 1 ? "is" : "are") not done" + detail) }
+        return (true, "\(verb) \(total)")
+    }
+}
+
 extension Attention {
     /// The tasks whose pull request merged and that are not wrapped up, newest merge first, from what Needs Me already holds.
     var wrapUps: [WrapUpItem] { sections.first { $0.key == "wrap_up" }?.wrapUps ?? [] }

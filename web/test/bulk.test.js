@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { batchSummary, changedIds, eligible, undoBatches } from '../lib/bulk.js';
+import { bulkWrapSummary } from '../lib/wrap-up.js';
 
 const task = (id, fields = {}) => ({ id, title: `Task ${id}`, state: 'open', source: 'linear', kind: 'issue', ...fields });
 
@@ -39,4 +40,14 @@ test('what a batch changed can be taken back, group by group', () => {
   assert.equal(undoBatches('move', tasks), null);
   assert.equal(undoBatches('waiting', tasks), null);
   assert.equal(undoBatches('priority', tasks), null);
+});
+
+test('a bulk wrap-up says how many tasks were wrapped up or skipped, and which were not', () => {
+  const one = (id, fields = {}) => ({ task: { id, title: `Task ${id}` }, ...fields });
+  assert.deepEqual(bulkWrapSummary([one(1), one(2)], false), { level: 'success', text: 'Wrapped up 2 tasks', detail: undefined });
+  assert.equal(bulkWrapSummary([one(1)], true).text, 'Skipped 1 task');
+  const notDone = bulkWrapSummary([one(1), one(2, { notDone: 'no access' })], false);
+  assert.deepEqual(notDone, { level: 'warning', text: 'Wrapped up 2 tasks, but 1 is not done', detail: 'Task 2 is not done: no access' });
+  assert.deepEqual(bulkWrapSummary([one(1), one(2, { error: 'gone' })], false), { level: 'warning', text: 'Wrapped up 1 of 2 tasks', detail: 'Task 2: gone' });
+  assert.deepEqual(bulkWrapSummary([one(1, { error: 'x' }), one(2, { error: 'y' })], true), { level: 'error', text: 'Could not skip 2 tasks', detail: 'Task 1: x\nTask 2: y' });
 });
