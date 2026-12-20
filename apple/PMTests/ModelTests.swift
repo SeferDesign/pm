@@ -851,6 +851,24 @@ extension ModelTests {
         #expect(AgentType.suggested(last: nil, canCode: false, canResearch: false) == nil)
     }
 
+    @Test func designIsOfferedWhereADesignToolIsConnectedAndFirstOnlyOnceUsed() throws {
+        func task(_ extra: String) throws -> PMTask {
+            try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"x","source":"github","kind":"issue","state":"open","focus":false\#(extra)}"#.utf8))
+        }
+        #expect(try !task("").canDesign && !task(#","design_tools":[]"#).canDesign)
+        let connected = try task(#","design_tools":[{"id":"a1","kind":"doop","name":"Doop"}]"#)
+        #expect(connected.canDesign && connected.designTools?.first?.name == "Doop")
+        #expect(AgentType.suggested(last: "design", canCode: true, canResearch: true, canDesign: true) == .design)
+        #expect(AgentType.suggested(last: "design", canCode: true, canResearch: true, canDesign: false) == .coding)
+        #expect(AgentType.suggested(last: nil, canCode: false, canResearch: true, canDesign: true) == .research)
+        let settings = try decoder.decode(DesignSettings.self, from: Data(#"{"design_tools":[{"id":"a1","kind":"figma","name":"Figma","server":"claude.ai Figma","url":null,"notes":null}]}"#.utf8))
+        #expect(settings.designTools?.first?.server == "claude.ai Figma")
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let sent = String(decoding: try encoder.encode(DesignToolsBody(designTools: [DesignTool(id: nil, kind: "doop", name: "Doop", server: "doop")])), as: UTF8.self)
+        #expect(sent.contains("\"design_tools\"") && !sent.contains("\"id\""))
+    }
+
     @Test func aTaskSaysWhenItLastChangedAndWhenItWasStarted() throws {
         func task(_ extra: String) throws -> PMTask {
             try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"x","source":"linear","state":"open","focus":false\#(extra)}"#.utf8))

@@ -23,3 +23,8 @@ test('the AI\'s comment is shown without its lead-in, but keeps its reply hint',
   assert.equal(withoutLeadIn(`@rob\n\n${research}`), '## Use **Postgres**\n\nIt has [better JSON](https://example.com) support.\n\n---\n\n_Start a reply with `/ai` to ask the AI more._');
   assert.equal(withoutLeadIn('Looks fine to me.'), 'Looks fine to me.');
 });
+
+test('the lead-in of the AI\'s design comment goes too', () => {
+  const design = 'The AI finished the design work on this task. Here is what it made:\n\n---\n\nA [pricing frame](https://doop.example/c/1).\n\n---\n\n_Start a reply with `/ai` to ask the AI more._';
+  assert.equal(commentText(`@rob\n\n${design}`), 'A [pricing frame](https://doop.example/c/1).');
+});

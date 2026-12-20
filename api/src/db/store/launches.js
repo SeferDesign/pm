@@ -18,12 +18,12 @@ export const launchesMethods = {
 
   /**
    * Launches are a queue, not a history: finished ones go after 30 days. The exceptions are the agents' (T3 Code, Claude Code,
-   * Codex and research), which are the history of what was tried on a task and how it went, and a T3 thread's link is how pm finds the
+   * Codex, research and design), which are the history of what was tried on a task and how it went, and a T3 thread's link is how pm finds the
    * thread for a task again: those are kept for a year. A read of a thread's last message holds the agent's words, so it goes after a day.
    */
   async pruneLaunches() {
     const [result] = await this.pool.query(`DELETE FROM launches WHERE status IN ('done', 'failed', 'expired') AND (
-      (finished_at < UTC_TIMESTAMP() - INTERVAL 30 DAY AND action NOT IN ('t3', 'claude', 'codex', 'research'))
+      (finished_at < UTC_TIMESTAMP() - INTERVAL 30 DAY AND action NOT IN ('t3', 'claude', 'codex', 'research', 'design'))
       OR finished_at < UTC_TIMESTAMP() - INTERVAL 365 DAY
       OR (action = 'read-thread' AND finished_at < UTC_TIMESTAMP() - INTERVAL 1 DAY))`);
     return result.affectedRows;
@@ -87,16 +87,16 @@ export const launchesMethods = {
     return Boolean(row);
   },
 
-  /** The type of agent ('coding' or 'research') the task's latest launch was, or null when it has had none. */
+  /** The type of agent ('coding', 'research' or 'design') the task's latest launch was, or null when it has had none. */
   async lastAgentType(taskId) {
-    const [row] = await this.query("SELECT action FROM launches WHERE task_id = ? AND action IN ('t3', 'claude', 'codex', 'research') ORDER BY id DESC LIMIT 1", [taskId]);
+    const [row] = await this.query("SELECT action FROM launches WHERE task_id = ? AND action IN ('t3', 'claude', 'codex', 'research', 'design') ORDER BY id DESC LIMIT 1", [taskId]);
     return row ? agentTypeOfAction[row.action] ?? null : null;
   },
 
-  /** The same for each project (the latest launch on any of its tasks): a Map of project id to 'coding' or 'research'. */
+  /** The same for each project (the latest launch on any of its tasks): a Map of project id to 'coding', 'research' or 'design'. */
   async lastAgentTypes() {
     const rows = await this.query(`SELECT l.project_id, l.action FROM launches l
-      JOIN (SELECT MAX(id) AS id FROM launches WHERE project_id IS NOT NULL AND action IN ('t3', 'claude', 'codex', 'research') GROUP BY project_id) latest ON latest.id = l.id`);
+      JOIN (SELECT MAX(id) AS id FROM launches WHERE project_id IS NOT NULL AND action IN ('t3', 'claude', 'codex', 'research', 'design') GROUP BY project_id) latest ON latest.id = l.id`);
     return new Map(rows.map((row) => [Number(row.project_id), agentTypeOfAction[row.action]]));
   },
 

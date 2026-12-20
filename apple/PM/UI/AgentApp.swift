@@ -66,6 +66,7 @@ struct AgentAppSection: View {
             }
             Text("Where Research with AI runs, unless a project has its own app. It looks the task up on the web and comments the answer on it.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
+            DesignToolsField()
             LabeledContent("Open terminal in") {
                 RichMenuPicker(selection: Binding(get: { openApps.terminalApp }, set: { value in Task { await choose(terminal: value) } }), options: OpenApps.terminals.map { .init($0.id, $0.name, mark: .app($0.asset)) })
             }

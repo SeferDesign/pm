@@ -585,6 +585,26 @@ final class AppSession {
         }
     }
 
+    /// Has the AI do design work on a task in the design tools connected in Settings (`pm agent` runs it on this Mac). Like research it takes minutes:
+    /// what it made comes as a comment on the task, mentioning you, and the task moves to In Review.
+    func design(task: PMTask) async { await design(taskId: task.id) }
+
+    /// The same for a task just made, which is not a `PMTask` here yet.
+    func design(taskId: Int) async {
+        show(.progress, "Starting the design work…")
+        do {
+            let queued: LaunchResult = try await client().send("POST", "/launches", body: LaunchBody(taskId: taskId, projectId: nil, action: "design", newThread: false, followup: nil, repo: nil))
+            if queued.message != nil { didChangeData() }
+            guard queued.agent.online else {
+                show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
+                return
+            }
+            show(.success, "The AI is designing for this task. It will comment on it, mentioning you, and move it to In Review.")
+        } catch {
+            show(.failure, error.localizedDescription)
+        }
+    }
+
     /// Connects an agent thread that already exists in T3 Code (its id or link) to the task, so pm follows it as one it started. Whether it went through.
     func connectThread(taskId: Int, thread: String) async -> Bool {
         do {

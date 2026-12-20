@@ -33,6 +33,8 @@ struct NewTaskView: View {
     /// Where tasks were last made for each project ("Create in"), as JSON: project id to destination key.
     @AppStorage("newTask.destinations") private var lastDestinations = ""
     @State private var projects: [Project] = []
+    /// Whether a design tool is connected in Settings, which is when "Create & Design" is offered (read when the form opens).
+    @State private var designReady = false
     @State private var client = ""
     @State private var project = 0
     @State private var destinations: [TaskDestination]?
@@ -141,6 +143,9 @@ struct NewTaskView: View {
                 if parent == nil { await load() } else { loaded = true; ready = true }
             }
             .task { await suggestTitle() }
+            .task {
+                if parent == nil, let settings: DesignSettings = try? await session.get("/settings") { designReady = !(settings.designTools ?? []).isEmpty }
+            }
             #if !os(macOS)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardShown = true }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardShown = false }
@@ -322,7 +327,8 @@ struct NewTaskView: View {
     /// What the main button starts besides making the task: nil for nothing.
     private var mainType: AgentType? {
         guard parent == nil else { return nil }
-        return AgentType.suggested(last: chosenProject?.lastAgentType, canCode: canStartAgent, canResearch: chosenProject?.lastAgentType == "research")
+        let last = chosenProject?.lastAgentType
+        return AgentType.suggested(last: last, canCode: canStartAgent, canResearch: last == "research" || last == "design", canDesign: designReady)
     }
 
     @ViewBuilder private var createButtonsBody: some View {
@@ -330,16 +336,18 @@ struct NewTaskView: View {
             let main = mainType
             AgentSplitButton(
                 title: saving ? "Creating…" : main.map { "Create & \($0.title)" } ?? "Create", icon: main?.icon ?? "plus",
-                help: main == .coding ? "Make the task and start a coding agent on it" : main == .research ? "Make the task and have the AI research it" : "Make the task",
+                help: main == .coding ? "Make the task and start a coding agent on it" : main == .research ? "Make the task and have the AI research it" : main == .design ? "Make the task and have the AI design it in your connected design tools" : "Make the task",
                 defaultAction: true,
                 groups: [[
                     .init(id: "code", title: "Create & Code", icon: "rocket", detail: "An agent in a worktree", enabled: true) { Task { await create(agent: .coding) } },
                     .init(id: "research", title: "Create & Research", icon: "search", detail: "The AI looks it up") { Task { await create(agent: .research) } },
+                    .init(id: "design", title: "Create & Design", icon: "palette", detail: "The AI works in Doop or Figma") { Task { await create(agent: .design) } },
                     .init(id: "plain", title: "Create", icon: "plus", detail: "No agent") { Task { await create() } }
                 ].filter { item in
                     switch item.id {
                     case "code": main != .coding && canStartAgent
                     case "research": main != .research
+                    case "design": main != .design && designReady
                     default: main != nil
                     }
                 }],
@@ -628,6 +636,8 @@ struct NewTaskView: View {
                 Task { await session.launch(taskId: made.id, projectRepos: repos) }
             } else if parent == nil, agent == .research {
                 Task { await session.research(taskId: made.id) }
+            } else if parent == nil, agent == .design {
+                Task { await session.design(taskId: made.id) }
             }
             // The new task is one tap away: the banner opens it (in the main window on the Mac).
             let open = BannerAction(label: "Open") {

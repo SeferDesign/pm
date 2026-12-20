@@ -1,15 +1,17 @@
 import SwiftUI
 
-/// The two types of agent pm starts, and which one a button offers first: the type last started on the task, else on its project (as the API
-/// says, `last_agent_type`), else coding where there is a folder to work in, and research where there is none.
+/// The three types of agent pm starts, and which one a button offers first: the type last started on the task, else on its project (as the API
+/// says, `last_agent_type`), else coding where there is a folder to work in, and research where there is none. Design (the AI working in the
+/// design tools connected in Settings) is first only once it has been used.
 enum AgentType: String {
-    case coding, research
+    case coding, research, design
 
-    var title: String { self == .coding ? "Code" : "Research" }
-    var icon: String { self == .coding ? "rocket" : "search" }
+    var title: String { self == .coding ? "Code" : self == .research ? "Research" : "Design" }
+    var icon: String { self == .coding ? "rocket" : self == .research ? "search" : "palette" }
 
-    /// The last one used, if it can be used here, else coding when it can, else research; nil when neither can.
-    static func suggested(last: String?, canCode: Bool, canResearch: Bool) -> AgentType? {
+    /// The last one used, if it can be used here, else coding when it can, else research; nil when none can.
+    static func suggested(last: String?, canCode: Bool, canResearch: Bool, canDesign: Bool = false) -> AgentType? {
+        if last == "design" && canDesign { return .design }
         if last == "research" && canResearch { return .research }
         if last == "coding" && canCode { return .coding }
         if canCode { return .coding }

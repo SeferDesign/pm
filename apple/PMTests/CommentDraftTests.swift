@@ -25,5 +25,7 @@ struct CommentDraftTests {
     @Test func theAIsCommentIsShownWithoutItsLeadInButKeepsItsReplyHint() {
         #expect(CommentDraft.withoutLeadIn("@rob\n\n" + research) == "## Use **Postgres**\n\nIt has [better JSON](https://example.com) support.\n\n---\n\n_Start a reply with `/ai` to ask the AI more._")
         #expect(CommentDraft.withoutLeadIn("Looks fine to me.") == "Looks fine to me.")
+        let design = "The AI finished the design work on this task. Here is what it made:\n\n---\n\nA [frame](https://doop.example/c/1).\n\n---\n\n_Start a reply with `/ai` to ask the AI more._"
+        #expect(CommentDraft.text("@rob\n\n" + design) == "A [frame](https://doop.example/c/1).")
     }
 }

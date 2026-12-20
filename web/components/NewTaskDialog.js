@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarDays, Clock, Flag, Plus, Rocket, Search, UserRound, UserRoundX } from 'lucide-react';
+import { CalendarDays, Clock, Flag, Palette, Plus, Rocket, Search, UserRound, UserRoundX } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { durationText, sourceLabels, today } from '../lib/format.js';
 import { estimateSizes, priorityChoices } from '../lib/task-facts.js';
-import { launch, research } from '../lib/launch.js';
+import { design, launch, research } from '../lib/launch.js';
 import { cn } from '../lib/utils.js';
 import BrandIcon from './BrandIcon.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
@@ -177,7 +177,15 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   // What the main button does besides making the task: the type of agent last started on this project, or nothing (just "Create") where
   // there is no history and no folder for a coding agent.
   const lastType = chosenProject?.last_agent_type;
-  const mainType = parent ? null : suggestedAgentType({ last: lastType, canCode: canStartAgent, canResearch: lastType === 'research' });
+  // Design is offered once a design tool is connected (Settings), which is read when the form opens.
+  const [designReady, setDesignReady] = useState(false);
+  useEffect(() => {
+    if (!open || parent) return undefined;
+    let live = true;
+    apiFetch('/settings').then((found) => { if (live) setDesignReady(Boolean(found.design_tools?.length)); }).catch(() => {});
+    return () => { live = false; };
+  }, [open, parent]);
+  const mainType = parent ? null : suggestedAgentType({ last: lastType, canCode: canStartAgent, canResearch: lastType === 'research' || lastType === 'design', canDesign: designReady });
 
   const projectOptions = useMemo(() => projects.filter((item) => item.client_slug === clientSlug && connected(item)), [projects, clientSlug]);
 
@@ -234,7 +242,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     setProjectId(options.length === 1 ? String(options[0].id) : '');
   }
 
-  // `type` says which agent starts too ('coding' or 'research'), or none (null): the main button's, or one from the menu.
+  // `type` says which agent starts too ('coding', 'research' or 'design'), or none (null): the main button's, or one from the menu.
   async function create(event, type) {
     event.preventDefault();
     const chosen = destinations?.find((item) => keyOf(item) === destination);
@@ -267,6 +275,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       // The task is made either way: the launch reports its own result (and asks which folder, if the project has several).
       if (type === 'coding' && canStartAgent) launch({ taskId: made.id, repos });
       if (type === 'research' && !parent) research({ taskId: made.id });
+      if (type === 'design' && !parent) design({ taskId: made.id });
     } catch (failure) {
       setProblem(failure.message);
     } finally {
@@ -379,12 +388,13 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
               <Button type="button" variant="ghost" size="sm" onClick={cancel}>Cancel</Button>
               {!parent ? (
                 <AgentSplitButton submit disabled={cannotCreate} className="" menuLabel="More ways to create"
-                  label={busy ? 'Creating…' : mainType === 'coding' ? 'Create & Code' : mainType === 'research' ? 'Create & Research' : 'Create'}
-                  icon={mainType === 'coding' ? <Rocket aria-hidden="true" /> : mainType === 'research' ? <Search aria-hidden="true" /> : <Plus aria-hidden="true" />}
-                  title={mainType === 'coding' ? 'Make the task and start a coding agent on it' : mainType === 'research' ? 'Make the task and have the AI research it' : 'Make the task'}
+                  label={busy ? 'Creating…' : mainType === 'coding' ? 'Create & Code' : mainType === 'research' ? 'Create & Research' : mainType === 'design' ? 'Create & Design' : 'Create'}
+                  icon={mainType === 'coding' ? <Rocket aria-hidden="true" /> : mainType === 'research' ? <Search aria-hidden="true" /> : mainType === 'design' ? <Palette aria-hidden="true" /> : <Plus aria-hidden="true" />}
+                  title={mainType === 'coding' ? 'Make the task and start a coding agent on it' : mainType === 'research' ? 'Make the task and have the AI research it' : mainType === 'design' ? 'Make the task and have the AI design it in your connected design tools' : 'Make the task'}
                   groups={[[
                     mainType !== 'coding' && canStartAgent ? <DropdownMenuItem key="code" onSelect={(event) => create(event, 'coding')}><Rocket aria-hidden="true" /> Create &amp; Code <span className="ml-3 text-xs text-muted-foreground">An agent in a worktree</span></DropdownMenuItem> : null,
                     mainType !== 'research' ? <DropdownMenuItem key="research" onSelect={(event) => create(event, 'research')}><Search aria-hidden="true" /> Create &amp; Research <span className="ml-3 text-xs text-muted-foreground">The AI looks it up</span></DropdownMenuItem> : null,
+                    mainType !== 'design' && designReady ? <DropdownMenuItem key="design" onSelect={(event) => create(event, 'design')}><Palette aria-hidden="true" /> Create &amp; Design <span className="ml-3 text-xs text-muted-foreground">The AI works in Doop or Figma</span></DropdownMenuItem> : null,
                     mainType ? <DropdownMenuItem key="plain" onSelect={(event) => create(event, null)}><Plus aria-hidden="true" /> Create <span className="ml-3 text-xs text-muted-foreground">No agent</span></DropdownMenuItem> : null
                   ]]} />
               ) : (

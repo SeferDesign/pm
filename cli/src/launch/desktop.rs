@@ -85,10 +85,53 @@ pub fn start_research(prompt: &str) -> Result<Waiting> {
     if prompt.trim().is_empty() {
         bail!(coded("invalid_input", "there is nothing to research"));
     }
+    spawn_claude(prompt, &research_args(), RESEARCH_LIMIT, "twenty minutes")
+}
+
+/// What Claude Code is run with for a research: web search and reading pages only, and none of the user's own settings or MCP servers.
+pub fn research_args() -> Vec<String> {
+    ["-p", "--output-format", "json", "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "",
+        "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch"].iter().map(|arg| arg.to_string()).collect()
+}
+
+/// How Claude Code names the tools of an MCP server in its permissions: `mcp__<server>`, the server's name with anything but letters, digits,
+/// `_` and `-` as `_` (`claude.ai Figma` is `claude_ai_Figma`).
+pub fn mcp_prefix(server: &str) -> String {
+    let key: String = server.trim().chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect();
+    format!("mcp__{key}")
+}
+
+/// What Claude Code is run with for design work: web search and reading pages, and the tools of the design tools' MCP servers (Doop, Figma…) as
+/// the user has them set up in Claude Code, which is why their own user settings are read (project settings are not, and nothing else is
+/// allowed: no files, no commands).
+pub fn design_args(servers: &[String]) -> Vec<String> {
+    let mut allowed = vec!["WebSearch".to_string(), "WebFetch".to_string()];
+    allowed.extend(servers.iter().map(|server| mcp_prefix(server)));
+    ["-p", "--output-format", "json", "--no-session-persistence", "--disable-slash-commands", "--setting-sources", "user", "--tools", "WebSearch,WebFetch", "--allowedTools"]
+        .iter().map(|arg| arg.to_string()).chain(std::iter::once(allowed.join(","))).collect()
+}
+
+/// Has Claude Code work in the design tools connected in Settings (`servers`: the names of their MCP servers in Claude Code), the same way:
+/// in the background, answering with a summary of what it made.
+pub fn start_design(prompt: &str, servers: &[String]) -> Result<Waiting> {
+    if prompt.trim().is_empty() {
+        bail!(coded("invalid_input", "there is nothing to design"));
+    }
+    let servers: Vec<String> = servers.iter().map(|server| server.trim().to_string()).filter(|server| !server.is_empty()).collect();
+    if servers.is_empty() {
+        bail!(coded("invalid_input", "no design tool is connected: add Doop or Figma in Settings"));
+    }
+    spawn_claude(prompt, &design_args(&servers), DESIGN_LIMIT, "forty minutes")
+}
+
+/// The most design work may take: it reads a canvas and builds in it, which is slower than reading pages.
+const DESIGN_LIMIT: std::time::Duration = std::time::Duration::from_secs(40 * 60);
+
+/// Runs `claude` with `args`, the prompt on its stdin, from a neutral folder, and gives up on it after `limit` (`limit_text` in the error).
+fn spawn_claude(prompt: &str, args: &[String], limit: std::time::Duration, limit_text: &'static str) -> Result<Waiting> {
     let claude = which("claude").ok_or_else(|| coded("launch_failed", "the claude command is not on PATH. Install Claude Code and sign in with `claude`"))?;
     let mut child = Command::new(&claude)
-        .args(["-p", "--output-format", "json", "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "",
-            "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch"])
+        .args(args)
         .current_dir(std::env::temp_dir()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
         .spawn().map_err(|error| coded("launch_failed", format!("could not run claude: {error}")))?;
     child.stdin.take().context("no stdin")?.write_all(prompt.as_bytes())?;
@@ -97,7 +140,7 @@ pub fn start_research(prompt: &str) -> Result<Waiting> {
     std::thread::spawn(move || {
         let (done, ended) = std::sync::mpsc::channel();
         std::thread::spawn(move || { let _ = done.send(child.wait_with_output()); });
-        let result = match ended.recv_timeout(RESEARCH_LIMIT) {
+        let result = match ended.recv_timeout(limit) {
             Ok(Ok(output)) => {
                 let stdout = String::from_utf8_lossy(&output.stdout);
                 if !output.status.success() && stdout.trim().is_empty() {
@@ -109,7 +152,7 @@ pub fn start_research(prompt: &str) -> Result<Waiting> {
             Ok(Err(error)) => Err(error.into()),
             Err(_) => {
                 let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
-                Err(coded("launch_failed", "Claude took longer than twenty minutes"))
+                Err(coded("launch_failed", format!("Claude took longer than {limit_text}")))
             }
         };
         let _ = sender.send(result);

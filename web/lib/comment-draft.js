@@ -1,7 +1,7 @@
 // A task made from a comment (SDC-219): the comment's text is the description and its first line the title. The AI's comments carry a line
 // before the answer and the hint on how to reply after it (api/src/research.js); neither belongs in a task.
 const rule = String.raw`(?:---|\*\*\*|___)`;
-const head = new RegExp(String.raw`^[\s\S]{0,300}?\bThe AI (?:replied:|finished researching this task\. Here is what it found:)[ \t]*\n+[ \t]*${rule}[ \t]*\n+`);
+const head = new RegExp(String.raw`^[\s\S]{0,300}?\bThe AI (?:replied:|(?:finished researching this task\. Here is what it found|finished the design work on this task\. Here is what it made):)[ \t]*\n+[ \t]*${rule}[ \t]*\n+`);
 const tail = new RegExp(String.raw`(?:\n+[ \t]*${rule}[ \t]*)?\n+[ \t]*_?Start a reply with[^\n]*to ask the AI more\.?_?\s*$`);
 
 /** The AI's comment as it is shown: without the line that says what it is (and the mention the source put before it), which its style already says. */

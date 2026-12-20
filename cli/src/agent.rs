@@ -141,6 +141,19 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
             }
             Err(error) => Err(error),
         }
+    } else if name == "design" {
+        // The same in the design tools connected in Settings: the AI works in their MCP servers and answers with what it made.
+        let options = queued.get("options").unwrap_or(&Value::Null);
+        let prompt = options["prompt"].as_str().context("the design work has no prompt")?;
+        let servers: Vec<String> = options["tools"].as_array().map(|tools| tools.iter().filter_map(|tool| tool["server"].as_str().map(String::from)).collect()).unwrap_or_default();
+        match launch::start_design(prompt, &servers) {
+            Ok(waiting) => {
+                out.say(format!("[design] {title}: started"));
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None });
+                return Ok(true);
+            }
+            Err(error) => Err(error),
+        }
     } else if name == "update" {
         // "Update available" in an app: pm's own repository on this Mac is brought up to date and installed (`make install-mac` or
         // `make install-iphone`), which takes minutes, so it runs on and finishes later (see `finish_replies`). A repository on another
