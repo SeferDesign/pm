@@ -296,6 +296,8 @@ nonisolated struct TaskDetail: Decodable, Sendable {
     var branch: String?
     var subtasks: [PMTask]
     var threadStates: [TaskThread]
+    /// The AI's research and design runs, in the background (SDC-286): the ones still going and the latest that ended.
+    var backgroundRuns: [BackgroundRun]
     /// The open pull requests that name the task (the ones its agents opened are in `threadStates`).
     var pullRequests: [PMTask]
     /// How it was wrapped up once its pull request merged (nil until then).
@@ -306,7 +308,7 @@ nonisolated struct TaskDetail: Decodable, Sendable {
     /// Every pull request the task has, once each (see `TaskPullRequest.of`).
     var pulls: [TaskPullRequest] { TaskPullRequest.of(self) }
 
-    private enum Keys: String, CodingKey { case prompt, branch, subtasks, threadStates, pullRequests, wrapUp, emails }
+    private enum Keys: String, CodingKey { case prompt, branch, subtasks, threadStates, backgroundRuns, pullRequests, wrapUp, emails }
 
     init(from decoder: Decoder) throws {
         task = try PMTask(from: decoder)
@@ -315,6 +317,7 @@ nonisolated struct TaskDetail: Decodable, Sendable {
         branch = try container.decodeIfPresent(String.self, forKey: .branch)
         subtasks = try container.decodeIfPresent([PMTask].self, forKey: .subtasks) ?? []
         threadStates = try container.decodeIfPresent([TaskThread].self, forKey: .threadStates) ?? []
+        backgroundRuns = try container.decodeIfPresent([BackgroundRun].self, forKey: .backgroundRuns) ?? []
         pullRequests = try container.decodeIfPresent([PMTask].self, forKey: .pullRequests) ?? []
         wrapUp = try container.decodeIfPresent(WrapUpRecord.self, forKey: .wrapUp)
         emails = try container.decodeIfPresent([TaskEmail].self, forKey: .emails) ?? []

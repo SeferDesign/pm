@@ -1,7 +1,7 @@
 // An in-memory stand-in for MySqlStore with just enough behavior for the sync and route tests.
 import { externalKey, prStatus } from '../src/db/store.js';
 import { dueMatches, priorityLevelOf, sortTasks } from '../src/task-filters.js';
-import { agentTypeOfAction, idleDays, newReply } from '../src/db/store/shared.js';
+import { agentTypeOfAction, idleDays, newReply, presentRun, progressChars, progressKept } from '../src/db/store/shared.js';
 import { clearedHold, holdOf } from '../src/holds.js';
 import { isDeepStrictEqual } from 'node:util';
 import { launchWaiter } from '../src/launch-wait.js';
@@ -516,6 +516,16 @@ export class MemoryStore {
     const found = new Map();
     for (const launch of this.launches) if (launch.project_id != null && agentTypeOfAction[launch.action]) found.set(launch.project_id, agentTypeOfAction[launch.action]);
     return found;
+  }
+  async listBackgroundRuns(taskId, { limit = 5 } = {}) {
+    return this.launches.filter((launch) => launch.task_id === taskId && ['research', 'design'].includes(launch.action)).reverse().slice(0, limit).map(presentRun);
+  }
+  async addLaunchProgress(id, lines) {
+    const launch = await this.getLaunch(id);
+    if (!launch || launch.status !== 'running') return launch;
+    const at = new Date().toISOString();
+    launch.progress = [...(launch.progress ?? []), ...lines.map((text) => ({ at, text: String(text).slice(0, progressChars) }))].slice(-progressKept);
+    return launch;
   }
   async hasReplyLaunch(taskId, commentId) {
     return this.launches.some((launch) => launch.task_id === taskId && launch.action === 'research' && launch.options?.reply_to === String(commentId));

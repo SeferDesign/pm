@@ -130,7 +130,12 @@ pub fn parse_reply(stdout: &str) -> Option<Reply> {
 pub struct Waiting {
     pub pid: u32,
     pub reply: std::sync::mpsc::Receiver<Result<Reply>>,
+    /// What the run is doing, a line at a time, for the ones that show it (the AI's research and design work); `None` for the rest.
+    pub steps: Option<Steps>,
 }
+
+/// The lines saying what a run has done so far, which a thread of its own adds to as the run goes on.
+pub type Steps = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
 
 /// Sends a message as `send_message` does, and keeps waiting for the agent to finish its turn and reply (see `Waiting`).
 pub fn send_message_waiting(thread_id: &str, message: &str) -> Result<Waiting> {
@@ -154,7 +159,7 @@ pub fn send_message_waiting(thread_id: &str, message: &str) -> Result<Waiting> {
         });
         let _ = sender.send(result);
     });
-    Ok(Waiting { pid, reply })
+    Ok(Waiting { pid, reply, steps: None })
 }
 
 /// T3 Code's desktop app, by bundle id (the same for its beta build).

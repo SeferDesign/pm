@@ -1,4 +1,4 @@
-import { agentTypeOfAction, isoTime, json, presentLaunch } from './shared.js';
+import { agentTypeOfAction, isoTime, json, presentLaunch, presentRun, progressChars, progressKept } from './shared.js';
 import { launchWaiter } from '../../launch-wait.js';
 
 // Launches: part of the flat MySqlStore API (see ../store.js).
@@ -40,6 +40,29 @@ export const launchesMethods = {
       FROM launches l LEFT JOIN tasks t ON t.id = l.task_id LEFT JOIN task_threads th ON th.task_id = l.task_id AND th.link = l.result_url
       WHERE ${where.join(' AND ')} ORDER BY l.id DESC LIMIT ?`, [...values, Number(limit)]);
     return rows.map((row) => ({ ...row, options: row.options ? json(row.options) : null, created_at: isoTime(row.created_at), finished_at: isoTime(row.finished_at), thread_checked_at: isoTime(row.thread_checked_at) }));
+  },
+
+  /**
+   * The AI's research and design runs on a task, for its Agents section (SDC-286): the ones still queued or running, and the latest that
+   * ended in the last week, newest first. Each says where it is and what it has done so far (the steps `pm agent` sent while it ran).
+   */
+  async listBackgroundRuns(taskId, { days = 7, limit = 5 } = {}) {
+    const rows = await this.query(`SELECT id, action, status, message, options, progress, created_at, claimed_at, finished_at FROM launches
+      WHERE task_id = ? AND action IN ('research', 'design')
+        AND (status IN ('queued', 'running') OR finished_at > UTC_TIMESTAMP() - INTERVAL ? DAY)
+      ORDER BY id DESC LIMIT ?`, [Number(taskId), Number(days), Number(limit)]);
+    return rows.map(presentRun);
+  },
+
+  /** Adds lines to what a running research or design has done (only while it runs); keeps the latest few. Returns the launch. */
+  async addLaunchProgress(id, lines) {
+    const launch = await this.getLaunch(id);
+    if (!launch || launch.status !== 'running') return launch;
+    const at = new Date().toISOString();
+    const added = lines.map((text) => ({ at, text: String(text).slice(0, progressChars) }));
+    const steps = [...(Array.isArray(launch.progress) ? launch.progress : []), ...added].slice(-progressKept);
+    await this.pool.query("UPDATE launches SET progress = ? WHERE id = ? AND status = 'running'", [JSON.stringify(steps), launch.id]);
+    return this.getLaunch(launch.id);
   },
 
   /** Hands the oldest queued launch to one agent. The conditional update makes sure two agents never get the same one. */

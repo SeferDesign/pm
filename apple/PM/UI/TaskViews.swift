@@ -476,7 +476,7 @@ struct TaskDetailBody: View {
 
             // Its pull requests first, then its agents, then what they left (artifacts).
             if !detail.pulls.isEmpty { TaskPullRequestsSection(task: task, pulls: detail.pulls) }
-            if !(task.isDone && detail.threadStates.isEmpty) { TaskThreadsSection(task: task, threads: detail.threadStates) }
+            if !(task.isDone && detail.threadStates.isEmpty && detail.backgroundRuns.isEmpty) { TaskThreadsSection(task: task, threads: detail.threadStates, runs: detail.backgroundRuns) }
             // What the work left to look at (screenshots, links to other sites), all in one place.
             TaskArtifactsSection(loader: artifacts)
             TaskArtifactsNote(loader: artifacts)

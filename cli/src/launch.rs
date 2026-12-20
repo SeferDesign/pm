@@ -332,6 +332,36 @@ mod tests {
     }
 
     #[test]
+    fn a_runs_progress_is_the_tools_it_called() {
+        let event = json!({ "type": "assistant", "message": { "content": [
+            { "type": "thinking", "thinking": "" },
+            { "type": "text", "text": "Let me look." },
+            { "type": "tool_use", "name": "WebSearch", "input": { "query": "best  invoice\napps" } },
+            { "type": "tool_use", "name": "WebFetch", "input": { "url": "https://example.com/pricing/" } },
+            { "type": "tool_use", "name": "mcp__claude_ai_Figma__get_design_context", "input": {} },
+            { "type": "tool_use", "name": "Other", "input": {} }
+        ] } });
+        assert_eq!(step_lines(&event), ["Searching the web: best invoice apps", "Reading example.com/pricing", "claude ai Figma: get design context", "Other"]);
+        assert!(step_lines(&json!({ "type": "user", "message": { "content": [{ "type": "tool_result" }] } })).is_empty());
+        assert!(step_lines(&json!({ "type": "system" })).is_empty());
+        let long = json!({ "type": "assistant", "message": { "content": [{ "type": "tool_use", "name": "WebSearch", "input": { "query": "x".repeat(400) } }] } });
+        assert_eq!(step_lines(&long)[0].chars().count(), 140);
+    }
+
+    #[test]
+    fn a_stream_ends_with_its_result_line() {
+        let result = json!({ "type": "result", "is_error": false, "result": "Use A." }).to_string();
+        assert_eq!(stream_outcome(Some(&result), "", true, "").unwrap().reply.as_deref(), Some("Use A."));
+        // Failed after it said why: that is the error; with nothing said, stderr is.
+        let failed = json!({ "type": "result", "is_error": true, "result": "Not logged in" }).to_string();
+        assert!(stream_outcome(Some(&failed), "", false, "").unwrap_err().to_string().contains("Not logged in"));
+        assert!(stream_outcome(None, "", false, "boom\nmore").unwrap_err().to_string().contains("claude failed: boom"));
+        // Whole JSON instead of a stream (an older claude) still reads.
+        assert_eq!(stream_outcome(None, &json!({ "is_error": false, "result": "ok" }).to_string(), true, "").unwrap().reply.as_deref(), Some("ok"));
+        assert!(stream_outcome(None, "", true, "").is_err());
+    }
+
+    #[test]
     fn design_work_may_use_its_tools_servers_and_nothing_else() {
         let args = design_args(&["doop".to_string(), "claude.ai Figma".to_string()]);
         let allowed = args.iter().position(|arg| arg == "--allowedTools").unwrap();
@@ -340,6 +370,11 @@ mod tests {
         assert!(!args.contains(&"--strict-mcp-config".to_string()));
         assert_eq!(args[args.iter().position(|arg| arg == "--setting-sources").unwrap() + 1], "user");
         assert!(research_args().contains(&"--strict-mcp-config".to_string()));
+        // Both stream what they do (`stream-json` needs `--verbose`), which is how progress is shown.
+        for args in [&args, &research_args()] {
+            assert_eq!(args[args.iter().position(|arg| arg == "--output-format").unwrap() + 1], "stream-json");
+            assert!(args.contains(&"--verbose".to_string()));
+        }
         assert_eq!(mcp_prefix(" my.server "), "mcp__my_server");
         assert_eq!(crate::out::code_of(&start_design("  ", &["doop".into()]).map(|_| ()).unwrap_err()), "invalid_input");
         assert_eq!(crate::out::code_of(&start_design("do it", &[" ".into()]).map(|_| ()).unwrap_err()), "invalid_input");

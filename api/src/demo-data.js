@@ -138,6 +138,12 @@ async function seedAgent(store, taskId, apiUrl) {
   await store.saveThreads([{ task_id: taskId, thread_id: 'demo-case-study', link: 'https://t3.example.com/thread/demo-case-study', title: 'Case study layout for the three featured projects', status: 'idle', pending_requests: 0, pr_url: '', pr_state: '', images, links: demoLinks }]);
 }
 
+// The AI's research and design runs that ended, for a task's Agents section: what each did, line by line (SDC-286).
+const runs = [
+  { task: 'cu-86a1b2c', action: 'research', ok: true, minutes: 6, hours: 20, message: 'Posted the research as a comment on the task', steps: ['Searching the web: spring journal post ideas for a garden shop', 'Reading harborandpine.example.com/journal', 'Searching the web: seasonal planting guides 2027', 'Reading example.com/planting-guide', 'Searching the web: SEO length for blog posts'] },
+  { task: 'NW-21', action: 'design', ok: false, minutes: 40, hours: 30, message: 'Claude took longer than forty minutes', steps: ['doop: get canvas', 'doop: get guidelines', 'doop: create frame', 'doop: append frame html', 'doop: get frame screenshot'] }
+];
+
 /** Makes the demo clients, projects, tasks and notes when there are no clients yet. Returns what it made, or null when it did nothing. */
 export async function seedDemo(store, { today = new Date().toISOString().slice(0, 10), apiUrl = (process.env.PUBLIC_API_URL || 'http://localhost:3000').replace(/\/+$/, '') } = {}) {
   if ((await store.listClients({ status: 'all' })).length) return null;
@@ -149,6 +155,7 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
     projectIds.set(project.slug, { id: created.id, client_id: clientIds.get(client) });
   }
   let count = 0;
+  const taskIds = new Map();
   for (const task of tasks) {
     const { id: projectId, client_id: clientId } = projectIds.get(task.project);
     const done = task.state === 'done';
@@ -161,6 +168,7 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
       author: task.by || 'jamie-r', comment_count: task.comments ?? 0, last_comment_at: task.comments ? ago(task.hours ?? 6) : null,
       source_created_at: ago(24 * 9), source_updated_at: ago(task.hours ?? 6), seen_at: new Date().toISOString().slice(0, 19).replace('T', ' ')
     }, { quiet: true });
+    taskIds.set(task.id, { id: saved.id, project_id: projectId });
     if (task.sleep && saved.id) await store.updateTask(saved.id, { hold: 'waiting', hold_status: task.status || 'open', hold_since: ago(1), follow_up_on: addDays(today, task.sleep), snoozed: true, snoozed_until: null });
     if (task.mine && saved.id) await store.markAssigned(saved.id, { by: task.by, at: ago(task.hours ?? 6) });
     if (task.agent && saved.id) await seedAgent(store, saved.id, apiUrl);
@@ -169,6 +177,17 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
   for (const note of notes) {
     const slug = note.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     await store.createPmNote({ path: `${note.client || 'general'}/${slug}.md`, content: note.content, hash: slug, client_id: note.client ? clientIds.get(note.client) : null });
+  }
+  for (const run of runs) {
+    const task = taskIds.get(run.task);
+    if (!task?.id) continue;
+    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id, action: run.action, title: tasks.find((item) => item.id === run.task).title, options: { prompt: 'Demo' } });
+    await store.claimLaunch();
+    await store.addLaunchProgress(launch.id, run.steps);
+    await store.finishLaunch(launch.id, { ok: run.ok, message: run.message });
+    // When it ran (a database keeps times; the in-memory store has none).
+    const sql = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
+    await store.pool?.query('UPDATE launches SET created_at = ?, claimed_at = ?, finished_at = ? WHERE id = ?', [sql(run.hours + 0.1), sql(run.hours + 0.05), sql(run.hours - run.minutes / 60), launch.id]);
   }
   return { clients: clients.length, projects: projects.length, tasks: count, notes: notes.length };
 }

@@ -186,8 +186,10 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
   v1.get('/tasks/:id', async (req, res) => {
     const task = await findTask(req.params.id);
     // Also the pull requests that name this task, what the agent last saw of its threads, and how it was wrapped up once its pull request merged.
-    res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), wrap_up: await store.getWrapUp(task.id), emails: await emailsOf(task) });
+    res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), background_runs: await store.listBackgroundRuns(task.id), wrap_up: await store.getWrapUp(task.id), emails: await emailsOf(task) });
   });
+  // The AI's research and design runs on the task alone (the page reads it every few seconds while one is open, to show its progress).
+  v1.get('/tasks/:id/background-runs', async (req, res) => res.json(await store.listBackgroundRuns((await findTask(req.params.id)).id)));
   // Connects an agent thread that already exists (started in T3 Code, not by pm) to a task: `thread` is its id or its link. pm then follows it as
   // it does the ones it started: `pm agent` reads its state, its pull request and its screenshots, and a notification comes when it needs you.
   v1.post('/tasks/:id/threads', async (req, res) => {

@@ -574,7 +574,8 @@ final class AppSession {
         show(.progress, "Starting the research…")
         do {
             let queued: LaunchResult = try await client().send("POST", "/launches", body: LaunchBody(taskId: taskId, projectId: nil, action: "research", newThread: false, followup: nil, repo: nil))
-            if queued.message != nil { didChangeData() }
+            // Also when it did not start the task: the Agents section lists the run now.
+            didChangeData()
             guard queued.agent.online else {
                 show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
                 return
@@ -594,7 +595,8 @@ final class AppSession {
         show(.progress, "Starting the design work…")
         do {
             let queued: LaunchResult = try await client().send("POST", "/launches", body: LaunchBody(taskId: taskId, projectId: nil, action: "design", newThread: false, followup: nil, repo: nil))
-            if queued.message != nil { didChangeData() }
+            // Also when it did not start the task: the Agents section lists the run now.
+            didChangeData()
             guard queued.agent.online else {
                 show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
                 return
