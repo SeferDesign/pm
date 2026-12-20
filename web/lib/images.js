@@ -34,6 +34,22 @@ export function displaySrc(src) {
   return src;
 }
 
+/**
+ * What to put in an <img> for the picture of a link's card (its Open Graph image): the API reads it from the site and remembers it for a
+ * few hours (nothing is kept), so the page does not hand the visitor's address to every site a task links to, and a site that refuses
+ * other sites' pages still shows its picture.
+ */
+export const linkImageSrc = (address) => `${browserApiBaseUrl}/link-images?url=${encodeURIComponent(address)}`;
+
+/** The site a web address is on, without a leading `www.`; the address itself when it cannot be read. */
+export function hostOf(address) {
+  try {
+    return new URL(address).hostname.replace(/^www\./, '');
+  } catch {
+    return String(address || '');
+  }
+}
+
 /** The picture to show after stepping `delta` from `index` among `count`: it stops at the first and the last. */
 export const stepIndex = (index, count, delta) => Math.min(Math.max(index + delta, 0), Math.max(count - 1, 0));
 

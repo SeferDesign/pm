@@ -5,7 +5,6 @@ import WorkLeftBadge from './WorkLeftBadge.js';
 import { AppIcon, agentAppLabels } from './agentApps.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
-import { PictureStrip } from './TaskPictures.js';
 import { DisconnectThreadButton } from './ConnectThread.js';
 import StartAgentButtons from './StartAgentButtons.js';
 import ThreadLastMessage from './ThreadLastMessage.js';
@@ -14,8 +13,8 @@ import ThreadSkillMenu from './ThreadSkillMenu.js';
 
 /**
  * The agents working on a task, the second section of its page. pm follows threads in T3 Code only, so that is the app of every row. Each
- * row says which app, what the thread is doing, when pm last looked, and opens the thread; the screenshots the agent sent in its thread
- * are small thumbnails under it. (Its pull requests are the section above.) The section is always there for an open task: it holds the
+ * row says which app, what the thread is doing, when pm last looked, and opens the thread; what the agent sent in its thread (screenshots,
+ * links) is in the Artifacts section below. (Its pull requests are the section above.) The section is always there for an open task: it holds the
  * button that starts an agent (or opens the one already on the task), with a menu beside it for the rarer ones (another agent, connecting a
  * thread that already exists). A thread T3 spawned off one of them (a fork, or one an agent started from it) is listed too, saying which
  * it came from; its state and its pull request count for the task like the others'. What each agent can be told or shown (its last message, read on demand; a message to send; a skill to run) is an icon button on its row: they are small and quiet, since there can be several.
@@ -68,7 +67,6 @@ export default function TaskThreads({ task }) {
                     ) : null}
                   </div>
                 </div>
-                <PictureStrip from="thread" link={thread.link || null} />
               </li>
             );
           })}

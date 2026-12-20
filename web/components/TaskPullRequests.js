@@ -2,7 +2,6 @@ import { ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed } from 'lu
 import { linkTarget, pullRequestLabel, timeAgo } from '../lib/format.js';
 import { pullRequestsOf } from '../lib/pullrequest.js';
 import { Button } from './ui/button.js';
-import { PictureStrip, PicturesProblem } from './TaskPictures.js';
 import PullRequestActions from './PullRequestActions.js';
 import PullRequestLink from './PullRequestLink.js';
 import PullRequestStanding from './PullRequestStanding.js';
@@ -15,8 +14,7 @@ const looks = {
 
 /**
  * A task's pull requests, the first section of its page: one row each. The first line is its state, its number (which opens it beside the
- * page), where its checks and review stand, when pm last looked, and a link to it at its source; the second, small thumbnails of the
- * screenshots in its description. Shows nothing for a task with none.
+ * page), where its checks and review stand, when pm last looked, and a link to it at its source. Its screenshots and links are in the Artifacts section. Shows nothing for a task with none.
  */
 export default function TaskPullRequests({ task }) {
   const pulls = pullRequestsOf(task);
@@ -42,12 +40,10 @@ export default function TaskPullRequests({ task }) {
                   <a href={pull.url} {...linkTarget(pull.url)} title="Open the pull request where it lives"><ExternalLink aria-hidden="true" />Open</a>
                 </Button>
               </div>
-              <PictureStrip from="pull_request" link={pull.url} />
             </li>
           );
         })}
       </ul>
-      <PicturesProblem />
     </section>
   );
 }

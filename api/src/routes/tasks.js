@@ -1,7 +1,8 @@
 import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, estimateInput, newTaskTitle, scopeFor } from '../create.js';
 import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, priorityChoices, priorityInput, priorityLevels, priorityNames, priorityWriters, stateForStatus, taskStatuses, titleWriters, writers } from '../writes.js';
 import { providerLabels } from '../accounts.js';
-import { readPullPictures } from '../pull-pictures.js';
+import { readPullArtifacts } from '../pull-pictures.js';
+import { isArtifactLink } from '../artifact-links.js';
 import { commentLimit, commentReaders, commentWriters } from '../comments.js';
 import { postedByAi } from '../research.js';
 import { githubPullRequest, pullRequestDetails, rerunFailedChecks } from '../pulls.js';
@@ -61,7 +62,7 @@ export function batchPatch(body) {
   }
 }
 
-export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
+export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, ownHosts = [], pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
   // ----------------------------------------------------------------------------------------------------------- tasks
 
   // `stale=true` is the stale setting's number of days; a number of days says its own.
@@ -224,24 +225,37 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     for (const pull of task.kind === 'pr' ? [task] : await store.listLinkedPullRequests(task)) if (pull.url) urls.add(pull.url);
     return [...urls];
   };
-  // The screenshots on a task: the ones an agent sent in its thread (kept by pm) and the pictures in the description of each of the task's
-  // GitHub pull requests (the threads' and the ones that name it), read live. `problem` says why a pull request's could not be read.
-  v1.get('/tasks/:id/pictures', async (req, res) => {
-    const task = await findTask(req.params.id);
-    const pictures = (await store.listThreads(task.id)).flatMap((thread) => (thread.images || []).map((image) => ({ ...image, from: 'thread', link: thread.link || null })));
-    const urls = await pullRequestUrls(task);
+  // What a task's work left to look at (SDC-287): the screenshots and the links to other sites. From each agent's thread, what it sent in its
+  // last reply (kept by pm), and from each of the task's GitHub pull requests (the threads' and the ones that name it), what its description
+  // holds, read live (GitHub signs a private repository's pictures for a few minutes). `problem` says why a pull request's could not be read.
+  const taskArtifacts = async (task) => {
+    const artifacts = [];
+    for (const thread of await store.listThreads(task.id)) {
+      const from = { from: 'thread', link: thread.link || null };
+      for (const image of thread.images || []) artifacts.push({ kind: 'image', ...image, ...from });
+      for (const link of (thread.links || []).filter((item) => isArtifactLink(item.url, { own: ownHosts }))) artifacts.push({ kind: 'link', ...link, ...from });
+    }
     let problem = null;
-    for (const url of urls) {
+    for (const url of await pullRequestUrls(task)) {
       const found = githubPullRequest(url);
       if (!found) continue;
       try {
-        const read = await readPullRequest({ external_id: `${found.repo}#${found.number}`, project_id: task.project_id }, ({ repo, number, token }) => readPullPictures(repo, number, { token, fetch }));
-        pictures.push(...read.map((picture) => ({ ...picture, from: 'pull_request', link: url })));
+        const read = await readPullRequest({ external_id: `${found.repo}#${found.number}`, project_id: task.project_id }, ({ repo, number, token }) => readPullArtifacts(repo, number, { token, fetch, own: ownHosts }));
+        for (const picture of read.pictures) artifacts.push({ kind: 'image', ...picture, from: 'pull_request', link: url });
+        for (const link of read.links) artifacts.push({ kind: 'link', ...link, from: 'pull_request', link: url });
       } catch (error) {
         problem = error.message;
       }
     }
-    res.json({ pictures, problem });
+    // A link the agent gave in more than one place is one artifact.
+    const seen = new Set();
+    return { artifacts: artifacts.filter((item) => item.kind === 'image' || !seen.has(item.url) && seen.add(item.url)), problem };
+  };
+  v1.get('/tasks/:id/artifacts', async (req, res) => res.json(await taskArtifacts(await findTask(req.params.id))));
+  // The screenshots alone, as the apps before artifacts read them.
+  v1.get('/tasks/:id/pictures', async (req, res) => {
+    const { artifacts, problem } = await taskArtifacts(await findTask(req.params.id));
+    res.json({ pictures: artifacts.filter((item) => item.kind === 'image').map(({ kind, ...picture }) => picture), problem });
   });
   /** The prompt that sends an agent back to the task's pull request: to fix its checks (fix_ci) or answer its review (address_review). */
   // The follow-up prompt as text, to copy.

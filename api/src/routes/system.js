@@ -19,6 +19,7 @@ import { designPrompt, readDesignTools } from '../design.js';
 import { createResearchReplies } from '../research-replies.js';
 import { readPreferences } from '../preferences.js';
 import { threadImages } from '../images.js';
+import { threadLinks } from '../artifact-links.js';
 import { threadPulls } from '../thread-pulls.js';
 import { taskForBranch } from '../thread-adopt.js';
 import { databaseCheckMs, launchWaiter, maxHoldSeconds, seenWriteMs } from '../launch-wait.js';
@@ -217,6 +218,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
         pending_requests: Math.max(0, Number(item.pending_requests) || 0), pr_url: text(item.pr_url), pr_state: text(item.pr_state),
         // Screenshots the agent sent in the thread, kept by pm (a report without any leaves what was kept).
         images: threadImages(item.images),
+        // Links to other sites the agent gave in its last reply, kept the same way.
+        links: threadLinks(item.links),
         // Every pull request the thread opened (follow-ups after the first), newest first; a report without any leaves what was kept.
         pulls: threadPulls(item.pulls),
         // Since when the thread has been as it is (T3's last update), and why: 'process' (a command it started is still running), 'watch' (it watches its pull request for checks and reviews) or 'question' (its turn ended on one).

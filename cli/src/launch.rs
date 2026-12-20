@@ -597,6 +597,25 @@ mod tests {
     }
 
     #[test]
+    fn the_links_an_agent_gave_are_the_web_addresses_in_its_last_reply_without_its_pictures() {
+        let shown = json!({ "messages": [
+            { "role": "assistant", "text": "Old: https://old.example.com/a" },
+            { "role": "user", "text": "Looks off, fix it" },
+            { "role": "assistant", "text": "Fixed. Design: [Case studies](https://figma.example.com/design/x?a=1&b=2), preview <https://preview.example.com/p>.\n![Shot](https://cdn.example.com/s.png) and plain https://doop.example.com/c/1, again https://doop.example.com/c/1)." },
+            { "role": "assistant", "text": "No link in http alone, nor in httpx://nope" },
+        ] });
+        assert_eq!(message_links(&shown), [
+            ("https://figma.example.com/design/x?a=1&b=2".to_string(), "Case studies".to_string()),
+            ("https://preview.example.com/p".to_string(), String::new()),
+            ("https://doop.example.com/c/1".to_string(), String::new()),
+        ]);
+        assert!(message_links(&json!({})).is_empty());
+        let many: Vec<Value> = (0..10).map(|n| json!({ "role": "assistant", "text": format!("https://s{n}.example.com/") })).collect();
+        let kept = message_links(&json!({ "messages": many }));
+        assert_eq!((kept.len(), kept[0].0.as_str(), kept[7].0.as_str()), (8, "https://s2.example.com/", "https://s9.example.com/"));
+    }
+
+    #[test]
     fn a_worktree_for_a_branch_lives_under_pm() {
         let path = worktree_path(Path::new("/Users/me/sites/web"), "41/start thread");
         assert!(path.ends_with(".pm/worktrees/web/41-start-thread"), "{}", path.display());

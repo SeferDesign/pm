@@ -129,15 +129,22 @@ struct ContractTests {
 }
 
 extension ContractTests {
-    @Test func picturesDecodeAndGroupByWhereTheyCameFrom() throws {
-        let found: TaskPictures = try contract("pictures")
-        #expect(found.problem == nil && found.pictures.count == 1 && found.pictures[0].from == "thread")
-        #expect(found.pictures[0].markdown == "![Desktop](https://cdn.example.com/images/a.png)")
-        let mixed = try JSONDecoder().decode(TaskPictures.self, from: Data(##"{"pictures":[{"url":"https://c.example.com/1.png","alt":"A [b]","from":"pull_request","link":"https://github.com/acme/site/pull/9"},{"url":"https://c.example.com/2 (x).png","alt":null,"from":"thread","link":"https://t3.example.com/t"},{"url":"https://c.example.com/3.png","alt":"","from":"pull_request","link":"https://github.com/acme/site/pull/9"}],"problem":"Bad gateway"}"##.utf8))
-        #expect(mixed.from("pull_request", link: "https://github.com/acme/site/pull/9").count == 2 && mixed.from("thread", link: "https://t3.example.com/t").count == 1)
-        #expect(mixed.from("thread", link: nil).isEmpty && mixed.problem == "Bad gateway")
-        #expect(mixed.pictures[0].markdown == "![A (b)](https://c.example.com/1.png)")
-        #expect(mixed.pictures[1].markdown == "![Screenshot](https://c.example.com/2%20(x%29.png)")
+    @Test func artifactsDecodeAndGroupByWhereTheyCameFrom() throws {
+        let found: TaskArtifacts = try contract("artifacts")
+        #expect(found.problem == nil && found.images.count == 1 && found.links.count == 1)
+        #expect(found.images[0].from == "thread" && found.images[0].alt == "Desktop")
+        #expect(found.links[0].title == "Design" && found.links[0].host == "figma.example.com")
+        let mixed = try JSONDecoder().decode(TaskArtifacts.self, from: Data(##"{"artifacts":[{"kind":"image","url":"https://c.example.com/1.png","alt":"A","from":"pull_request","link":"https://github.com/acme/site/pull/9"},{"kind":"image","url":"https://c.example.com/2.png","alt":null,"from":"thread","link":"https://t3.example.com/t"},{"kind":"link","url":"https://www.example.org/x","title":"","from":"pull_request","link":"https://github.com/acme/site/pull/9"},{"kind":"image","url":"https://c.example.com/3.png","alt":"","from":"pull_request","link":"https://github.com/acme/site/pull/9"}],"problem":"Bad gateway"}"##.utf8))
+        #expect(mixed.pictures(from: "pull_request", link: "https://github.com/acme/site/pull/9").count == 2 && mixed.pictures(from: "thread", link: "https://t3.example.com/t").count == 1)
+        #expect(mixed.pictures(from: "thread", link: nil).isEmpty && mixed.problem == "Bad gateway")
+        #expect(mixed.links.count == 1 && mixed.links[0].host == "example.org")
+    }
+
+    @Test func aLinkPreviewDecodesWithMissingParts() throws {
+        let card = try JSONDecoder().decode(LinkPreview.self, from: Data(##"{"url":"https://example.com/p","title":"Hello","description":null,"image":"https://example.com/i.png","site":null}"##.utf8))
+        #expect(card.title == "Hello" && card.description == nil && card.image == "https://example.com/i.png" && card.unavailable == nil)
+        let empty = try JSONDecoder().decode(LinkPreview.self, from: Data(##"{"url":"https://example.com/p","title":null,"description":null,"image":null,"site":null,"unavailable":true}"##.utf8))
+        #expect(empty.unavailable == true && empty.title == nil)
     }
 
     @Test func agentRunsDecode() throws {

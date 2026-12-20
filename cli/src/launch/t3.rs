@@ -351,6 +351,46 @@ pub fn message_pictures(shown: &Value) -> Vec<(String, String)> {
     found.split_off(skip)
 }
 
+/// The links to other sites an agent gave since you last wrote to it: web addresses in its messages after your latest one (Markdown
+/// links, `<address>` or bare), as (address, link text), at most eight, the latest kept, each once. Pictures (`![alt](address)`) are
+/// not links. Which sites count (not GitHub's or Linear's own pages, say) is pm's to decide: this reads every address it finds.
+pub fn message_links(shown: &Value) -> Vec<(String, String)> {
+    let messages = shown.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+    let since = messages.iter().rposition(|message| message["role"] == "user").map_or(0, |at| at + 1);
+    let mut found: Vec<(String, String)> = Vec::new();
+    for message in messages[since..].iter().filter(|message| message["role"] == "assistant") {
+        let text = message["text"].as_str().unwrap_or_default();
+        let mut from = 0;
+        while let Some(at) = text[from..].find("http").map(|at| at + from) {
+            let rest = &text[at..];
+            if !(rest.starts_with("http://") || rest.starts_with("https://")) {
+                from = at + 4;
+                continue;
+            }
+            let end = rest.find(|c: char| c.is_whitespace() || matches!(c, ')' | '>' | '<' | '"' | '\'' | '`')).unwrap_or(rest.len());
+            let address = rest[..end].trim_end_matches(|c: char| matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | ']' | '*' | '_'));
+            from = at + end.max(1);
+            let before = &text[..at];
+            // `[text](address)` has its text; `![text](address)` is a picture.
+            let mut label = String::new();
+            if let Some(opening) = before.strip_suffix("](").or_else(|| before.strip_suffix("](<")) {
+                let line = opening.rsplit('\n').next().unwrap_or_default();
+                if let Some(open) = line.rfind('[') {
+                    if line[..open].ends_with('!') {
+                        continue;
+                    }
+                    label = line[open + 1..].trim().to_string();
+                }
+            }
+            if address.len() > 8 && !found.iter().any(|(known, _)| known == address) {
+                found.push((address.to_string(), label));
+            }
+        }
+    }
+    let skip = found.len().saturating_sub(8);
+    found.split_off(skip)
+}
+
 /// What pm keeps of a thread, from `t3 thread show --json`: working (also "waiting" in T3's words, on a command or a pull request
 /// watch it holds open), needs_you (a question or approval is waiting), idle, or settled (done with, or archived), and its pull request if it has one.
 pub fn thread_report(task_id: i64, thread_id: &str, link: &str, shown: &Value) -> Value {
