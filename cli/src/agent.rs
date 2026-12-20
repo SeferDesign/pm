@@ -17,7 +17,7 @@ use crate::pm_notes;
 use crate::out::Out;
 
 mod replies;
-use replies::{AWAITED, Awaited, REPLY_CHARS, ai_message, finish_replies, read_thread_report, reply_report, update_report};
+use replies::{AWAITED, Awaited, ai_message, finish_replies, read_thread_report};
 
 pub const LABEL: &str = "com.seferdesign.pm-agent";
 
@@ -701,6 +701,7 @@ pub fn uninstall(out: &Out) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::replies::{REPLY_CHARS, reply_report, update_report};
     use super::*;
 
     #[test]
