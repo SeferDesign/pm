@@ -373,7 +373,7 @@ pub fn message_links(shown: &Value) -> Vec<(String, String)> {
                 continue;
             }
             let end = rest.find(|c: char| c.is_whitespace() || matches!(c, ')' | '>' | '<' | '"' | '\'' | '`')).unwrap_or(rest.len());
-            let address = rest[..end].trim_end_matches(|c: char| matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | ']' | '*' | '_'));
+            let address = rest[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ']', '*', '_']);
             from = at + end.max(1);
             let before = &text[..at];
             // `[text](address)` has its text; `![text](address)` is a picture.
