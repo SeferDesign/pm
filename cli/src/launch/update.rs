@@ -83,7 +83,7 @@ pub fn start(repo: &str, target: &str, switch: bool) -> Result<Update> {
         });
         let _ = sender.send(result);
     });
-    Ok(Update::Running(Waiting { pid, reply }))
+    Ok(Update::Running(Waiting { pid, reply, steps: None }))
 }
 
 /// What a failed update said last, which is where the reason is: the last few lines, kept short.

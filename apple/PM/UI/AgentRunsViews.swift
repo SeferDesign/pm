@@ -133,6 +133,8 @@ struct TaskThreadsSection: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
     var threads: [TaskThread]
+    /// The AI's research and design runs, in the background (see BackgroundRunsList).
+    var runs: [BackgroundRun] = []
     /// Where the screenshots come from; a row shows its own.
     var pictures: TaskPicturesLoader? = nil
     /// The thread being written to (see ThreadMessageView).
@@ -155,7 +157,7 @@ struct TaskThreadsSection: View {
 
     var body: some View {
         // A closed task with no agents has nothing to show, and nothing to start.
-        if !(task.isDone && threads.isEmpty) {
+        if !(task.isDone && threads.isEmpty && runs.isEmpty) {
             content
                 .sheet(item: $messaging) { thread in ThreadMessageView(task: task, thread: thread).environment(session) }
                 .sheet(isPresented: $connecting) { ConnectThreadView(task: task).environment(session) }
@@ -207,6 +209,11 @@ struct TaskThreadsSection: View {
                 Spacer(minLength: 8)
                 // A closed task (done, or not planned) has no work to start.
                 if !task.isDone { agentButton }
+            }
+            // The AI's runs have no thread: where each is, and what it is doing as it goes.
+            if !runs.isEmpty {
+                BackgroundRunsList(taskId: task.id, initial: runs)
+                if !threads.isEmpty { Hairline() }
             }
             Group {
                 ForEach(threads) { thread in

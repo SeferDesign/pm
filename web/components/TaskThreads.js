@@ -11,6 +11,7 @@ import StartAgentButtons from './StartAgentButtons.js';
 import ThreadLastMessage from './ThreadLastMessage.js';
 import ThreadMessage from './ThreadMessage.js';
 import ThreadSkillMenu from './ThreadSkillMenu.js';
+import TaskBackgroundRuns from './TaskBackgroundRuns.js';
 
 /**
  * The agents working on a task, the second section of its page. pm follows threads in T3 Code only, so that is the app of every row. Each
@@ -18,20 +19,23 @@ import ThreadSkillMenu from './ThreadSkillMenu.js';
  * are small thumbnails under it. (Its pull requests are the section above.) The section is always there for an open task: it holds the
  * button that starts an agent (or opens the one already on the task), with a menu beside it for the rarer ones (another agent, connecting a
  * thread that already exists). A thread T3 spawned off one of them (a fork, or one an agent started from it) is listed too, saying which
- * it came from; its state and its pull request count for the task like the others'. What each agent can be told or shown (its last message, read on demand; a message to send; a skill to run) is an icon button on its row: they are small and quiet, since there can be several.
+ * it came from; its state and its pull request count for the task like the others'. The AI's research and design runs, which have no thread, are
+ * rows above them (`TaskBackgroundRuns`): where each is, and what it is doing as it goes, since it says nothing else until it comments. What each agent can be told or shown (its last message, read on demand; a message to send; a skill to run) is an icon button on its row: they are small and quiet, since there can be several.
  */
 export default function TaskThreads({ task }) {
   const threads = task.thread_states || [];
+  const runs = task.background_runs || [];
   // A closed task with nothing to show has nothing to start either.
-  if (task.state === 'done' && !threads.length) return null;
+  if (task.state === 'done' && !threads.length && !runs.length) return null;
   return (
     <section className="grid gap-2" data-testid="task-threads">
       <div className="section-heading">
         <h2>Agents</h2>
         <StartAgentButtons task={task} />
       </div>
-      {threads.length ? (
+      {threads.length || runs.length ? (
         <ul className="task-list">
+          <TaskBackgroundRuns taskId={task.id} initial={runs} />
           {threads.map((thread) => {
             const status = threadStatus(thread.status, thread.reason);
             const since = thread.status !== 'settled' ? shortAgo(thread.status_since) : '';

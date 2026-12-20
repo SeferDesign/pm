@@ -245,7 +245,22 @@ export function presentPmNote(row) {
 
 export function presentLaunch(row) {
   if (!row) return null;
-  return { ...row, options: row.options ? json(row.options) : null, output: row.output ? json(row.output) : null, created_at: isoTime(row.created_at), claimed_at: isoTime(row.claimed_at), finished_at: isoTime(row.finished_at) };
+  return { ...row, options: row.options ? json(row.options) : null, output: row.output ? json(row.output) : null, progress: row.progress ? json(row.progress) : null, created_at: isoTime(row.created_at), claimed_at: isoTime(row.claimed_at), finished_at: isoTime(row.finished_at) };
+}
+
+/** The lines of progress a run keeps (the latest), and the longest of them. */
+export const progressKept = 40;
+export const progressChars = 200;
+
+/** How a background run (the AI's research or design work) is told to a task's page: no prompt, just where it is and what it did. */
+export function presentRun(row) {
+  const options = row.options ? (typeof row.options === 'string' ? json(row.options) : row.options) : null;
+  const steps = row.progress ? (typeof row.progress === 'string' ? json(row.progress) : row.progress) : [];
+  return {
+    id: row.id, action: row.action, status: row.status, message: row.message ?? null, reply: Boolean(options?.reply_to),
+    steps: Array.isArray(steps) ? steps : [],
+    created_at: isoTime(row.created_at), started_at: isoTime(row.claimed_at), finished_at: isoTime(row.finished_at)
+  };
 }
 
 export function pick(input, fields) {

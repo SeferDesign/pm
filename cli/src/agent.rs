@@ -109,7 +109,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
                 Ok(waiting) => {
                     out.say(format!("[message] {title}: sent, waiting for the reply"));
                     let link = options["link"].as_str().map(String::from);
-                    AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link, since: Instant::now(), waiting, update: None });
+                    AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link, since: Instant::now(), waiting, update: None, sent: 0 });
                     return Ok(true);
                 }
                 Err(error) => Err(error),
@@ -136,7 +136,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         match started {
             Ok(waiting) => {
                 out.say(format!("[research] {title}: started"));
-                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None });
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None, sent: 0 });
                 return Ok(true);
             }
             Err(error) => Err(error),
@@ -149,7 +149,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         match launch::start_design(prompt, &servers) {
             Ok(waiting) => {
                 out.say(format!("[design] {title}: started"));
-                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None });
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None, sent: 0 });
                 return Ok(true);
             }
             Err(error) => Err(error),
@@ -164,7 +164,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         match launch::update::start(repo, &target, options["switch"].as_bool() == Some(true)) {
             Ok(launch::update::Update::Running(waiting)) => {
                 out.say(format!("[update] {title}: started"));
-                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: Some(target) });
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: Some(target), sent: 0 });
                 return Ok(true);
             }
             Ok(launch::update::Update::NeedsSwitch(branch)) => {
@@ -206,6 +206,8 @@ struct Awaited {
     waiting: launch::Waiting,
     /// Set for an update (where it installs: `mac` or `iphone`) rather than a message or a research.
     update: Option<String>,
+    /// How many of the run's lines of progress (`waiting.steps`) pm has been told.
+    sent: usize,
 }
 
 static AWAITED: Mutex<Vec<Awaited>> = Mutex::new(Vec::new());
@@ -256,6 +258,20 @@ fn update_report(result: Result<launch::Reply>, target: &str) -> Value {
     }
 }
 
+/// Tells pm what the AI's research and design work has done since it last did (each tool it called), so the task's page shows the progress
+/// while it runs. A failed post is tried again on the next turn.
+fn send_progress(api: &Api, item: &mut Awaited) {
+    let Some(steps) = &item.waiting.steps else { return };
+    let fresh: Vec<String> = steps.lock().unwrap_or_else(|error| error.into_inner()).iter().skip(item.sent).cloned().collect();
+    if fresh.is_empty() {
+        return;
+    }
+    // An API that does not know progress (older) answers with an error: the run goes on, only unshown.
+    if api.post(&format!("/launches/{}/progress", item.id), &json!({ "steps": fresh })).is_ok() {
+        item.sent += fresh.len();
+    }
+}
+
 /// Finishes the messages whose replies have come (or been waited for too long), and returns how many are still waiting. The agent does
 /// this on each turn of its loop, so a long reply never holds up the launches queued behind it.
 fn finish_replies(api: &Api, out: &Out) -> usize {
@@ -264,7 +280,8 @@ fn finish_replies(api: &Api, out: &Out) -> usize {
     let left = {
         let mut list = AWAITED.lock().unwrap_or_else(|error| error.into_inner());
         let mut still = Vec::new();
-        for item in list.drain(..) {
+        for mut item in list.drain(..) {
+            send_progress(api, &mut item);
             match item.waiting.reply.try_recv() {
                 Ok(result) => ended.push((item, result)),
                 Err(TryRecvError::Empty) if item.since.elapsed() < REPLY_LIMIT => still.push(item),
@@ -278,7 +295,9 @@ fn finish_replies(api: &Api, out: &Out) -> usize {
         *list = still;
         list.len()
     };
-    for (item, result) in ended {
+    for (mut item, result) in ended {
+        // The last of its progress, which came after the turn's look, goes before the end.
+        send_progress(api, &mut item);
         let (label, report) = match &item.update {
             Some(target) => ("update", update_report(result, target)),
             None => ("message", reply_report(result, item.link.as_deref())),
