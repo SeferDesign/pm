@@ -25,6 +25,42 @@ test('sign in, see what is due today, and open it', async ({ page }) => {
   await expect(page.getByText('Acme Co').first()).toBeVisible();
 });
 
+// SDC-283: the New Task dialog can be filled in and made from the keyboard alone: client and project by their menus, then Tab through the title, the
+// description and the options to Create (which is only there to reach once there is a title).
+test('the New Task dialog is done from the keyboard, Tab reaching the title, description and Create', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(user.email);
+  await page.getByLabel('Password', { exact: true }).fill(user.password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'New Task' }).first().click();
+
+  const title = page.getByLabel('Title', { exact: true });
+  await expect(title).toBeFocused();
+  // Client by its menu (Enter opens it, the arrow and Enter choose), after which the only project is the project.
+  const client = page.getByRole('button', { name: 'Client' });
+  await client.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(client).toContainText('Acme Co');
+  await expect(client).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Project' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(title).toBeFocused();
+  await page.keyboard.type('Fix the footer');
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Description', { exact: true })).toBeFocused();
+
+  // On past the options (any of them may be there), to Create, which is lit by then.
+  const create = page.getByRole('button', { name: 'Create', exact: true });
+  for (let step = 0; step < 12 && !(await create.evaluate((node) => node === node.ownerDocument.activeElement)); step += 1) await page.keyboard.press('Tab');
+  await expect(create).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'More ways to create' })).toBeFocused();
+});
+
 test('signed out, a page asks for sign-in and the API is not reachable without a session', async ({ page, request }) => {
   await page.goto('/tasks');
   await expect(page).toHaveURL(/\/login\?next=/);
