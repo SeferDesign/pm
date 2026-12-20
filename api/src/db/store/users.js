@@ -104,6 +104,12 @@ export const usersMethods = {
     return result.affectedRows;
   },
 
+  /** Ends every connected app (the CLI, the Apple apps, an MCP connector) of a user: its grants, and so its access and refresh tokens. */
+  async revokeUserOAuthGrants(userId) {
+    const [result] = await this.pool.execute('UPDATE oauth_grants SET revoked_at = UTC_TIMESTAMP() WHERE user_id = ? AND revoked_at IS NULL', [userId]);
+    return result.affectedRows;
+  },
+
   async updateUserProfile(id, { first_name, last_name }) {
     await this.pool.execute(
       'UPDATE users SET first_name = ?, last_name = ? WHERE id = ?',
@@ -118,6 +124,8 @@ export const usersMethods = {
       [encryptedPassword, id]
     );
     await this.revokeUserSessions(id, currentSessionId);
+    // A changed password also ends what a stolen refresh token could still do: connected apps sign in again.
+    await this.revokeUserOAuthGrants(id);
   },
 
   async createPasswordReset(id, tokenDigest) {
@@ -142,6 +150,7 @@ export const usersMethods = {
     );
     if (!result.affectedRows) return false;
     await this.revokeUserSessions(users[0].id);
+    await this.revokeUserOAuthGrants(users[0].id);
     return true;
   },
 

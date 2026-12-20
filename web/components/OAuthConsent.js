@@ -9,8 +9,8 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Spinner } from './ui/spinner.js';
 
 export const scopeDetails = {
-  read: { label: 'Read', icon: Eye, description: 'View clients, invoices, expenses, time and reports.' },
-  write: { label: 'Write', icon: Pencil, description: 'Create, edit and delete records, and send invoices.' }
+  read: { label: 'Read', icon: Eye, description: 'View clients, projects, tasks, notes, plans and usage.' },
+  write: { label: 'Write', icon: Pencil, description: 'Change tasks and notes (including at GitHub, ClickUp, Linear and Jira), and start AI agents on your Mac with any prompt it writes.' }
 };
 
 export default function OAuthConsent({ request, client, destination, availableScopes, selectedScopes }) {

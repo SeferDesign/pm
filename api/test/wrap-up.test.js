@@ -184,6 +184,20 @@ test('wrapping up finishes the task, keeps the note, adds the client\'s line to 
   assert.equal((await store.getPmNote(note.id)).content, '# Client updates\n\n- 2026-12-19: Search is faster.\n- 2026-12-17: The new checkout is live.\n');
 });
 
+test('a client updates note longer than the list preview keeps all its older lines', async () => {
+  const { store, add, app } = await setup();
+  const old = Array.from({ length: 60 }, (_, index) => `- 2026-11-${String((index % 28) + 1).padStart(2, '0')}: An older update number ${index}.`).join('\n');
+  const long = `# Client updates\n\n${old}\n`;
+  assert.ok(long.length > 2000);
+  const created = await store.createPmNote({ path: 'Acme Co/Client updates.md', content: long, hash: 'x', client_id: 1 });
+  const task = await add('acme/app#7');
+  await post(app, `/tasks/${task}/wrap-up`, { client_update: 'Search is faster.', add_to_client_notes: true, today: '2026-12-19' });
+  const saved = await store.getPmNote(created.id);
+  assert.ok(saved.content.endsWith(old.split('\n').at(-1) + '\n'));
+  assert.ok(saved.content.includes('Search is faster.'));
+  assert.equal(saved.content.split('\n').filter((line) => line.startsWith('- ')).length, 61);
+});
+
 test('a step that fails is reported and does not undo the others', async () => {
   const { store, add, app } = await setup();
   const pr = await add('acme/app#5', { kind: 'pr' });

@@ -56,7 +56,8 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     return { task: null, project: null, client: null };
   };
   const tieColumns = ({ client, project, task }) => ({ client_id: client?.id ?? null, project_id: project?.id ?? null, task_id: task?.id ?? null });
-  const takenPaths = async (except = null) => new Set((await store.pmNoteVersions()).filter((note) => note.id !== except).map((note) => note.path.toLowerCase()));
+  // A deleted note keeps its path (paths are unique), so a note moved to one needs `withDeleted`; a new note revives the deleted one instead.
+  const takenPaths = async (except = null, { withDeleted = false } = {}) => new Set((await store.pmNoteVersions({ includeDeleted: withDeleted })).filter((note) => note.id !== except).map((note) => note.path.toLowerCase()));
   // The Mac copy of the notes. GET: the agent, the last sync, how many notes are waiting for the next one and how many are
   // conflict copies. POST: asks the agent to sync now (poll GET /launches/:id for the result). POST /report: the agent's
   // word on a sync it just did.
@@ -126,6 +127,14 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const there = original && !original.deleted ? original : null;
     if (!there) {
       if (keep === 'original') fail(409, 'The note this was copied from is gone: keep the copy instead');
+      // The original is deleted but still holds its path: bring it back with the copy's text, rather than moving the copy onto a taken path.
+      if (original) {
+        const revived = await store.restorePmNote(original.id);
+        const saved = revived && await store.updatePmNote(revived.id, { content: copy.content, hash: copy.hash, client_id: copy.client_id, project_id: copy.project_id, task_id: copy.task_id }, revived.version);
+        if (!saved) await conflict(await store.getPmNote(original.id));
+        await store.deletePmNote(copy.id, null);
+        return res.json(await showNote(saved));
+      }
       const promoted = await store.updatePmNote(copy.id, { path: originalPath }, copy.version);
       if (!promoted) await conflict(await store.getPmNote(copy.id));
       return res.json(await showNote(promoted));
@@ -248,7 +257,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
       const wanted = [...current.path.split('/').slice(0, -1), fileNameFor(name, task)].join('/');
       const clean = cleanPmNotePath(wanted) || fail(400, 'That name does not make a file name');
       // A change of letter case is the same name to the database, and still this note's own.
-      if (clean.toLowerCase() !== current.path.toLowerCase() && (await takenPaths(current.id)).has(clean.toLowerCase())) fail(409, 'Another note already has that name');
+      if (clean.toLowerCase() !== current.path.toLowerCase() && (await takenPaths(current.id, { withDeleted: true })).has(clean.toLowerCase())) fail(409, 'Another note already has that name');
       changes.path = clean;
     }
     // A file the Mac moved to another folder (`place`) is tied by its new folders, as one made there would be; a rename in place keeps its ties.
@@ -266,7 +275,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
         const oldKey = oldTask ? taskKey(oldTask) : '';
         if (oldKey && stem.startsWith(`${oldKey} `)) stem = stem.slice(oldKey.length + 1);
         const wanted = pathFor(ties, fileNameFor(stem, ties.task));
-        changes.path = wanted.toLowerCase() === current.path.toLowerCase() ? current.path : freePath(wanted, await takenPaths(current.id));
+        changes.path = wanted.toLowerCase() === current.path.toLowerCase() ? current.path : freePath(wanted, await takenPaths(current.id, { withDeleted: true }));
       }
     }
     if (!Object.keys(changes).length) return res.json(await showNote(current));

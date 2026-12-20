@@ -97,7 +97,7 @@ How the pipeline stays fast:
 ## Secrets
 
 Secrets live in one SecureString parameter, `/pm-prod/secrets`. The host generates what it can the first time
-(`API_ACCESS_TOKEN`, `OTP_SECRET_ENCRYPTION_KEY`, `TOKEN_ENCRYPTION_KEY`, MySQL passwords, the SES SMTP login, the API's key for the CDN bucket) and never
+(`OTP_SECRET_ENCRYPTION_KEY`, `TOKEN_ENCRYPTION_KEY`, MySQL passwords, the SES SMTP login, the API's key for the CDN bucket) and never
 rotates them. You set the rest with `npm run cloud -- secret:set <KEY>` (it asks for the value), or `npm run cloud -- secret:copy <KEY>...` to copy values you already keep in `.env`, and apply them with `npm run cloud -- redeploy`:
 
 | Key | What |
@@ -159,7 +159,7 @@ The API is built to survive a bad moment rather than drop work (`api/src/server-
   sporadic 502s), and the database pool gives up on a connection after 10 s and sends keep-alives.
 - **Database down.** A request that fails because MySQL cannot be reached answers **503** with `Retry-After: 5` (not a 500), which the
   apps and `pm agent` treat as try-again. `GET /v1/health` stays 200 but adds `"database": "ok"` or `"unreachable"`, so a monitor can
-  tell, without a blip holding up a deploy.
+  tell, without a blip holding up a deploy. The API's Route 53 health check reads the body and fails when it does not say `"database":"ok"`.
 - **Saves that were already applied.** Saving a note against an old `base_version` with exactly the text it already has is a 200,
   not a 409: when the answer to a save is lost and the app sends it again, the note does not conflict with itself.
 

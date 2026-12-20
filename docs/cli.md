@@ -36,8 +36,8 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 | `pm show <id>` | One task with its details, branch and repository. |
 | `pm url <id> [--copy]` | The address of the task's page in pm (`https://pm.example.com/tasks/51`). Pasted in a note on its own, it shows as a chip. |
 | `pm search <text>` | Tasks, projects and clients by name. |
-| `pm new "<title>" -p <client/project>` | Make a task at the project's source: a GitHub issue, a ClickUp task or a Linear issue, assigned to you (pm cannot make Jira issues). `-b` adds a description, `--due today` (or `tomorrow`, `monday`, `+N`, `2026-12-31`) sets a due date (ClickUp and Linear), `--in "Backlog"` picks the place when the project follows several (Linear first, then ClickUp, then GitHub, when you don't say), `--unassigned` leaves it unassigned, and `--destinations` lists the places. See [sources.md](sources.md). |
-| `pm start\|in-review\|done\|reopen\|drop <id>` (`drop` closes as not planned) | Change a task at its source: in GitHub, ClickUp, Linear and Jira, start assigns it to you and moves it to a working status, in-review moves it to a review status where there is one (otherwise only pm remembers), done closes or completes it, drop (close as not planned) cancels it. See [sources.md](sources.md). |
+| `pm new "<title>" -p <client/project>` | Make a task at the project's source: a GitHub issue, a ClickUp task or a Linear issue, assigned to you (pm cannot make Jira issues). `-b` adds a description, `--due today` (or `tomorrow`, `monday`, `+N`, `2026-12-31`) sets a due date (ClickUp and Linear), `--in "Backlog"` picks the place when the project follows several (Linear first, then ClickUp, then GitHub, when you don't say), `--unassigned` leaves it unassigned, and `--destinations` lists the places. |
+| `pm start\|in-review\|done\|reopen\|drop <id>` (`drop` closes as not planned) | Change a task at its source: in GitHub, ClickUp, Linear and Jira, start assigns it to you and moves it to a working status, in-review moves it to a review status where there is one (otherwise only pm remembers), done closes or completes it, drop (close as not planned) cancels it. |
 | `pm due <id> today\|tomorrow\|monday\|+N\|<date>\|none` | Change a task's due date at its source (ClickUp, Linear or Jira; GitHub issues have none), or remove it with `none`. |
 | `pm describe <id> "<text>"\|--file <path>\|--clear` | Change a task's description at its source (GitHub, ClickUp or Linear; Jira keeps its own format), as Markdown. `--file -` reads standard input. |
 | `pm delete <id> [--yes]` | Delete a task at its source: Linear, ClickUp and Jira remove it (and from pm, for good); GitHub cannot delete issues, so it closes it as not planned. It asks first on a terminal; with no terminal it needs `--yes`. Pull requests are refused. |
@@ -59,7 +59,7 @@ A project can be named by id, slug, or `client/slug`.
 | `pm project rm <project>` | Removes it from pm. |
 
 Which GitHub repositories, ClickUp lists, Linear teams, Jira projects and Bitbucket repositories a project follows, and which account reads them, are set in the
-web or Apple app (see [sources.md](sources.md) and [accounts.md](accounts.md)).
+web or Apple app (see [accounts.md](accounts.md)).
 
 ## Notes
 

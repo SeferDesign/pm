@@ -46,7 +46,7 @@ callbacks go to the web app, which hands the code to the API.
    - Homepage URL: `https://pm.loc:9543`
    - Authorization callback URL: `https://pm.loc:9543/connect/github/callback`
    - Generate a client secret. pm asks for the `repo`, `read:org` and `read:user` scopes, so private and organisation
-     repositories work, and so does making a repository (see [GitHub](sources.md#github)). An organisation with OAuth app
+     repositories work, and so does making a repository. An organisation with OAuth app
      restrictions has to approve the app (GitHub offers this on the sign-in page).
 2. **ClickUp**: ClickUp → Settings → Integrations → ClickUp API → Create an App.
    - Redirect URL: `https://pm.loc:9543/connect/clickup/callback` (some ClickUp versions want just the domain,
@@ -54,7 +54,7 @@ callbacks go to the web app, which hands the code to the API.
 3. **Linear**: Linear → Settings → API → OAuth applications → New.
    - Callback URL: `https://pm.loc:9543/connect/linear/callback`. pm asks for `read` and `write` (to start, finish and
      assign issues) and `admin`, which Linear requires to make the live-updates webhook through its API (it only applies
-     to a workspace admin; see [sources.md](sources.md#live-updates-webhooks)). Linear shows its consent
+     to a workspace admin). Linear shows its consent
      screen every time, so you can see which workspace you're connecting; connect each workspace you work in.
 4. Put the values in `.env`:
 
@@ -118,7 +118,7 @@ when you choose a project's repositories. **Reconnect** gives that account a new
 tokens expire, so **Check** will say when one stops working. A token never renews itself.
 
 A pull request's checks and review are read with the token too. A token that cannot read them still syncs its pull requests, and the
-**Sources** page names the project and what is missing: see [GitHub in sources.md](sources.md#github).
+**Sources** page names the project and what is missing.
 
 ## Bitbucket
 
@@ -140,7 +140,7 @@ that lacks a scope is not rejected when you connect it (it only needs `read:user
 missing ("the API token lacks the read:issue:bitbucket scope"), and **Reconnect** gives the account a new token.
 
 `GET /v1/accounts/bitbucket/repos` lists the repositories the connected accounts can see (the project's picker). A project follows
-them and can be pinned to one account: see [Bitbucket in sources.md](sources.md#bitbucket). pm only ever reads Bitbucket.
+them and can be pinned to one account. pm only ever reads Bitbucket.
 
 ## Biz (optional)
 

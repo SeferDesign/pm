@@ -338,3 +338,16 @@ test('a conversation snoozed to a time of day is asleep until that moment, even 
   assert.deepEqual(before.asleep.map((item) => [item.id, item.snoozed_until, item.snoozed_at]), [['a', '2026-12-20', '2026-12-20T18:00:00.000Z']]);
   assert.equal(applySnoozes([thread], snoozes, '2026-12-20', at).awake[0].woke, true);
 });
+
+test('the count the sidebar asks for never waits on Gmail: it counts the mail read last, and a read starts behind it', async () => {
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const { send, calls } = await setup({ gmailApi: async (url) => { if (url.includes('/threads?')) await gate; return undefined; } });
+  await send('PATCH', '/preferences', { include_email: true });
+  // Gmail is stuck: the count still answers at once (nothing read yet, so nothing counted), where the page itself would wait.
+  assert.equal((await send('GET', '/attention?today=2026-12-14&summary=true')).json().count, 0);
+  assert.ok(calls.some((call) => call.url.includes('/threads?')), 'a read started behind it');
+  release();
+  await new Promise((resolve) => { setTimeout(resolve, 20); });
+  assert.equal((await send('GET', '/attention?today=2026-12-14&summary=true')).json().count, 1);
+});

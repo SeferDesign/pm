@@ -36,7 +36,6 @@ export default function WebhookHelp({ url, intervalMinutes, fallbackMinutes }) {
             </details>
           ))}
         </div>
-        <p className="text-muted-foreground">The same steps are in <code>docs/sources.md</code> in the repository.</p>
       </CardContent>
     </Card>
   );

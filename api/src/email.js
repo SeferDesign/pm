@@ -19,10 +19,15 @@ export function emailAccounts(credentials) {
   return { ready: google.filter((credential) => credential.token && hasGmailScope(credential.scopes)), reconnect: google.filter((credential) => credential.token && !hasGmailScope(credential.scopes)) };
 }
 
-async function inboxOf(credential, { query, fetch, gmail }) {
+async function inboxOf(credential, { query, fetch, gmail, cachedOnly = false }) {
   const key = `${credential.accountId}|${query}`;
   const kept = cache.get(key);
   if (kept && kept.expires > Date.now()) return kept.threads;
+  if (cachedOnly) {
+    // What was read last (however long ago), or nothing yet; a fresh read starts behind it for the next ask.
+    if (!inflight.has(key)) inboxOf(credential, { query, fetch, gmail }).catch(() => {});
+    return kept?.threads ?? [];
+  }
   if (inflight.has(key)) return inflight.get(key);
   const promise = gmail.listInbox(credential.token, { query, max: emailLimit, account: credential, fetch })
     .then((threads) => { cache.set(key, { threads, expires: Date.now() + CACHE_MS }); return threads; })
@@ -34,16 +39,17 @@ async function inboxOf(credential, { query, fetch, gmail }) {
 /**
  * What is in the inbox of every account that can read mail, newest first (at most `emailLimit`), as `{ threads, notice }`. `notice` says
  * what keeps some mail from showing (an account to connect again, or Gmail refusing), or is null. A failure never throws: Needs Me still shows the rest.
+ * `cachedOnly`: never waits on Gmail (the sidebar's count): the last read, or nothing yet, while a fresh read starts behind it.
  * Given the person's `snoozes` (email-snoozes.js) and `today`, a snoozed conversation is left out of `threads` and listed in `snoozed` instead.
  */
-export async function readEmail({ credentials, query, fetch, gmail = realGmail, snoozes = {}, today = null, accountIds = null }) {
+export async function readEmail({ credentials, query, fetch, gmail = realGmail, snoozes = {}, today = null, accountIds = null, cachedOnly = false }) {
   // `accountIds`: only these Google accounts (the ones this person uses for email); all of them when it is not given.
   const chosen = (list) => (accountIds ? list.filter((credential) => accountIds.includes(credential.accountId)) : list);
   const accounts = emailAccounts(credentials);
   const ready = chosen(accounts.ready);
   const reconnect = chosen(accounts.reconnect);
   const problems = [];
-  const lists = await Promise.all(ready.map((credential) => inboxOf(credential, { query, fetch, gmail }).catch((error) => { problems.push(`${credential.label}: ${error.message}`); return []; })));
+  const lists = await Promise.all(ready.map((credential) => inboxOf(credential, { query, fetch, gmail, cachedOnly }).catch((error) => { problems.push(`${credential.label}: ${error.message}`); return []; })));
   const found = lists.flat().sort((left, right) => String(right.at).localeCompare(String(left.at)));
   const { awake, asleep } = today ? applySnoozes(found, snoozes, today) : { awake: found, asleep: [] };
   const threads = awake.slice(0, emailLimit);

@@ -588,7 +588,7 @@ export class MemoryStore {
     Object.assign(row, { status, tasks_created: row.tasks_created + (Number(tasks_created) || 0), done_at: status === 'pending' ? null : this.clock(), ...(recap && { recap_at: this.clock() }) });
     return this.getMeetingFollowUp(noteId);
   }
-  async listPmNotes({ includeDeleted = false, onlyDeleted = false, deletedSince = null, clientId, projectId, taskId, q = null, limit = null, offset = 0 } = {}) {
+  async listPmNotes({ includeDeleted = false, onlyDeleted = false, deletedSince = null, clientId, projectId, taskId, q = null, full = false, limit = null, offset = 0 } = {}) {
     this.pmNotes ||= [];
     const wanted = (value, against) => value === undefined || value === null || against === Number(value);
     const needle = q ? String(q).toLowerCase() : null;
@@ -596,12 +596,12 @@ export class MemoryStore {
     const found = (note) => !needle || [note.content, note.path, named(this.clients, note.client_id), named(this.projects, note.project_id)].some((field) => String(field).toLowerCase().includes(needle));
     const rows = this.pmNotes.filter((note) => (onlyDeleted ? note.deleted && (!deletedSince || note.updated_at >= deletedSince) : includeDeleted || !note.deleted)
       && wanted(clientId, note.client_id) && wanted(projectId, note.project_id) && wanted(taskId, note.task_id) && found(note))
-      .map((note) => ({ ...note }))
+      .map((note) => ({ ...note, content: full ? note.content : note.content.slice(0, 2000) }))
       .sort((left, right) => right.updated_at.localeCompare(left.updated_at) || right.id - left.id);
     return limit ? rows.slice(Number(offset) || 0, (Number(offset) || 0) + Number(limit)) : rows;
   }
-  async pmNoteVersions() {
-    return (this.pmNotes || []).filter((note) => !note.deleted).map(({ id, version, path }) => ({ id, version, path }));
+  async pmNoteVersions({ includeDeleted = false } = {}) {
+    return (this.pmNotes || []).filter((note) => includeDeleted || !note.deleted).map(({ id, version, path }) => ({ id, version, path }));
   }
   async pmNotesVersion() {
     const notes = this.pmNotes || [];

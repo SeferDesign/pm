@@ -483,3 +483,24 @@ test('GET /v1/me names whoever the credential belongs to', async () => {
   assert.deepEqual((await anonymous(app).get('/v1/me').set('Authorization', `Bearer ${TEST_API_ACCESS_TOKEN}`)).body, { user: null });
   assert.equal((await anonymous(app).get('/v1/me')).status, 401);
 });
+
+test('a changed or reset password also ends the user\'s connected apps', async () => {
+  const store = new MemoryStore();
+  const user = { id: 90, email: 'grants@example.test', encrypted_password: await bcrypt.hash('old-password', 4), otp_required_for_login: false };
+  store.users.push(user);
+  await store.createOAuthClient({ client_id: 'pmc_1', client_name: 'pm CLI', redirect_uris: ['http://127.0.0.1/callback'] });
+  const connect = async (hash) => {
+    const grant = await store.createOAuthGrant({ user_id: user.id, client_id: 'pmc_1', scope: 'read write' });
+    await store.createOAuthToken({ token_hash: hash, grant_id: grant, kind: 'access', ttlSeconds: 60 });
+  };
+  await connect('a'.repeat(64));
+  await connect('b'.repeat(64));
+  assert.ok(await store.getOAuthAccessToken('a'.repeat(64)));
+  await store.updateUserPassword(user.id, 'new-hash');
+  assert.equal(await store.getOAuthAccessToken('a'.repeat(64)), undefined);
+  await connect('c'.repeat(64));
+  await store.createPasswordReset(user.id, 'digest');
+  assert.equal(await store.consumePasswordReset('digest', 'newer-hash'), true);
+  assert.equal(await store.getOAuthAccessToken('c'.repeat(64)), undefined);
+  assert.equal(await store.getOAuthAccessToken('b'.repeat(64)), undefined);
+});

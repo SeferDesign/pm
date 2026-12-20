@@ -89,6 +89,15 @@ export function createAccountsMemory() {
       }
       return revoked;
     },
+    async revokeUserOAuthGrants(userId) {
+      let revoked = 0;
+      for (const grant of oauthGrants) {
+        if (grant.user_id !== Number(userId) || grant.revoked_at) continue;
+        grant.revoked_at = new Date().toISOString();
+        revoked += 1;
+      }
+      return revoked;
+    },
     async updateUserProfile(id, { first_name, last_name }) {
       const user = users.find((item) => item.id === Number(id));
       if (!user) return undefined;
@@ -105,6 +114,7 @@ export function createAccountsMemory() {
       const user = users.find((item) => item.id === Number(id));
       if (user) Object.assign(user, { encrypted_password: encryptedPassword, reset_password_token: null, reset_password_sent_at: null });
       await this.revokeUserSessions(id, currentSessionId);
+      await this.revokeUserOAuthGrants(id);
     },
     async createPasswordReset(id, tokenDigest) {
       const user = users.find((item) => item.id === Number(id));
@@ -115,6 +125,7 @@ export function createAccountsMemory() {
       if (!user || !user.reset_password_sent_at || Date.now() - new Date(user.reset_password_sent_at).getTime() > 6 * 60 * 60 * 1000) return false;
       Object.assign(user, { encrypted_password: encryptedPassword, reset_password_token: null, reset_password_sent_at: null });
       await this.revokeUserSessions(user.id);
+      await this.revokeUserOAuthGrants(user.id);
       return true;
     },
     async recordUserSignIn() {},

@@ -20,5 +20,8 @@ fi
 aws s3 cp "s3://${BACKUP_BUCKET}/${key}" - --only-show-errors |
 	gunzip |
 	docker exec -i pm-mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot'
-docker restart pm-api >/dev/null
+# The API is blue/green (pm-api-blue or pm-api-green): the live one is in the deploy state, and a host from before that has pm-api.
+api="$(jq -r '.api // ""' /opt/pm/deploy-state.json 2>/dev/null || true)"
+if [[ -z "$api" ]] || ! docker container inspect "$api" >/dev/null 2>&1; then api=pm-api; fi
+docker restart "$api" >/dev/null
 echo "Restored s3://${BACKUP_BUCKET}/${key}"

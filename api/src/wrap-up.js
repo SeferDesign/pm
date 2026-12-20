@@ -120,7 +120,7 @@ export function withUpdate(content, line) {
 export async function addClientUpdate(store, { client, text, day }) {
   const line = updateLine(day, text);
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const notes = await store.listPmNotes({ clientId: client.id });
+    const notes = await store.listPmNotes({ clientId: client.id, full: true });
     const existing = notes.find((note) => !note.project_id && !note.task_id && note.path.split('/').pop().toLowerCase() === `${clientUpdatesTitle.toLowerCase()}.md`);
     if (existing) {
       const content = withUpdate(existing.content, line);
