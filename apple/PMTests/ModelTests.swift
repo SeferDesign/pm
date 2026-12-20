@@ -17,6 +17,26 @@ struct ModelTests {
         #expect(loose.parentId == nil && loose.parentTitle == nil)
     }
 
+    @Test func aBackgroundRunSaysWhereItIsAndWhatItDid() throws {
+        let detail = try decoder.decode(TaskDetail.self, from: Data(##"""
+        {"id":1,"title":"Audit","source":"clickup","state":"open","focus":false,"kind":"task",
+         "background_runs":[{"id":9,"action":"research","status":"running","message":null,"reply":false,
+                             "steps":[{"at":"2026-12-20T10:00:10.000Z","text":"Searching the web: x"},{"at":"2026-12-20T10:00:40.000Z","text":"Reading example.com"}],
+                             "created_at":"2026-12-20T10:00:00.000Z","started_at":"2026-12-20T10:00:05.000Z","finished_at":null},
+                            {"id":8,"action":"design","status":"failed","message":"Claude took longer than forty minutes","created_at":"2026-12-19T10:00:00.000Z","started_at":"2026-12-19T10:00:05.000Z","finished_at":"2026-12-19T10:40:05.000Z"}]}
+        """##.utf8))
+        let running = detail.backgroundRuns[0], failed = detail.backgroundRuns[1]
+        #expect(running.isOpen && running.statusText == "Running" && running.nowText == "Reading example.com" && running.kindText == "Research")
+        let now = ISO8601DateFormatter.moment("2026-12-20T10:03:25.000Z")!
+        #expect(running.duration(now: now) == "3m 20s")
+        #expect(!failed.isOpen && failed.kindText == "Design" && failed.nowText == "Claude took longer than forty minutes" && failed.duration() == "40m 00s")
+        let queued = BackgroundRun(id: 1, action: "research", status: "queued", createdAt: "2026-12-20T10:00:00.000Z")
+        #expect(queued.duration(now: now) == nil && queued.nowText.hasPrefix("pm agent has not picked it up"))
+        // A task from an older API has none.
+        let older = try decoder.decode(TaskDetail.self, from: Data(#"{"id":2,"title":"Old","source":"github","state":"open","focus":false}"#.utf8))
+        #expect(older.backgroundRuns.isEmpty)
+    }
+
     @Test func aMessagesReplyComesBackWithTheLaunchAndOtherOutputIsLeftAlone() throws {
         let replied = try decoder.decode(LaunchState.self, from: Data(##"{"status":"done","message":"The agent replied","result_url":"https://app.t3.codes/threads/e/t","output":{"status":"completed","reply":"All **done**","error":null}}"##.utf8))
         #expect(replied.output?.status == "completed" && replied.output?.reply == "All **done**" && replied.output?.error == nil)

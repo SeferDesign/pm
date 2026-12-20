@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergedText, outcomeTone, runWho, shortAgo, taskWorkLeft, threadStatus, workLeftOf } from '../lib/agent-runs.js';
+import { backgroundRunOpen, backgroundRunStatus, mergedText, outcomeTone, runDuration, runNow, runWho, shortAgo, taskWorkLeft, threadStatus, workLeftOf } from '../lib/agent-runs.js';
 
 test('the merged share counts only the runs that were followed to an end', () => {
   assert.equal(mergedText({ runs: 5, merged: 3, unknown: 1, starting: 0 }), '3 of 4 (75%)');
@@ -50,4 +50,23 @@ test('work a thread left behind says what is not saved, in the words of what it 
   assert.equal(workLeftOf(), null);
   assert.equal(taskWorkLeft({ thread_dirty: null, thread_unpushed: null }), null);
   assert.equal(taskWorkLeft({ thread_dirty: 2, thread_unpushed: null }).short, '2 uncommitted');
+});
+
+test('a background run says where it is, how long it has gone on and what it is doing (SDC-286)', () => {
+  const at = (seconds) => new Date(Date.parse('2026-12-20T10:00:00Z') + seconds * 1000).toISOString();
+  const queued = { status: 'queued', created_at: at(0), started_at: null, finished_at: null, steps: [] };
+  const running = { status: 'running', created_at: at(0), started_at: at(5), finished_at: null, steps: [{ text: 'Searching the web: x' }, { text: 'Reading example.com' }] };
+  const done = { status: 'done', created_at: at(0), started_at: at(5), finished_at: at(3725), message: 'Posted the research', steps: [] };
+  assert.deepEqual([queued, running, done].map(backgroundRunOpen), [true, true, false]);
+  assert.deepEqual(backgroundRunStatus(queued), { text: 'Waiting for pm agent', variant: 'outline' });
+  assert.equal(backgroundRunStatus({ status: 'strange' }).text, 'strange');
+  assert.equal(runDuration(queued, Date.parse(at(90))), '');
+  assert.equal(runDuration(running, Date.parse(at(50))), '45s');
+  assert.equal(runDuration(running, Date.parse(at(205))), '3m 20s');
+  assert.equal(runDuration(done), '1h 2m');
+  assert.equal(runNow(running), 'Reading example.com');
+  assert.equal(runNow({ ...running, steps: [] }), 'Starting…');
+  assert.match(runNow(queued), /has not picked it up/);
+  assert.equal(runNow({ status: 'failed', message: 'Claude took longer than twenty minutes', steps: [] }), 'Claude took longer than twenty minutes');
+  assert.match(runNow({ status: 'expired', steps: [] }), /did not pick it up/);
 });

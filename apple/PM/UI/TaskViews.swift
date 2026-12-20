@@ -476,7 +476,7 @@ struct TaskDetailBody: View {
 
             // Its pull requests first, then its agents.
             if !detail.pulls.isEmpty { TaskPullRequestsSection(task: task, pulls: detail.pulls, pictures: pictures) }
-            if !(task.isDone && detail.threadStates.isEmpty) { TaskThreadsSection(task: task, threads: detail.threadStates, pictures: pictures) }
+            if !(task.isDone && detail.threadStates.isEmpty && detail.backgroundRuns.isEmpty) { TaskThreadsSection(task: task, threads: detail.threadStates, runs: detail.backgroundRuns, pictures: pictures) }
             TaskPicturesNote(loader: pictures)
 
             if !detail.emails.isEmpty { TaskEmailsSection(emails: detail.emails) }

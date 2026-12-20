@@ -90,7 +90,7 @@ pub fn start_research(prompt: &str) -> Result<Waiting> {
 
 /// What Claude Code is run with for a research: web search and reading pages only, and none of the user's own settings or MCP servers.
 pub fn research_args() -> Vec<String> {
-    ["-p", "--output-format", "json", "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "",
+    ["-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "",
         "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch"].iter().map(|arg| arg.to_string()).collect()
 }
 
@@ -107,7 +107,7 @@ pub fn mcp_prefix(server: &str) -> String {
 pub fn design_args(servers: &[String]) -> Vec<String> {
     let mut allowed = vec!["WebSearch".to_string(), "WebFetch".to_string()];
     allowed.extend(servers.iter().map(|server| mcp_prefix(server)));
-    ["-p", "--output-format", "json", "--no-session-persistence", "--disable-slash-commands", "--setting-sources", "user", "--tools", "WebSearch,WebFetch", "--allowedTools"]
+    ["-p", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--disable-slash-commands", "--setting-sources", "user", "--tools", "WebSearch,WebFetch", "--allowedTools"]
         .iter().map(|arg| arg.to_string()).chain(std::iter::once(allowed.join(","))).collect()
 }
 
@@ -127,7 +127,52 @@ pub fn start_design(prompt: &str, servers: &[String]) -> Result<Waiting> {
 /// The most design work may take: it reads a canvas and builds in it, which is slower than reading pages.
 const DESIGN_LIMIT: std::time::Duration = std::time::Duration::from_secs(40 * 60);
 
+/// The longest a line of progress is kept.
+const STEP_CHARS: usize = 140;
+
+fn clip(text: &str) -> String {
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.chars().count() <= STEP_CHARS { text } else { format!("{}…", text.chars().take(STEP_CHARS - 1).collect::<String>().trim_end()) }
+}
+
+/// What a tool call says, for the line of progress: "Searching the web: pricing of X", "Reading example.com/page", "doop: create frame".
+pub fn describe_tool(name: &str, input: &Value) -> String {
+    let field = |key: &str| input.get(key).and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty());
+    match name {
+        "WebSearch" => field("query").map_or("Searching the web".to_string(), |query| format!("Searching the web: {query}")),
+        "WebFetch" => field("url").map_or("Reading a page".to_string(), |url| format!("Reading {}", url.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/'))),
+        _ => match name.strip_prefix("mcp__").and_then(|rest| rest.split_once("__")) {
+            // `mcp__claude_ai_Figma__get_design_context`: the tool of the server, as words.
+            Some((server, tool)) => format!("{}: {}", server.replace('_', " "), tool.replace('_', " ")),
+            None => name.to_string(),
+        },
+    }
+}
+
+/// The lines of progress one line of `claude -p --output-format stream-json` adds: a tool the AI called (the rest, what it says and
+/// what the tools answered, is not progress; its answer comes at the end).
+pub fn step_lines(event: &Value) -> Vec<String> {
+    if event.get("type").and_then(Value::as_str) != Some("assistant") {
+        return Vec::new();
+    }
+    event["message"]["content"].as_array().map(|blocks| blocks.iter()
+        .filter(|block| block.get("type").and_then(Value::as_str) == Some("tool_use"))
+        .map(|block| clip(&describe_tool(block.get("name").and_then(Value::as_str).unwrap_or("a tool"), &block["input"])))
+        .collect()).unwrap_or_default()
+}
+
+/// How a run of Claude Code ended, from what it wrote: its last `result` line (the envelope `--output-format json` writes whole), else
+/// whatever else came out, and when it failed with nothing, what it said on stderr.
+pub fn stream_outcome(result: Option<&str>, other: &str, success: bool, stderr: &str) -> Result<Reply> {
+    match result.map(str::trim).filter(|line| !line.is_empty()).or(Some(other.trim()).filter(|text| !text.is_empty())) {
+        Some(envelope) => research_reply(envelope),
+        None if !success => Err(coded("launch_failed", format!("claude failed: {}", first_line(stderr).unwrap_or("no output")))),
+        None => research_reply(""),
+    }
+}
+
 /// Runs `claude` with `args`, the prompt on its stdin, from a neutral folder, and gives up on it after `limit` (`limit_text` in the error).
+/// What it does as it goes (each tool it calls) is in `steps` of what comes back, for the one waiting on it to show.
 fn spawn_claude(prompt: &str, args: &[String], limit: std::time::Duration, limit_text: &'static str) -> Result<Waiting> {
     let claude = which("claude").ok_or_else(|| coded("launch_failed", "the claude command is not on PATH. Install Claude Code and sign in with `claude`"))?;
     let mut child = Command::new(&claude)
@@ -136,19 +181,14 @@ fn spawn_claude(prompt: &str, args: &[String], limit: std::time::Duration, limit
         .spawn().map_err(|error| coded("launch_failed", format!("could not run claude: {error}")))?;
     child.stdin.take().context("no stdin")?.write_all(prompt.as_bytes())?;
     let pid = child.id();
+    let steps: Steps = Steps::default();
+    let followed = steps.clone();
     let (sender, reply) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let (done, ended) = std::sync::mpsc::channel();
-        std::thread::spawn(move || { let _ = done.send(child.wait_with_output()); });
+        std::thread::spawn(move || { let _ = done.send(follow_claude(child, &followed)); });
         let result = match ended.recv_timeout(limit) {
-            Ok(Ok(output)) => {
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                if !output.status.success() && stdout.trim().is_empty() {
-                    Err(coded("launch_failed", format!("claude failed: {}", first_line(&String::from_utf8_lossy(&output.stderr)).unwrap_or("no output"))))
-                } else {
-                    research_reply(&stdout)
-                }
-            }
+            Ok(Ok(outcome)) => outcome,
             Ok(Err(error)) => Err(error.into()),
             Err(_) => {
                 let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
@@ -157,7 +197,26 @@ fn spawn_claude(prompt: &str, args: &[String], limit: std::time::Duration, limit
         };
         let _ = sender.send(result);
     });
-    Ok(Waiting { pid, reply })
+    Ok(Waiting { pid, reply, steps: Some(steps) })
+}
+
+/// Reads a run of Claude Code to its end, a line at a time, adding what it does to `steps` as it goes.
+fn follow_claude(mut child: std::process::Child, steps: &Steps) -> std::io::Result<Result<Reply>> {
+    use std::io::{BufRead, BufReader, Read};
+    let stderr = child.stderr.take().map(|mut pipe| std::thread::spawn(move || { let mut text = String::new(); let _ = pipe.read_to_string(&mut text); text }));
+    let (mut result, mut other) = (None, String::new());
+    if let Some(stdout) = child.stdout.take() {
+        for line in BufReader::new(stdout).lines().map_while(std::result::Result::ok) {
+            match serde_json::from_str::<Value>(&line) {
+                Ok(event) if event.get("type").and_then(Value::as_str) == Some("result") => result = Some(line),
+                Ok(event) => steps.lock().unwrap_or_else(|error| error.into_inner()).extend(step_lines(&event)),
+                Err(_) => other.push_str(&line),
+            }
+        }
+    }
+    let status = child.wait()?;
+    let stderr = stderr.and_then(|reader| reader.join().ok()).unwrap_or_default();
+    Ok(stream_outcome(result.as_deref(), &other, status.success(), &stderr))
 }
 
 /// Puts text on the clipboard (macOS `pbcopy`).

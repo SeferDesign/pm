@@ -217,6 +217,27 @@ test('stale tasks are found in the database too: old, not starred, planned, star
   assert.deepEqual((await asked('stale=30')).map((task) => task.external_id), ['OLDER']);
 });
 
+test('a research run keeps what it has done in the database too, and a task lists the open ones and the latest that ended (SDC-286)', { skip }, async (t) => {
+  const { app, store } = await seeded(await mysqlStore(t));
+  const runs = async () => (await inject(app, { url: '/v1/tasks/1', headers: auth })).json().background_runs;
+  const run = await store.createLaunch({ taskId: 1, projectId: 1, action: 'research', title: 'Move DNS', options: { prompt: 'secret prompt', reply_to: '9' } });
+  await store.claimLaunch();
+  await store.addLaunchProgress(run.id, ['Searching the web: dns']);
+  await store.addLaunchProgress(run.id, ['Reading example.com']);
+  const [open] = await runs();
+  assert.deepEqual([open.status, open.reply, open.steps.map((step) => step.text)], ['running', true, ['Searching the web: dns', 'Reading example.com']]);
+  assert.ok(open.started_at && open.created_at && !open.finished_at);
+  assert.equal(JSON.stringify(open).includes('secret prompt'), false);
+  await store.finishLaunch(run.id, { ok: false, message: 'Claude took longer than twenty minutes' });
+  await store.addLaunchProgress(run.id, ['Late']);
+  const [ended] = await runs();
+  assert.deepEqual([ended.status, ended.message, ended.steps.length, Boolean(ended.finished_at)], ['failed', 'Claude took longer than twenty minutes', 2, true]);
+  // A coding agent's launch is not one of them, and an old finished run is not listed.
+  assert.equal((await runs()).length, 1);
+  await store.pool.query('UPDATE launches SET finished_at = UTC_TIMESTAMP() - INTERVAL 9 DAY WHERE id = ?', [run.id]);
+  assert.equal((await runs()).length, 0);
+});
+
 test('every contract file belongs to an endpoint above', { skip }, async () => {
   if (update) return;
   // client-level.json is kept by hand (api/src/client-level.js, checked by client-level.test.js), not made from an endpoint.

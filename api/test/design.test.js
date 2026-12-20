@@ -89,3 +89,35 @@ test('the design prompt lists the tools and keeps the owner notes fenced, and it
   assert.match(comment, /^The AI finished the design work on this task\. Here is what it made:/);
   assert.equal(isAiComment(comment), true);
 });
+
+test('a research or design run shows on its task while it runs, with what it has done so far (SDC-286)', async () => {
+  const { call } = await setup();
+  await call('PATCH', '/settings', { design_tools: [{ kind: 'doop' }] });
+  assert.deepEqual((await call('GET', '/tasks/1')).json().background_runs, []);
+  const id = (await call('POST', '/launches', { task_id: 1, action: 'design' })).json().launch.id;
+  // Queued: the page can say pm agent has not started it.
+  let [run] = (await call('GET', '/tasks/1')).json().background_runs;
+  assert.deepEqual({ id: run.id, action: run.action, status: run.status, steps: run.steps, reply: run.reply }, { id, action: 'design', status: 'queued', steps: [], reply: false });
+  // Not running yet: progress is not taken.
+  assert.equal((await call('POST', `/launches/${id}/progress`, { steps: ['Early'] })).json().steps, 0);
+  await call('POST', '/launches/claim', {});
+  assert.equal((await call('POST', `/launches/${id}/progress`, { steps: ['Searching the web: logos', '  ', 7, 'doop: create frame'] })).json().steps, 2);
+  await call('POST', `/launches/${id}/progress`, { steps: ['x'.repeat(500)] });
+  [run] = (await call('GET', '/tasks/1')).json().background_runs;
+  assert.equal(run.status, 'running');
+  assert.deepEqual((await call('GET', '/tasks/1/background-runs')).json()[0].steps, run.steps);
+  assert.deepEqual(run.steps.map((step) => step.text.slice(0, 20)), ['Searching the web: l', 'doop: create frame', 'x'.repeat(20)]);
+  assert.equal(run.steps[2].text.length, 200);
+  assert.equal(JSON.stringify(run).includes('prompt'), false);
+  // Forty lines are kept, the latest.
+  await call('POST', `/launches/${id}/progress`, { steps: Array.from({ length: 45 }, (_, index) => `step ${index}`) });
+  assert.equal((await call('GET', '/tasks/1')).json().background_runs[0].steps.length, 40);
+  // Ended: what it did stays with it.
+  await call('POST', `/launches/${id}/finish`, { ok: true, output: { reply: 'Made a frame.' } });
+  [run] = (await call('GET', '/tasks/1')).json().background_runs;
+  assert.equal(run.status, 'done');
+  assert.equal(run.steps.length, 40);
+  assert.equal((await call('POST', `/launches/${id}/progress`, { steps: ['Late'] })).json().steps, 40);
+  assert.equal((await call('POST', `/launches/${id}/progress`, { steps: [] })).statusCode, 400);
+  assert.equal((await call('POST', '/launches/999/progress', { steps: ['a'] })).statusCode, 404);
+});

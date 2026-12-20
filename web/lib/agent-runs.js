@@ -84,3 +84,43 @@ export function workLeftOf({ dirty, unpushed } = {}) {
 
 /** The same for a task as a list sends it. */
 export const taskWorkLeft = (task) => workLeftOf({ dirty: task.thread_dirty, unpushed: task.thread_unpushed });
+
+/** The AI's research and design runs, which pm agent runs on the Mac in the background and a task's Agents section lists (SDC-286). */
+export const backgroundKinds = { research: { label: 'Research' }, design: { label: 'Design' } };
+
+export const backgroundStatuses = {
+  queued: { text: 'Waiting for pm agent', variant: 'outline' },
+  running: { text: 'Running', variant: 'info' },
+  done: { text: 'Done', variant: 'success' },
+  failed: { text: 'Failed', variant: 'danger' },
+  expired: { text: 'Not started', variant: 'warning' }
+};
+
+/** Whether the run is still going (queued, or running): its page keeps looking for what it has done. */
+export const backgroundRunOpen = (run) => run.status === 'queued' || run.status === 'running';
+
+export function backgroundRunStatus(run) {
+  return backgroundStatuses[run.status] || { text: run.status || 'Unknown', variant: 'outline' };
+}
+
+/** "45s", "3m 20s", "1h 5m": how long a run has gone on, or took. Empty before it has started. */
+export function runDuration(run, now = Date.now()) {
+  const started = Date.parse(run.started_at || (run.status === 'queued' ? '' : run.created_at));
+  if (!Number.isFinite(started)) return '';
+  const ended = run.finished_at ? Date.parse(run.finished_at) : now;
+  const seconds = Math.max(0, Math.round((ended - started) / 1000));
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, '0')}s`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+/** What the run says it is doing now (its latest step), or why it ended. */
+export function runNow(run) {
+  const last = run.steps?.at(-1)?.text;
+  if (run.status === 'queued') return 'pm agent has not picked it up yet. Is it running on your Mac?';
+  if (run.status === 'expired') return 'pm agent did not pick it up within ten minutes, so it was dropped.';
+  if (run.status === 'failed') return run.message || last || 'It failed.';
+  if (run.status === 'done') return run.message || 'Done.';
+  return last || 'Starting…';
+}
