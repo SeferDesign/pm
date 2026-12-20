@@ -70,6 +70,17 @@ test('the account tables and queries work on MySQL', { skip: !serverUrl && 'TEST
   assert.equal((await store.getOAuthGrantsByUser(user.id))[0].client_name, 'pm CLI');
   assert.equal(await store.revokeOAuthGrant(user.id, grantId), true);
   assert.equal(await store.getOAuthAccessToken('a'.repeat(64)), undefined);
+
+  // A new password ends every connected app, as it ends every other browser session
+  const second = await store.createOAuthGrant({ user_id: user.id, client_id: 'pmc_1', scope: 'read write' });
+  await store.createOAuthToken({ token_hash: 'b'.repeat(64), grant_id: second, kind: 'access', ttlSeconds: 60 });
+  await store.createPasswordReset(user.id, 'digest-2');
+  assert.equal(await store.consumePasswordReset('digest-2', 'hash'), true);
+  assert.equal(await store.getOAuthAccessToken('b'.repeat(64)), undefined);
+  const third = await store.createOAuthGrant({ user_id: user.id, client_id: 'pmc_1', scope: 'read' });
+  await store.createOAuthToken({ token_hash: 'c'.repeat(64), grant_id: third, kind: 'access', ttlSeconds: 60 });
+  await store.updateUserPassword(user.id, 'hash-2');
+  assert.equal(await store.getOAuthAccessToken('c'.repeat(64)), undefined);
 });
 
 test('the database URL can allow public key retrieval, which a fresh MySQL needs on a private network', () => {

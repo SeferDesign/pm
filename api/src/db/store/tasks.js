@@ -41,6 +41,23 @@ const notCompared = new Set(['seen_at', 'vanished', 'completed_at']);
 // Tasks: part of the flat MySqlStore API (see ../store.js).
 export const tasksMethods = {
   /**
+   * `taskSelect` for a list: without each task's description (MEDIUMTEXT) and the standing instructions, which a list never shows (see
+   * presentListedTask) and which would otherwise be read, sorted and thrown away for up to 2000 rows. The columns are asked of the
+   * database once (they are fixed by the time the first list is read, after the migrations), so a new column needs no change here.
+   */
+  async taskListSelect() {
+    this.taskListSelectSql ||= this.query("SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tasks' ORDER BY ORDINAL_POSITION").then((columns) => {
+      const kept = columns.map((column) => column.name).filter((name) => name !== 'body');
+      const sql = taskSelect.replace('SELECT t.*,', `SELECT ${kept.map((name) => `t.\`${name}\``).join(', ')},`)
+        .replace('  c.instructions AS client_instructions, p.instructions AS project_instructions,\n', '');
+      // If taskSelect is ever reshaped so this no longer matches, fail loudly rather than quietly go back to reading every description.
+      if (sql === taskSelect || !kept.length) throw new Error('taskListSelect could not be made from taskSelect');
+      return sql;
+    }).catch((error) => { this.taskListSelectSql = null; throw error; });
+    return this.taskListSelectSql;
+  },
+
+  /**
    * Tasks, filtered. `scheduled` keeps open tasks that have a planned or due date; `finishedSince` (an ISO time) keeps
    * tasks that finished then or later. `state` is open, active, done (finished either way), completed, not_planned (closed
    * without doing it) or all. A pull request that names an open task is shown with that task instead of on its
@@ -103,7 +120,7 @@ export const tasksMethods = {
     }
     values.push(Math.min(Number(limit) || 500, 2000));
     const finished = ['done', 'completed', 'not_planned'].includes(state);
-    const rows = await this.query(`${taskSelect} WHERE ${where.join(' AND ')} ${sort ? sortSql(sort, taskActivitySql) : finished ? finishedOrder : stale ? `ORDER BY ${taskActivitySql}, t.id` : taskOrder} LIMIT ?`, values);
+    const rows = await this.query(`${await this.taskListSelect()} WHERE ${where.join(' AND ')} ${sort ? sortSql(sort, taskActivitySql) : finished ? finishedOrder : stale ? `ORDER BY ${taskActivitySql}, t.id` : taskOrder} LIMIT ?`, values);
     return rows.map(presentListedTask).map((task) => (stale ? { ...task, idle_days: idleDays(task) } : task));
   },
 
@@ -125,7 +142,7 @@ export const tasksMethods = {
   /** These tasks, as listTasks shows them, in the order of `ids`. */
   async tasksByIds(ids) {
     if (!ids.length) return [];
-    const rows = (await this.query(`${taskSelect} WHERE t.id IN (?)`, [ids])).map(presentListedTask);
+    const rows = (await this.query(`${await this.taskListSelect()} WHERE t.id IN (?)`, [ids])).map(presentListedTask);
     return ids.map((id) => rows.find((task) => task.id === id)).filter(Boolean);
   },
 
@@ -136,7 +153,7 @@ export const tasksMethods = {
 
   /** A task's subtasks (open and done), in the usual order. */
   async listSubtasks(task) {
-    return (await this.query(`${taskSelect} WHERE t.parent_key = ? ${taskOrder}`, [task.external_key])).map(presentListedTask);
+    return (await this.query(`${await this.taskListSelect()} WHERE t.parent_key = ? ${taskOrder}`, [task.external_key])).map(presentListedTask);
   },
 
   async getTaskByExternalId(source, externalId) {

@@ -475,13 +475,15 @@ export class PmStack extends Stack {
 
     // Route 53 health checks publish their metrics only in us-east-1, and only make sense with real DNS.
     if (props.hostedZoneId && this.region === 'us-east-1') {
-      for (const [checkId, domainName, resourcePath, label] of [
-        ['AppHealthCheck', props.appDomainName, '/healthz', 'web app'],
-        ['ApiHealthCheck', props.apiDomainName, '/v1/health', 'API'],
-      ]) {
+      // The API answers 200 even when its database is down (so a deploy is not held up by a blip) and says so in the body, so its check reads the body.
+      for (const [checkId, domainName, resourcePath, label, searchString] of [
+        ['AppHealthCheck', props.appDomainName, '/healthz', 'web app', undefined],
+        ['ApiHealthCheck', props.apiDomainName, '/v1/health', 'API', '"database":"ok"'],
+      ] as const) {
         const check = new route53.CfnHealthCheck(this, checkId, {
           healthCheckConfig: {
-            type: 'HTTPS',
+            type: searchString ? 'HTTPS_STR_MATCH' : 'HTTPS',
+            searchString,
             fullyQualifiedDomainName: domainName,
             port: 443,
             resourcePath,

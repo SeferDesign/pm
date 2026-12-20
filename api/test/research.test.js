@@ -159,7 +159,7 @@ test('every comment the AI posts says how to reply, and a reply says it is one',
   assert.equal(isAiComment(researchComment('Findings')), true);
   assert.equal(isAiComment('Thanks, that helps'), false);
   const prompt = researchReplyPrompt({ title: 'Research CRMs', body: '' }, { comments: [{ author: 'rob', body: 'Any good?' }, { author: 'rob', body: researchComment('Try Twenty') }], question: 'What about Odoo?' });
-  assert.match(prompt, /## The conversation so far[\s\S]*### rob\n\nAny good\?[\s\S]*### You \(the AI\)\n\nThe AI finished[\s\S]*## The message to answer now\n\nWhat about Odoo\?/);
+  assert.match(prompt, /## The conversation so far[\s\S]*### rob\n\n```text\nAny good\?[\s\S]*### You \(the AI\)\n\n```text\nThe AI finished[\s\S]*## The message to answer now\n\nWhat about Odoo\?/);
 });
 
 test('commenting /ai from pm posts the comment and queues the AI with the conversation, once; the reply is posted as a reply', async () => {
@@ -173,7 +173,7 @@ test('commenting /ai from pm posts the comment and queues the AI with the conver
   const [launch] = store.launches;
   assert.equal(launch.action, 'research');
   assert.equal(launch.options.reply_to, '3');
-  assert.match(launch.options.prompt, /### You \(the AI\)\n\n@rob[\s\S]*Try Twenty CRM\.[\s\S]*## The message to answer now\n\nWhat about Odoo\?/);
+  assert.match(launch.options.prompt, /### You \(the AI\)\n\n```text\n@rob[\s\S]*Try Twenty CRM\.[\s\S]*## The message to answer now\n\nWhat about Odoo\?/);
   // The comment being answered is the message, not part of what came before.
   assert.equal((launch.options.prompt.match(/What about Odoo\?/g) || []).length, 1);
   // A plain comment starts nothing.

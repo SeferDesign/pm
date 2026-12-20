@@ -53,7 +53,7 @@ export function batchPatch(body) {
     case 'due': return { due_date: day(body.due_date, 'due_date') };
     case 'focus': return { focus: body.focus === undefined ? true : Boolean(body.focus) };
     case 'priority': return { priority: body.priority === undefined ? fail(400, `priority is required: ${priorityLevels.join(', ')}`) : body.priority };
-    case 'waiting': return { status: 'waiting', ...(body.waiting_on !== undefined && { waiting_on: body.waiting_on }), ...(body.follow_up_on !== undefined && { follow_up_on: body.follow_up_on }) };
+    case 'waiting': return { status: 'waiting', ...(body.waiting_on !== undefined && { waiting_on: holdNote(body.waiting_on) }), ...(body.follow_up_on !== undefined && { follow_up_on: followUp(body.follow_up_on) }) };
     case 'move': return { project: body.project ?? body.project_id ?? fail(400, 'project is required: the project to move the tasks to') };
     case 'done': return { status: 'done' };
     case 'status': return { status: taskStatuses.includes(body.status) ? body.status : fail(400, `status must be one of ${taskStatuses.join(', ')}`) };
@@ -306,6 +306,9 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
       if (!taskStatuses.includes(body.status)) fail(400, `status must be one of ${taskStatuses.join(', ')}`);
       // GitHub, ClickUp, Linear and Jira: changed at the source.
       const write = writers[task.source] || fail(409, `pm only reads ${providerLabels[task.source] || task.source} tasks: it can't start, finish or change them`);
+      // Check what pm keeps before writing at the source, so a bad value cannot leave the ticket moved and pm unchanged.
+      const waitingOn = body.status === 'waiting' ? holdNote(body.waiting_on, task.hold_note) : null;
+      const followUpOn = body.status === 'waiting' ? followUp(body.follow_up_on, task.follow_up_on) : null;
       const result = await atSource((token, credential) => write(task, body.status, { token, credential, fetch }));
       if (holdKinds.includes(body.status)) {
         // In review or waiting: the source's own status where it has one, else only pm's mark. The mark remembers the status it was made with.
@@ -313,7 +316,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
         const again = holdOf(task) === body.status && task.hold_since;
         await store.updateTask(task.id, {
           ...kept, snoozed: false, snoozed_until: null, hold: body.status, hold_status: result.pmOnly ? task.status : kept.status, hold_since: again ? task.hold_since : new Date().toISOString(),
-          hold_note: body.status === 'waiting' ? holdNote(body.waiting_on, task.hold_note) : null, follow_up_on: body.status === 'waiting' ? followUp(body.follow_up_on, task.follow_up_on) : null
+          hold_note: waitingOn, follow_up_on: followUpOn
         });
       } else {
         // Anything else (start, done, reopen, drop) ends the mark.

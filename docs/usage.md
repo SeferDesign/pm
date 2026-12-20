@@ -14,7 +14,7 @@ each model and branch.
 
 | | Source | What it gives |
 | --- | --- | --- |
-| **Claude Code** (also what T3 Code runs for Claude threads) | `~/.claude/projects/**/*.jsonl`, the last 35 days | Each assistant message's tokens (input, output, cache read, cache creation, the hour-long cache writes apart), model, time and git branch. A message is counted once however many times it was logged. |
+| **Claude Code** (also what T3 Code runs for Claude threads) | `~/.claude/projects/**/*.jsonl`, the last 28 days (two inside Claude Code's own 30-day log cleanup, so a day it has partly deleted is never sent over the full one pm holds) | Each assistant message's tokens (input, output, cache read, cache creation, the hour-long cache writes apart), model, time and git branch. A message is counted once however many times it was logged. |
 | **Prices** | T3 Code's rate file, `~/.t3/userdata/usage-model-rates.json` (LiteLLM's price table; `PM_USAGE_RATES` names another) | Dollars per token for each model, including cache reads and writes. |
 | **Claude's limits** | T3 Code's provider logs, `~/.t3/userdata/logs/provider/events.*.log` | The `rate_limit_event`s the Claude SDK reports: the five-hour and seven-day windows, how much of each is used and when it resets. Only the newest is kept, with its age. |
 

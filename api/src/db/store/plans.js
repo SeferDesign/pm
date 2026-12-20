@@ -1,4 +1,4 @@
-import { json, reposOf, sqlTime, isoTime, threadIdOf, externalKey, clientColorSql, presentListedTask, presentPlan, pick, taskSelect } from './shared.js';
+import { json, reposOf, sqlTime, isoTime, threadIdOf, externalKey, clientColorSql, presentListedTask, presentPlan, pick } from './shared.js';
 
 // Plans: part of the flat MySqlStore API (see ../store.js).
 export const plansMethods = {
@@ -39,9 +39,9 @@ export const plansMethods = {
     return result.affectedRows > 0;
   },
 
-  /** Open tasks with what pull request matching needs. */
+  /** Open tasks with what pull request matching needs: only a pull request's description is read (for the tasks it names). */
   async linkableTasks() {
-    return this.query("SELECT id, client_id, source, kind, external_id, external_key, title, body, state, closes_key FROM tasks WHERE state <> 'done'");
+    return this.query("SELECT id, client_id, source, kind, external_id, external_key, title, IF(kind = 'pr', body, NULL) AS body, state, closes_key FROM tasks WHERE state <> 'done'");
   },
 
   /** Records which task each pull request names ({ pullRequestId: externalKey | null }), changing only what differs. */
@@ -138,7 +138,7 @@ export const plansMethods = {
 
   /** Open pull requests that name this task. */
   async listLinkedPullRequests(task) {
-    return (await this.query(`${taskSelect} WHERE t.closes_key = ? AND t.state <> 'done' ORDER BY t.id DESC`, [task.external_key])).map(presentListedTask);
+    return (await this.query(`${await this.taskListSelect()} WHERE t.closes_key = ? AND t.state <> 'done' ORDER BY t.id DESC`, [task.external_key])).map(presentListedTask);
   },
 
   /** The newest events first; `since` (an ISO time) keeps only later ones. */

@@ -365,6 +365,16 @@ test('in review and waiting go to the source\'s own status where there is one', 
   assert.equal(linearStateFor(states.slice(0, 1), 'in_review'), null);
 });
 
+test('a bad waiting day is refused before anything is written at the source', async () => {
+  const { calls, app } = await setup('github', { external_id: 'acme/app#7', kind: 'issue', title: 'Bug' }, { githubToken: 'gh' });
+  const server = app(async () => ok({}));
+  const refused = await inject(server, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { status: 'waiting', follow_up_on: 'next week' } });
+  assert.equal(refused.statusCode, 400);
+  const batch = await inject(server, { method: 'POST', url: '/v1/tasks/batch', headers: auth, payload: { ids: [1], action: 'waiting', follow_up_on: 'next week' } });
+  assert.equal(batch.statusCode, 400);
+  assert.deepEqual(calls, []);
+});
+
 test('GitHub has no statuses, so waiting is pm\'s mark only, with who and the follow-up day; starting the task clears it', async () => {
   const { store, calls, app } = await setup('github', { external_id: 'acme/app#7', kind: 'issue', title: 'Bug', status: 'open' }, { githubToken: 'gh' });
   const server = app(async (url) => ok(url.endsWith('/user') ? { id: 1, login: 'rob' } : {}));

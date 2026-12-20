@@ -75,7 +75,6 @@ if [[ -z "$(jq -r '.CDN_AWS_ACCESS_KEY_ID // ""' <<<"$secrets")" ]]; then
 fi
 
 completed="$(jq -c \
-	--arg token "$(openssl rand -hex 32)" \
 	--arg otp "$(openssl rand -hex 32)" \
 	--arg tokens "$(openssl rand -hex 32)" \
 	--arg mysql "$(openssl rand -hex 24)" \
@@ -84,8 +83,7 @@ completed="$(jq -c \
 	--arg smtp_password "$smtp_password" \
 	--arg cdn_key_id "$cdn_key_id" \
 	--arg cdn_key_secret "$cdn_key_secret" '
-	.API_ACCESS_TOKEN //= $token
-	| .OTP_SECRET_ENCRYPTION_KEY //= $otp
+	.OTP_SECRET_ENCRYPTION_KEY //= $otp
 	| .MYSQL_PASSWORD //= $mysql
 	| .MYSQL_ROOT_PASSWORD //= $root
 	| .TOKEN_ENCRYPTION_KEY //= $tokens
@@ -131,7 +129,6 @@ jq -r \
 		WAIT_FOR: "pm-mysql:3306",
 		WAIT_FOR_TIMEOUT: "180",
 		DATABASE_URL: "mysql://pm:\(.MYSQL_PASSWORD | @uri)@pm-mysql:3306/pm_production?allowPublicKeyRetrieval=true",
-		API_ACCESS_TOKEN: .API_ACCESS_TOKEN,
 		OTP_SECRET_ENCRYPTION_KEY: .OTP_SECRET_ENCRYPTION_KEY,
 		PUBLIC_APP_URL: $app_url,
 		PUBLIC_API_URL: $api_url,

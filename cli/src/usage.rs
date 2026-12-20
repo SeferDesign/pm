@@ -21,8 +21,20 @@ use serde_json::{Value, json};
 
 use super::*;
 
-/// How many days back are read and sent each time (a sent window replaces what pm had for it).
-pub(crate) const LOOKBACK_DAYS: i64 = 35;
+/// How many days back are read and sent each time (a sent window replaces what pm had for it). Claude Code deletes a session's log once it
+/// has been idle for `cleanupPeriodDays` (30 unless its settings say otherwise), so a day older than that can be only partly on disk, and
+/// sending it would replace the full day pm already holds with a part. The window stays two days inside the cleanup period.
+pub(crate) const LOOKBACK_DAYS: i64 = 28;
+
+pub(crate) fn lookback_days() -> i64 {
+    let settings = fs::read_to_string(home().join(".claude/settings.json")).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    lookback_for(settings.as_ref().and_then(|settings| settings["cleanupPeriodDays"].as_i64()))
+}
+
+/// The window for Claude Code's `cleanupPeriodDays` (none: its default); never longer than `LOOKBACK_DAYS`, never shorter than a day.
+fn lookback_for(cleanup_days: Option<i64>) -> i64 {
+    cleanup_days.map_or(LOOKBACK_DAYS, |days| (days - 2).clamp(1, LOOKBACK_DAYS))
+}
 
 fn home() -> PathBuf {
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()
@@ -285,13 +297,14 @@ pub(crate) fn read_claude_limits(dir: &Path) -> Option<Value> {
     Some(json!({ "as_of": as_of, "five_hour": window("five_hour"), "seven_day": window("seven_day"), "source": "T3 Code provider log" }))
 }
 
-/// Reads the logs and sends the last `LOOKBACK_DAYS` days of usage (and the latest limits reading) to pm. Returns how many daily rows.
+/// Reads the logs and sends the last `lookback_days()` days of usage (and the latest limits reading) to pm. Returns how many daily rows.
 pub(crate) fn sync(api: &Api, cache: &mut Cache) -> Result<usize> {
     let rates = Rates::load();
-    let reading = read_claude(&home().join(".claude/projects"), LOOKBACK_DAYS, cache);
+    let lookback = lookback_days();
+    let reading = read_claude(&home().join(".claude/projects"), lookback, cache);
     let messages = &reading.messages;
     let now = Local::now();
-    let from = (now - chrono::Duration::days(LOOKBACK_DAYS - 1)).format("%Y-%m-%d").to_string();
+    let from = (now - chrono::Duration::days(lookback - 1)).format("%Y-%m-%d").to_string();
     let to = now.format("%Y-%m-%d").to_string();
     let rows = daily_rows(messages, &rates, &from);
     let limits = read_claude_limits(&home().join(".t3/userdata/logs/provider"));
@@ -319,6 +332,11 @@ mod tests {
             "claude-sonnet-5-5": { "input_cost_per_token": 2e-6, "output_cost_per_token": 1e-5, "cache_read_input_token_cost": 1e-7, "cache_creation_input_token_cost": 2.5e-6, "cache_creation_input_token_cost_above_1hr": 4e-6 },
             "embedding-only": { "input_cost_per_token": 1e-7 }
         }))
+    }
+
+    #[test]
+    fn the_window_stays_inside_what_claude_code_keeps() {
+        assert_eq!([lookback_for(None), lookback_for(Some(30)), lookback_for(Some(7)), lookback_for(Some(365)), lookback_for(Some(0))], [28, 28, 5, 28, 1]);
     }
 
     #[test]

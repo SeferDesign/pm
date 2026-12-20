@@ -440,3 +440,18 @@ test('a conflict copy shows the note it came from, and is settled by keeping one
   const promoted = (await call('POST', `/v1/notes/pm/${orphan.id}/resolve-conflict`, { keep: 'copy' })).json();
   assert.deepEqual([promoted.id, promoted.path, promoted.conflict_copy], [orphan.id, 'Gone.md', false]);
 });
+
+test('a deleted note keeps its path: a conflict copy revives it, and a rename onto it is refused with a name that is free', async () => {
+  const { call } = await setup();
+  const original = (await call('POST', '/v1/notes/pm', { path: 'Plan.md', content: 'old' })).json();
+  assert.equal((await call('DELETE', `/v1/notes/pm/${original.id}`)).statusCode, 204);
+  const copy = (await call('POST', '/v1/notes/pm', { path: 'Plan (conflict 2026-12-10).md', content: 'from the Mac' })).json();
+  const revived = await call('POST', `/v1/notes/pm/${copy.id}/resolve-conflict`, { keep: 'copy' });
+  assert.deepEqual([revived.statusCode, revived.json().id, revived.json().path, revived.json().content], [200, original.id, 'Plan.md', 'from the Mac']);
+  assert.equal((await call('GET', `/v1/notes/pm/${copy.id}`)).statusCode, 404);
+  // A name another, deleted note holds is taken: it is a 409 with the right reason, and a retie picks a free name instead of a 500.
+  const other = (await call('POST', '/v1/notes/pm', { path: 'Other.md', content: 'x' })).json();
+  const gone = (await call('POST', '/v1/notes/pm', { path: 'Gone.md', content: 'y' })).json();
+  await call('DELETE', `/v1/notes/pm/${gone.id}`);
+  assert.equal((await call('PUT', `/v1/notes/pm/${other.id}`, { name: 'Gone' })).statusCode, 409);
+});

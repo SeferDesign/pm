@@ -31,8 +31,9 @@ export const pmNotesMethods = {
   },
 
   /** Every live note's id, version and path, without its text: enough to tell which ones a Mac copy is behind on. */
-  async pmNoteVersions() {
-    return (await this.query('SELECT id, version, path FROM pm_notes WHERE deleted = FALSE')).map((row) => ({ id: Number(row.id), version: Number(row.version), path: row.path }));
+  /** Every live note's id, version and path; `includeDeleted` adds the deleted ones, which keep their path (it is unique). */
+  async pmNoteVersions({ includeDeleted = false } = {}) {
+    return (await this.query(`SELECT id, version, path FROM pm_notes${includeDeleted ? '' : ' WHERE deleted = FALSE'}`)).map((row) => ({ id: Number(row.id), version: Number(row.version), path: row.path }));
   },
 
   /**

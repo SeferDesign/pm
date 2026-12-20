@@ -111,7 +111,8 @@ export default function NoteEditor({ note: initial }) {
     clearTimeout(timer.current);
     timer.current = setTimeout(save, saveDelay);
     clearTimeout(draftTimer.current);
-    draftTimer.current = setTimeout(() => storeDraft(initial.id, latest.current, version.current), 300);
+    // Not once the text is saved (a quick ⌘S, or ⌘↩ that closes the editor, saves before this fires): a draft left behind would later offer to overwrite a newer note.
+    draftTimer.current = setTimeout(() => { if (latest.current !== savedText.current) storeDraft(initial.id, latest.current, version.current); }, 300);
   }
 
   // Text typed here that never reached pm (it was unreachable, or the tab closed first) comes back, on the version it was typed on, so a

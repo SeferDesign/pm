@@ -1,4 +1,4 @@
-import { isoTime, json, presentListedTask, taskSelect } from './shared.js';
+import { isoTime, json, presentListedTask } from './shared.js';
 
 // Wrap-ups: part of the flat MySqlStore API (see ../store.js). A task whose pull request merged is listed until it is wrapped up
 // (an outcome saved) or skipped; what was said is kept in `task_wrapups`.
@@ -33,7 +33,7 @@ export const wrapUpsMethods = {
   /** The open tasks of the same source whose `blocked_by` names this task (only Linear says what blocks a task). */
   async listDependents(task) {
     if (!task.external_id) return [];
-    return (await this.query(`${taskSelect} WHERE t.source = ? AND t.state <> 'done' AND t.id <> ? AND JSON_SEARCH(t.blocked_by, 'one', ?, NULL, '$[*].id') IS NOT NULL ORDER BY t.id`,
+    return (await this.query(`${await this.taskListSelect()} WHERE t.source = ? AND t.state <> 'done' AND t.id <> ? AND JSON_SEARCH(t.blocked_by, 'one', ?, NULL, '$[*].id') IS NOT NULL ORDER BY t.id`,
       [task.source, task.id, task.external_id])).map(presentListedTask);
   }
 };
