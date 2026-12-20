@@ -8,7 +8,7 @@ import { MemoryStore } from '../api/test-support/memory-store.js';
 const store = new MemoryStore();
 store.users.push({ id: 1, email: user.email, encrypted_password: await bcrypt.hash(user.password, 4), otp_required_for_login: false });
 const client = await store.createClient({ slug: 'acme', name: 'Acme Co' });
-const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site' });
+const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site', github_repos: ['acme/site'], github_repo: 'acme/site' });
 const today = new Date().toISOString().slice(0, 10);
 await store.upsertTask({ client_id: client.id, project_id: project.id, source: 'github', scope: 'acme/site', external_id: 'acme/site#7', seen_at: 'z', status: 'open', kind: 'issue', state: 'open', title: 'Move DNS', due_date: today });
 

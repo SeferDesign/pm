@@ -27,10 +27,13 @@ struct MarkdownTextEditor: View {
     var paused = false
     /// Typing `/` on an empty line, or `@` after a space or at a line's start, is not typed: the page is told, and shows the list to pick from.
     var onTrigger: ((EditorTrigger) -> Void)?
+    /// Mac: Tab (outside a list item) moves on to the next field and Shift-Tab back, as in a form, instead of writing a tab (New task's description, so the
+    /// whole form can be done from the keyboard). The web editor always does this.
+    var tabMovesFocus = false
 
     var body: some View {
         Representable(text: $text, selection: $selection, selectionAction: selectionAction, readOnly: readOnly, followEnd: followEnd,
-                      handle: handle, range: range, paused: paused, onTrigger: onTrigger)
+                      handle: handle, range: range, paused: paused, onTrigger: onTrigger, tabMovesFocus: tabMovesFocus)
     }
 }
 
@@ -325,6 +328,7 @@ private struct Representable: NSViewRepresentable {
     var range: Binding<NSRange>?
     var paused = false
     var onTrigger: ((EditorTrigger) -> Void)?
+    var tabMovesFocus = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -458,7 +462,12 @@ private struct Representable: NSViewRepresentable {
             // Tab and Shift-Tab move the list items selected; anywhere else they keep their usual meaning.
             if !parent.readOnly, selector == #selector(NSResponder.insertTab(_:)) || selector == #selector(NSResponder.insertBacktab(_:)) {
                 let direction = selector == #selector(NSResponder.insertTab(_:)) ? 1 : -1
-                guard let edit = MarkdownFormatting.shiftList(in: view.string, selection: view.selectedRange(), direction: direction), let field = view as? PasteTextView else { return false }
+                guard let edit = MarkdownFormatting.shiftList(in: view.string, selection: view.selectedRange(), direction: direction), let field = view as? PasteTextView else {
+                    // Not in a list: in a form's field, Tab goes on to the next field (Shift-Tab back).
+                    guard parent.tabMovesFocus else { return false }
+                    if direction > 0 { view.window?.selectNextKeyView(view) } else { view.window?.selectPreviousKeyView(view) }
+                    return true
+                }
                 field.apply(edit)
                 return true
             }
@@ -604,6 +613,8 @@ private struct Representable: UIViewRepresentable {
     var range: Binding<NSRange>?
     var paused = false
     var onTrigger: ((EditorTrigger) -> Void)?
+    /// Only the Mac editor moves focus on Tab (the iPhone and iPad have no tab key to write).
+    var tabMovesFocus = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 

@@ -347,9 +347,9 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
               <div className="flex flex-wrap items-center gap-1.5">
                 <RichSelect aria-label="Assign to" compactValue="me" value={assignToMe ? 'me' : 'nobody'} onValueChange={(next) => setAssignToMe(next === 'me')} className={chip}
                   options={[{ value: 'me', label: meName ? `Me (${meName})` : 'Me', triggerLabel: 'Me', icon: <UserRound /> }, { value: 'nobody', label: 'Nobody', icon: <UserRoundX /> }]} />
-                {/* "No Due Date" until a day is chosen: the date field itself is the invisible layer over the chip, so a click opens its own calendar. */}
+                {/* "No Due Date" until a day is chosen: the date field itself is the invisible layer over the chip, so a click opens its own calendar. It is lit while the keyboard is on it (Tab goes through its month, day and year, then its calendar). */}
                 <span className="flex items-center gap-1">
-                  <span className={cn(chip, 'form-select relative inline-flex items-center gap-1.5', !dueDateAllowed && 'cursor-not-allowed opacity-50')} title={dueDateAllowed ? (dueDate ? undefined : 'No Due Date') : 'GitHub issues have no due date.'}>
+                  <span className={cn(chip, 'form-select relative inline-flex items-center gap-1.5 has-[:focus-visible]:border-ring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50', !dueDateAllowed && 'cursor-not-allowed opacity-50')} title={dueDateAllowed ? (dueDate ? undefined : 'No Due Date') : 'GitHub issues have no due date.'}>
                     <CalendarDays aria-hidden="true" />
                     {dueDate && dueDateAllowed ? <span>{dayLabel(dueDate)}</span> : <span className="sr-only">No Due Date</span>}
                     <input type="date" value={dueDateAllowed ? dueDate : ''} onChange={(event) => setDueDate(event.target.value)} disabled={!dueDateAllowed} aria-label="Due date"
