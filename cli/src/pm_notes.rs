@@ -8,9 +8,12 @@
 //! - changed in pm only: written here;
 //! - changed on both sides: pm's version takes the file and yours is kept beside it as "Name (conflict YYYY-MM-DD).md";
 //! - deleted on one side and untouched on the other: deleted on both. A deleted file you had edited comes back;
-//! - moved in pm (retied to another client, project or task): moved here too, edits and all.
+//! - moved in pm (retied to another client, project or task): moved here too, edits and all;
+//! - renamed or moved here with its text unchanged: the same note moves in pm (a task tie stays when only the name changed). Renamed
+//!   and edited at once, it looks like a delete and a new note.
 //!
-//! Renaming or moving a file here is a delete and a new note (tied by its new folders).
+//! One file pm will not take (a name with `?`, a clash of names that differ only in case) or this side cannot read (over 1 MB, not
+//! UTF-8) is left alone and reported as skipped; it never stops the other notes, and an unreadable file is never taken for a deleted one.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -60,6 +63,8 @@ pub trait Remote {
     fn update(&self, id: i64, content: &str, base: i64) -> Result<Option<RemoteNote>>;
     /// False when the note moved on from `base` since.
     fn delete(&self, id: i64, base: i64) -> Result<bool>;
+    /// Moves a note to `path` (its file was renamed or moved here). None when the note moved on from `base`, or `path` is not one pm takes.
+    fn rename(&self, id: i64, path: &str, base: i64) -> Result<Option<RemoteNote>>;
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -84,20 +89,27 @@ pub struct Report {
     pub deleted_here: usize,
     pub deleted_there: usize,
     pub moved: usize,
+    /// Files renamed or moved here, followed in pm as the same note.
+    pub renamed: usize,
     pub conflicts: Vec<String>,
+    /// Files left out of this sync, each with why. They come back every sync, so they do not count as a change.
+    pub skipped: Vec<Skipped>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Skipped {
+    pub path: String,
+    pub reason: String,
 }
 
 impl Report {
     pub fn changed(&self) -> bool {
-        self.sent + self.received + self.deleted_here + self.deleted_there + self.moved + self.conflicts.len() > 0
+        self.sent + self.received + self.deleted_here + self.deleted_there + self.moved + self.renamed + self.conflicts.len() > 0
     }
 
     pub fn summary(&self) -> String {
-        if !self.changed() {
-            return "Notes are in step.".into();
-        }
         let mut parts = Vec::new();
-        for (count, what) in [(self.sent, "sent to pm"), (self.received, "written here"), (self.deleted_there, "deleted in pm"), (self.deleted_here, "deleted here"), (self.moved, "moved here")] {
+        for (count, what) in [(self.sent, "sent to pm"), (self.received, "written here"), (self.deleted_there, "deleted in pm"), (self.deleted_here, "deleted here"), (self.moved, "moved here"), (self.renamed, "renamed in pm")] {
             if count > 0 {
                 parts.push(format!("{count} {what}"));
             }
@@ -105,7 +117,12 @@ impl Report {
         if !self.conflicts.is_empty() {
             parts.push(format!("{} changed on both sides (yours kept as {})", self.conflicts.len(), self.conflicts.join(", ")));
         }
-        format!("Notes: {}.", parts.join(", "))
+        if !self.skipped.is_empty() {
+            let names: Vec<&str> = self.skipped.iter().take(3).map(|item| item.path.as_str()).collect();
+            let more = self.skipped.len().saturating_sub(3);
+            parts.push(format!("{} not synced ({}{})", self.skipped.len(), names.join(", "), if more > 0 { format!(" and {more} more") } else { String::new() }));
+        }
+        if parts.is_empty() { "Notes are in step.".into() } else { format!("Notes: {}.", parts.join(", ")) }
     }
 }
 
@@ -113,14 +130,21 @@ fn record(note: &RemoteNote) -> Synced {
     Synced { id: note.id, version: note.version, hash: note.hash.clone() }
 }
 
-/// Every markdown file in the folder (hidden folders skipped), as relative path → content.
-pub fn local_files(root: &Path) -> BTreeMap<String, String> {
-    let mut found = BTreeMap::new();
+/// What is in the notes folder: the markdown files pm can keep (relative path → content), and the ones it cannot read, with why.
+#[derive(Debug, Default)]
+pub struct Scan {
+    pub files: BTreeMap<String, String>,
+    pub unreadable: BTreeMap<String, String>,
+}
+
+/// Every markdown file in the folder (hidden folders skipped).
+pub fn scan(root: &Path) -> Scan {
+    let mut found = Scan::default();
     walk(root, root, &mut found);
     found
 }
 
-fn walk(directory: &Path, root: &Path, found: &mut BTreeMap<String, String>) {
+fn walk(directory: &Path, root: &Path, found: &mut Scan) {
     let Ok(entries) = fs::read_dir(directory) else { return };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
@@ -131,11 +155,16 @@ fn walk(directory: &Path, root: &Path, found: &mut BTreeMap<String, String>) {
         let Ok(metadata) = fs::metadata(&path) else { continue };
         if metadata.is_dir() {
             walk(&path, root, found);
-        } else if metadata.is_file() && name.to_lowercase().ends_with(".md") && metadata.len() <= MAX_FILE_BYTES
-            && let Ok(content) = fs::read_to_string(&path)
-        {
+        } else if metadata.is_file() && name.to_lowercase().ends_with(".md") {
             let relative = path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/");
-            found.insert(relative, content);
+            if metadata.len() > MAX_FILE_BYTES {
+                found.unreadable.insert(relative, "it is over 1 MB".into());
+            } else {
+                match fs::read_to_string(&path) {
+                    Ok(content) => { found.files.insert(relative, content); }
+                    Err(_) => { found.unreadable.insert(relative, "it is not UTF-8 text".into()); }
+                }
+            }
         }
     }
 }
@@ -173,10 +202,51 @@ pub fn conflict_path(relative: &str, day: &str, taken: &BTreeSet<String>) -> Str
     candidate
 }
 
+/// Whether an error is about one file (pm will not take it, or it changed meanwhile) and so leaves the rest of the sync alone.
+/// Being offline, signed out or a failing server stops the whole sync instead.
+fn about_one_file(error: &anyhow::Error) -> bool {
+    matches!(code_of(error), "invalid_input" | "conflict" | "not_found")
+}
+
+/// Files that were renamed or moved here with their text unchanged: gone from the path the last sync left them at, and a new file
+/// with the same text beside it. The same note is moved in pm, so its task, its follow-up and its id stay; they would be lost if it were
+/// taken for a delete and a new note.
+fn follow_renames(remote: &dyn Remote, state: &mut State, remote_notes: &mut BTreeMap<String, RemoteNote>, scan: &Scan) -> Result<usize> {
+    let gone: Vec<(String, Synced)> = state.files.iter()
+        .filter(|(path, _)| !scan.files.contains_key(*path) && !scan.unreadable.contains_key(*path))
+        .filter(|(path, known)| remote_notes.get(*path).is_some_and(|note| !note.deleted && note.id == known.id && note.hash == known.hash))
+        .map(|(path, known)| (path.clone(), known.clone()))
+        .collect();
+    let mut fresh: Vec<(String, String)> = scan.files.iter()
+        .filter(|(path, _)| !state.files.contains_key(*path) && !remote_notes.contains_key(*path))
+        .map(|(path, content)| (path.clone(), hash(content)))
+        .collect();
+    let mut renamed = 0;
+    for (from, known) in gone {
+        let Some(at) = fresh.iter().position(|(_, text)| *text == known.hash) else { continue };
+        let to = fresh[at].0.clone();
+        let version = remote_notes[&from].version;
+        match remote.rename(known.id, &to, version) {
+            Ok(Some(saved)) => {
+                fresh.remove(at);
+                state.files.remove(&from);
+                state.files.insert(to.clone(), record(&saved));
+                remote_notes.remove(&from);
+                remote_notes.insert(to, saved);
+                renamed += 1;
+            }
+            Ok(None) => {}
+            Err(error) if about_one_file(&error) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(renamed)
+}
+
 /// One sync of `root` (`~/.pm/notes`) with pm. `day` names conflict copies.
 pub fn sync(remote: &dyn Remote, root: &Path, state: &mut State, day: &str) -> Result<Report> {
     let mut report = Report::default();
-    let remote_notes: BTreeMap<String, RemoteNote> = remote.list()?.into_iter().map(|note| (note.path.clone(), note)).collect();
+    let mut remote_notes: BTreeMap<String, RemoteNote> = remote.list()?.into_iter().map(|note| (note.path.clone(), note)).collect();
     // A folder that has gone (a drive not mounted, iCloud not synced yet) is not "you deleted every note".
     if !root.is_dir() {
         if !state.files.is_empty() {
@@ -185,33 +255,42 @@ pub fn sync(remote: &dyn Remote, root: &Path, state: &mut State, day: &str) -> R
         fs::create_dir_all(root).with_context(|| format!("could not create {}", root.display()))?;
     }
     report.moved = move_files(root, state, &remote_notes);
-    let local = local_files(root);
+    let found = scan(root);
+    report.renamed = follow_renames(remote, state, &mut remote_notes, &found)?;
+    let unreadable = found.unreadable;
+    let local = found.files;
+    report.skipped = unreadable.iter().map(|(path, why)| Skipped { path: path.clone(), reason: format!("{why}, so pm leaves it alone") }).collect();
     let mut taken: BTreeSet<String> = local.keys().chain(remote_notes.keys()).map(|path| path.to_lowercase()).collect();
     let paths: BTreeSet<String> = local.keys().chain(remote_notes.keys()).chain(state.files.keys()).cloned().collect();
+    let mut failed = Vec::new();
 
-    for path in paths {
-        let known = state.files.get(&path).cloned();
-        let there = remote_notes.get(&path).filter(|note| !note.deleted);
-        let here = local.get(&path);
+    let mut one = |path: &str| -> Result<()> {
+        // A file this side cannot read is not a file that was deleted.
+        if unreadable.contains_key(path) {
+            return Ok(());
+        }
+        let known = state.files.get(path).cloned();
+        let there = remote_notes.get(path).filter(|note| !note.deleted);
+        let here = local.get(path);
         match (here, there) {
             (Some(content), Some(note)) => {
                 let local_hash = hash(content);
                 if local_hash == note.hash {
-                    state.files.insert(path.clone(), record(note));
-                    continue;
+                    state.files.insert(path.to_string(), record(note));
+                    return Ok(());
                 }
                 // Who changed it is told by content: a move or retie in pm bumps the version but changes nothing here.
                 let changed_here = known.as_ref().is_none_or(|known| known.hash != local_hash);
                 let changed_there = known.as_ref().is_none_or(|known| known.hash != note.hash);
                 // When pm moved on since the list, the update is refused and it is treated as changed on both sides below.
                 if changed_here && !changed_there && let Some(saved) = remote.update(note.id, content, note.version)? {
-                    state.files.insert(path.clone(), record(&saved));
+                    state.files.insert(path.to_string(), record(&saved));
                     report.sent += 1;
-                    continue;
+                    return Ok(());
                 }
                 if changed_here {
                     // Both changed: pm's version takes the file; yours is kept as a new note beside it.
-                    let copy = conflict_path(&path, day, &taken);
+                    let copy = conflict_path(path, day, &taken);
                     taken.insert(copy.to_lowercase());
                     write_file(root, &copy, content)?;
                     let made = remote.create(&copy, content)?;
@@ -219,20 +298,20 @@ pub fn sync(remote: &dyn Remote, root: &Path, state: &mut State, day: &str) -> R
                     report.conflicts.push(copy);
                 }
                 let fresh = remote.content(note.id)?;
-                write_file(root, &path, &fresh)?;
-                state.files.insert(path.clone(), Synced { id: note.id, version: note.version, hash: hash(&fresh) });
+                write_file(root, path, &fresh)?;
+                state.files.insert(path.to_string(), Synced { id: note.id, version: note.version, hash: hash(&fresh) });
                 report.received += 1;
             }
             (Some(content), None) => {
-                let deleted_there = remote_notes.get(&path).is_some_and(|note| note.deleted);
+                let deleted_there = remote_notes.get(path).is_some_and(|note| note.deleted);
                 if deleted_there && known.as_ref().is_some_and(|known| known.hash == hash(content)) {
-                    remove_file(root, &path);
-                    state.files.remove(&path);
+                    remove_file(root, path);
+                    state.files.remove(path);
                     report.deleted_here += 1;
                 } else {
                     // A new file, or one you edited after it was deleted in pm: it becomes (or is again) a note.
-                    let made = remote.create(&path, content)?;
-                    state.files.insert(path.clone(), record(&made));
+                    let made = remote.create(path, content)?;
+                    state.files.insert(path.to_string(), record(&made));
                     report.sent += 1;
                 }
             }
@@ -240,22 +319,33 @@ pub fn sync(remote: &dyn Remote, root: &Path, state: &mut State, day: &str) -> R
                 if known.as_ref().is_some_and(|known| known.id == note.id && known.hash == note.hash) {
                     // Deleted here, untouched in pm since.
                     if remote.delete(note.id, note.version)? {
-                        state.files.remove(&path);
+                        state.files.remove(path);
                         report.deleted_there += 1;
-                        continue;
+                        return Ok(());
                     }
                 }
                 // New in pm, or changed there after you deleted it here: pm's version comes back.
                 let fresh = remote.content(note.id)?;
-                write_file(root, &path, &fresh)?;
-                state.files.insert(path.clone(), Synced { id: note.id, version: note.version, hash: hash(&fresh) });
+                write_file(root, path, &fresh)?;
+                state.files.insert(path.to_string(), Synced { id: note.id, version: note.version, hash: hash(&fresh) });
                 report.received += 1;
             }
             (None, None) => {
-                state.files.remove(&path);
+                state.files.remove(path);
             }
         }
+        Ok(())
+    };
+    for path in &paths {
+        // One file pm turns away must not hold up the others.
+        if let Err(error) = one(path) {
+            if !about_one_file(&error) {
+                return Err(error);
+            }
+            failed.push(Skipped { path: path.clone(), reason: format!("{error:#}") });
+        }
     }
+    report.skipped.extend(failed);
     Ok(report)
 }
 
@@ -321,6 +411,15 @@ impl Remote for Api {
         }
     }
 
+    fn rename(&self, id: i64, path: &str, base: i64) -> Result<Option<RemoteNote>> {
+        // `place`: a file moved to another folder is tied by its new folders, as one made there would be.
+        match self.put(&format!("/notes/pm/{id}"), &json!({ "path": path, "place": true, "base_version": base })) {
+            Ok(saved) => Ok(remote_note(&saved)),
+            Err(error) if matches!(code_of(&error), "conflict" | "not_found" | "invalid_input") => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     fn delete(&self, id: i64, base: i64) -> Result<bool> {
         match self.delete(&format!("/notes/pm/{id}?base_version={base}")) {
             Ok(_) => Ok(true),
@@ -341,8 +440,10 @@ pub fn in_step(root: &Path, state: &State) -> bool {
     if !root.is_dir() {
         return false;
     }
-    let local = local_files(root);
-    local.len() == state.files.len() && local.iter().all(|(path, content)| state.files.get(path).is_some_and(|known| known.hash == hash(content)))
+    let found = scan(root);
+    // A file that cannot be read is not synced, so it is neither a difference nor a file the last sync should have had.
+    let known = state.files.keys().filter(|path| !found.unreadable.contains_key(*path)).count();
+    found.files.len() == known && found.files.iter().all(|(path, content)| state.files.get(path).is_some_and(|known| known.hash == hash(content)))
 }
 
 /// `in_step` for `~/.pm/notes/` and the state kept for the pm `api` talks to (false when there is none yet, or it is for another).
@@ -374,6 +475,7 @@ fn told_payload(result: &Result<Report>, state: &State) -> Value {
         Ok(report) => json!({
             "ok": true, "host": crate::agent::hostname(), "summary": report.summary(), "sent": report.sent, "received": report.received,
             "conflicts": report.conflicts,
+            "skipped": report.skipped.iter().map(|item| json!({ "path": item.path, "reason": item.reason })).collect::<Vec<_>>(),
             "synced": state.files.values().map(|file| (file.id.to_string(), file.version)).collect::<BTreeMap<_, _>>(),
         }),
         Err(error) => json!({ "ok": false, "host": crate::agent::hostname(), "error": format!("{error:#}") }),
@@ -421,6 +523,8 @@ mod tests {
     #[derive(Default)]
     struct Fake {
         notes: RefCell<Vec<(RemoteNote, String)>>,
+        /// Paths pm turns away, as one with a `?` in its name.
+        refuse: RefCell<Vec<String>>,
     }
 
     impl Fake {
@@ -450,6 +554,9 @@ mod tests {
             Ok(self.notes.borrow().iter().find(|(note, _)| note.id == id).unwrap().1.clone())
         }
         fn create(&self, path: &str, content: &str) -> Result<RemoteNote> {
+            if self.refuse.borrow().iter().any(|refused| refused == path) {
+                return Err(crate::out::coded("invalid_input", "A note path is a relative .md file"));
+            }
             let existing = self.notes.borrow().iter().position(|(note, _)| note.path == path);
             if let Some(index) = existing {
                 let mut notes = self.notes.borrow_mut();
@@ -471,6 +578,19 @@ mod tests {
             }
             self.edit(id, content);
             Ok(self.notes.borrow().iter().find(|(note, _)| note.id == id).map(|(note, _)| note.clone()))
+        }
+        fn rename(&self, id: i64, path: &str, base: i64) -> Result<Option<RemoteNote>> {
+            let mut notes = self.notes.borrow_mut();
+            if notes.iter().any(|(note, _)| note.path == path) {
+                return Ok(None);
+            }
+            let (note, _) = notes.iter_mut().find(|(note, _)| note.id == id).unwrap();
+            if note.version != base {
+                return Ok(None);
+            }
+            note.path = path.into();
+            note.version += 1;
+            Ok(Some(note.clone()))
         }
         fn delete(&self, id: i64, base: i64) -> Result<bool> {
             let mut notes = self.notes.borrow_mut();
@@ -601,6 +721,70 @@ mod tests {
         fs::remove_dir_all(&root).unwrap();
         assert!(sync(&pm, &root, &mut state, "d").is_err());
         assert_eq!(pm.text("A.md").as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn one_file_pm_turns_away_does_not_stop_the_others() {
+        let root = folder("refused");
+        let pm = Fake::default();
+        let mut state = State::default();
+        fs::write(root.join("A first.md"), "a").unwrap();
+        fs::write(root.join("What's next?.md"), "b").unwrap();
+        fs::write(root.join("Z last.md"), "z").unwrap();
+        pm.refuse.borrow_mut().push("What's next?.md".into());
+        let report = sync(&pm, &root, &mut state, "d").unwrap();
+        assert_eq!(report.sent, 2);
+        assert_eq!(report.skipped.len(), 1);
+        assert_eq!(report.skipped[0].path, "What's next?.md");
+        assert_eq!(pm.text("Z last.md").as_deref(), Some("z"));
+        // It is still the only thing left over, and said again each time.
+        assert_eq!(sync(&pm, &root, &mut state, "d").unwrap().skipped.len(), 1);
+        assert!(report.summary().contains("1 not synced (What's next?.md)"));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_not_a_deleted_note() {
+        let root = folder("unreadable");
+        let pm = Fake::default();
+        let mut state = State::default();
+        fs::write(root.join("Plan.md"), "one").unwrap();
+        sync(&pm, &root, &mut state, "d").unwrap();
+        // Saved again as something that is not UTF-8 text.
+        fs::write(root.join("Plan.md"), [0xff, 0xfe, 0x00, 0x61]).unwrap();
+        let report = sync(&pm, &root, &mut state, "d").unwrap();
+        assert_eq!((report.deleted_there, report.skipped.len()), (0, 1));
+        assert_eq!(pm.text("Plan.md").as_deref(), Some("one"));
+        assert!(in_step(&root, &state));
+        // Readable again: it is an edit like any other.
+        fs::write(root.join("Plan.md"), "two").unwrap();
+        assert_eq!(sync(&pm, &root, &mut state, "d").unwrap().sent, 1);
+        assert_eq!(pm.text("Plan.md").as_deref(), Some("two"));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_file_renamed_here_is_the_same_note_in_pm() {
+        let root = folder("renamed");
+        let pm = Fake::default();
+        let mut state = State::default();
+        let id = pm.put("Acme/Untitled.md", "# Kickoff\n\n- call");
+        sync(&pm, &root, &mut state, "d").unwrap();
+        fs::rename(root.join("Acme/Untitled.md"), root.join("Acme/Kickoff.md")).unwrap();
+        let report = sync(&pm, &root, &mut state, "d").unwrap();
+        assert_eq!((report.renamed, report.sent, report.deleted_there), (1, 0, 0));
+        let listed = pm.list().unwrap();
+        assert_eq!(listed.len(), 1, "no second note");
+        assert_eq!((listed[0].id, listed[0].path.as_str()), (id, "Acme/Kickoff.md"));
+        assert!(!sync(&pm, &root, &mut state, "d").unwrap().changed());
+        // Renamed and edited at once cannot be told from a new note: it is a delete and a new note, as before.
+        fs::write(root.join("Acme/Kickoff.md"), "# Kickoff\n\n- call\n- quote").unwrap();
+        sync(&pm, &root, &mut state, "d").unwrap();
+        fs::rename(root.join("Acme/Kickoff.md"), root.join("Acme/Other.md")).unwrap();
+        fs::write(root.join("Acme/Other.md"), "# Other").unwrap();
+        let report = sync(&pm, &root, &mut state, "d").unwrap();
+        assert_eq!((report.renamed, report.sent, report.deleted_there), (0, 1, 1));
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

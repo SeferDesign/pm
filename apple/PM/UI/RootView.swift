@@ -38,6 +38,10 @@ struct RootView: View {
         }
         #endif
         .onOpenURL { router.handle($0) }
+        // A link to a page of the web app, clicked anywhere in the app, opens that page here (seferpm://client/acme for /clients/acme).
+        .environment(\.openURL, OpenURLAction { url in router.openWebLink(url) ? .handled : .systemAction })
+        // The web app's address, so the first such click has it.
+        .task(id: session.needsSignIn) { if !session.needsSignIn { _ = await session.webURLs() } }
         // A notification that launched the app waits for this moment to open what it points at.
         .onAppear { NotificationOpener.windowReady() }
         // An iPhone or iPad signed in as someone who chose push keeps its token fresh at the server (nothing on the Mac).

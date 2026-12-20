@@ -24,11 +24,16 @@ nonisolated struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
     /// The invitation's text (plain) and the guests, for the details pane.
     var description: String?
     var attendees: [EventGuest]?
+    /// When it starts and ends, as moments ("2026-12-10T03:04:05.000Z").
+    var start: String?
+    var end: String?
+    /// The client (and project) a note for it probably belongs to, and why: matched by pm from the title, the invitation and the guests' addresses.
+    var place: EventPlace?
 
     var id: String { key }
 
     /// The location, unless it is only a link (the Join button opens that, so the link itself is not printed).
-    var place: String? {
+    var locationText: String? {
         guard let location = location?.trimmingCharacters(in: .whitespacesAndNewlines), !location.isEmpty else { return nil }
         let isLink = !location.contains(where: \.isWhitespace) && ["http://", "https://"].contains { location.lowercased().hasPrefix($0) } && URL(string: location)?.host != nil
         return isLink ? nil : location

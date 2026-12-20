@@ -781,8 +781,13 @@ final class AppSession {
         let known = found.webUrls ?? found.webUrl.map { [$0] } ?? []
         // A server that does not say (it has no PUBLIC_APP_URL, or is older than this app) still has the usual address: the web app is
         // the API's without its leading "api." (api.pm.example.com and pm.example.com), or the same host.
-        return known.isEmpty ? connection.guessedWebURLs : known
+        let all = known.isEmpty ? connection.guessedWebURLs : known
+        knownWebURLs = all
+        return all
     }
+
+    /// What `webURLs()` found last, for the places that cannot wait for it (a link being clicked): empty until it has been asked.
+    private(set) var knownWebURLs: [String] = []
 
     /// The address of a page of the web app (a task, client or project: what a note turns into a chip), on the clipboard.
     func copyURL(path: String) async {

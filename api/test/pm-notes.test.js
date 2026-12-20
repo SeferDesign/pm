@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
-import { callSummaryRequest, cleanPmNotePath, fileNameFor, freePath, actionSections, noteTasksRequest, pathFor, placeNote, readCallSummary, readNoteTasks, readSpeakerNames, speakerLabels, taskKey } from '../src/pm-notes.js';
+import { callSummaryRequest, checkCounts, cleanPmNotePath, conflictOriginalPath, fileNameFor, freePath, noteSnippet, actionSections, noteTasksRequest, pathFor, placeNote, readCallSummary, readNoteTasks, readSpeakerNames, speakerLabels, taskKey } from '../src/pm-notes.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const auth = { authorization: 'Bearer t' };
@@ -338,4 +338,105 @@ test('the Meeting workflow starts a note for a client, and a project of theirs, 
   assert.equal((await call('POST', '/v1/workflows/meeting', {})).statusCode, 400);
   assert.equal((await call('POST', '/v1/workflows/meeting', { client: other.slug, project: project.id })).statusCode, 400);
   assert.equal((await call('POST', '/v1/workflows/meeting', { client: 'acme-co', date: 'tomorrow' })).statusCode, 400);
+});
+
+test('a note is renamed in its folder, keeps its task, and a name another note has is refused', async () => {
+  const { store, client, project, call } = await setup();
+  await store.upsertTask({ client_id: client.id, project_id: project.id, source: 'linear', external_id: 'SDC-19', title: 'Notes', state: 'open' }, { quiet: true });
+  const note = (await call('POST', '/v1/notes/pm', { title: 'Untitled', task: 1 })).json();
+  await call('POST', '/v1/notes/pm', { title: 'Kickoff', project: project.id });
+  const renamed = (await call('PUT', `/v1/notes/pm/${note.id}`, { name: 'Call with Dana', base_version: 1 })).json();
+  assert.deepEqual([renamed.path, renamed.tie, renamed.version], ['Acme Co/Site rebuild/SDC-19 Call with Dana.md', 'task', 2]);
+  assert.equal((await call('PUT', `/v1/notes/pm/${note.id}`, { name: 'Kick/off' })).json().path, 'Acme Co/Site rebuild/SDC-19 Kick-off.md');
+  assert.equal((await call('PUT', `/v1/notes/pm/${renamed.id}`, { name: '   ' })).statusCode, 400);
+  const other = (await call('POST', '/v1/notes/pm', { title: 'Scratch' })).json();
+  assert.equal((await call('PUT', `/v1/notes/pm/${other.id}`, { name: 'scratch' })).json().path, 'scratch.md');
+  const second = (await call('POST', '/v1/notes/pm', { title: 'Ideas' })).json();
+  assert.equal((await call('PUT', `/v1/notes/pm/${second.id}`, { name: 'SCRATCH' })).statusCode, 409);
+});
+
+test('a file the Mac moved to another folder is tied by its new folders, one renamed in place keeps its ties', async () => {
+  const { project, call } = await setup();
+  const note = (await call('POST', '/v1/notes/pm', { title: 'Plan', project: project.id })).json();
+  const renamed = (await call('PUT', `/v1/notes/pm/${note.id}`, { path: 'Acme Co/Site rebuild/Roadmap.md', place: true })).json();
+  assert.deepEqual([renamed.tie, renamed.project.id], ['project', project.id]);
+  const moved = (await call('PUT', `/v1/notes/pm/${note.id}`, { path: 'Acme Co/Roadmap.md', place: true })).json();
+  assert.deepEqual([moved.tie, moved.project, moved.client.slug], ['client', null, 'acme-co']);
+  const away = (await call('PUT', `/v1/notes/pm/${note.id}`, { path: 'Roadmap.md', place: true })).json();
+  assert.equal(away.tie, 'none');
+});
+
+test('a deleted note is listed for 30 days and comes back where it was', async () => {
+  const { project, call } = await setup();
+  const note = (await call('POST', '/v1/notes/pm', { title: 'Kickoff', content: '# Kickoff\n\n- call Dana', project: project.id })).json();
+  await call('POST', '/v1/notes/pm', { title: 'Keeper', project: project.id });
+  assert.equal((await call('DELETE', `/v1/notes/pm/${note.id}`)).statusCode, 204);
+  const deleted = (await call('GET', '/v1/notes/pm?deleted=only')).json();
+  assert.deepEqual(deleted.map((item) => item.id), [note.id]);
+  assert.equal((await call('GET', `/v1/notes/pm/${note.id}`)).statusCode, 404);
+  const back = await call('POST', `/v1/notes/pm/${note.id}/restore`);
+  assert.deepEqual([back.statusCode, back.json().path, back.json().content, back.json().deleted], [200, note.path, '# Kickoff\n\n- call Dana', false]);
+  assert.equal((await call('GET', '/v1/notes/pm?deleted=only')).json().length, 0);
+  assert.equal((await call('GET', '/v1/notes/pm')).json().length, 2);
+  // Restoring a note that is not deleted changes nothing.
+  assert.equal((await call('POST', `/v1/notes/pm/${note.id}/restore`)).json().version, back.json().version);
+  assert.equal((await call('POST', '/v1/notes/pm/999/restore')).statusCode, 404);
+});
+
+test('the list shows a snippet, finds words in a note\'s text or client, and pages', async () => {
+  const { project, call } = await setup();
+  await call('POST', '/v1/notes/pm', { title: 'Kickoff', content: '# Kickoff\n\nWe agreed the **launch** is in March.\n\n- [ ] Send Dana the quote', project: project.id });
+  await call('POST', '/v1/notes/pm', { title: 'Ideas', content: '# Ideas\n\nSomething else' });
+  const all = (await call('GET', '/v1/notes/pm')).json();
+  assert.deepEqual([all[1].snippet, all[1].content], ['We agreed the launch is in March. · Send Dana the quote', undefined]);
+  const found = (await call('GET', '/v1/notes/pm?q=DANA')).json();
+  assert.deepEqual(found.map((note) => [note.title, note.snippet]), [['Kickoff', 'Send Dana the quote']]);
+  assert.equal((await call('GET', '/v1/notes/pm?q=acme')).json().length, 1);
+  assert.equal((await call('GET', '/v1/notes/pm?limit=1')).json().length, 1);
+  assert.deepEqual((await call('GET', '/v1/notes/pm?limit=1&offset=1')).json().map((note) => note.title), ['Kickoff']);
+  assert.match(noteSnippet(`# T\n\n${'word '.repeat(10)}needle ${'word '.repeat(60)}`, 'needle'), /^…?.*needle .*…$/);
+});
+
+test('the agent says which files it left out of a sync, and the list shows them', async () => {
+  const { call } = await setup();
+  await call('POST', '/v1/notes/sync/report', { ok: true, host: 'mac', summary: 'Notes: 1 not synced.', synced: {}, skipped: [{ path: "What's next?.md", reason: 'A note path is a relative .md file' }, { path: '' }] });
+  assert.deepEqual((await call('GET', '/v1/notes/sync')).json().last.skipped, [{ path: "What's next?.md", reason: 'A note path is a relative .md file' }]);
+});
+
+test('a note says how many of its checklist boxes are ticked', async () => {
+  assert.equal(checkCounts('# Plain\n\nNo boxes'), null);
+  assert.deepEqual(checkCounts('- [x] a\n- [ ] b\n  * [X] c\n+ [ ] d\n- [ ] e'), { done: 2, total: 5 });
+  const { call } = await setup();
+  const made = (await call('POST', '/v1/notes/pm', { title: 'Plan', content: '# Plan\n\n- [x] a\n- [ ] b\n- [ ] c' })).json();
+  assert.deepEqual(made.checks, { done: 1, total: 3 });
+  assert.deepEqual((await call('GET', '/v1/notes/pm')).json()[0].checks, { done: 1, total: 3 });
+  const plain = (await call('POST', '/v1/notes/pm', { title: 'Plain', content: '# Plain' })).json();
+  assert.equal(plain.checks, null);
+});
+
+test('a conflict copy shows the note it came from, and is settled by keeping one of the two', async () => {
+  assert.equal(conflictOriginalPath('Acme Co/Kickoff (conflict 2026-12-09 2).md'), 'Acme Co/Kickoff.md');
+  const { call } = await setup();
+  const original = (await call('POST', '/v1/notes/pm', { path: 'Kickoff.md', content: '# Kickoff\n\npm version' })).json();
+  const copy = (await call('POST', '/v1/notes/pm', { path: 'Kickoff (conflict 2026-12-09).md', content: '# Kickoff\n\nMac version' })).json();
+  const shown = (await call('GET', `/v1/notes/pm/${copy.id}`)).json();
+  assert.deepEqual([shown.conflict_copy, shown.conflict_of.id, shown.conflict_of.content], [true, original.id, '# Kickoff\n\npm version']);
+  assert.equal((await call('GET', `/v1/notes/pm/${original.id}`)).json().conflict_of, undefined);
+  assert.equal((await call('POST', `/v1/notes/pm/${original.id}/resolve-conflict`, { keep: 'copy' })).statusCode, 400);
+  assert.equal((await call('POST', `/v1/notes/pm/${copy.id}/resolve-conflict`, { keep: 'both' })).statusCode, 400);
+  const kept = await call('POST', `/v1/notes/pm/${copy.id}/resolve-conflict`, { keep: 'copy' });
+  assert.deepEqual([kept.statusCode, kept.json().id, kept.json().content, kept.json().version], [200, original.id, '# Kickoff\n\nMac version', 2]);
+  assert.equal((await call('GET', `/v1/notes/pm/${copy.id}`)).statusCode, 404);
+
+  // Keeping the original just drops the copy.
+  const again = (await call('POST', '/v1/notes/pm', { path: 'Kickoff (conflict 2026-12-10).md', content: 'Another' })).json();
+  const left = await call('POST', `/v1/notes/pm/${again.id}/resolve-conflict`, { keep: 'original' });
+  assert.deepEqual([left.json().content, left.json().version], ['# Kickoff\n\nMac version', 2]);
+  assert.equal((await call('GET', `/v1/notes/pm/${again.id}`)).statusCode, 404);
+
+  // With the original gone, the copy becomes the note.
+  const orphan = (await call('POST', '/v1/notes/pm', { path: 'Gone (conflict 2026-12-09).md', content: '# Gone' })).json();
+  assert.equal((await call('POST', `/v1/notes/pm/${orphan.id}/resolve-conflict`, { keep: 'original' })).statusCode, 409);
+  const promoted = (await call('POST', `/v1/notes/pm/${orphan.id}/resolve-conflict`, { keep: 'copy' })).json();
+  assert.deepEqual([promoted.id, promoted.path, promoted.conflict_copy], [orphan.id, 'Gone.md', false]);
 });

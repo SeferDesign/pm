@@ -9,6 +9,8 @@ struct NoteRow: View {
     var note: PMNote
     var showOwner = true
     var showTask = true
+    /// In the list of deleted notes: when it was deleted rather than edited, and no mark of its file on the Mac.
+    var deleted = false
     @State private var hovering = false
 
     var body: some View {
@@ -16,6 +18,7 @@ struct NoteRow: View {
             Lucide("file-text", size: 12).foregroundStyle(Theme.secondary)
             VStack(alignment: .leading, spacing: 4) {
                 Text(note.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(2)
+                if let snippet = note.snippet, !snippet.isEmpty { Text(snippet).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
                 FlowLayout(spacing: 6) {
                     if showTask, let task = note.task {
                         HStack(spacing: 4) {
@@ -26,9 +29,17 @@ struct NoteRow: View {
                     if showOwner, let client = note.client { ClientChip(name: client.name, color: Color(hex: client.color)) }
                     if showOwner, let project = note.project { ProjectChip(name: project.name) }
                     // In a list the ones in step are the norm, so only the exceptions are marked.
+                    if !deleted, let checks = note.checks {
+                        HStack(spacing: 4) {
+                            Lucide("list-checks", size: 11)
+                            Text(checks.text).font(Theme.small)
+                        }
+                        .foregroundStyle(checks.done == checks.total ? Theme.success : Theme.secondary)
+                        .help("Checklist items ticked in this note")
+                    }
                     if note.followUp == "pending" { Chip("Follow up", icon: "list-checks", tint: Theme.inProgress).help("Go through this meeting's action items") }
-                    if let mark = note.syncMark, mark.tone != .ok { NoteSyncChip(mark: mark) }
-                    if let edited = note.editedText { Text(edited).font(Theme.small).foregroundStyle(Theme.secondary) }
+                    if !deleted, let mark = note.syncMark, mark.tone != .ok { NoteSyncChip(mark: mark) }
+                    if let when = deleted ? note.deletedText : note.editedText { Text(when).font(Theme.small).foregroundStyle(Theme.secondary) }
                 }
             }
             Spacer(minLength: 0)
@@ -89,6 +100,11 @@ struct NotesSyncLine: View {
                 .buttonStyle(.quiet)
                 .disabled(syncing || !status.agent.online)
                 .help(status.agent.online ? "Ask pm agent to sync the notes now" : "pm agent is not running on your Mac")
+            }
+            if status.agent.online, let skipped = status.last?.skipped {
+                ForEach(skipped, id: \.self) { item in
+                    Text("\(item.path): \(item.reason)").font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(2)
+                }
             }
             if status.conflictCopies > 0 {
                 Label("\(status.conflictCopies) conflict \(status.conflictCopies == 1 ? "copy" : "copies") to merge: pm kept its version and your Mac's beside it.", icon: "triangle-alert")
@@ -154,15 +170,40 @@ struct NotesSyncBar: View {
     }
 }
 
-/// Every note, newest first.
+/// Every note, newest first; or, with Recently deleted chosen, the ones deleted in the last 30 days, each with Restore.
 struct NotesScreen: View {
     @Environment(AppRouter.self) private var router
+    @Environment(AppSession.self) private var session
     /// False inside the iPhone's More stack, which pushes the notes itself.
     var stacked = true
     @State private var creating = false
     @State private var search = ""
     /// What the list was last asked for: `search` once typing has paused, so each key does not reload the list.
     @State private var searched = ""
+    @State private var showDeleted = false
+    @State private var client = ""
+    @State private var project = 0
+    @State private var clients: [Client] = []
+
+    private var filtered: Bool { !searched.isEmpty || !client.isEmpty || project != 0 }
+    private var query: [String: String] {
+        var asked: [String: String] = [:]
+        if !searched.isEmpty { asked["q"] = searched }
+        if !client.isEmpty { asked["client"] = client }
+        if project != 0 { asked["project"] = String(project) }
+        if showDeleted { asked["deleted"] = "only" }
+        return asked
+    }
+
+    private var clientOptions: [RichMenuPicker<String>.Option] {
+        [.init("", "All clients", mark: .symbol("users"))]
+            + clients.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }.map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }
+    }
+
+    private var projectOptions: [RichMenuPicker<Int>.Option] {
+        let mine = session.projects.filter { client.isEmpty || $0.clientSlug == client }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return [.init(0, "All projects", mark: .symbol("folder-kanban"))] + mine.map { .init($0.id, $0.name, detail: client.isEmpty ? $0.clientName : nil, mark: .color(Color(hex: $0.clientColor))) }
+    }
 
     var body: some View {
         PageStack(stacked: stacked) {
@@ -175,23 +216,43 @@ struct NotesScreen: View {
                     Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
                 }
                 Hairline()
-                NotesSyncBar()
-                SearchField(prompt: "Search titles, text, clients and projects", text: $search)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
+                if !showDeleted { NotesSyncBar() }
+                FilterBar(isActive: filtered || showDeleted, onClear: { search = ""; searched = ""; client = ""; project = 0; showDeleted = false }) {
+                    SearchField(prompt: "Search titles, text, clients and projects", text: $search).frame(maxWidth: 360)
+                } chips: {
+                    RichMenuPicker(selection: $showDeleted, collapsedAt: false, label: "Show",
+                                   options: [.init(false, "Notes", mark: .symbol("notebook-pen")), .init(true, "Recently deleted", mark: .symbol("trash-2"))])
+                    RichMenuPicker(selection: $client, collapsedAt: "", label: "Client", options: clientOptions)
+                    RichMenuPicker(selection: $project, collapsedAt: 0, label: "Project", options: projectOptions)
+                }
                 Hairline()
-                Loaded(load: { [searched] session in try await session.get("/notes/pm", query: searched.isEmpty ? [:] : ["q": searched]) as [PMNote] }) { notes, reload in
+                if showDeleted {
+                    Text("Notes deleted in the last 30 days. Restoring one puts it back where it was, and pm agent brings its file back to your Mac.")
+                        .font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 14).padding(.vertical, 8)
+                }
+                Loaded(load: { [query] session in try await session.get("/notes/pm", query: query) as [PMNote] }) { notes, reload in
                     ScrollView {
                         LazyVStack(spacing: 0) {
-                            if notes.isEmpty { EmptyNote(text: searched.isEmpty ? "No notes yet. Make one here, or add a markdown file to ~/.pm/notes on your Mac." : "No notes match.") }
+                            if notes.isEmpty {
+                                EmptyNote(text: showDeleted ? "Nothing deleted in the last 30 days." : filtered ? "No notes match." : "No notes yet. Make one here, or add a markdown file to ~/.pm/notes on your Mac.")
+                            }
                             ForEach(notes) { note in
-                                NavigationLink(value: AppRouter.Destination.note(note.id)) { NoteRow(note: note) }.buttonStyle(.plain)
+                                if showDeleted {
+                                    HStack(spacing: 0) {
+                                        NoteRow(note: note, deleted: true)
+                                        Button { Task { await restore(note, reload: reload) } } label: { Label("Restore", icon: "undo-2") }
+                                            .buttonStyle(.quiet).padding(.trailing, 14)
+                                    }
+                                } else {
+                                    NavigationLink(value: AppRouter.Destination.note(note.id)) { NoteRow(note: note) }.buttonStyle(.plain)
+                                }
                                 Hairline()
                             }
                         }
                     }
                     .refreshable { await reload() }
                 }
-                .id(searched)
+                .id("\(searched)|\(client)|\(project)|\(showDeleted)")
             }
             .task(id: search) {
                 let wanted = search.trimmingCharacters(in: .whitespaces)
@@ -199,11 +260,25 @@ struct NotesScreen: View {
                 try? await Task.sleep(for: .milliseconds(300))
                 if !Task.isCancelled { searched = wanted }
             }
+            .task { clients = (try? await session.get("/clients") as [Client]) ?? [] }
+            // Another client: its projects start again from none.
+            .onChange(of: client) { project = 0 }
             .newTaskToolbar()
             .launcherToolbar()
         }
         .sheet(isPresented: $creating) {
             NewNoteView(projectId: nil, clientSlug: nil) { note in router.path.append(.note(note.id)) }.environment(Shared.session)
+        }
+    }
+
+    private func restore(_ note: PMNote, reload: () async -> Void) async {
+        do {
+            let _: PMNote = try await session.client().send("POST", "/notes/pm/\(note.id)/restore")
+            session.didChangeData()
+            session.show(.success, "Restored “\(note.title)”")
+            await reload()
+        } catch {
+            session.show(.failure, error.localizedDescription)
         }
     }
 }

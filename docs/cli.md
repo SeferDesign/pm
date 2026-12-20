@@ -70,7 +70,7 @@ Notes live in pm; `pm agent` keeps the copies in `~/.pm/notes` in step.
 | `pm note ls [--task <id> \| --project <p> \| --client <c>] [-q <text>]` | Notes, newest first, with what each is tied to. A project's or client's include its tasks' notes. `-q` keeps notes whose title, text, client or project has the text. |
 | `pm note new <title> [--task <id> \| --project <p> \| --client <c>] [--content <markdown>]` | Start a note tied to a task, project or client (or standalone). |
 | `pm note show <id>`, `pm note rm <id>` | Print a note's Markdown; delete it (its file goes at the next sync). |
-| `pm note sync` | Sync `~/.pm/notes/` with pm now, both ways. `pm agent` does it when a note changes in pm (the claim says so, see below) or in the folder, looking at the folder every 30 seconds (5 while an app is open), and tells pm how it went. |
+| `pm note sync` | Sync `~/.pm/notes/` with pm now, both ways. `pm agent` does it when a note changes in pm (the claim says so, see below) or in the folder, looking at the folder every 30 seconds (5 while an app is open), and tells pm how it went. A file pm will not take or that cannot be read (over 1 MB, not UTF-8) is skipped with a reason, not retried as a failure of the whole sync, and never counts as a deleted note. A file renamed with its text unchanged is the same note in pm. |
 | `pm note status` | The agent, how the last notes sync went, how many notes are waiting for the next one, and any conflict copies. |
 
 ## The agent

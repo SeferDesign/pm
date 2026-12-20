@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Circle, CircleCheck, CircleDot, CircleX, FolderKanban, Users } from 'lucide-react';
+import { Circle, CircleCheck, CircleDot, CircleX, FolderKanban, NotebookPen, Users } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { looksLikeSourceLink, pmLink } from '../lib/task-links.js';
 import { clientColor, shownState, sourceLabels } from '../lib/format.js';
@@ -23,7 +23,8 @@ const keepFor = 30_000;
 const shown = {
   task: (data) => ({ kind: 'task', title: data.title, state: shownState(data), source: data.source }),
   client: (data) => ({ kind: 'client', title: data.name, color: clientColor(data) }),
-  project: (data) => ({ kind: 'project', title: data.name, detail: data.client_name })
+  project: (data) => ({ kind: 'project', title: data.name, detail: data.client_name }),
+  note: (data) => ({ kind: 'note', title: data.title })
 };
 
 function readChip(path, kind) {
@@ -37,7 +38,8 @@ function readChip(path, kind) {
 const pages = {
   task: (ref) => ({ path: `/tasks/${ref}`, href: `/tasks/${ref}`, placeholder: `Task ${ref}` }),
   client: (ref) => ({ path: `/clients/${encodeURIComponent(ref)}?brief=true`, href: `/clients/${encodeURIComponent(ref)}`, placeholder: ref }),
-  project: (ref) => ({ path: `/projects/${ref}?brief=true`, href: `/projects/${ref}`, placeholder: `Project ${ref}` })
+  project: (ref) => ({ path: `/projects/${ref}?brief=true`, href: `/projects/${ref}`, placeholder: `Project ${ref}` }),
+  note: (ref) => ({ path: `/notes/pm/${ref}`, href: `/notes/${ref}`, placeholder: `Note ${ref}` })
 };
 
 /**
@@ -58,9 +60,10 @@ function TaskChip({ link, href, anchor }) {
 
   if (task === null) return anchor;
   const { Icon, color, label } = states[task?.state] || states.open;
-  const mark = !task && kind !== 'task' ? <Circle className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+  const mark = !task && kind !== 'task' && kind !== 'note' ? <Circle className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
     : kind === 'client' ? <Users className="size-3.5 shrink-0" style={{ color: task?.color }} aria-label="Client" />
     : kind === 'project' ? <FolderKanban className="size-3.5 shrink-0 text-muted-foreground" aria-label="Project" />
+    : kind === 'note' ? <NotebookPen className="size-3.5 shrink-0 text-muted-foreground" aria-label="Note" />
     : <Icon className={`size-3.5 shrink-0 ${task ? color : 'text-muted-foreground'}`} aria-label={task ? label : undefined} aria-hidden={task ? undefined : 'true'} />;
   const inside = (
     <>

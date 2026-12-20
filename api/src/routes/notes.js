@@ -1,4 +1,4 @@
-import { callSummaryRequest, cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, meetingNote, noteLimits, noteOutline, noteTasksLimit, noteTasksRequest, pathFor, placeNote, presentNote, readCallSummary, readNoteTasks, readSpeakerNames, readSyncReport, speakerLabels, speakerNamesRequest, taskKey, transcriptLimit } from '../pm-notes.js';
+import { callSummaryRequest, cleanPmNotePath, conflictOriginalPath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, meetingNote, noteLimits, noteOutline, noteTasksLimit, noteTasksRequest, pathFor, placeNote, presentNote, readCallSummary, readNoteTasks, readSpeakerNames, readSyncReport, speakerLabels, speakerNamesRequest, taskKey, transcriptLimit } from '../pm-notes.js';
 import { loadPlanning } from '../planning/settings.js';
 import { createDraft } from '../workflows/drafts.js';
 import { followUpTasksRequest, meetingAttendees, meetingDate, recapRequest } from '../workflows/follow-up.js';
@@ -39,6 +39,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     error.note = note && !note.deleted ? await showNote(note) : null;
     throw error;
   };
+  const dirOf = (notePath) => notePath.split('/').slice(0, -1).join('/').toLowerCase();
   const hasTie = (body) => ['task', 'project', 'client'].some((key) => body[key] !== undefined);
   // What a note is tied to, from `task`, `project` or `client` (the most specific one given). A task brings its project and
   // client, a project its client. None of them (or all null) is a standalone note.
@@ -64,7 +65,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const notes = await store.pmNoteVersions();
     res.json({
       agent: await agentStatus(),
-      last: report && { at: report.at, host: report.host, ok: report.ok, error: report.error, summary: report.summary, sent: report.sent, received: report.received, conflicts: report.conflicts },
+      last: report && { at: report.at, host: report.host, ok: report.ok, error: report.error, summary: report.summary, sent: report.sent, received: report.received, conflicts: report.conflicts, skipped: report.skipped ?? [] },
       notes: notes.length,
       waiting: report?.synced ? notes.filter((note) => macSync(note, report.synced) === 'waiting').length : null,
       conflict_copies: notes.filter((note) => isConflictCopy(note.path)).length
@@ -85,19 +86,58 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     await store.setSetting('notes_sync', value);
     res.json({ ok: true });
   });
+  // `q` keeps the notes whose title, text, file name, client or project has the words (case does not matter) and shows the words around
+  // the match as `snippet`. The text is not sent unless `content=true`. `deleted=true` adds deleted notes (what `pm agent` needs to
+  // follow deletes); `deleted=only` lists the ones deleted in the last 30 days, to restore. `limit` (500 at most) and `offset` page it.
   v1.get('/notes/pm', async (req, res) => {
     const client = req.query.client ? await findClient(req.query.client) : null;
     const project = req.query.project ? await findProject(req.query.project) : null;
     const task = req.query.task ? await findTask(req.query.task) : null;
-    const notes = await store.listPmNotes({ includeDeleted: req.query.deleted === 'true', clientId: client?.id, projectId: project?.id, taskId: task?.id });
+    const needle = text(req.query.q);
+    const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 0, 0), 500) || null;
+    const wantContent = req.query.content === 'true';
+    const only = req.query.deleted === 'only';
+    const notes = await store.listPmNotes({
+      includeDeleted: req.query.deleted === 'true', onlyDeleted: only, deletedSince: only ? new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 19).replace('T', ' ') : null,
+      clientId: client?.id, projectId: project?.id, taskId: task?.id, q: needle, full: wantContent || Boolean(needle), limit, offset: Math.max(Math.trunc(Number(req.query.offset)) || 0, 0)
+    });
     const context = await noteContext(notes);
-    // `q` keeps the notes whose title, text, client or project has the words (case does not matter); the text is not sent unless asked for.
-    const needle = text(req.query.q)?.toLowerCase();
-    const shown = notes.map((note) => presentNote(note, { ...context, content: true }));
-    const found = needle ? shown.filter((note) => [note.title, note.content, note.client?.name, note.project?.name].some((field) => field?.toLowerCase().includes(needle))) : shown;
-    res.json(req.query.content === 'true' ? found : found.map(({ content, ...note }) => note));
+    res.json(notes.map((note) => {
+      const shown = presentNote(note, { ...context, content: wantContent, snippet: needle ?? true });
+      return only ? { ...shown, deleted_at: note.updated_at } : shown;
+    }));
   });
-  v1.get('/notes/pm/:id', async (req, res) => res.json(await showNote(await findNote(req.params.id))));
+  // A conflict copy also carries the note it was made from (`conflict_of`, with its text, so the two can be compared), or null when that note is gone.
+  v1.get('/notes/pm/:id', async (req, res) => {
+    const note = await findNote(req.params.id);
+    const shown = await showNote(note);
+    if (!shown.conflict_copy) return res.json(shown);
+    const original = await store.getPmNoteByPath(conflictOriginalPath(note.path));
+    res.json({ ...shown, conflict_of: original && !original.deleted ? await showNote(original) : null });
+  });
+  // Settles a conflict copy: `keep: 'copy'` puts its text in the note it was made from (or, when that note is gone, makes the copy the note),
+  // `keep: 'original'` leaves the note as it is. Either way the copy goes (its file with it, at the next sync). Answers with the note that is left.
+  v1.post('/notes/pm/:id/resolve-conflict', async (req, res) => {
+    const copy = await findNote(req.params.id);
+    if (!isConflictCopy(copy.path)) fail(400, 'This note is not a conflict copy');
+    const keep = ['copy', 'original'].includes(req.body?.keep) ? req.body.keep : fail(400, 'keep is copy or original');
+    const originalPath = conflictOriginalPath(copy.path);
+    const original = await store.getPmNoteByPath(originalPath);
+    const there = original && !original.deleted ? original : null;
+    if (!there) {
+      if (keep === 'original') fail(409, 'The note this was copied from is gone: keep the copy instead');
+      const promoted = await store.updatePmNote(copy.id, { path: originalPath }, copy.version);
+      if (!promoted) await conflict(await store.getPmNote(copy.id));
+      return res.json(await showNote(promoted));
+    }
+    let kept = there;
+    if (keep === 'copy') {
+      kept = await store.updatePmNote(there.id, { content: copy.content, hash: copy.hash }, there.version);
+      if (!kept) await conflict(await store.getPmNote(there.id));
+    }
+    await store.deletePmNote(copy.id, null);
+    res.json(await showNote(kept));
+  });
   // The projects (not finished) and open tasks of the note's client, for the side of the note; only the project's when the note is tied to one.
   v1.get('/notes/pm/:id/outline', async (req, res) => {
     const note = await findNote(req.params.id);
@@ -135,14 +175,14 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
   // ------------------------------------------------------------------------------------------------------- workflows
   //
   // The Meeting workflow: a note for a client (and one of its projects), with an agenda, notes and action items to fill in.
-  // `date` is the day it is for (YYYY-MM-DD, default today), `title` replaces "Meeting <date>".
+  // `date` is the day it is for (YYYY-MM-DD, default today), `title` replaces "Meeting <date>", `attendees` (names, or { name, email }) fill the Attendees line.
   v1.post('/workflows/meeting', async (req, res) => {
     const body = req.body || {};
     const client = await findClient(body.client ?? fail(400, 'A meeting needs a client'));
     const project = body.project ? await findProject(body.project) : null;
     if (project && project.client_id !== client.id) fail(400, `${project.name} is not one of ${client.name}'s projects`);
     const date = body.date === undefined ? new Date().toISOString().slice(0, 10) : /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : fail(400, 'date has to be YYYY-MM-DD');
-    const { title, content } = meetingNote({ title: text(body.title), date, client, project });
+    const { title, content } = meetingNote({ title: text(body.title), date, client, project, attendees: body.attendees });
     const ties = { task: null, project, client };
     const notePath = freePath(pathFor(ties, fileNameFor(title)), await takenPaths());
     const note = await store.createPmNote({ path: notePath, content, hash: contentHash(content), ...tieColumns(ties) });
@@ -201,6 +241,21 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const changes = {};
     if (body.content !== undefined) Object.assign(changes, { content: noteContent(body.content), hash: contentHash(body.content) });
     if (body.path !== undefined) changes.path = cleanPmNotePath(body.path) || fail(400, 'A note path is a relative .md file');
+    // `name`: the file's new name (what you see as the title is the text's first heading), in the folder it is in.
+    if (body.name !== undefined) {
+      const name = text(body.name) || fail(400, 'A note needs a name');
+      const task = current.task_id ? await store.getTask(current.task_id) : null;
+      const wanted = [...current.path.split('/').slice(0, -1), fileNameFor(name, task)].join('/');
+      const clean = cleanPmNotePath(wanted) || fail(400, 'That name does not make a file name');
+      // A change of letter case is the same name to the database, and still this note's own.
+      if (clean.toLowerCase() !== current.path.toLowerCase() && (await takenPaths(current.id)).has(clean.toLowerCase())) fail(409, 'Another note already has that name');
+      changes.path = clean;
+    }
+    // A file the Mac moved to another folder (`place`) is tied by its new folders, as one made there would be; a rename in place keeps its ties.
+    if (body.place === true && body.path !== undefined && !hasTie(body) && dirOf(changes.path) !== dirOf(current.path)) {
+      const context = await noteContext();
+      Object.assign(changes, tieColumns({ task: null, ...placeNote(changes.path, context.clients, context.projects) }));
+    }
     if (hasTie(body)) {
       const ties = await tiesFrom(body);
       Object.assign(changes, tieColumns(ties));
@@ -222,6 +277,12 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
       .catch((error) => (error.code === 'ER_DUP_ENTRY' ? fail(409, 'Another note already has that name') : Promise.reject(error)));
     if (!saved) await conflict(await store.getPmNote(current.id));
     res.json(await showNote(saved));
+  });
+  // Brings a deleted note back, in the same place (its file returns to your Mac at the next sync).
+  v1.post('/notes/pm/:id/restore', async (req, res) => {
+    const note = await store.getPmNote(req.params.id) || fail(404, 'Note not found');
+    if (!note.deleted) return res.json(await showNote(note));
+    res.json(await showNote(await store.restorePmNote(note.id) || fail(404, 'Note not found')));
   });
   v1.delete('/notes/pm/:id', async (req, res) => {
     const current = await findNote(req.params.id);

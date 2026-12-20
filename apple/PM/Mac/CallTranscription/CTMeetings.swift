@@ -12,6 +12,8 @@ nonisolated struct CTJob: Codable, Identifiable, Equatable, Sendable {
     var task: Int?
     var project: Int?
     var client: String?
+    /// Who was on the call (from the calendar event), written on the Attendees line of Notes.md. Nil for meetings with none known.
+    var attendees: [String]?
     var started: Date
     var ended: Date?
     var pauses: [CTTranscript.Pause] = []
@@ -70,7 +72,7 @@ nonisolated struct CTJob: Codable, Identifiable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, title, task, project, client, started, ended, pauses, modelID, summarize, noteID, notesID, speaker, chunks, lines
+        case id, title, task, project, client, attendees, started, ended, pauses, modelID, summarize, noteID, notesID, speaker, chunks, lines
         case speakers, written, renames, failures, stage, error, finished, placed, retryable
     }
 
@@ -149,6 +151,8 @@ struct CTRecordRequest: Identifiable, Equatable {
     var suggestedClient: String?
     var suggestedProject: Int?
     var suggestionReason: String?
+    /// The names of the people on the call, for the Attendees line of the meeting's Notes.md.
+    var attendees: [String] = []
     /// Whether the note's place was fixed by the page (so the sheet does not offer a choice).
     var fixed: Bool { task != nil || project != nil || client != nil }
 
@@ -243,7 +247,7 @@ extension CallTranscription {
         try recorder.start(in: folder, micUID: micUID.isEmpty ? nil : micUID) { [weak self] chunk in self?.closed(chunk, of: id) }
         let title = request.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let job = CTJob(id: id, title: title.isEmpty ? "Meeting" : title, task: request.task, project: request.project, client: request.client,
-                        started: started, modelID: modelID, summarize: summarize)
+                        attendees: request.attendees.isEmpty ? nil : request.attendees, started: started, modelID: modelID, summarize: summarize)
         job.write(to: folder)
         jobs[id] = job
         current = job
@@ -591,7 +595,7 @@ extension CallTranscription {
                 let _: PMNote = try await api.send("PUT", "/notes/pm/\(first.id)", body: CTPathBody(path: CTMeeting.path(base: base, folder: folder, file: CTMeeting.transcriptFile)))
                 let notes: PMNote = try await api.send("POST", "/notes/pm", body: CTNewNoteAtPath(
                     path: CTMeeting.path(base: base, folder: folder, file: CTMeeting.notesFile),
-                    content: CTMeeting.notesTemplate(title: job.title, started: job.started), task: job.task, project: job.project, client: job.client))
+                    content: CTMeeting.notesTemplate(title: job.title, started: job.started, attendees: job.attendees ?? []), task: job.task, project: job.project, client: job.client))
                 job.notesID = notes.id
                 break
             } catch APIError.server(409, _) where attempt < 20 {

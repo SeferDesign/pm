@@ -29,12 +29,35 @@ nonisolated struct PMNote: Decodable, Hashable, Identifiable, Sendable {
     var project: Owner?
     var task: TaskRef?
     var updatedAt: String?
+    /// A line of what the note says, or of the words around what was searched for (lists only).
+    var snippet: String?
+    /// When it was deleted: only in the list of recently deleted notes.
+    var deletedAt: String?
     /// Whether the file in `~/.pm/notes` on the Mac has this version: "synced" or "waiting" (nil: no pm agent has reported).
     var macSync: String?
     /// A copy `pm agent` kept when the note changed on both the Mac and in pm: "Name (conflict 2026-12-09).md".
     var conflictCopy: Bool?
     /// A meeting note's follow-through: "pending" until its action items have been gone through ("done") or skipped. Nil for other notes.
     var followUp: String?
+    /// How many of the note's checklist boxes are ticked, out of all of them; nil for a note without any.
+    var checks: Checks?
+    /// A conflict copy's note it was made from, with its text (only when the note is read on its own); nil when that note is gone.
+    var conflictOf: ConflictOriginal?
+
+    nonisolated struct Checks: Decodable, Hashable, Sendable {
+        var done: Int
+        var total: Int
+        var text: String { NoteChecklist.progress(done: done, total: total) }
+    }
+
+    /// The note a conflict copy was made from: pm's version of it.
+    nonisolated struct ConflictOriginal: Decodable, Hashable, Sendable {
+        var id: Int
+        var path: String
+        var title: String
+        var content: String?
+        var version: Int
+    }
 
     /// What to show about the note's sync with the Mac copy, if anything is known.
     var syncMark: NoteSyncMark? {
@@ -42,7 +65,7 @@ nonisolated struct PMNote: Decodable, Hashable, Identifiable, Sendable {
             return NoteSyncMark(tone: .warn, text: "Conflict copy", detail: "Your Mac and pm both changed this note. pm kept its version and put yours here. Merge what you need into the original, then delete this one.")
         }
         switch macSync {
-        case "waiting": return NoteSyncMark(tone: .warn, text: "Waiting for Mac", detail: "This version is not in ~/.pm/notes on your Mac yet: pm agent syncs every 15 seconds.")
+        case "waiting": return NoteSyncMark(tone: .warn, text: "Waiting for Mac", detail: "This version is not in ~/.pm/notes on your Mac yet: pm agent syncs within a few seconds.")
         case "synced": return NoteSyncMark(tone: .ok, text: "On your Mac", detail: "The file in ~/.pm/notes on your Mac has this version.")
         default: return nil
         }
@@ -68,6 +91,12 @@ nonisolated struct PMNote: Decodable, Hashable, Identifiable, Sendable {
         guard let updatedAt, let date = NoteTime.parse(updatedAt) else { return nil }
         return "edited \(NoteTime.relative.localizedString(for: date, relativeTo: .now))"
     }
+
+    /// "deleted 5m ago".
+    var deletedText: String? {
+        guard let deletedAt, let date = NoteTime.parse(deletedAt) else { return nil }
+        return "deleted \(NoteTime.relative.localizedString(for: date, relativeTo: .now))"
+    }
 }
 
 nonisolated enum NoteSyncTone: Sendable { case ok, warn, bad, idle }
@@ -90,6 +119,13 @@ nonisolated struct NotesSyncStatus: Decodable, Sendable {
         var sent: Int?
         var received: Int?
         var conflicts: [String]?
+        /// Files pm agent left out of the sync (a name pm will not take, a file it cannot read), each with why. The rest still synced.
+        var skipped: [Skipped]?
+    }
+
+    nonisolated struct Skipped: Decodable, Hashable, Sendable {
+        var path: String
+        var reason: String
     }
 
     var agent: AgentStatus
@@ -107,6 +143,9 @@ nonisolated struct NotesSyncStatus: Decodable, Sendable {
         }
         guard let last else { return (.idle, "pm agent is running and has not synced the notes yet.") }
         if !last.ok { return (.bad, "The last sync failed \(ago): \(last.error ?? "unknown error")") }
+        if let skipped = last.skipped, let first = skipped.first {
+            return (.warn, "\(skipped.count) \(skipped.count == 1 ? "file is" : "files are") not syncing: \(first.path)\(skipped.count > 1 ? " and \(skipped.count - 1) more" : ""). The other notes are in step.")
+        }
         if let waiting, waiting > 0 { return (.warn, "\(waiting) \(waiting == 1 ? "note is" : "notes are") waiting for your Mac. Last synced \(ago).") }
         return (.ok, "In step with your Mac, \(ago).")
     }
@@ -156,6 +195,13 @@ nonisolated struct NoteTieBody: Encodable, Sendable {
 
 /// What PUT /notes/pm/:id takes. An older `baseVersion` is refused with 409.
 nonisolated struct NoteSaveBody: Encodable, Sendable {
+    var content: String
+    var baseVersion: Int
+}
+
+/// PUT /notes/pm/:id that renames the note's file; the text goes with it so nothing waits on the autosave.
+nonisolated struct NoteRenameBody: Encodable, Sendable {
+    var name: String
     var content: String
     var baseVersion: Int
 }
@@ -228,10 +274,17 @@ nonisolated struct NoteOutline: Decodable, Sendable {
     var tasks: [OutlineTask]
 }
 
-/// What POST /workflows/meeting takes: a client (slug), optionally one of its projects, and optionally a title and the day (YYYY-MM-DD).
+/// What POST /workflows/meeting takes: a client (slug), optionally one of its projects, and optionally a title, the day (YYYY-MM-DD) and who was there.
 nonisolated struct NewMeetingBody: Encodable, Sendable {
     var client: String
     var project: Int?
     var title: String?
     var date: String?
+    /// Who was there: a name, an address, or both each.
+    var attendees: [MeetingAttendee]?
+}
+
+/// POST /notes/pm/:id/resolve-conflict: which of a conflict copy's two versions to keep ("copy": the Mac's, "original": pm's).
+nonisolated struct NoteResolveBody: Encodable, Sendable {
+    var keep: String
 }

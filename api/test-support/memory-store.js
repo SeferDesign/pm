@@ -588,12 +588,17 @@ export class MemoryStore {
     Object.assign(row, { status, tasks_created: row.tasks_created + (Number(tasks_created) || 0), done_at: status === 'pending' ? null : this.clock(), ...(recap && { recap_at: this.clock() }) });
     return this.getMeetingFollowUp(noteId);
   }
-  async listPmNotes({ includeDeleted = false, clientId, projectId, taskId } = {}) {
+  async listPmNotes({ includeDeleted = false, onlyDeleted = false, deletedSince = null, clientId, projectId, taskId, q = null, limit = null, offset = 0 } = {}) {
     this.pmNotes ||= [];
     const wanted = (value, against) => value === undefined || value === null || against === Number(value);
-    return this.pmNotes.filter((note) => (includeDeleted || !note.deleted) && wanted(clientId, note.client_id) && wanted(projectId, note.project_id) && wanted(taskId, note.task_id))
+    const needle = q ? String(q).toLowerCase() : null;
+    const named = (list, id) => list.find((item) => item.id === Number(id))?.name ?? '';
+    const found = (note) => !needle || [note.content, note.path, named(this.clients, note.client_id), named(this.projects, note.project_id)].some((field) => String(field).toLowerCase().includes(needle));
+    const rows = this.pmNotes.filter((note) => (onlyDeleted ? note.deleted && (!deletedSince || note.updated_at >= deletedSince) : includeDeleted || !note.deleted)
+      && wanted(clientId, note.client_id) && wanted(projectId, note.project_id) && wanted(taskId, note.task_id) && found(note))
       .map((note) => ({ ...note }))
       .sort((left, right) => right.updated_at.localeCompare(left.updated_at) || right.id - left.id);
+    return limit ? rows.slice(Number(offset) || 0, (Number(offset) || 0) + Number(limit)) : rows;
   }
   async pmNoteVersions() {
     return (this.pmNotes || []).filter((note) => !note.deleted).map(({ id, version, path }) => ({ id, version, path }));
@@ -628,6 +633,13 @@ export class MemoryStore {
     for (const [column, value] of Object.entries({ client_id, project_id, task_id })) if (value !== undefined) note[column] = value;
     if (content !== undefined) Object.assign(note, { content, hash });
     Object.assign(note, { version: note.version + 1, updated_at: this.clock() });
+    launchWaiter.wake();
+    return this.getPmNote(id);
+  }
+  async restorePmNote(id) {
+    const note = (this.pmNotes || []).find((item) => item.id === Number(id) && item.deleted);
+    if (!note) return null;
+    Object.assign(note, { deleted: false, version: note.version + 1, updated_at: this.clock() });
     launchWaiter.wake();
     return this.getPmNote(id);
   }

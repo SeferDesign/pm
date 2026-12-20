@@ -131,10 +131,10 @@ struct EventPlaceTests {
     @Test func aLocationThatIsOnlyTheLinkIsNotShownAsAPlace() {
         let link = "https://app.clickup.com/90141390162/chat/r/2kydgxaj-16734/syncup"
         let call = event(location: link, video: link)
-        #expect(call.place == nil)
+        #expect(call.locationText == nil)
         let room = event(location: "205 S Hawthorne", video: "https://meet.google.com/x")
-        #expect(room.place == "205 S Hawthorne")
-        #expect(event(location: "Room 3, https://meet.google.com/abc", video: nil).place == "Room 3, https://meet.google.com/abc")
-        #expect(event(location: nil, video: nil).place == nil)
+        #expect(room.locationText == "205 S Hawthorne")
+        #expect(event(location: "Room 3, https://meet.google.com/abc", video: nil).locationText == "Room 3, https://meet.google.com/abc")
+        #expect(event(location: nil, video: nil).locationText == nil)
     }
 }

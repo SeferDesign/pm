@@ -25,7 +25,7 @@ export default function NotesSyncStatus({ initial }) {
     try { setStatus(await apiFetch('/notes/sync')); } catch { /* keeps what it shows */ }
   }, []);
 
-  // The agent syncs every 15 seconds, so the line is worth keeping fresh while the page is open.
+  // The agent syncs within seconds of a change, so the line is worth keeping fresh while the page is open.
   useEffect(() => {
     const timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 10_000);
     return () => clearInterval(timer);
@@ -53,12 +53,18 @@ export default function NotesSyncStatus({ initial }) {
 
   const line = notesSyncLine(status);
   const copies = status?.conflict_copies ?? 0;
+  const skipped = status?.agent?.online ? status?.last?.skipped ?? [] : [];
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card px-4 py-2.5 text-sm" role="status" aria-live="polite">
       <span className={cn('size-2 shrink-0 rounded-full', dot[line.tone])} aria-hidden="true" />
       <span className="min-w-0 flex-1">
         {line.text}
         {copies ? <span className="text-warning"> {copies} conflict {copies === 1 ? 'copy' : 'copies'} to merge: pm kept its version and your Mac&apos;s beside it.</span> : null}
+        {skipped.length ? (
+          <ul className="mt-1.5 grid gap-0.5 text-xs text-muted-foreground">
+            {skipped.map((item) => <li key={item.path}><span className="font-mono text-foreground">{item.path}</span>: {item.reason}</li>)}
+          </ul>
+        ) : null}
       </span>
       <Button type="button" size="sm" variant="outline" onClick={syncNow} disabled={busy || !status?.agent?.online} title={status?.agent?.online ? 'Ask pm agent to sync the notes now' : 'pm agent is not running on your Mac'}>
         <RefreshCw className={busy ? 'animate-spin' : undefined} aria-hidden="true" />

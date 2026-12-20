@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Circle, CircleCheck, Sparkles } from 'lucide-react';
+import { Circle, CircleCheck, ListPlus, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { sourceLabels, today } from '../lib/format.js';
@@ -28,10 +28,13 @@ const giveUpAfter = 4 * 60 * 1000;
 /**
  * Highlighted text (the whole note when nothing is highlighted) → tasks. AI (through pm agent) proposes them; you untick, edit, pick where they go, and pm creates
  * the ones you keep at GitHub, ClickUp or Linear. Opens whenever `selection` is set.
+ *
+ * With `lines` (`[{ line, title }]`, the checklist items to make tasks of) there is no AI: each line is a task to review as the others are. `onCreated`
+ * gets what was made (`[{ line, id }]`) so the note can link its lines to the tasks.
  */
-export default function NoteTasksDialog({ note, selection, onClose }) {
+export default function NoteTasksDialog({ note, selection, lines = null, onClose, onCreated = null }) {
   const router = useRouter();
-  const open = selection !== null && selection !== undefined;
+  const open = (selection !== null && selection !== undefined) || Boolean(lines);
   const [phase, setPhase] = useState('asking');
   const [problem, setProblem] = useState(null);
   const [tasks, setTasks] = useState([]);
@@ -47,6 +50,17 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
     setProblem(null);
     setTasks([]);
     const started = Date.now();
+    const loadPlaces = () => Promise.all([apiFetch('/projects'), apiFetch('/clients')]).then(([projectList, clientList]) => {
+      if (!live) return;
+      setProjects(projectList.filter(connected));
+      setClients(clientList);
+    }).catch(() => {});
+    if (lines) {
+      setTasks(lines.map((item, id) => proposalFrom({ title: item.title, line: item.line }, id)));
+      setPhase('review');
+      loadPlaces();
+      return () => { live = false; };
+    }
     const poll = async (id) => {
       try {
         const answer = await apiFetch(`/notes/pm/suggestions/${id}`);
@@ -70,13 +84,9 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
     apiFetch(`/notes/pm/${note.id}/tasks`, { method: 'POST', body: { selection } })
       .then((asked) => live && poll(asked.id))
       .catch((failure) => { if (live) { setProblem(failure.message); setPhase('failed'); } });
-    Promise.all([apiFetch('/projects'), apiFetch('/clients')]).then(([projectList, clientList]) => {
-      if (!live) return;
-      setProjects(projectList.filter(connected));
-      setClients(clientList);
-    }).catch(() => {});
+    loadPlaces();
     return () => { live = false; clearTimeout(timer); };
-  }, [open, selection, note.id]);
+  }, [open, selection, lines, note.id]);
 
   const { projectId, setProjectId, destinations, destination, setDestination, placeOf } = useTaskPlaces({ enabled: open, projects, preferredProjectId: note.project?.id, tasks, onProblem: setProblem });
 
@@ -96,6 +106,7 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
     setProblem(null);
     let made = 0;
     let first = null;
+    const madeLines = [];
     for (const task of kept) {
       const there = placeOf(task);
       const chosen = there.chosen;
@@ -103,16 +114,19 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
         const created = await apiFetch('/tasks', { method: 'POST', body: newTaskBody(task, there.projectId, chosen) });
         first ??= created;
         made += 1;
+        if (task.line && created?.id) madeLines.push({ line: task.line, id: created.id });
       } catch (failure) {
         setProblem(`Created ${made} of ${kept.length}. “${task.title}”: ${failure.message}`);
         setTasks((list) => list.slice(list.indexOf(task)));
         setPhase('review');
+        if (madeLines.length) onCreated?.(madeLines);
         router.refresh();
         return;
       }
     }
     // One task made is one click away; several are in the list.
     toast.success(`Created ${made} task${made === 1 ? '' : 's'}`, { duration: 8000, action: made === 1 && first?.id ? { label: 'Open', onClick: () => router.push(`/tasks/${first.id}`) } : undefined });
+    if (madeLines.length) onCreated?.(madeLines);
     router.refresh();
     onClose();
   }
@@ -120,8 +134,8 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next && phase !== 'creating') onClose(); }}>
       <DialogContent className="max-h-[90dvh] gap-3 overflow-y-auto sm:max-w-2xl">
-        <DialogTitle className="flex items-center gap-2"><Sparkles className="size-4" aria-hidden="true" /> Tasks from your note</DialogTitle>
-        <DialogDescription>AI suggests tasks from the text you highlighted, or the whole note. Nothing is created until you say so.</DialogDescription>
+        <DialogTitle className="flex items-center gap-2">{lines ? <ListPlus className="size-4" aria-hidden="true" /> : <Sparkles className="size-4" aria-hidden="true" />} {lines ? 'Tasks from your checklist' : 'Tasks from your note'}</DialogTitle>
+        <DialogDescription>{lines ? 'Each unticked item you chose is a task. Nothing is created until you say so, and the items link to their tasks afterwards.' : 'AI suggests tasks from the text you highlighted, or the whole note. Nothing is created until you say so.'}</DialogDescription>
 
         {phase === 'asking' ? (
           <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Spinner /> Asking AI through pm agent on your Mac…</p>
