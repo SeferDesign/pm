@@ -126,6 +126,31 @@ export async function research({ taskId, onStarted }) {
   }
 }
 
+/** Whether the AI can do design work on the task: it could research it, and a design tool is connected (Settings). */
+export const canDesign = (task) => canResearch(task) && Boolean(task.design_tools?.length);
+
+/**
+ * Has the AI work on a design task in the design tools connected in Settings (`pm agent` runs it on the Mac). Like research it takes minutes, so
+ * this does not wait: when it is done a summary of what it made, with links, is a comment on the task, mentioning you, and the task is In Review.
+ */
+export async function design({ taskId, onStarted }) {
+  const id = toast.loading('Starting the design work…');
+  try {
+    const { agent, message: started } = await apiFetch('/launches', { method: 'POST', body: { task_id: taskId, action: 'design' } });
+    if (started) onStarted?.();
+    if (!agent.online) {
+      toast.warning('Queued, but pm agent is not running', {
+        id,
+        description: 'Run `pm agent` on your Mac (or `pm agent install` to keep it running). Launches wait 10 minutes.'
+      });
+      return;
+    }
+    toast.success('The AI is designing for this task', { id, description: 'It will comment on the task, mentioning you, and move it to In Review.' });
+  } catch (error) {
+    toast.error('Could not start the design work', { id, description: error.message });
+  }
+}
+
 // The dialog that shows an agent's reply is mounted once, in the layout (ThreadReplyViewer), like the folder question.
 let showReply = null;
 export function registerReplyViewer(show) {

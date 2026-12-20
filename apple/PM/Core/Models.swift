@@ -62,8 +62,10 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var prCount: Int?
     var prUrl: String?
     var threadStatus: String?
-    /// The type of agent last started on this task ("coding" or "research"), when the page loads it: the one its button offers first.
+    /// The type of agent last started on this task ("coding", "research" or "design"), when the page loads it: the one its button offers first.
     var lastAgentType: String?
+    /// The design tools connected in Settings (nil until the page loads the task): Design is offered while there is one.
+    var designTools: [DesignToolRef]?
     var threadLink: String?
     /// What pm found behind the thread's status: a command the agent started that is still running ("process") or a pull request it watches for checks and reviews ("watch"), both on a working thread, or a question its turn ended on ("question", on an idle one), and since when the thread has been as it is (ISO 8601).
     var threadReason: String?
@@ -223,6 +225,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var canHaveSubtasks: Bool { ["github", "clickup", "linear"].contains(source) && kind != "pr" && projectId != nil }
     /// The AI can research an open task that is not a pull request, and report back as a comment, at GitHub, ClickUp and Linear (the sources pm comments on).
     var canResearch: Bool { !isDone && ["github", "clickup", "linear"].contains(source) && kind != "pr" }
+    /// The AI can do design work on a task it could research, while a design tool (Doop, Figma…) is connected in Settings.
+    var canDesign: Bool { canResearch && !(designTools ?? []).isEmpty }
     /// pm can delete a task at Linear, ClickUp and Jira, and close a GitHub issue as not planned (GitHub cannot delete issues). Not pull requests.
     var canDelete: Bool { ["github", "clickup", "linear", "jira"].contains(source) && kind != "pr" }
     /// What deleting says before it happens: where the task goes, and that it cannot be undone.
@@ -343,7 +347,7 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var agentModel: String?
     /// The app this project's agents start in ("t3", "claude" or "codex"); nil follows the choice in Settings.
     var agentApp: String?
-    /// The type of agent last started on this project's tasks ("coding" or "research"): the one a new task offers first.
+    /// The type of agent last started on this project's tasks ("coding", "research" or "design"): the one a new task offers first.
     var lastAgentType: String?
     /// The app this project's research agents run in ("claude"); nil follows the choice in Settings.
     var researchApp: String?

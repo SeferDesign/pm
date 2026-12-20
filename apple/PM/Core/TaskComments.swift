@@ -45,7 +45,7 @@ nonisolated enum CommentDraft {
         body.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: leadIn, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private static let leadIn = "^[\\s\\S]{0,300}?\\bThe AI (?:replied:|finished researching this task\\. Here is what it found:)[ \\t]*\\n+[ \\t]*\(rule)[ \\t]*\\n+"
+    private static let leadIn = "^[\\s\\S]{0,300}?\\bThe AI (?:replied:|(?:finished researching this task\\. Here is what it found|finished the design work on this task\\. Here is what it made):)[ \\t]*\\n+[ \\t]*\(rule)[ \\t]*\\n+"
 
     /// What a comment says, without the AI's lead-in and reply hint (a comment of anyone else comes back trimmed, as it is).
     static func text(_ body: String) -> String {

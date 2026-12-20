@@ -3,6 +3,7 @@ import { bizEnvironments } from '../biz.js';
 import { clickupLinkTargets, defaultClickupLinks, defaultLinearLinks, fail } from './inputs.js';
 import { randomUUID } from 'node:crypto';
 import { cleanSavedViews } from '../task-filters.js';
+import { cleanDesignTools, defaultDesignServers, designToolKinds, readDesignTools } from '../design.js';
 import { editorApps, googleUseOf, rawPreferences, readPreferences, savePreferences, sidebarSections, taskPreviewItems, taskPreviewOf, terminalApps } from '../preferences.js';
 
 /** How many days without activity make an open task stale (30 until it is changed). */
@@ -33,6 +34,10 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
     clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,
     clickup_link_targets: clickupLinkTargets,
     linear_links: (await store.getSetting('linear_links')) || defaultLinearLinks,
+    // The design tools the Design agent works in (design.js): `{ id, kind, name, server, url, notes }` each.
+    design_tools: readDesignTools(await store.getSetting('design_tools')),
+    design_tool_kinds: designToolKinds,
+    design_tool_servers: defaultDesignServers,
     stale_days: await staleDaysSetting(store),
     // Where pm's own repository is on the Mac, which the apps' "Update available" installs from (through pm agent), or null.
     pm_repo: (await store.getSetting('pm_repo')) || null
@@ -126,6 +131,12 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
       const days = Number(req.body.stale_days);
       if (!Number.isInteger(days) || days < 1 || days > 3650) fail(400, 'stale_days must be a whole number of days from 1 to 3650');
       await store.setSetting('stale_days', String(days));
+    }
+    // The whole list, replaced: a tool is added, changed or removed by sending the list as it should now be.
+    if (req.body?.design_tools !== undefined) {
+      const checked = cleanDesignTools(req.body.design_tools, () => randomUUID().slice(0, 8));
+      if (checked.error) fail(400, checked.error);
+      await store.setSetting('design_tools', JSON.stringify(checked.tools));
     }
     if (req.body?.pm_repo !== undefined) await store.setSetting('pm_repo', repoPathInput(req.body.pm_repo));
     for (const name of ['clickup_links', 'linear_links']) {

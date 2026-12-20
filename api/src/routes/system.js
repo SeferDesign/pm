@@ -15,6 +15,7 @@ import { apiLevel, minClientLevel } from '../client-level.js';
 import { branchFor, promptWithComment } from '../launch.js';
 import { commentWriters } from '../comments.js';
 import { finishResearch, researchPrompt } from '../research.js';
+import { designPrompt, readDesignTools } from '../design.js';
 import { createResearchReplies } from '../research-replies.js';
 import { readPreferences } from '../preferences.js';
 import { threadImages } from '../images.js';
@@ -339,6 +340,22 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const started = task.state === 'open' ? await startAtSource(task) : null;
     return { launch, agent: await agentStatus(), ...(started && { message: started }) };
   }
+  // Design: the same in the design tools connected in Settings (design.js): the AI works in them, and what it made is posted as a comment
+  // on the task, which moves to In Review. `pm agent` is told which MCP servers it may use.
+  async function queueDesign(body) {
+    const task = body.task_id ? await findTask(body.task_id) : fail(400, 'Design needs a task');
+    if (task.state === 'done') fail(409, 'That task is closed');
+    if (!commentWriters[task.source]) fail(409, `pm can't comment on ${providerLabels[task.source] || task.source} tasks, so it could not report back there`);
+    const tools = readDesignTools(await store.getSetting('design_tools'));
+    if (!tools.length) fail(409, 'Connect a design tool (Doop, Figma…) in Settings first');
+    if (await store.hasOpenLaunch(task.id, 'design')) fail(409, 'The AI is already designing for that task');
+    const launch = await store.createLaunch({
+      taskId: task.id, projectId: task.project_id ?? null, action: 'design', title: task.title,
+      options: { prompt: text(body.prompt)?.slice(0, 60_000) || designPrompt(await taskForLaunch(task), tools), app: 'claude', tools: tools.map(({ name, kind, server }) => ({ name, kind, server })) }
+    });
+    const started = task.state === 'open' ? await startAtSource(task) : null;
+    return { launch, agent: await agentStatus(), ...(started && { message: started }) };
+  }
   const researchReplies = createResearchReplies({ store, taskForLaunch, writeAtSource, credentialsNow, fetch, queue: (task, options) => startResearch(task, options) });
   // `comment` ({ body, author }): an agent started from one of the task's comments (the AI's answer to a research, say), always in a new thread
   // of the task, with the comment in its prompt. The page that shows the comment sends it, so nothing is read again from the source.
@@ -354,6 +371,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     if (body.action === 'message') return res.status(201).json(await queueMessage(body));
     if (body.action === 'read-thread') return res.status(201).json(await queueRead(body));
     if (body.action === 'research') return res.status(201).json(await queueResearch(body));
+    if (body.action === 'design') return res.status(201).json(await queueDesign(body));
     const comment = commentOf(body.comment);
     const task = body.task_id ? await findTask(body.task_id) : null;
     if (comment && (!task || body.action !== 'agent')) fail(400, 'Only an agent on a task can start from a comment');
@@ -485,16 +503,16 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
     let result = { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output: launch.action === 'ai' && req.body?.output !== undefined ? req.body.output : ['message', 'read-thread'].includes(launch.action) ? messageReply(req.body?.output) : launch.action === 'update' ? updateOutput(req.body?.output) : null };
     // The AI's answer to a research is posted on the task now, with the account that reads it, which `pm agent` has no access to.
-    if (launch.action === 'research' && result.ok) {
+    if (['research', 'design'].includes(launch.action) && result.ok) {
       const task = launch.task_id ? await store.getTask(launch.task_id) : null;
-      result = await finishResearch({ report: text(req.body?.output?.reply)?.slice(0, maxReply), task, writeAtSource, store, fetch, reply: Boolean(launch.options?.reply_to) });
+      result = await finishResearch({ report: text(req.body?.output?.reply)?.slice(0, maxReply), task, writeAtSource, store, fetch, reply: Boolean(launch.options?.reply_to), design: launch.action === 'design' });
     }
     // A new thread on a branch that was taken goes on another: the launch keeps the name it really used, so the next round counts from it.
     const startedOn = result.ok && agentApps.includes(launch.action) ? text(req.body?.branch)?.slice(0, 255) : undefined;
     if (startedOn && startedOn !== launch.options?.branch) await store.setLaunchBranch(launch.id, startedOn);
     const finished = await store.finishLaunch(launch.id, result);
     // An agent that could not be started is something you want to know, since nobody is watching it start.
-    if (!result.ok && (agentApps.includes(launch.action) || launch.action === 'research') && finished?.status === 'failed') {
+    if (!result.ok && (agentApps.includes(launch.action) || ['research', 'design'].includes(launch.action)) && finished?.status === 'failed') {
       await observeLaunchFailed(store, { launch: finished, task: launch.task_id ? await store.getTask(launch.task_id) : null }).catch(() => {});
     }
     res.json(finished);

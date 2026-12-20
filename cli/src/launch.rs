@@ -332,6 +332,20 @@ mod tests {
     }
 
     #[test]
+    fn design_work_may_use_its_tools_servers_and_nothing_else() {
+        let args = design_args(&["doop".to_string(), "claude.ai Figma".to_string()]);
+        let allowed = args.iter().position(|arg| arg == "--allowedTools").unwrap();
+        assert_eq!(args[allowed + 1], "WebSearch,WebFetch,mcp__doop,mcp__claude_ai_Figma");
+        // The user's own MCP servers must load (no --strict-mcp-config), but only their user settings.
+        assert!(!args.contains(&"--strict-mcp-config".to_string()));
+        assert_eq!(args[args.iter().position(|arg| arg == "--setting-sources").unwrap() + 1], "user");
+        assert!(research_args().contains(&"--strict-mcp-config".to_string()));
+        assert_eq!(mcp_prefix(" my.server "), "mcp__my_server");
+        assert_eq!(crate::out::code_of(&start_design("  ", &["doop".into()]).map(|_| ()).unwrap_err()), "invalid_input");
+        assert_eq!(crate::out::code_of(&start_design("do it", &[" ".into()]).map(|_| ()).unwrap_err()), "invalid_input");
+    }
+
+    #[test]
     fn a_launch_carries_its_prompt_and_model_over_the_projects() {
         let options = json!({ "new_thread": true, "prompt": "Do exactly this.", "provider": "claudeAgent", "model": "claude-sonnet-5-5" });
         let extras = Extras::from_options(&options);

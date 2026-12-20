@@ -6,6 +6,7 @@ import BrandIcon from '../../../components/BrandIcon.js';
 import Notice from '../../../components/Notice.js';
 import PageHeading from '../../../components/PageHeading.js';
 import { agentAppLabels, agentAppOptions, editorAppIcons, editorAppLabels, researchAppLabels, researchAppOptions, terminalAppIcons, terminalAppLabels } from '../../../components/agentApps.js';
+import DesignTools from '../../../components/DesignTools.js';
 import RepoPathSetting from '../../../components/RepoPathSetting.js';
 import SettingSelect from '../../../components/SettingSelect.js';
 import SyncButton from '../../../components/SyncButton.js';
@@ -98,6 +99,8 @@ export default async function SourcesPage() {
             <SettingSelect name="research_app" label="Research agents in" value={session.data.research_app || 'claude'} options={researchAppLabels}
               icons={Object.fromEntries(researchAppOptions().map((option) => [option.value, option.icon]))} />
             <p className="text-muted-foreground">Where Research with AI runs. It looks the task up on the web and comments the answer on it. A project can use other apps: change them in the project&apos;s settings.</p>
+            <DesignTools tools={settings.data?.design_tools} servers={settings.data?.design_tool_servers} />
+            <p className="text-muted-foreground">What Design runs in: the AI works in these through their MCP servers on your Mac (Claude Code uses the ones you already set up there, so a local Doop or the Figma connector works as is), then comments what it made on the task and moves it to In Review. It cannot touch your files or run commands.</p>
             <SettingSelect name="terminal_app" label="Open terminal in" endpoint="/preferences" value={preferences.data?.terminal_app || 'rex'} options={terminalAppLabels} icons={terminalAppIcons} />
             <SettingSelect name="editor_app" label="Open editor in" endpoint="/preferences" value={preferences.data?.editor_app || 'zed'} options={editorAppLabels} icons={editorAppIcons} />
             <p className="text-muted-foreground">Your own choices, used by Open in terminal and Open in editor on every task and project. Ghostty, iTerm 2 and Terminal open a new window or tab each time; Rex keeps one session per project.</p>

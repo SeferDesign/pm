@@ -55,8 +55,9 @@ export function researchReplyPrompt(task, { comments, question }) {
 }
 
 /** The comment: a line saying what it is (after the mention the source adds), then the AI's answer, then how to reply. */
-export function researchComment(report, { reply = false } = {}) {
-  const head = `${reply ? 'The AI replied:' : 'The AI finished researching this task. Here is what it found:'}\n\n---\n\n`;
+export function researchComment(report, { reply = false, design = false } = {}) {
+  const first = design ? 'The AI finished the design work on this task. Here is what it made:' : 'The AI finished researching this task. Here is what it found:';
+  const head = `${reply ? 'The AI replied:' : first}\n\n---\n\n`;
   const tail = `\n\n---\n\n${signature}`;
   return `${head}${String(report).trim().slice(0, commentLimit - head.length - tail.length)}${tail}`;
 }
@@ -66,23 +67,24 @@ export function researchComment(report, { reply = false } = {}) {
  * the task moves to In Review. Returns what to store for the launch: `{ ok, message, url, output }`. The answer is kept either way,
  * so a comment that could not be posted still leaves it readable with the launch.
  */
-export async function finishResearch({ report, task, writeAtSource, store, fetch, reply = false }) {
+export async function finishResearch({ report, task, writeAtSource, store, fetch, reply = false, design = false }) {
+  const what = design ? 'the design work' : 'the research';
   const answer = typeof report === 'string' ? report.trim() : '';
   const output = answer ? { status: 'completed', reply: answer } : null;
   if (!answer) return { ok: false, message: 'The AI did not write anything', output };
-  if (!task) return { ok: false, message: 'The task is gone, so there is nowhere to post the research', output };
+  if (!task) return { ok: false, message: `The task is gone, so there is nowhere to post ${what}`, output };
   const add = commentWriters[task.source];
-  if (!add) return { ok: false, message: `Researched, but pm cannot comment on ${task.source} tasks. The answer is kept with this launch`, output };
+  if (!add) return { ok: false, message: `${design ? 'Designed' : 'Researched'}, but pm cannot comment on ${task.source} tasks. The answer is kept with this launch`, output };
   let comment;
   try {
-    comment = await writeAtSource(task, async (token, credential) => add(task, researchComment(answer, { reply }), { token, fetch, mention: await identify(task.source, credential, fetch).catch(() => null) }));
+    comment = await writeAtSource(task, async (token, credential) => add(task, researchComment(answer, { reply, design }), { token, fetch, mention: await identify(task.source, credential, fetch).catch(() => null) }));
   } catch (error) {
-    return { ok: false, message: `Researched, but the comment was not posted: ${error.message}`, output };
+    return { ok: false, message: `${design ? 'Designed' : 'Researched'}, but the comment was not posted: ${error.message}`, output };
   }
   // A task that was finished meanwhile stays finished; a source with no review status changes nothing.
   const moved = task.state === 'done' ? null : await moveToReview({ task, store, writeAtSource, fetch, markInPm: true }).catch(() => null);
   return {
     ok: true, url: comment?.url || null, output,
-    message: `Posted ${reply ? 'the reply' : 'the research'} on ${task.external_id}${moved ? ' and marked it In Review' : ''}`
+    message: `Posted ${reply ? 'the reply' : what} on ${task.external_id}${moved ? ' and marked it In Review' : ''}`
   };
 }

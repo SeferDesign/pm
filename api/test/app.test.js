@@ -276,7 +276,7 @@ test('the app a task starts in, and how ClickUp and Linear links open, are share
   const { app } = await setup();
   assert.equal((await inject(app, { url: '/v1/session', headers: auth })).json().notes_app, undefined);
   const changed = await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { agent_app: 'claude' } });
-  assert.deepEqual(changed.json(), { agent_app: 'claude', agent_apps: ['t3', 'claude', 'codex'], research_app: 'claude', research_apps: ['claude'], clickup_links: 'app', clickup_link_targets: ['app', 'web'], linear_links: 'app', stale_days: 30, pm_repo: null, biz_environment: 'live', biz_environments: ['live', 'local'] });
+  assert.deepEqual(changed.json(), { agent_app: 'claude', agent_apps: ['t3', 'claude', 'codex'], research_app: 'claude', research_apps: ['claude'], clickup_links: 'app', clickup_link_targets: ['app', 'web'], linear_links: 'app', design_tools: [], design_tool_kinds: ['doop', 'figma', 'other'], design_tool_servers: { doop: 'doop', figma: 'claude.ai Figma' }, stale_days: 30, pm_repo: null, biz_environment: 'live', biz_environments: ['live', 'local'] });
   assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { linear_links: 'web' } })).json().linear_links, 'web');
   assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { clickup_links: 'web' } })).json().clickup_links, 'web');
   assert.equal((await inject(app, { url: '/v1/session', headers: auth })).json().clickup_links, 'web');

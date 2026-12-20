@@ -38,6 +38,7 @@ import { tasksRoutes } from './routes/tasks.js';
 import { wrapUpRoutes } from './routes/wrap-up.js';
 import { usageRoutes } from './routes/usage.js';
 import { systemRoutes } from './routes/system.js';
+import { designToolSummary, readDesignTools } from './design.js';
 
 import { HttpError, agentOnlineSeconds, defaultClickupLinks, defaultLinearLinks, fail, newRepoInput, text } from './routes/inputs.js';
 
@@ -289,7 +290,8 @@ export function createApp({
     const runs = await store.listAgentRuns({ taskId: task.id, limit: 200 });
     const round = launchRound(task, runs);
     const threads = roundThreads(round, runs, await store.listThreads(task.id));
-    return { ...task, subtasks, last_agent_type: await store.lastAgentType(task.id), ...promptFor({ ...task, subtasks }, branch || round.branch), threads, agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp, research_app: researchApps.includes(researchApp) ? researchApp : defaultResearchApp };
+    const designTools = readDesignTools(await store.getSetting('design_tools'));
+    return { ...task, subtasks, last_agent_type: await store.lastAgentType(task.id), design_tools: designToolSummary(designTools), ...promptFor({ ...task, subtasks }, branch || round.branch), threads, agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp, research_app: researchApps.includes(researchApp) ? researchApp : defaultResearchApp };
   };
   // `focus` and `planned_for` work for every task. `status` (open, in_progress, done, dropped), `due_date`, `body` (the description,
   // as Markdown) and `project` (the project to move it to: Linear only) change it at its source.

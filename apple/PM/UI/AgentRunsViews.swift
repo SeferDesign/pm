@@ -174,22 +174,30 @@ struct TaskThreadsSection: View {
     /// when there is no agent to look at.
     @ViewBuilder private var agentButton: some View {
         let canCode = task.projectRepoPath != nil
-        let type = AgentType.suggested(last: task.lastAgentType, canCode: canCode, canResearch: task.canResearch) ?? .coding
+        let type = AgentType.suggested(last: task.lastAgentType, canCode: canCode, canResearch: task.canResearch, canDesign: task.canDesign) ?? .coding
         let code = SplitMenuItem(id: "code", title: "Code", icon: "rocket", enabled: canCode) { Task { await session.launch(task: task, newThread: !threads.isEmpty) } }
         let research = SplitMenuItem(id: "research", title: "Research", icon: "search") { Task { await session.research(task: task) } }
+        let design = SplitMenuItem(id: "design", title: "Design", icon: "palette") { Task { await session.design(task: task) } }
         let noFolder = "Set a repository folder on the project first (on the web: project settings)."
         AgentSplitButton(
             title: type.title, icon: type.icon,
             help: type == .research ? "The AI looks this task up on the web, comments the answer on it and moves it to In Review"
+                : type == .design ? "The AI works in your connected design tools (Doop, Figma…), comments what it made on the task and moves it to In Review"
                 : canCode ? "\(threads.isEmpty ? "Starts an agent" : "Starts another agent") for this task in the app chosen in Settings or for the project" : noFolder,
             prominent: threads.isEmpty,
             groups: [
-                [type == .research ? code : (task.canResearch ? research : nil)].compactMap { $0 },
+                [type != .coding ? code : nil, type != .research && task.canResearch ? research : nil, type != .design && task.canDesign ? design : nil].compactMap { $0 },
                 [.init(id: "connect", title: "Add existing thread…", icon: "link-2") { connecting = true }]
             ],
             menuLabel: "More about agents"
-        ) { if type == .research { Task { await session.research(task: task) } } else { Task { await session.launch(task: task, newThread: !threads.isEmpty) } } }
-            .disabled(type == .coding && !canCode)
+        ) {
+            switch type {
+            case .research: Task { await session.research(task: task) }
+            case .design: Task { await session.design(task: task) }
+            case .coding: Task { await session.launch(task: task, newThread: !threads.isEmpty) }
+            }
+        }
+        .disabled(type == .coding && !canCode)
     }
 
     private var content: some View {
