@@ -28,6 +28,10 @@ struct NoteEditorScreen: View {
     @State private var clients: [Client] = []
     @State private var projects: [Project] = []
     @State private var retying = false
+    /// The note's file name is being changed (the Rename button).
+    @State private var renamingFile = false
+    /// How many words the note has, counted a moment after typing pauses so a long transcript is not counted on every key.
+    @State private var words = 0
     /// Failed saves in a row, which spaces out the automatic tries.
     @State private var failedSaves = 0
     #if os(macOS)
@@ -78,7 +82,7 @@ struct NoteEditorScreen: View {
         .noteTasksSidebar(noteId: id, tie: note?.tieValue ?? "none", currentTask: note?.task?.id)
         #endif
         .task { await load() }
-        // A saved version reaches the file on the Mac at pm agent's next sync (every 15 seconds): watch for it.
+        // A saved version reaches the file on the Mac at pm agent's next sync (a few seconds): watch for it.
         .task(id: note?.macSync) {
             while note?.macSync == "waiting", !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
@@ -94,6 +98,10 @@ struct NoteEditorScreen: View {
             try? await Task.sleep(for: .milliseconds(700))
             guard !Task.isCancelled else { return }
             await save()
+        }
+        .task(id: text) {
+            try? await Task.sleep(for: .milliseconds(400))
+            if !Task.isCancelled { words = text.split(whereSeparator: \.isWhitespace).count }
         }
         // A save that failed (pm unreachable, signed out) is tried again, 5 s, 10 s, 20 s… apart, until it works or you change the text.
         .task(id: state) {
@@ -119,6 +127,9 @@ struct NoteEditorScreen: View {
             if note != nil, text != savedText { NoteDrafts.store(id: id, text: text, baseVersion: version) }
         }
         #endif
+        .sheet(isPresented: $renamingFile) {
+            if let note { NoteRenameView(note: note) { name in await rename(name) } }
+        }
         .sheet(item: $suggestion) { found in
             NoteTasksView(tasks: found.tasks, projectId: found.projectId).environment(session)
         }
@@ -159,7 +170,7 @@ struct NoteEditorScreen: View {
     }
 
     private var deleteMessage: String {
-        var text = "pm agent removes the deleted files from ~/.pm/notes on your Mac too."
+        var text = "pm agent removes the deleted files from ~/.pm/notes on your Mac too. You can bring it back from Notes → Recently deleted for 30 days."
         #if os(macOS)
         if let meeting {
             text = "Notes.md is what you wrote; Transcript.md is what pm recorded. " + text
@@ -209,7 +220,7 @@ struct NoteEditorScreen: View {
 
     private func editor(_ note: PMNote) -> some View {
         VStack(spacing: 0) {
-            PageTitle(title: note.title, subtitle: "\(note.path) · \(statusText)") {
+            PageTitle(title: note.title, subtitle: "\(note.path) · \(statusText) · \(words) \(words == 1 ? "word" : "words")") {
                 HStack(spacing: 8) {
                     PreviewEye(on: $preview, what: "the note")
                     Button { Task { await askAI() } } label: {
@@ -229,6 +240,8 @@ struct NoteEditorScreen: View {
                             .help("Replace Speaker 1, 2… with names throughout the transcript")
                     }
                     #endif
+                    Button { renamingFile = true } label: { Label("Rename", icon: "pencil") }.buttonStyle(.quiet)
+                        .help("Rename the note's file")
                     Button(role: .destructive) { deleting = true } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                 }
             }
@@ -372,6 +385,28 @@ struct NoteEditorScreen: View {
         }
     }
 
+    /// A new file name (the title is the text's first heading). The text you have goes with it, so nothing waits on the autosave.
+    private func rename(_ name: String) async -> Bool {
+        guard note != nil, theirs == nil, state != .saving else { return false }
+        let sent = text
+        do {
+            let renamed: PMNote = try await session.client().send("PUT", "/notes/pm/\(id)", body: NoteRenameBody(name: name, content: sent, baseVersion: version))
+            note = renamed
+            version = renamed.version
+            savedText = sent
+            if text == sent { NoteDrafts.clear(id) }
+            session.didChangeData()
+            return true
+        } catch APIError.server(409, let message) where message.contains("name") {
+            session.show(.failure, message)
+        } catch APIError.server(409, _) {
+            theirs = try? await session.get("/notes/pm/\(id)") as PMNote
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
+        return false
+    }
+
     /// This note is the copy pm agent kept when the Mac's file and pm's note both changed.
     private var conflictCopyBar: some View {
         Label("This is a conflict copy. This note changed on your Mac and in pm at the same time, so pm kept its version and your Mac's text is here, as its own note. Move what you want into the original, then delete this one.", icon: "triangle-alert")
@@ -504,5 +539,59 @@ struct NoteEditorScreen: View {
         } catch {
             aiError = error.localizedDescription
         }
+    }
+}
+
+
+/// A note's file name: starts from the title (the text's first heading), so a note begun as "Untitled" and then headed "Call with Dana" is
+/// renamed to match in one step. `rename` answers whether it worked.
+struct NoteRenameView: View {
+    var note: PMNote
+    var rename: (String) async -> Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var busy = false
+
+    private var ready: Bool { !busy && !name.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var body: some View {
+        #if os(macOS)
+        VStack(spacing: 0) {
+            form
+            Hairline()
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
+                Button(busy ? "Renaming…" : "Rename") { Task { await submit() } }.keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(!ready)
+            }
+            .padding(12)
+        }
+        .frame(width: 420)
+        #else
+        NavigationStack {
+            form
+                .navigationTitle("Rename note").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) { Button(busy ? "Renaming…" : "Rename") { Task { await submit() } }.disabled(!ready) }
+                }
+        }
+        #endif
+    }
+
+    private var form: some View {
+        Form {
+            TextField("File name", text: $name)
+            Text("Changes the file name in ~/.pm/notes. The note keeps its client, project and task. Now: \(note.path)")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
+        }
+        .formStyle(.grouped)
+        .onAppear { name = note.title }
+    }
+
+    private func submit() async {
+        busy = true
+        if await rename(name.trimmingCharacters(in: .whitespaces)) { dismiss() }
+        busy = false
     }
 }

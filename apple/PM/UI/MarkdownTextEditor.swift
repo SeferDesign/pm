@@ -158,6 +158,29 @@ enum MarkdownHighlighter {
 /// Paste out, so it says it can read images and keeps Paste switched on for them.
 final class PasteTextView: NSTextView {
     var onImage: ((Data) -> Void)?
+    /// ⌘B, ⌘I and ⇧⌘K write Markdown (`MarkdownFormatting`); off for text that is only read.
+    var writesMarkdown = false
+
+    /// Applies a Markdown edit as one change the person can undo.
+    func apply(_ edit: MarkdownFormatting.Edit) {
+        guard shouldChangeText(in: edit.range, replacementString: edit.insert) else { return }
+        textStorage?.replaceCharacters(in: edit.range, with: edit.insert)
+        didChangeText()
+        setSelectedRange(edit.selection)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard writesMarkdown, window?.firstResponder === self, let key = event.charactersIgnoringModifiers?.lowercased() else { return super.performKeyEquivalent(with: event) }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
+        let selection = selectedRange()
+        switch (key, flags) {
+        case ("b", [.command]): apply(MarkdownFormatting.toggle("**", in: string, selection: selection))
+        case ("i", [.command]): apply(MarkdownFormatting.toggle("_", in: string, selection: selection))
+        case ("k", [.command, .shift]): apply(MarkdownFormatting.link(in: string, selection: selection))
+        default: return super.performKeyEquivalent(with: event)
+        }
+        return true
+    }
 
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
         onImage == nil ? super.readablePasteboardTypes : super.readablePasteboardTypes + [.png, .tiff, .fileURL]
@@ -169,7 +192,14 @@ final class PasteTextView: NSTextView {
     }
 
     override func paste(_ sender: Any?) {
-        if let onImage, let data = Self.pastedImage(from: .general) { onImage(data) } else { super.paste(sender) }
+        if let onImage, let data = Self.pastedImage(from: .general) { onImage(data); return }
+        // An address pasted over some words makes them a link.
+        let range = selectedRange()
+        if writesMarkdown, range.length > 0, let link = MarkdownFormatting.pasteLink(selected: (string as NSString).substring(with: range), pasted: NSPasteboard.general.string(forType: .string)) {
+            apply(MarkdownFormatting.Edit(range: range, insert: link, selection: NSRange(location: range.location + (link as NSString).length, length: 0)))
+            return
+        }
+        super.paste(sender)
     }
 
     private static func imageFiles(_ board: NSPasteboard) -> [URL] {
@@ -224,6 +254,10 @@ private struct Representable: NSViewRepresentable {
             }
         }
         textView.isRichText = false
+        textView.writesMarkdown = !readOnly
+        // ⌘F: the find bar, for a long note or a transcript.
+        textView.usesFindBar = true
+        textView.isIncrementalSearchingEnabled = true
         textView.isEditable = !readOnly
         textView.isSelectable = true
         textView.allowsUndo = !readOnly
@@ -290,6 +324,13 @@ private struct Representable: NSViewRepresentable {
 
         /// Return in a list item: the next item, or the end of the list on an empty one.
         func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
+            // Tab and Shift-Tab move the list items selected; anywhere else they keep their usual meaning.
+            if !parent.readOnly, selector == #selector(NSResponder.insertTab(_:)) || selector == #selector(NSResponder.insertBacktab(_:)) {
+                let direction = selector == #selector(NSResponder.insertTab(_:)) ? 1 : -1
+                guard let edit = MarkdownFormatting.shiftList(in: view.string, selection: view.selectedRange(), direction: direction), let field = view as? PasteTextView else { return false }
+                field.apply(edit)
+                return true
+            }
             guard selector == #selector(NSResponder.insertNewline(_:)), !parent.readOnly else { return false }
             let range = view.selectedRange()
             let text = view.string as NSString
@@ -328,6 +369,28 @@ private struct Representable: NSViewRepresentable {
 /// A UITextView that takes a pasted picture when there is no text to paste.
 private final class PasteTextView: UITextView {
     var onImage: ((Data) -> Void)?
+    var writesMarkdown = false
+
+    /// Applies a Markdown edit, then tells the delegate the text changed so the page saves it.
+    func apply(_ edit: MarkdownFormatting.Edit) {
+        textStorage.replaceCharacters(in: edit.range, with: edit.insert)
+        selectedRange = edit.selection
+        delegate?.textViewDidChange?(self)
+    }
+
+    // A hardware keyboard: ⌘B, ⌘I and ⇧⌘K write Markdown.
+    override var keyCommands: [UIKeyCommand]? {
+        guard writesMarkdown else { return super.keyCommands }
+        return (super.keyCommands ?? []) + [
+            UIKeyCommand(title: "Bold", action: #selector(bold), input: "b", modifierFlags: .command),
+            UIKeyCommand(title: "Italic", action: #selector(italic), input: "i", modifierFlags: .command),
+            UIKeyCommand(title: "Link", action: #selector(linkSelection), input: "k", modifierFlags: [.command, .shift])
+        ]
+    }
+
+    @objc private func bold() { apply(MarkdownFormatting.toggle("**", in: text, selection: selectedRange)) }
+    @objc private func italic() { apply(MarkdownFormatting.toggle("_", in: text, selection: selectedRange)) }
+    @objc private func linkSelection() { apply(MarkdownFormatting.link(in: text, selection: selectedRange)) }
 
     private var hasImage: Bool {
         let board = UIPasteboard.general
@@ -342,7 +405,14 @@ private final class PasteTextView: UITextView {
     }
 
     override func paste(_ sender: Any?) {
-        if let data = pastedImage { onImage?(data) } else { super.paste(sender) }
+        if let data = pastedImage { onImage?(data); return }
+        // An address pasted over some words makes them a link.
+        let range = selectedRange
+        if writesMarkdown, range.length > 0, let link = MarkdownFormatting.pasteLink(selected: (text as NSString).substring(with: range), pasted: UIPasteboard.general.string) {
+            apply(MarkdownFormatting.Edit(range: range, insert: link, selection: NSRange(location: range.location + (link as NSString).length, length: 0)))
+            return
+        }
+        super.paste(sender)
     }
 }
 
@@ -364,6 +434,9 @@ private struct Representable: UIViewRepresentable {
         textView.textContainerInset = UIEdgeInsets(top: 12, left: 12, bottom: 24, right: 12)
         textView.alwaysBounceVertical = true
         textView.isEditable = !readOnly
+        textView.writesMarkdown = !readOnly
+        // ⌘F with a keyboard, and Find in the edit menu.
+        textView.isFindInteractionEnabled = true
         textView.keyboardDismissMode = .interactive
         textView.typingAttributes = MarkdownHighlighter.base
         textView.delegate = context.coordinator

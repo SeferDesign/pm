@@ -3,14 +3,29 @@ import { launchWaiter } from '../../launch-wait.js';
 
 // Pm notes: part of the flat MySqlStore API (see ../store.js).
 export const pmNotesMethods = {
-  /** Newest first. `clientId`, `projectId`, `taskId` narrow it to what a note is tied to (a task's note is its project's too). */
-  async listPmNotes({ includeDeleted = false, clientId, projectId, taskId } = {}) {
-    const where = includeDeleted ? [] : ['deleted = FALSE'];
+  /**
+   * Newest first. `clientId`, `projectId`, `taskId` narrow it to what a note is tied to (a task's note is its project's too). `q` keeps
+   * the notes whose text, file name, client or project has the words (case does not matter). Without `full`, `content` is only the
+   * start of the text (enough for a title and a snippet): a list of every note should not carry every note's whole text. `onlyDeleted`
+   * lists the ones deleted since `deletedSince`. `limit` and `offset` page it.
+   */
+  async listPmNotes({ includeDeleted = false, onlyDeleted = false, deletedSince = null, clientId, projectId, taskId, q = null, full = false, limit = null, offset = 0 } = {}) {
+    const where = onlyDeleted ? ['deleted = TRUE'] : includeDeleted ? [] : ['deleted = FALSE'];
     const values = [];
     for (const [column, value] of [['client_id', clientId], ['project_id', projectId], ['task_id', taskId]]) {
       if (value !== undefined && value !== null) { where.push(`${column} = ?`); values.push(Number(value)); }
     }
-    const rows = await this.query(`SELECT * FROM pm_notes ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY updated_at DESC, id DESC`, values);
+    if (q) {
+      const like = `%${String(q).replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
+      const matches = (column) => `${column} LIKE ? ESCAPE '\\\\'`;
+      where.push(`(${matches('content')} OR ${matches('path')} OR client_id IN (SELECT id FROM clients WHERE ${matches('name')}) OR project_id IN (SELECT id FROM projects WHERE ${matches('name')}))`);
+      values.push(like, like, like, like);
+    }
+    if (onlyDeleted && deletedSince) { where.push('updated_at >= ?'); values.push(deletedSince); }
+    const paging = limit ? ' LIMIT ? OFFSET ?' : '';
+    if (limit) values.push(Number(limit), Number(offset) || 0);
+    const rows = await this.query(`SELECT id, client_id, project_id, task_id, path, ${full ? 'content' : 'LEFT(content, 2000) AS content'}, hash, version, deleted, created_at, updated_at
+      FROM pm_notes ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY updated_at DESC, id DESC${paging}`, values);
     return rows.map(presentPmNote);
   },
 
@@ -76,6 +91,13 @@ export const pmNotesMethods = {
     if (content !== undefined) { sets.push('content = ?', 'hash = ?'); values.push(content, hash); }
     const [result] = await this.pool.query(`UPDATE pm_notes SET ${sets.join(', ')} WHERE id = ? AND deleted = FALSE${baseVersion == null ? '' : ' AND version = ?'}`,
       [...values, Number(id) || 0, ...(baseVersion == null ? [] : [Number(baseVersion)])]);
+    if (result.affectedRows) launchWaiter.wake();
+    return result.affectedRows ? this.getPmNote(id) : null;
+  },
+
+  /** Brings a deleted note back at its own path (nothing else can have taken it: a deleted note keeps its path). Null when it is not deleted. */
+  async restorePmNote(id) {
+    const [result] = await this.pool.query(`UPDATE pm_notes SET deleted = FALSE, version = version + 1, updated_at = UTC_TIMESTAMP() WHERE id = ? AND deleted = TRUE`, [Number(id) || 0]);
     if (result.affectedRows) launchWaiter.wake();
     return result.affectedRows ? this.getPmNote(id) : null;
   },

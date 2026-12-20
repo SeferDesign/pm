@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* Build output is not source: in the dev container no .gitignore is in sight, and the source maps in these hold class names with the quotes escaped, which Tailwind turns into broken CSS. */
+@source not "../.next";
+@source not "../.next-e2e";
 
 @media (width < 48rem) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),

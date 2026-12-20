@@ -4,11 +4,13 @@ import { useEffect, useRef } from 'react';
 import { minimalSetup } from 'codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
-import { EditorState, Prec } from '@codemirror/state';
+import { search, searchKeymap } from '@codemirror/search';
+import { EditorSelection, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, placeholder as placeholderText } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { toast } from 'sonner';
 import { checklistEnter } from '../lib/checklist-enter.js';
+import { linkSelection, pasteLink, shiftList, toggleMark } from '../lib/markdown-format.js';
 import { imageFilesOf, imageMarkdown, uploadImage, uploadingMarkdown } from '../lib/images.js';
 
 // Markdown source, lightly styled so it reads like the document it will be: headings larger, emphasis shown, code in
@@ -36,8 +38,42 @@ const theme = EditorView.theme({
   '.cm-cursor': { borderLeftColor: 'var(--foreground)' },
   '.cm-selectionLayer .cm-selectionBackground': { background: 'color-mix(in oklab, var(--muted-foreground) 30%, transparent)' },
   '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': { background: 'color-mix(in oklab, var(--info) 35%, transparent)' },
-  '.cm-placeholder': { color: 'var(--muted-foreground)' }
+  '.cm-placeholder': { color: 'var(--muted-foreground)' },
+  // Find (⌘F), in the page's colors.
+  '.cm-panels': { backgroundColor: 'var(--card)', color: 'var(--foreground)' },
+  '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
+  '.cm-search': { fontSize: '13px' },
+  '.cm-search input.cm-textfield': { backgroundColor: 'var(--background)', color: 'var(--foreground)', border: '1px solid var(--input)', borderRadius: '6px', padding: '2px 6px' },
+  '.cm-search button': { backgroundColor: 'var(--card)', backgroundImage: 'none', color: 'var(--foreground)', border: '1px solid var(--border)', borderRadius: '6px', padding: '2px 8px' },
+  '.cm-search label': { color: 'var(--muted-foreground)' },
+  '.cm-searchMatch': { backgroundColor: 'color-mix(in oklab, var(--warning) 35%, transparent)' },
+  '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'color-mix(in oklab, var(--info) 45%, transparent)' }
 });
+
+// Writing keystrokes (lib/markdown-format.js): ⌘B bold, ⌘I italic, ⇧⌘K link, Tab and Shift-Tab in a list.
+const edit = (make) => (view) => {
+  const doc = view.state.doc.toString();
+  view.dispatch(view.state.changeByRange((range) => {
+    const done = make(doc, range.from, range.to);
+    return { changes: { from: done.from, to: done.to, insert: done.insert }, range: EditorSelection.range(done.anchor, done.head) };
+  }), { scrollIntoView: true, userEvent: 'input' });
+  return true;
+};
+// Tab only moves a list's items; anywhere else it is left alone to move focus on, so the page stays usable from the keyboard.
+const shift = (direction) => (view) => {
+  const { from, to } = view.state.selection.main;
+  const changes = shiftList(view.state.doc.toString(), from, to, direction);
+  if (!changes) return false;
+  if (changes.length) view.dispatch({ changes, userEvent: 'input.indent' });
+  return true;
+};
+const writingKeys = [
+  { key: 'Mod-b', run: edit((doc, from, to) => toggleMark(doc, from, to, '**')) },
+  { key: 'Mod-i', run: edit((doc, from, to) => toggleMark(doc, from, to, '_')) },
+  // ⌘K belongs to the search palette.
+  { key: 'Mod-Shift-k', run: edit(linkSelection) },
+  { key: 'Tab', run: shift(1), shift: shift(-1) }
+];
 
 // Enter in a checklist item: the next item, or the end of the list on an empty one (lib/checklist-enter.js).
 function enterInChecklist(view) {
@@ -90,7 +126,15 @@ function insertImages(view, files, at = view.state.selection.main) {
 const pictures = EditorView.domEventHandlers({
   paste(event, view) {
     const files = imageFilesOf(event.clipboardData);
-    if (!files.length) return false;
+    if (!files.length) {
+      // An address pasted over some words makes them a link.
+      const range = view.state.selection.main;
+      const link = range.empty ? null : pasteLink(view.state.sliceDoc(range.from, range.to), event.clipboardData?.getData('text/plain'));
+      if (!link) return false;
+      event.preventDefault();
+      view.dispatch({ changes: { from: range.from, to: range.to, insert: link }, selection: { anchor: range.from + link.length }, userEvent: 'input.paste' });
+      return true;
+    }
     event.preventDefault();
     insertImages(view, files);
     return true;
@@ -111,10 +155,10 @@ const pictures = EditorView.domEventHandlers({
  * keeps a short text from collapsing the box, and the whole box takes the click. A picture pasted or dropped in is shrunk, kept
  * by pm and written into the text as `![image](address)`.
  */
-export default function MarkdownEditor({ value, onChange, onSelection, placeholder = 'Start writing…', className = '', ariaLabel = 'Note', minHeight = null }) {
+export default function MarkdownEditor({ value, onChange, onSelection, onSave, find = false, placeholder = 'Start writing…', className = '', ariaLabel = 'Note', minHeight = null }) {
   const host = useRef(null);
-  const handlers = useRef({ onChange, onSelection });
-  handlers.current = { onChange, onSelection };
+  const handlers = useRef({ onChange, onSelection, onSave });
+  handlers.current = { onChange, onSelection, onSave };
 
   useEffect(() => {
     const view = new EditorView({
@@ -124,6 +168,9 @@ export default function MarkdownEditor({ value, onChange, onSelection, placehold
         extensions: [
           minimalSetup,
           Prec.highest(keymap.of([{ key: 'Enter', run: enterInChecklist }])),
+          Prec.high(keymap.of([...writingKeys, ...(onSave ? [{ key: 'Mod-s', preventDefault: true, run: () => { handlers.current.onSave?.(); return true; } }] : [])])),
+          // Find: a long note draws only the lines near the screen, so the browser's own find cannot see the rest.
+          ...(find ? [search({ top: true }), keymap.of(searchKeymap)] : []),
           markdown(),
           pictures,
           syntaxHighlighting(markdownStyle),

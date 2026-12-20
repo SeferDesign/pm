@@ -443,6 +443,23 @@ struct ModelTests {
         #expect(try note(#","mac_sync":"synced","conflict_copy":true"#).syncMark?.text == "Conflict copy")
     }
 
+    @Test func aListedNoteHasASnippetAndADeletedOneSaysWhen() throws {
+        let note = try decoder.decode(PMNote.self, from: Data(#"{"id":1,"path":"A.md","title":"A","version":1,"snippet":"We agreed the launch is in March.","deleted_at":"2026-12-09T10:00:00.000Z"}"#.utf8))
+        #expect(note.snippet == "We agreed the launch is in March.")
+        #expect(note.deletedText?.hasPrefix("deleted") == true)
+        let plain = try decoder.decode(PMNote.self, from: Data(#"{"id":2,"path":"B.md","title":"B","version":1}"#.utf8))
+        #expect(plain.snippet == nil && plain.deletedText == nil)
+    }
+
+    @Test func filesLeftOutOfASyncAreSaidOnTheSyncLine() throws {
+        let status = try decoder.decode(NotesSyncStatus.self, from: Data(#"{"agent":{"online":true},"last":{"at":"2026-12-09T10:00:00.000Z","ok":true,"skipped":[{"path":"What's next?.md","reason":"a bad name"},{"path":"Big.md","reason":"it is over 1 MB"}]},"notes":4,"waiting":0,"conflict_copies":0}"#.utf8))
+        let line = status.line()
+        #expect(line.tone == .warn)
+        #expect(line.text == "2 files are not syncing: What's next?.md and 1 more. The other notes are in step.")
+        let renamed = String(decoding: try { let encoder = JSONEncoder(); encoder.keyEncodingStrategy = .convertToSnakeCase; encoder.outputFormatting = .sortedKeys; return try encoder.encode(NoteRenameBody(name: "Call", content: "x", baseVersion: 2)) }(), as: UTF8.self)
+        #expect(renamed == #"{"base_version":2,"content":"x","name":"Call"}"#)
+    }
+
     @Test func noteTiesDecodeAndRetieSendsNulls() throws {
         let note = try decoder.decode(PMNote.self, from: Data(##"{"id":5,"path":"Acme Co/Site/SDC-19 Plan.md","title":"Plan","version":1,"tie":"task","client":{"id":1,"slug":"acme-co","name":"Acme Co","color":null},"project":{"id":7,"name":"Site"},"task":{"id":3,"title":"Notes","external_id":"SDC-19","source":"linear"}}"##.utf8))
         #expect(note.tieValue == "t:3")

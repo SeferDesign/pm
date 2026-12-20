@@ -104,13 +104,39 @@ export function readSyncReport(body, now = new Date()) {
     sent: count(body?.sent),
     received: count(body?.received),
     conflicts: (Array.isArray(body?.conflicts) ? body.conflicts : []).map(String).slice(0, 20),
+    // Files the Mac left out of the sync (a name pm will not take, a file it cannot read), each with why.
+    skipped: (Array.isArray(body?.skipped) ? body.skipped : []).slice(0, 20).map((item) => ({ path: String(item?.path ?? '').slice(0, 400), reason: String(item?.reason ?? '').slice(0, 300) })).filter((item) => item.path),
     // A failed sync says nothing new about what is on the Mac.
     ...(ok && { synced })
   };
 }
 
-/** A note as the API shows it, with its ties. `content` only when asked for (lists leave it out). */
-export function presentNote(note, { clients = [], projects = [], tasks = [], content = true, synced = null, followUps = null } = {}) {
+const plainLine = (line) => line.replace(/^\s{0,3}#{1,6}\s+/, '').replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '').replace(/^\s*>\s?/, '')
+  .replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~]/g, '').trim();
+
+/**
+ * One line of what a note says, for a list: the words around the first match of `q` when it was searched for, else the start of the
+ * text after its title heading (Markdown marks taken out).
+ */
+export function noteSnippet(content, q = null, length = 160) {
+  const body = String(content ?? '').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, '');
+  const lines = body.split(/\r?\n/).map(plainLine).filter(Boolean);
+  const needle = String(q ?? '').trim().toLowerCase();
+  if (needle) {
+    const hit = lines.find((line) => line.toLowerCase().includes(needle));
+    if (hit) {
+      const at = hit.toLowerCase().indexOf(needle);
+      const start = Math.max(0, at - 50);
+      return `${start > 0 ? '…' : ''}${hit.slice(start, start + length)}${hit.length > start + length ? '…' : ''}`;
+    }
+  }
+  const first = /^\s{0,3}#{1,6}\s/.test(body.trimStart()) ? 1 : 0;
+  const text = lines.slice(first).join(' · ');
+  return text.length > length ? `${text.slice(0, length - 1)}…` : text;
+}
+
+/** A note as the API shows it, with its ties. `content` only when asked for (lists leave it out). `snippet`: a line of its text (`true`, or the words searched for). */
+export function presentNote(note, { clients = [], projects = [], tasks = [], content = true, synced = null, followUps = null, snippet = false } = {}) {
   const client = note.client_id ? clients.find((item) => item.id === Number(note.client_id)) : null;
   const project = note.project_id ? projects.find((item) => item.id === Number(note.project_id)) : null;
   const task = note.task_id ? tasks.find((item) => item.id === Number(note.task_id)) : null;
@@ -119,6 +145,7 @@ export function presentNote(note, { clients = [], projects = [], tasks = [], con
     path: note.path,
     title: noteTitle(note.content || '', note.path),
     ...(content && { content: note.content }),
+    ...(snippet !== false && { snippet: noteSnippet(note.content, snippet === true ? null : snippet) }),
     hash: note.hash || contentHash(note.content || ''),
     version: note.version,
     deleted: Boolean(note.deleted),

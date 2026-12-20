@@ -580,6 +580,7 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
     let mut adopt_error = String::new();
     let mut last_own_notes = Instant::now() - Duration::from_secs(3600);
     let mut own_notes_error = String::new();
+    let mut own_notes_skipped = String::new();
     // What pm's notes were at when they were last read, and whether the last try failed (so it waits for its turn rather than retrying at once).
     let mut synced_notes: Option<String> = None;
     let mut own_notes_failed = false;
@@ -638,6 +639,14 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
                         synced_notes = seen;
                         if report.changed() {
                             out.say(report.summary());
+                        }
+                        // Files left out come back every sync: say so once, and again only when they change.
+                        let skipped = report.skipped.iter().map(|item| format!("{} ({})", item.path, item.reason)).collect::<Vec<_>>().join("; ");
+                        if skipped != own_notes_skipped {
+                            if !skipped.is_empty() {
+                                eprintln!("pm agent: notes not synced: {skipped}");
+                            }
+                            own_notes_skipped = skipped;
                         }
                     }
                     Err(error) => {
