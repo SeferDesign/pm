@@ -12,6 +12,8 @@ nonisolated enum TaskLink {
         case client(String)
         /// A pm project, by id.
         case project(Int)
+        /// A pm note, by id. It is an inline link with its own words (never a chip, and nothing is read for it).
+        case note(Int)
         /// An issue at its source, by the address it was linked at; the server says whether pm holds it.
         case source(String)
 
@@ -21,6 +23,7 @@ nonisolated enum TaskLink {
             case .task(let id): "/tasks/\(id)"
             case .client(let slug): "/clients/\(slug)"
             case .project(let id): "/projects/\(id)"
+            case .note(let id): "/notes/\(id)"
             case .source: nil
             }
         }
@@ -44,6 +47,7 @@ nonisolated enum TaskLink {
             switch (url.host(), parts.first, parts.count) {
             case ("task", let id?, 1): return Int(id).map(Target.task)
             case ("client", let slug?, 1): return .client(slug)
+            case ("note", let id?, 1): return Int(id).map(Target.note)
             default: return nil
             }
         }
@@ -53,6 +57,7 @@ nonisolated enum TaskLink {
         case "tasks": return Int(parts[1]).map(Target.task)
         case "projects": return Int(parts[1]).map(Target.project)
         case "clients": return parts[1] == "new" ? nil : .client(parts[1])
+        case "notes": return Int(parts[1]).map(Target.note)
         default: return nil
         }
     }
@@ -90,7 +95,8 @@ nonisolated enum TaskLink {
     /// What a line is made of, when it holds nothing but such links (the line is shown as chips); nil for any other line.
     static func onlyTasks(in text: String, webURLs: [String]) -> [Target]? {
         let found = links(in: text, webURLs: webURLs)
-        guard !found.isEmpty else { return nil }
+        // A link to a note stays inline in its line: it is words, not a chip.
+        guard !found.isEmpty, !found.contains(where: { if case .note = $0.target { true } else { false } }) else { return nil }
         var rest = text
         for link in found.reversed() { rest.removeSubrange(link.range) }
         return rest.allSatisfy { $0.isWhitespace || $0 == "," } ? found.map(\.target) : nil
@@ -108,8 +114,10 @@ nonisolated enum TaskLink {
             case .client(let slug): inApp = "client/\(slug)"
             // A project is opened by client and slug, which are known once it is read.
             case .project: guard let route = infos[link.target]?.route else { continue }; inApp = "project/\(route)"
+            case .note(let id): inApp = "note/\(id)"
             case .source: continue
             }
+            // A note is not read for its title: it opens with the words it was linked with.
             let words = infos[link.target]?.title ?? link.label.flatMap { $0.isEmpty || $0 == link.address ? nil : $0 } ?? "Open"
             let safe = words.replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
             result.replaceSubrange(link.range, with: "[\(safe)](\(AppLink.scheme)://\(inApp))")
@@ -164,6 +172,7 @@ final class TaskChipLoader {
 
     func load(_ targets: [TaskLink.Target]) async {
         for target in targets where !asked.contains(target) {
+            if case .note = target { continue }
             asked.insert(target)
             let found: TaskChipInfo?
             switch target {
@@ -177,6 +186,8 @@ final class TaskChipLoader {
                 found = (try? await session.get("/projects/\(id)", query: ["brief": "true"]) as Project).map {
                     TaskChipInfo(kind: .project, id: $0.id, title: $0.name, route: "\($0.clientSlug ?? "")/\($0.slug)", detail: $0.clientName)
                 }
+            case .note:
+                found = nil
             case .source(let address):
                 found = (try? await session.get("/tasks/lookup", query: ["url": address]) as PMTask.Lookup).map { TaskChipInfo(id: $0.id, title: $0.title, state: $0.outcome == "not_planned" && $0.state == "done" ? "dropped" : $0.state, source: $0.source) }
             }

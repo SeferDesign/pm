@@ -28,7 +28,7 @@ struct EventDetailView: View {
                                 if event.free == true { Chip("Free") }
                             }
                         }
-                        if let place = event.place { detail("map-pin", "Location") { Text(place).textSelection(.enabled) } }
+                        if let place = event.locationText { detail("map-pin", "Location") { Text(place).textSelection(.enabled) } }
                         if let guests = event.attendees, !guests.isEmpty {
                             detail("users", "Guests") {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -46,6 +46,7 @@ struct EventDetailView: View {
                     if let link = event.videoUrl, let url = URL(string: link) {
                         Link(destination: url) { Label("Join", icon: "video").labelStyle(.titleAndIcon) }.buttonStyle(.prominent)
                     }
+                    if event.wantsMeetingNote() { meetingActions }
                     if let text = event.description, !text.isEmpty {
                         Hairline()
                         MarkdownView(source: text.replacingOccurrences(of: "\n", with: "  \n"), taskChips: false)
@@ -61,6 +62,43 @@ struct EventDetailView: View {
         .paneToolbar(help: "Close the event (Esc)") { router.selectedEvent = nil }
         #endif
     }
+
+    /// A meeting with other people, on now or within two days either side: a note for it (its client and guests filled in) and, on
+    /// the Mac, a recording of it.
+    private var meetingActions: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Button { router.startMeeting(from: MeetingPrefill(event: event, day: entry.day)) } label: { Label("Make a note", icon: "notebook-pen") }
+                    .buttonStyle(.quiet)
+                    .help("Start a meeting note with the client and the guests filled in")
+                #if os(macOS)
+                Button { record() } label: { Label("Record", icon: "mic") }
+                    .buttonStyle(.quiet)
+                    .disabled(calls.recorder.isRecording)
+                    .help(calls.recorder.isRecording ? "A meeting is already recording" : calls.isReady ? "Record the call and transcribe it into a note, with the guests as attendees" : "Set up recording in Settings → Call Transcription first")
+                #endif
+            }
+            if let reason = event.place?.reason {
+                Text("Client suggested: \(reason).").font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+        }
+    }
+
+    #if os(macOS)
+    private var calls: CallTranscription { CallTranscription.shared }
+
+    /// Opens the Record sheet for the event: its title, link, suggested place and guests in; it starts when you confirm there.
+    private func record() {
+        var request = CTRecordRequest()
+        request.title = event.title
+        request.event = CTRecordRequest.Event(key: event.key, url: event.videoUrl, provider: nil)
+        request.suggestedClient = event.place?.client
+        request.suggestedProject = event.place?.project
+        request.suggestionReason = event.place?.reason
+        request.attendees = (event.attendees ?? []).map(\.label)
+        calls.recordRequest = request
+    }
+    #endif
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {

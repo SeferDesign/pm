@@ -3,16 +3,17 @@
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ListChecks, Pencil, Ruler, Sparkles, Trash2 } from 'lucide-react';
+import { ListChecks, ListPlus, Pencil, Ruler, Sparkles, SpellCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { toggleCheckbox } from '../lib/checklist.js';
+import { checkCounts, checkLabel, taskItems, toggleCheckbox, withTaskLinks } from '../lib/checklist.js';
 import { wordCount } from '../lib/markdown-format.js';
 import { clearDraft, loadDraft, retryDelay, storeDraft } from '../lib/note-drafts.js';
 import { cn } from '../lib/utils.js';
 import MarkdownPreview from './MarkdownPreview.js';
 import MarkdownEditor from './LazyMarkdownEditor.js';
 import { PreviewToggle } from './MarkdownField.js';
+import NoteConflict from './NoteConflict.js';
 import NoteRenameDialog from './NoteRenameDialog.js';
 import NoteTasksDialog from './NoteTasksDialog.js';
 import NoteTiePicker, { tieBody } from './NoteTiePicker.js';
@@ -20,6 +21,9 @@ import { NoteSyncBadge } from './NoteSyncBadge.js';
 import { Button } from './ui/button.js';
 
 const saveDelay = 800;
+const spellKey = 'pm-notes-spellcheck';
+// Where a note's page goes back to: its project's or client's notes, or all of them.
+const backHref = (note) => (note.project ? `/projects/${note.project.id}?tab=notes` : note.client ? `/clients/${note.client.slug}?tab=notes` : '/notes');
 
 /**
  * Writes a note: Markdown source with a preview, saved as you type. Each save names the version it started from, so if
@@ -38,7 +42,16 @@ export default function NoteEditor({ note: initial }) {
   const [selection, setSelection] = useState('');
   const [asking, setAsking] = useState(null);
   const [renaming, setRenaming] = useState(false);
-  const words = wordCount(useDeferredValue(text));
+  const [caret, setCaret] = useState({ from: 0, to: 0 });
+  const [taskLines, setTaskLines] = useState(null);
+  const [spell, setSpell] = useState(true);
+  const controls = useRef(null);
+  const quiet = useRef(false);
+  const shownText = useDeferredValue(text);
+  const words = wordCount(shownText);
+  const checks = checkCounts(shownText);
+  // The unticked checklist items at the caret (or in the selection) that can become tasks.
+  const liftable = taskItems(text, caret.from, caret.to);
   const version = useRef(initial.version);
   const latest = useRef(initial.content);
   const savedText = useRef(initial.content);
@@ -126,12 +139,42 @@ export default function NoteEditor({ note: initial }) {
     return () => clearTimeout(wait);
   }, [status, save]);
 
+  // Spellcheck is the browser's; whether it is on is remembered here.
+  useEffect(() => { setSpell(window.localStorage.getItem(spellKey) !== 'off'); }, []);
+  function toggleSpell() {
+    const next = !spell;
+    setSpell(next);
+    window.localStorage.setItem(spellKey, next ? 'on' : 'off');
+  }
+
+  // Text the page changes itself (a box ticked in the preview, the other version chosen, tasks linked) goes into the editor as an edit, so ⌘Z
+  // still undoes it and what was written before is not lost to the undo history. `quiet`: that edit is not a change to save (it is saved already).
+  function edit(next, { save: saveIt = true } = {}) {
+    if (!controls.current) { latest.current = next; setText(next); setEditorKey((key) => key + 1); if (saveIt) changed(next); return; }
+    quiet.current = !saveIt;
+    controls.current.replaceText(next);
+    quiet.current = false;
+  }
+  function typed(next) {
+    if (!quiet.current) { changed(next); return; }
+    latest.current = next;
+    setText(next);
+  }
+
   // Ticking a box in the preview edits the text, which saves like any other edit.
   function tick(line) {
     const next = toggleCheckbox(latest.current, line);
-    if (next === latest.current) return;
-    changed(next);
-    setEditorKey((key) => key + 1);
+    if (next !== latest.current) edit(next);
+  }
+
+  // Checklist items made into tasks link to them.
+  function linkTasks(made) {
+    edit(withTaskLinks(latest.current, made, window.location.origin));
+  }
+
+  // ⌘↩: saved, then back to the notes.
+  async function saveAndClose() {
+    if (await settle()) router.push(backHref(note));
   }
 
   // A saved version reaches the file on your Mac at pm agent's next sync (a few seconds): watch for it.
@@ -157,14 +200,15 @@ export default function NoteEditor({ note: initial }) {
 
   function useTheirs() {
     version.current = theirs.version;
-    latest.current = theirs.content;
     savedText.current = theirs.content;
     conflicted.current = false;
+    clearTimeout(timer.current);
     clearDraft(initial.id);
+    edit(theirs.content, { save: false });
+    latest.current = theirs.content;
     setText(theirs.content);
     setNote(theirs);
     setTheirs(null);
-    setEditorKey((key) => key + 1);
     setStatus('saved');
   }
 
@@ -239,7 +283,7 @@ export default function NoteEditor({ note: initial }) {
       await apiFetch(`/notes/pm/${initial.id}?base_version=${version.current}`, { method: 'DELETE' });
       clearDraft(initial.id);
       toast.success('Note deleted', { description: 'It stays under Recently deleted on the Notes page for 30 days.' });
-      router.push(note.project ? `/projects/${note.project.id}?tab=notes` : note.client ? `/clients/${note.client.slug}?tab=notes` : '/notes');
+      router.push(backHref(note));
     } catch (failure) {
       toast.error(failure.message);
     }
@@ -261,9 +305,15 @@ export default function NoteEditor({ note: initial }) {
         <Button asChild size="sm" variant={note.follow_up === 'pending' ? 'default' : 'outline'} title="Go through this meeting's action items and draft a recap">
           <Link href={`/workflows/meeting/${note.id}/follow-up`} onClick={async (event) => { event.preventDefault(); if (await settle()) router.push(`/workflows/meeting/${note.id}/follow-up`); }}><ListChecks aria-hidden="true" /> Follow up</Link>
         </Button>
+        <Button type="button" size="sm" variant="outline" disabled={!liftable.length || mode !== 'write'} onClick={() => setTaskLines(liftable)}
+          title={liftable.length ? `Make ${liftable.length === 1 ? 'this checklist item a task' : `these ${liftable.length} checklist items tasks`}` : 'Put the caret on an unticked checklist item (- [ ]) to make a task of it'}>
+          <ListPlus aria-hidden="true" /> {liftable.length > 1 ? `Make ${liftable.length} tasks` : 'Make a task'}
+        </Button>
         <span className="ml-auto"><NoteSyncBadge note={note} /></span>
+        {checks ? <span className="text-xs text-muted-foreground tabular-nums" title="Checklist items ticked"><ListChecks className="mr-1 inline size-3.5" aria-hidden="true" />{checkLabel(checks)}</span> : null}
         <span className="text-xs text-muted-foreground tabular-nums">{words.toLocaleString()} {words === 1 ? 'word' : 'words'}</span>
         <span className={cn('text-xs', status === 'failed' || status === 'conflict' ? 'text-danger' : 'text-muted-foreground')} aria-live="polite">{statusText}</span>
+        <Button type="button" size="sm" variant="ghost" onClick={toggleSpell} aria-label="Spellcheck" aria-pressed={spell} title={spell ? 'Spellcheck is on' : 'Spellcheck is off'} className={spell ? '' : 'text-muted-foreground'}><SpellCheck aria-hidden="true" /></Button>
         <Button type="button" size="sm" variant="ghost" onClick={() => setRenaming(true)} aria-label="Rename note" title="Rename the note's file"><Pencil aria-hidden="true" /></Button>
         <Button type="button" size="sm" variant="ghost" onClick={remove} aria-label="Delete note"><Trash2 aria-hidden="true" /></Button>
       </div>
@@ -273,11 +323,7 @@ export default function NoteEditor({ note: initial }) {
         <NoteTiePicker note={note} onChange={retie} disabled={status === 'conflict'} />
       </div>
 
-      {note.conflict_copy ? (
-        <div className="rounded-lg border border-warning bg-warning-soft px-4 py-3 text-sm" role="note">
-          <strong>This is a conflict copy.</strong> This note changed on your Mac and in pm at the same time, so pm kept its version and your Mac&apos;s text is here, as its own note. Move what you want into the original, then delete this one.
-        </div>
-      ) : null}
+      {note.conflict_copy ? <NoteConflict note={note} original={initial.conflict_of ?? null} text={text} disabled={status !== 'saved'} /> : null}
 
       {theirs ? (
         <div className="grid gap-2 rounded-lg border border-warning bg-warning-soft px-4 py-3 text-sm" role="alert">
@@ -290,7 +336,8 @@ export default function NoteEditor({ note: initial }) {
       ) : null}
 
       <div className={cn('rounded-lg border border-border bg-card px-4 sm:px-6', mode === 'write' ? '' : 'hidden')}>
-        <MarkdownEditor key={editorKey} value={text} onChange={changed} onSelection={setSelection} onSave={settle} find ariaLabel={note.title} />
+        <MarkdownEditor key={editorKey} value={text} onChange={typed} onSelection={setSelection} onCaret={(from, to) => setCaret({ from, to })} onSave={settle} onSaveClose={saveAndClose}
+          controls={controls} menus find spellcheck={spell} ariaLabel={note.title} />
       </div>
       {mode === 'preview' ? (
         <div className="rounded-lg border border-border bg-card px-4 py-4 sm:px-6">
@@ -300,8 +347,11 @@ export default function NoteEditor({ note: initial }) {
       <p className="text-xs text-muted-foreground">
         Kept in <span className="font-mono">~/.pm/notes/{note.path}</span> on your Mac by pm agent.
       </p>
+      <p className="text-xs text-muted-foreground">
+        <kbd className="font-mono">/</kbd> for blocks · <kbd className="font-mono">@</kbd> to link a client, project, task or note · click a box to tick it · <kbd className="font-mono">⌘S</kbd> saves · <kbd className="font-mono">⌘↩</kbd> saves and closes · <kbd className="font-mono">⌘F</kbd> finds
+      </p>
 
-      <NoteTasksDialog note={note} selection={asking} onClose={() => setAsking(null)} />
+      <NoteTasksDialog note={note} selection={asking} lines={taskLines} onClose={() => { setAsking(null); setTaskLines(null); }} onCreated={linkTasks} />
       <NoteRenameDialog note={note} open={renaming} onOpenChange={setRenaming} onRename={rename} />
     </div>
   );

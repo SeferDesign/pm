@@ -5,11 +5,13 @@ import { minimalSetup } from 'codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { search, searchKeymap } from '@codemirror/search';
-import { EditorSelection, EditorState, Prec } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, placeholder as placeholderText } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import { toast } from 'sonner';
 import { checklistEnter } from '../lib/checklist-enter.js';
+import { checkboxes, toggleCaretBox } from './editor-checkboxes.js';
+import { editorMenus } from './editor-complete.js';
 import { linkSelection, pasteLink, shiftList, toggleMark } from '../lib/markdown-format.js';
 import { imageFilesOf, imageMarkdown, uploadImage, uploadingMarkdown } from '../lib/images.js';
 
@@ -39,6 +41,18 @@ const theme = EditorView.theme({
   '.cm-selectionLayer .cm-selectionBackground': { background: 'color-mix(in oklab, var(--muted-foreground) 30%, transparent)' },
   '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': { background: 'color-mix(in oklab, var(--info) 35%, transparent)' },
   '.cm-placeholder': { color: 'var(--muted-foreground)' },
+  // Checklist boxes: clicked to tick; a ticked line is muted.
+  '.cm-task-box': { cursor: 'pointer', color: 'var(--info)', fontFamily: 'var(--font-mono, ui-monospace, monospace)' },
+  '.cm-task-box-done': { color: 'var(--success)' },
+  '.cm-task-done': { color: 'var(--muted-foreground)' },
+  // The "/" and "@" menus.
+  '.cm-tooltip.cm-tooltip-autocomplete': { fontFamily: 'var(--font-sans, inherit)', backgroundColor: 'var(--popover, var(--card))', color: 'var(--popover-foreground, var(--foreground))', border: '1px solid var(--border)', borderRadius: '10px', padding: '4px', boxShadow: '0 8px 24px rgb(0 0 0 / 0.25)' },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-sans, inherit)', maxHeight: '18em', maxWidth: '32em' },
+  '.cm-tooltip-autocomplete > ul > li': { display: 'flex', alignItems: 'center', gap: '8px', padding: '5px 8px', borderRadius: '6px', lineHeight: '1.3' },
+  '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--accent)', color: 'var(--accent-foreground, var(--foreground))' },
+  '.cm-menu-icon': { display: 'inline-flex', color: 'var(--muted-foreground)' },
+  '.cm-completionLabel': { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  '.cm-completionDetail': { marginLeft: 'auto', paddingLeft: '12px', fontStyle: 'normal', color: 'var(--muted-foreground)', fontSize: '12px', whiteSpace: 'nowrap' },
   // Find (⌘F), in the page's colors.
   '.cm-panels': { backgroundColor: 'var(--card)', color: 'var(--foreground)' },
   '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
@@ -72,7 +86,9 @@ const writingKeys = [
   { key: 'Mod-i', run: edit((doc, from, to) => toggleMark(doc, from, to, '_')) },
   // ⌘K belongs to the search palette.
   { key: 'Mod-Shift-k', run: edit(linkSelection) },
-  { key: 'Tab', run: shift(1), shift: shift(-1) }
+  { key: 'Tab', run: shift(1), shift: shift(-1) },
+  // The keyboard's way to tick a box (a mouse clicks it).
+  { key: 'Mod-Shift-x', run: toggleCaretBox }
 ];
 
 // Enter in a checklist item: the next item, or the end of the list on an empty one (lib/checklist-enter.js).
@@ -152,23 +168,31 @@ const pictures = EditorView.domEventHandlers({
 /**
  * A Markdown editor (CodeMirror 6). `onChange(text)` on every edit; `onSelection(text)` with the highlighted text ('' for
  * none). The initial `value` is read once; give the component a new `key` to load other text. `minHeight` (a CSS length)
- * keeps a short text from collapsing the box, and the whole box takes the click. A picture pasted or dropped in is shrunk, kept
+ * keeps a short text from collapsing the box, and the whole box takes the click. `menus` adds the "/" and "@" menus and clickable checklist boxes (for a note).
+ * `controls` is a ref the editor fills with `replaceText(text)`; `onCaret(from, to)` says where the caret or selection is; `onSaveClose` is ⌘↩; `spellcheck` turns the browser's off. A picture pasted or dropped in is shrunk, kept
  * by pm and written into the text as `![image](address)`.
  */
-export default function MarkdownEditor({ value, onChange, onSelection, onSave, find = false, placeholder = 'Start writing…', className = '', ariaLabel = 'Note', minHeight = null }) {
+export default function MarkdownEditor({ value, onChange, onSelection, onCaret, onSave, onSaveClose, controls, menus = false, find = false, spellcheck = true, placeholder = 'Start writing…', className = '', ariaLabel = 'Note', minHeight = null }) {
   const host = useRef(null);
-  const handlers = useRef({ onChange, onSelection, onSave });
-  handlers.current = { onChange, onSelection, onSave };
+  const view = useRef(null);
+  const spelling = useRef(new Compartment());
+  const handlers = useRef({ onChange, onSelection, onCaret, onSave, onSaveClose });
+  handlers.current = { onChange, onSelection, onCaret, onSave, onSaveClose };
 
   useEffect(() => {
-    const view = new EditorView({
+    const editor = new EditorView({
       parent: host.current,
       state: EditorState.create({
         doc: value,
         extensions: [
           minimalSetup,
+          // The menus come first, so Enter chooses an entry while one is open.
+          ...(menus ? [editorMenus] : []),
           Prec.highest(keymap.of([{ key: 'Enter', run: enterInChecklist }])),
-          Prec.high(keymap.of([...writingKeys, ...(onSave ? [{ key: 'Mod-s', preventDefault: true, run: () => { handlers.current.onSave?.(); return true; } }] : [])])),
+          Prec.high(keymap.of([...writingKeys,
+            ...(onSave ? [{ key: 'Mod-s', preventDefault: true, run: () => { handlers.current.onSave?.(); return true; } }] : []),
+            ...(onSaveClose ? [{ key: 'Mod-Enter', preventDefault: true, run: () => { handlers.current.onSaveClose?.(); return true; } }] : [])])),
+          ...(menus ? checkboxes : []),
           // Find: a long note draws only the lines near the screen, so the browser's own find cannot see the rest.
           ...(find ? [search({ top: true }), keymap.of(searchKeymap)] : []),
           markdown(),
@@ -178,21 +202,43 @@ export default function MarkdownEditor({ value, onChange, onSelection, onSave, f
           placeholderText(placeholder),
           theme,
           ...(minHeight ? [EditorView.theme({ '.cm-content': { minHeight } })] : []),
-          EditorView.contentAttributes.of({ 'aria-label': ariaLabel, spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }),
+          EditorView.contentAttributes.of({ 'aria-label': ariaLabel, autocorrect: 'on', autocapitalize: 'sentences' }),
+          spelling.current.of(EditorView.contentAttributes.of({ spellcheck: spellcheck ? 'true' : 'false' })),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) handlers.current.onChange?.(update.state.doc.toString());
             if (update.docChanged || update.selectionSet) {
               const range = update.state.selection.main;
               handlers.current.onSelection?.(range.empty ? '' : update.state.sliceDoc(range.from, range.to));
+              handlers.current.onCaret?.(range.from, range.to);
             }
           })
         ]
       })
     });
-    return () => view.destroy();
+    view.current = editor;
+    // For the page around the editor: change the whole text as an edit (so undo still works, and the text keeps saving as it does when typed).
+    if (controls) controls.current = { replaceText: (next) => replaceText(editor, next) };
+    return () => { if (controls) controls.current = null; view.current = null; editor.destroy(); };
     // The editor owns its text after the first render; a new `key` starts it over.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Spellcheck can be turned off and on while the editor stays as it is.
+  useEffect(() => {
+    view.current?.dispatch({ effects: spelling.current.reconfigure(EditorView.contentAttributes.of({ spellcheck: spellcheck ? 'true' : 'false' })) });
+  }, [spellcheck]);
+
   return <div ref={host} className={className} />;
+}
+
+/** Makes the editor's text `next` with the smallest change (what differs between the two), so undo, the caret and the scroll position stay. */
+function replaceText(editor, next) {
+  const current = editor.state.doc.toString();
+  if (current === next) return false;
+  let start = 0;
+  while (start < current.length && start < next.length && current[start] === next[start]) start += 1;
+  let end = 0;
+  while (end < current.length - start && end < next.length - start && current[current.length - 1 - end] === next[next.length - 1 - end]) end += 1;
+  editor.dispatch({ changes: { from: start, to: current.length - end, insert: next.slice(start, next.length - end) }, userEvent: 'input' });
+  return true;
 }

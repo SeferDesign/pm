@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { NotebookPen } from 'lucide-react';
+import { ListChecks, NotebookPen } from 'lucide-react';
+import { checkLabel } from '../lib/checklist.js';
 import { timeAgo } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
@@ -36,6 +37,7 @@ export default function PmNotesList({ notes, pills = true, empty = 'No notes yet
               {note.follow_up === 'pending' ? (
                 <Link href={`/workflows/meeting/${note.id}/follow-up`} title="Go through this meeting's action items"><Badge variant="warning" className="px-1.5 py-0 text-[11px] font-normal">Follow up</Badge></Link>
               ) : null}
+              {note.checks ? <span className="inline-flex items-center gap-1" title="Checklist items ticked"><ListChecks className="size-3" aria-hidden="true" />{checkLabel(note.checks)}</span> : null}
               {deleted ? null : <NoteSyncBadge note={note} quiet />}
               <span className="truncate font-mono">{note.path}</span>
             </div>

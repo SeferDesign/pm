@@ -19,10 +19,66 @@ struct MarkdownTextEditor: View {
     var readOnly = false
     /// Scrolls to the end whenever the text changes (a transcript that is still filling in).
     var followEnd = false
+    /// Lets the page make edits in the text view (the Insert menu, a task link after an item) as edits the person can undo, and read where the cursor is.
+    var handle: MarkdownEditorHandle?
+    /// Where the selection is (its place in the text, not the words, which `selection` has).
+    var range: Binding<NSRange>?
+    /// Not editable for now (a preview covers it), without losing its undo history.
+    var paused = false
+    /// Typing `/` on an empty line, or `@` after a space or at a line's start, is not typed: the page is told, and shows the list to pick from.
+    var onTrigger: ((EditorTrigger) -> Void)?
 
     var body: some View {
-        Representable(text: $text, selection: $selection, selectionAction: selectionAction, readOnly: readOnly, followEnd: followEnd)
+        Representable(text: $text, selection: $selection, selectionAction: selectionAction, readOnly: readOnly, followEnd: followEnd,
+                      handle: handle, range: range, paused: paused, onTrigger: onTrigger)
     }
+}
+
+/// What typing in the text asks for: the list of blocks (`/`) or the list of places to link to (`@`).
+nonisolated enum EditorTrigger: Equatable, Sendable {
+    case blocks, link
+
+    /// What typing `typed` at `location` in `text` asks for, if anything: `/` on a line with nothing else on it, `@` at the start of the text, of a line, or after a space.
+    static func typed(_ typed: String, in text: String, at location: Int) -> EditorTrigger? {
+        let all = text as NSString
+        guard location <= all.length else { return nil }
+        switch typed {
+        case "/":
+            let line = all.lineRange(for: NSRange(location: location, length: 0))
+            let before = all.substring(with: NSRange(location: line.location, length: location - line.location))
+            let after = all.substring(with: NSRange(location: location, length: NSMaxRange(line) - location))
+            return before.trimmingCharacters(in: .whitespaces).isEmpty && after.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .blocks : nil
+        case "@":
+            guard location > 0 else { return .link }
+            return all.substring(with: NSRange(location: location - 1, length: 1)).rangeOfCharacter(from: .whitespacesAndNewlines) != nil ? .link : nil
+        default:
+            return nil
+        }
+    }
+}
+
+/// How the page reaches the text view: it applies edits (undoable, like typing) and says where the cursor is. Set when the view is made.
+@MainActor
+final class MarkdownEditorHandle {
+    fileprivate var applier: (([MarkdownFormatting.Edit], Bool) -> Void)?
+    fileprivate var reader: (() -> NSRange)?
+    fileprivate var focuser: (() -> Void)?
+
+    /// Where the selection is now.
+    var selectedRange: NSRange { reader?() ?? NSRange(location: 0, length: 0) }
+
+    /// Makes the edits, in the order given. With `keepingSelection` the cursor stays where it was (moved along by an edit before it) instead of going where the last edit says.
+    func apply(_ edits: [MarkdownFormatting.Edit], keepingSelection: Bool = false) { applier?(edits, keepingSelection) }
+    func apply(_ edit: MarkdownFormatting.Edit) { applier?([edit], false) }
+    /// True while a `/` or `@` is being put back as the character it is: it must not open the list it was typed for again.
+    fileprivate(set) var writingLiterally = false
+    /// Makes the edit as plain text, whatever it holds (a `/` or `@` that opened a list and was then left is not a request for the list again).
+    func applyLiterally(_ edit: MarkdownFormatting.Edit) {
+        writingLiterally = true
+        defer { writingLiterally = false }
+        applier?([edit], false)
+    }
+    func focus() { focuser?() }
 }
 
 /// What Enter does in a list item of the text being written: start the next item at the same indent (a checklist item's box empty),
@@ -104,6 +160,8 @@ enum MarkdownHighlighter {
     private static let heading = rule(#"^(#{1,6})\s.*$"#)
     private static let listMarker = rule(#"^\s*(?:[-*+]|\d+[.)])\s(?:\[[ xX]\]\s)?"#)
     private static let quote = rule(#"^>.*$"#)
+    // A ticked item: its words are muted and struck through.
+    private static let done = rule(#"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+\[[xX]\][ \t]+(.+)$"#)
     private static let fence = rule("^```[\\s\\S]*?^```")
     private static let inlineCode = rule("`[^`\\n]+`")
     private static let strong = rule(#"\*\*[^*\n]+\*\*|__[^_\n]+__"#)
@@ -142,6 +200,7 @@ enum MarkdownHighlighter {
             storage.addAttribute(.font, value: trait(body, bold: true, size: size * (level == 1 ? 1.3 : level == 2 ? 1.15 : 1)), range: match.range)
         }
         each(quote) { storage.addAttribute(.foregroundColor, value: secondary, range: $0.range) }
+        each(done) { storage.addAttributes([.foregroundColor: secondary, .strikethroughStyle: NSUnderlineStyle.single.rawValue], range: $0.range(at: 1)) }
         each(strong) { storage.addAttribute(.font, value: trait(body, bold: true), range: $0.range) }
         each(emphasis) { storage.addAttribute(.font, value: trait(body, italic: true), range: $0.range) }
         each(link) { storage.addAttribute(.foregroundColor, value: accent, range: $0.range) }
@@ -167,6 +226,41 @@ final class PasteTextView: NSTextView {
         textStorage?.replaceCharacters(in: edit.range, with: edit.insert)
         didChangeText()
         setSelectedRange(edit.selection)
+    }
+
+    /// Applies edits one after the other. Keeping the selection, the cursor stays on its words: moved along by an edit before it.
+    func apply(_ edits: [MarkdownFormatting.Edit], keepingSelection: Bool) {
+        var kept = selectedRange()
+        for edit in edits {
+            if keepingSelection {
+                let delta = (edit.insert as NSString).length - edit.range.length
+                if edit.range.location <= kept.location { kept.location += delta } else if edit.range.location < NSMaxRange(kept) { kept.length += delta }
+                kept.location = max(0, kept.location)
+            }
+            apply(edit)
+        }
+        if keepingSelection { setSelectedRange(NSRange(location: min(kept.location, (string as NSString).length), length: min(kept.length, max(0, (string as NSString).length - kept.location)))) }
+    }
+
+    /// The checklist box the point (in this view) is on, if any.
+    private func box(at point: NSPoint) -> NoteChecklist.Box? {
+        guard let window else { return nil }
+        let near = characterIndexForInsertion(at: point)
+        for box in NoteChecklist.boxes(in: string) where near >= box.range.location - 2 && near <= NSMaxRange(box.range) + 2 {
+            let local = convert(window.convertFromScreen(firstRect(forCharacterRange: box.range, actualRange: nil)), from: nil)
+            if local.insetBy(dx: -3, dy: -2).contains(point) { return box }
+        }
+        return nil
+    }
+
+    /// A click on a checklist box ticks it, as an edit like any other (it saves, and ⌘Z unticks it).
+    override func mouseDown(with event: NSEvent) {
+        let plain = event.modifierFlags.intersection([.shift, .command, .option, .control]).isEmpty
+        if writesMarkdown, isEditable, plain, event.clickCount == 1, let box = box(at: convert(event.locationInWindow, from: nil)) {
+            apply(NoteChecklist.flip(box, selection: selectedRange()))
+            return
+        }
+        super.mouseDown(with: event)
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -227,6 +321,10 @@ private struct Representable: NSViewRepresentable {
     var selectionAction: (title: String, run: () -> Void)?
     var readOnly = false
     var followEnd = false
+    var handle: MarkdownEditorHandle?
+    var range: Binding<NSRange>?
+    var paused = false
+    var onTrigger: ((EditorTrigger) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -270,12 +368,34 @@ private struct Representable: NSViewRepresentable {
         textView.delegate = context.coordinator
         textView.string = text
         if let storage = textView.textStorage { MarkdownHighlighter.apply(to: storage) }
+        textView.isEditable = !readOnly && !paused
+        handle?.applier = { [weak textView] edits, keep in textView?.apply(edits, keepingSelection: keep) }
+        handle?.reader = { [weak textView] in textView?.selectedRange() ?? NSRange(location: 0, length: 0) }
+        handle?.focuser = { [weak textView] in textView.map { $0.window?.makeFirstResponder($0) } }
         return scroll
     }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
-        guard let textView = scroll.documentView as? NSTextView, textView.string != text else { return }
+        guard let textView = scroll.documentView as? NSTextView else { return }
+        if !readOnly {
+            let editable = !paused
+            if textView.isEditable != editable {
+                textView.isEditable = editable
+                if !editable, textView.window?.firstResponder === textView { textView.window?.makeFirstResponder(nil) }
+            }
+        }
+        guard textView.string != text else { return }
+        // Text the page changed (a box ticked in the preview, a draft brought back): put in as an edit, so ⌘Z still has everything typed before it.
+        if !readOnly, let change = TextChange.between(textView.string, text) {
+            context.coordinator.quiet = true
+            defer { context.coordinator.quiet = false }
+            if textView.shouldChangeText(in: change.range, replacementString: change.insert) {
+                textView.textStorage?.replaceCharacters(in: change.range, with: change.insert)
+                textView.didChangeText()
+                return
+            }
+        }
         // A new chunk of transcript arrives: keep what is selected, and follow the end if the reader is at it (or has nothing yet).
         let selected = textView.selectedRange()
         let visible = scroll.contentView.bounds
@@ -298,7 +418,17 @@ private struct Representable: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var parent: Representable
+        /// The page itself is changing the text (so the text it holds is already the new one, and nothing typed is meant).
+        var quiet = false
         init(_ parent: Representable) { self.parent = parent }
+
+        /// `/` and `@` that ask for a list are not typed: the page shows the list instead.
+        func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
+            guard !quiet, !parent.readOnly, parent.handle?.writingLiterally != true, let onTrigger = parent.onTrigger, range.length == 0, let typed = replacementString,
+                  let trigger = EditorTrigger.typed(typed, in: textView.string, at: range.location) else { return true }
+            DispatchQueue.main.async { onTrigger(trigger) }
+            return false
+        }
 
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
@@ -313,13 +443,14 @@ private struct Representable: NSViewRepresentable {
             }
             textView.scrollRangeToVisible(textView.selectedRange())
             textView.typingAttributes = MarkdownHighlighter.base
-            parent.text = textView.string
+            if !quiet { parent.text = textView.string }
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
             let range = textView.selectedRange()
             parent.selection = range.length > 0 ? (textView.string as NSString).substring(with: range) : ""
+            if let binding = parent.range, binding.wrappedValue != range { binding.wrappedValue = range }
         }
 
         /// Return in a list item: the next item, or the end of the list on an empty one.
@@ -367,16 +498,63 @@ private struct Representable: NSViewRepresentable {
 }
 #else
 /// A UITextView that takes a pasted picture when there is no text to paste.
-private final class PasteTextView: UITextView {
+private final class PasteTextView: UITextView, UIGestureRecognizerDelegate {
     var onImage: ((Data) -> Void)?
     var writesMarkdown = false
 
-    /// Applies a Markdown edit, then tells the delegate the text changed so the page saves it.
+    override init(frame: CGRect, textContainer: NSTextContainer?) {
+        super.init(frame: frame, textContainer: textContainer)
+        // A tap on a checklist box ticks it (alongside the tap that puts the cursor there).
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tappedBox(_:)))
+        tap.delegate = self
+        addGestureRecognizer(tap)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// Applies a Markdown edit through the text view's own editing, so the change can be undone, then tells the delegate so the page saves it.
     func apply(_ edit: MarkdownFormatting.Edit) {
-        textStorage.replaceCharacters(in: edit.range, with: edit.insert)
+        guard let start = position(from: beginningOfDocument, offset: edit.range.location), let end = position(from: start, offset: edit.range.length),
+              let range = textRange(from: start, to: end) else { return }
+        replace(range, withText: edit.insert)
         selectedRange = edit.selection
         delegate?.textViewDidChange?(self)
     }
+
+    /// Applies edits one after the other. Keeping the selection, the cursor stays on its words: moved along by an edit before it.
+    func apply(_ edits: [MarkdownFormatting.Edit], keepingSelection: Bool) {
+        var kept = selectedRange
+        for edit in edits {
+            if keepingSelection {
+                let delta = (edit.insert as NSString).length - edit.range.length
+                if edit.range.location <= kept.location { kept.location += delta } else if edit.range.location < NSMaxRange(kept) { kept.length += delta }
+                kept.location = max(0, kept.location)
+            }
+            apply(edit)
+        }
+        if keepingSelection {
+            let length = (text as NSString).length
+            selectedRange = NSRange(location: min(kept.location, length), length: min(kept.length, max(0, length - kept.location)))
+        }
+    }
+
+    private func box(at point: CGPoint) -> NoteChecklist.Box? {
+        guard let near = closestPosition(to: point) else { return nil }
+        let index = offset(from: beginningOfDocument, to: near)
+        for box in NoteChecklist.boxes(in: text) where index >= box.range.location - 2 && index <= NSMaxRange(box.range) + 2 {
+            guard let start = position(from: beginningOfDocument, offset: box.range.location), let end = position(from: start, offset: box.range.length),
+                  let range = textRange(from: start, to: end) else { continue }
+            if firstRect(for: range).insetBy(dx: -6, dy: -4).contains(point) { return box }
+        }
+        return nil
+    }
+
+    @objc private func tappedBox(_ tap: UITapGestureRecognizer) {
+        guard writesMarkdown, isEditable, let box = box(at: tap.location(in: self)) else { return }
+        apply(NoteChecklist.flip(box, selection: selectedRange))
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
     // A hardware keyboard: ⌘B, ⌘I and ⇧⌘K write Markdown.
     override var keyCommands: [UIKeyCommand]? {
@@ -422,6 +600,10 @@ private struct Representable: UIViewRepresentable {
     var selectionAction: (title: String, run: () -> Void)?
     var readOnly = false
     var followEnd = false
+    var handle: MarkdownEditorHandle?
+    var range: Binding<NSRange>?
+    var paused = false
+    var onTrigger: ((EditorTrigger) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -452,18 +634,40 @@ private struct Representable: UIViewRepresentable {
                 })
             }
         }
+        textView.isEditable = !readOnly && !paused
+        handle?.applier = { [weak textView] edits, keep in textView?.apply(edits, keepingSelection: keep) }
+        handle?.reader = { [weak textView] in textView?.selectedRange ?? NSRange(location: 0, length: 0) }
+        handle?.focuser = { [weak textView] in _ = textView?.becomeFirstResponder() }
         return textView
     }
 
     func updateUIView(_ textView: UITextView, context: Context) {
         context.coordinator.parent = self
+        if !readOnly {
+            let editable = !paused
+            if textView.isEditable != editable {
+                textView.isEditable = editable
+                if !editable { textView.resignFirstResponder() }
+            }
+        }
         guard textView.text != text else { return }
+        // Text the page changed (a box ticked in the preview, a draft brought back): put in as an edit, so undo still has everything typed before it.
+        if !readOnly, let change = TextChange.between(textView.text, text), let textView = textView as? PasteTextView {
+            context.coordinator.quiet = true
+            defer { context.coordinator.quiet = false }
+            let selected = textView.selectedRange
+            textView.apply(.init(range: change.range, insert: change.insert, selection: selected))
+            MarkdownHighlighter.apply(to: textView.textStorage)
+            return
+        }
         textView.text = text
         MarkdownHighlighter.apply(to: textView.textStorage)
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: Representable
+        /// The page itself is changing the text (so the text it holds is already the new one, and nothing typed is meant).
+        var quiet = false
         init(_ parent: Representable) { self.parent = parent }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -471,11 +675,15 @@ private struct Representable: UIViewRepresentable {
             MarkdownHighlighter.apply(to: textView.textStorage)
             textView.selectedRange = selected
             textView.typingAttributes = MarkdownHighlighter.base
-            parent.text = textView.text
+            if !quiet { parent.text = textView.text }
         }
 
-        /// Return in a list item: the next item, or the end of the list on an empty one.
+        /// `/` and `@` that ask for a list are not typed: the page shows the list instead. Return in a list item: the next item, or the end of the list on an empty one.
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String) -> Bool {
+            if !quiet, !parent.readOnly, parent.handle?.writingLiterally != true, let onTrigger = parent.onTrigger, range.length == 0, let trigger = EditorTrigger.typed(replacement, in: textView.text, at: range.location) {
+                DispatchQueue.main.async { onTrigger(trigger) }
+                return false
+            }
             guard replacement == "\n", range.length == 0, !parent.readOnly else { return true }
             let text = textView.text as NSString
             let line = text.lineRange(for: range)
@@ -496,6 +704,7 @@ private struct Representable: UIViewRepresentable {
         func textViewDidChangeSelection(_ textView: UITextView) {
             let range = textView.selectedRange
             parent.selection = range.length > 0 ? (textView.text as NSString).substring(with: range) : ""
+            if let binding = parent.range, binding.wrappedValue != range { binding.wrappedValue = range }
         }
 
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {

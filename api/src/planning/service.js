@@ -11,6 +11,7 @@ import { describeRules } from './rule-list.js';
 import { addDays, dayOf, formatLocal, instantAt, localizeTimes, mondayOf, toMinutes, weekdayOf } from './time.js';
 import { validateBlocks } from './validate.js';
 import { fail } from '../http-error.js';
+import { placeFor } from '../meeting-place.js';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -160,6 +161,11 @@ export async function calendarEvents(deps, { from, to }) {
   const settings = await loadPlanning(deps.store, deps.userId);
   const zone = planningZone(settings);
   const { events, problems } = await gatherEvents(deps, { from: instantAt(from, 0, zone).getTime(), to: instantAt(addDays(to, 1), 0, zone).getTime(), settings, staleOk: true });
+  // Which client an event with guests is probably for, so a note or recording for it can start there. Never worth failing the list over.
+  const withGuests = events.some((event) => !event.declined && !event.pm && !event.all_day && event.attendees?.length);
+  const [clients, projects] = withGuests
+    ? await Promise.all([deps.store.listClients({ status: 'all' }), deps.store.listProjects({ status: 'all' })]).catch(() => [[], []])
+    : [[], []];
   const list = events.filter((event) => !event.declined && !event.pm).map((event) => {
     // An all-day event is a date (its end is the day after the last one), not a moment, so it reads the same in every zone.
     const first = event.all_day ? new Date(event.start).toISOString().slice(0, 10) : dayOf(event.start, zone);
@@ -173,6 +179,7 @@ export async function calendarEvents(deps, { from, to }) {
       calendar: event.calendar_name, account: event.account_login || null, color: event.color || null, video_url: event.video?.url || linkOf(event.location),
       // What the event's details pane shows: the invitation's text, and the guests (not you).
       description: event.description || null, attendees: event.attendees || [],
+      place: !event.all_day && event.attendees?.length ? placeFor(event, clients, projects) : null,
       // A birthday on Google's Birthdays calendar names its contact, which is how `birthdayContact` finds the number to message.
       ...(event.birthday_contact && { birthday_contact: event.birthday_contact })
     };

@@ -1,3 +1,4 @@
+import { checkCountsSql } from '../../pm-notes.js';
 import { presentPmNote } from './shared.js';
 import { launchWaiter } from '../../launch-wait.js';
 
@@ -24,7 +25,7 @@ export const pmNotesMethods = {
     if (onlyDeleted && deletedSince) { where.push('updated_at >= ?'); values.push(deletedSince); }
     const paging = limit ? ' LIMIT ? OFFSET ?' : '';
     if (limit) values.push(Number(limit), Number(offset) || 0);
-    const rows = await this.query(`SELECT id, client_id, project_id, task_id, path, ${full ? 'content' : 'LEFT(content, 2000) AS content'}, hash, version, deleted, created_at, updated_at
+    const rows = await this.query(`SELECT id, client_id, project_id, task_id, path, ${full ? 'content' : `LEFT(content, 2000) AS content, ${checkCountsSql()}`}, hash, version, deleted, created_at, updated_at
       FROM pm_notes ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY updated_at DESC, id DESC${paging}`, values);
     return rows.map(presentPmNote);
   },

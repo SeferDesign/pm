@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
-import { callSummaryRequest, cleanPmNotePath, fileNameFor, freePath, noteSnippet, actionSections, noteTasksRequest, pathFor, placeNote, readCallSummary, readNoteTasks, readSpeakerNames, speakerLabels, taskKey } from '../src/pm-notes.js';
+import { callSummaryRequest, checkCounts, cleanPmNotePath, conflictOriginalPath, fileNameFor, freePath, noteSnippet, actionSections, noteTasksRequest, pathFor, placeNote, readCallSummary, readNoteTasks, readSpeakerNames, speakerLabels, taskKey } from '../src/pm-notes.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const auth = { authorization: 'Bearer t' };
@@ -401,4 +401,42 @@ test('the agent says which files it left out of a sync, and the list shows them'
   const { call } = await setup();
   await call('POST', '/v1/notes/sync/report', { ok: true, host: 'mac', summary: 'Notes: 1 not synced.', synced: {}, skipped: [{ path: "What's next?.md", reason: 'A note path is a relative .md file' }, { path: '' }] });
   assert.deepEqual((await call('GET', '/v1/notes/sync')).json().last.skipped, [{ path: "What's next?.md", reason: 'A note path is a relative .md file' }]);
+});
+
+test('a note says how many of its checklist boxes are ticked', async () => {
+  assert.equal(checkCounts('# Plain\n\nNo boxes'), null);
+  assert.deepEqual(checkCounts('- [x] a\n- [ ] b\n  * [X] c\n+ [ ] d\n- [ ] e'), { done: 2, total: 5 });
+  const { call } = await setup();
+  const made = (await call('POST', '/v1/notes/pm', { title: 'Plan', content: '# Plan\n\n- [x] a\n- [ ] b\n- [ ] c' })).json();
+  assert.deepEqual(made.checks, { done: 1, total: 3 });
+  assert.deepEqual((await call('GET', '/v1/notes/pm')).json()[0].checks, { done: 1, total: 3 });
+  const plain = (await call('POST', '/v1/notes/pm', { title: 'Plain', content: '# Plain' })).json();
+  assert.equal(plain.checks, null);
+});
+
+test('a conflict copy shows the note it came from, and is settled by keeping one of the two', async () => {
+  assert.equal(conflictOriginalPath('Acme Co/Kickoff (conflict 2026-12-09 2).md'), 'Acme Co/Kickoff.md');
+  const { call } = await setup();
+  const original = (await call('POST', '/v1/notes/pm', { path: 'Kickoff.md', content: '# Kickoff\n\npm version' })).json();
+  const copy = (await call('POST', '/v1/notes/pm', { path: 'Kickoff (conflict 2026-12-09).md', content: '# Kickoff\n\nMac version' })).json();
+  const shown = (await call('GET', `/v1/notes/pm/${copy.id}`)).json();
+  assert.deepEqual([shown.conflict_copy, shown.conflict_of.id, shown.conflict_of.content], [true, original.id, '# Kickoff\n\npm version']);
+  assert.equal((await call('GET', `/v1/notes/pm/${original.id}`)).json().conflict_of, undefined);
+  assert.equal((await call('POST', `/v1/notes/pm/${original.id}/resolve-conflict`, { keep: 'copy' })).statusCode, 400);
+  assert.equal((await call('POST', `/v1/notes/pm/${copy.id}/resolve-conflict`, { keep: 'both' })).statusCode, 400);
+  const kept = await call('POST', `/v1/notes/pm/${copy.id}/resolve-conflict`, { keep: 'copy' });
+  assert.deepEqual([kept.statusCode, kept.json().id, kept.json().content, kept.json().version], [200, original.id, '# Kickoff\n\nMac version', 2]);
+  assert.equal((await call('GET', `/v1/notes/pm/${copy.id}`)).statusCode, 404);
+
+  // Keeping the original just drops the copy.
+  const again = (await call('POST', '/v1/notes/pm', { path: 'Kickoff (conflict 2026-12-10).md', content: 'Another' })).json();
+  const left = await call('POST', `/v1/notes/pm/${again.id}/resolve-conflict`, { keep: 'original' });
+  assert.deepEqual([left.json().content, left.json().version], ['# Kickoff\n\nMac version', 2]);
+  assert.equal((await call('GET', `/v1/notes/pm/${again.id}`)).statusCode, 404);
+
+  // With the original gone, the copy becomes the note.
+  const orphan = (await call('POST', '/v1/notes/pm', { path: 'Gone (conflict 2026-12-09).md', content: '# Gone' })).json();
+  assert.equal((await call('POST', `/v1/notes/pm/${orphan.id}/resolve-conflict`, { keep: 'original' })).statusCode, 409);
+  const promoted = (await call('POST', `/v1/notes/pm/${orphan.id}/resolve-conflict`, { keep: 'copy' })).json();
+  assert.deepEqual([promoted.id, promoted.path, promoted.conflict_copy], [orphan.id, 'Gone.md', false]);
 });

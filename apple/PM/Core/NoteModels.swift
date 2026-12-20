@@ -39,6 +39,25 @@ nonisolated struct PMNote: Decodable, Hashable, Identifiable, Sendable {
     var conflictCopy: Bool?
     /// A meeting note's follow-through: "pending" until its action items have been gone through ("done") or skipped. Nil for other notes.
     var followUp: String?
+    /// How many of the note's checklist boxes are ticked, out of all of them; nil for a note without any.
+    var checks: Checks?
+    /// A conflict copy's note it was made from, with its text (only when the note is read on its own); nil when that note is gone.
+    var conflictOf: ConflictOriginal?
+
+    nonisolated struct Checks: Decodable, Hashable, Sendable {
+        var done: Int
+        var total: Int
+        var text: String { NoteChecklist.progress(done: done, total: total) }
+    }
+
+    /// The note a conflict copy was made from: pm's version of it.
+    nonisolated struct ConflictOriginal: Decodable, Hashable, Sendable {
+        var id: Int
+        var path: String
+        var title: String
+        var content: String?
+        var version: Int
+    }
 
     /// What to show about the note's sync with the Mac copy, if anything is known.
     var syncMark: NoteSyncMark? {
@@ -255,10 +274,17 @@ nonisolated struct NoteOutline: Decodable, Sendable {
     var tasks: [OutlineTask]
 }
 
-/// What POST /workflows/meeting takes: a client (slug), optionally one of its projects, and optionally a title and the day (YYYY-MM-DD).
+/// What POST /workflows/meeting takes: a client (slug), optionally one of its projects, and optionally a title, the day (YYYY-MM-DD) and who was there.
 nonisolated struct NewMeetingBody: Encodable, Sendable {
     var client: String
     var project: Int?
     var title: String?
     var date: String?
+    /// Who was there: a name, an address, or both each.
+    var attendees: [MeetingAttendee]?
+}
+
+/// POST /notes/pm/:id/resolve-conflict: which of a conflict copy's two versions to keep ("copy": the Mac's, "original": pm's).
+nonisolated struct NoteResolveBody: Encodable, Sendable {
+    var keep: String
 }

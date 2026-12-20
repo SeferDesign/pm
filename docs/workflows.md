@@ -21,7 +21,7 @@ How they behave, for all of them:
 | Workflow | Where | What it does |
 |---|---|---|
 | **Onboard Client** | Clients → Onboard Client, `/workflows/onboarding` | Sets up a client or project in pm, in Linear when you manage the work there, and a GitHub repository. |
-| **New Meeting** | Notes → New Meeting, `/workflows/meeting` | Starts a note for a meeting, tied to a client or project, with room for an agenda, notes and action items. |
+| **New Meeting** | Notes → New Meeting, `/workflows/meeting` | Starts a note for a meeting, tied to a client or project, with its attendees and room for an agenda, notes and action items. A calendar event with guests, from two days back to two days ahead, has a **Make a note** button in its details (web, Mac, iPhone, iPad) that opens this form filled in: the client and project pm matches from the title, the invitation and the guests' email domains (the reason is shown under the form), the title, the day and the guests. On the Mac, **Record** does the same for a recording. |
 | **Scope a Project** | Projects → Scope a Project, a project's **Scope Work**, a note's **Scope a project**, `/workflows/scope` | AI proposes a project, its milestones and tasks from a brief, an email or a call; you edit it, and pm makes it when you confirm. |
 | **Meeting Follow-up** | Notes → a note's **Follow up** button, `/workflows/meeting/<note>/follow-up`; the list of waiting meetings at `/workflows/meeting/follow-up` | Turns a meeting's action items into tasks you tick, and drafts a recap email. |
 | **Hand Off or Pause a Client** | A client's page, Clients, `/workflows/client-pause` | Going away or handing a client over: a decision for each open task, a status note, an away message, and the client out of planning until you are back. |

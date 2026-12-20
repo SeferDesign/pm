@@ -12,14 +12,17 @@ const wholeClient = 'client';
 
 /**
  * The Meeting workflow: a client and (optionally) one of its projects, then a note for the meeting, tied to them and
- * opened. `projects` are the active ones; a project that is done is not offered.
+ * opened. `projects` are the active ones; a project that is done is not offered. `initial` fills it in when it is started from a
+ * calendar event: the client and project pm thinks it is for (and why), the title, the day and who was invited.
  */
-export default function MeetingForm({ clients, projects }) {
+export default function MeetingForm({ clients, projects, initial = {} }) {
   const router = useRouter();
-  const [clientSlug, setClientSlug] = useState('');
-  const [projectId, setProjectId] = useState(wholeClient);
-  const [title, setTitle] = useState('');
-  const [date, setDate] = useState(today());
+  const known = clients.some((item) => item.slug === initial.client);
+  const [clientSlug, setClientSlug] = useState(known ? initial.client : '');
+  const [projectId, setProjectId] = useState(known && projects.some((item) => String(item.id) === initial.project && item.client_slug === initial.client) ? initial.project : wholeClient);
+  const [title, setTitle] = useState(initial.title || '');
+  const [date, setDate] = useState(/^\d{4}-\d{2}-\d{2}$/.test(initial.date || '') ? initial.date : today());
+  const [attendees, setAttendees] = useState(initial.attendees || '');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
 
@@ -32,7 +35,8 @@ export default function MeetingForm({ clients, projects }) {
     setProblem(null);
     try {
       const note = await apiFetch('/workflows/meeting', { method: 'POST', body: {
-        client: clientSlug, date, ...(projectId !== wholeClient && { project: Number(projectId) }), ...(title.trim() && { title: title.trim() })
+        client: clientSlug, date, ...(projectId !== wholeClient && { project: Number(projectId) }), ...(title.trim() && { title: title.trim() }),
+        ...(attendees.trim() && { attendees: attendees.split(',').map((name) => name.trim()).filter(Boolean) })
       } });
       router.push(`/notes/${note.id}`);
     } catch (failure) {
@@ -66,6 +70,11 @@ export default function MeetingForm({ clients, projects }) {
           <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80} placeholder={`Meeting ${date}`} />
         </label>
       </div>
+      <label className="grid gap-1 text-sm">
+        <span className="form-label">Attendees <span className="font-normal text-muted-foreground">(optional, separated by commas)</span></span>
+        <Input value={attendees} onChange={(event) => setAttendees(event.target.value)} maxLength={400} placeholder="Dana Lee, Sam Roe" />
+      </label>
+      {initial.why && known && clientSlug === initial.client ? <p className="text-sm text-muted-foreground">{initial.why}.</p> : null}
       {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
       <div><Button type="submit" disabled={busy || !clientSlug || !date}>{busy ? 'Starting…' : 'Start meeting note'}</Button></div>
     </form>

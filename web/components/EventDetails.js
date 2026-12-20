@@ -1,7 +1,9 @@
 'use client';
 
-import { CalendarDays, Clock, MapPin, Users, Video } from 'lucide-react';
+import Link from 'next/link';
+import { CalendarDays, Clock, MapPin, NotebookPen, Users, Video } from 'lucide-react';
 import { eventPlace, formatDate, linkTarget } from '../lib/format.js';
+import { meetingNoteHref, wantsMeetingNote } from '../lib/meeting-events.js';
 import { eventTime } from './EventList.js';
 import { useClock } from './LocaleProvider.js';
 import Markdown from './LazyMarkdown.js';
@@ -61,10 +63,19 @@ export default function EventDetails({ event, day, open, onOpenChange }) {
               </Detail>
             ) : null}
           </div>
-          {event.video_url ? (
-            <a href={event.video_url} {...linkTarget(event.video_url)} className="inline-flex h-9 w-fit items-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">
-              <Video className="size-4" aria-hidden="true" />Join
-            </a>
+          {event.video_url || wantsMeetingNote(event) ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {event.video_url ? (
+                <a href={event.video_url} {...linkTarget(event.video_url)} className="inline-flex h-9 w-fit items-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+                  <Video className="size-4" aria-hidden="true" />Join
+                </a>
+              ) : null}
+              {wantsMeetingNote(event) ? (
+                <Link href={meetingNoteHref(event, day)} className="inline-flex h-9 w-fit items-center gap-2 rounded-md border border-border px-3 text-sm font-medium hover:bg-accent" title={event.place?.reason ? `${event.place.reason}. Starts a note for it, tied to that client, with the guests listed.` : 'Starts a note for it, with the guests listed'}>
+                  <NotebookPen className="size-4" aria-hidden="true" />Make a note
+                </Link>
+              ) : null}
+            </div>
           ) : null}
           {event.description ? (
             <section className="grid gap-2 border-t border-border pt-4" aria-label="Description">

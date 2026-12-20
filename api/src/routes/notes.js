@@ -1,4 +1,4 @@
-import { callSummaryRequest, cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, meetingNote, noteLimits, noteOutline, noteTasksLimit, noteTasksRequest, pathFor, placeNote, presentNote, readCallSummary, readNoteTasks, readSpeakerNames, readSyncReport, speakerLabels, speakerNamesRequest, taskKey, transcriptLimit } from '../pm-notes.js';
+import { callSummaryRequest, cleanPmNotePath, conflictOriginalPath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, meetingNote, noteLimits, noteOutline, noteTasksLimit, noteTasksRequest, pathFor, placeNote, presentNote, readCallSummary, readNoteTasks, readSpeakerNames, readSyncReport, speakerLabels, speakerNamesRequest, taskKey, transcriptLimit } from '../pm-notes.js';
 import { loadPlanning } from '../planning/settings.js';
 import { createDraft } from '../workflows/drafts.js';
 import { followUpTasksRequest, meetingAttendees, meetingDate, recapRequest } from '../workflows/follow-up.js';
@@ -107,7 +107,37 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
       return only ? { ...shown, deleted_at: note.updated_at } : shown;
     }));
   });
-  v1.get('/notes/pm/:id', async (req, res) => res.json(await showNote(await findNote(req.params.id))));
+  // A conflict copy also carries the note it was made from (`conflict_of`, with its text, so the two can be compared), or null when that note is gone.
+  v1.get('/notes/pm/:id', async (req, res) => {
+    const note = await findNote(req.params.id);
+    const shown = await showNote(note);
+    if (!shown.conflict_copy) return res.json(shown);
+    const original = await store.getPmNoteByPath(conflictOriginalPath(note.path));
+    res.json({ ...shown, conflict_of: original && !original.deleted ? await showNote(original) : null });
+  });
+  // Settles a conflict copy: `keep: 'copy'` puts its text in the note it was made from (or, when that note is gone, makes the copy the note),
+  // `keep: 'original'` leaves the note as it is. Either way the copy goes (its file with it, at the next sync). Answers with the note that is left.
+  v1.post('/notes/pm/:id/resolve-conflict', async (req, res) => {
+    const copy = await findNote(req.params.id);
+    if (!isConflictCopy(copy.path)) fail(400, 'This note is not a conflict copy');
+    const keep = ['copy', 'original'].includes(req.body?.keep) ? req.body.keep : fail(400, 'keep is copy or original');
+    const originalPath = conflictOriginalPath(copy.path);
+    const original = await store.getPmNoteByPath(originalPath);
+    const there = original && !original.deleted ? original : null;
+    if (!there) {
+      if (keep === 'original') fail(409, 'The note this was copied from is gone: keep the copy instead');
+      const promoted = await store.updatePmNote(copy.id, { path: originalPath }, copy.version);
+      if (!promoted) await conflict(await store.getPmNote(copy.id));
+      return res.json(await showNote(promoted));
+    }
+    let kept = there;
+    if (keep === 'copy') {
+      kept = await store.updatePmNote(there.id, { content: copy.content, hash: copy.hash }, there.version);
+      if (!kept) await conflict(await store.getPmNote(there.id));
+    }
+    await store.deletePmNote(copy.id, null);
+    res.json(await showNote(kept));
+  });
   // The projects (not finished) and open tasks of the note's client, for the side of the note; only the project's when the note is tied to one.
   v1.get('/notes/pm/:id/outline', async (req, res) => {
     const note = await findNote(req.params.id);
@@ -145,14 +175,14 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
   // ------------------------------------------------------------------------------------------------------- workflows
   //
   // The Meeting workflow: a note for a client (and one of its projects), with an agenda, notes and action items to fill in.
-  // `date` is the day it is for (YYYY-MM-DD, default today), `title` replaces "Meeting <date>".
+  // `date` is the day it is for (YYYY-MM-DD, default today), `title` replaces "Meeting <date>", `attendees` (names, or { name, email }) fill the Attendees line.
   v1.post('/workflows/meeting', async (req, res) => {
     const body = req.body || {};
     const client = await findClient(body.client ?? fail(400, 'A meeting needs a client'));
     const project = body.project ? await findProject(body.project) : null;
     if (project && project.client_id !== client.id) fail(400, `${project.name} is not one of ${client.name}'s projects`);
     const date = body.date === undefined ? new Date().toISOString().slice(0, 10) : /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : fail(400, 'date has to be YYYY-MM-DD');
-    const { title, content } = meetingNote({ title: text(body.title), date, client, project });
+    const { title, content } = meetingNote({ title: text(body.title), date, client, project, attendees: body.attendees });
     const ties = { task: null, project, client };
     const notePath = freePath(pathFor(ties, fileNameFor(title)), await takenPaths());
     const note = await store.createPmNote({ path: notePath, content, hash: contentHash(content), ...tieColumns(ties) });

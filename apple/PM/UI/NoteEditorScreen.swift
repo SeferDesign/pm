@@ -34,6 +34,21 @@ struct NoteEditorScreen: View {
     @State private var words = 0
     /// Failed saves in a row, which spaces out the automatic tries.
     @State private var failedSaves = 0
+    /// How the page edits the text view (the Insert menu, a task link after an item) as edits that can be undone, and where its cursor is.
+    @State private var editorHandle = MarkdownEditorHandle()
+    @State private var selectedRange = NSRange(location: 0, length: 0)
+    @State private var insertingBlock = false
+    @State private var linkingTo = false
+    /// The `/` or `@` that opened a picker: put back in the note when the picker is left without choosing, since it is a character like any other.
+    @State private var typedTrigger: String?
+    @State private var itemTasks: ItemTasks?
+    /// Ticked and total checklist items of the text as it is now.
+    @State private var checks: (done: Int, total: Int)?
+    /// The note a conflict copy came from, as it is in pm (nil when it is gone, or this is no copy).
+    @State private var conflictOriginal: PMNote.ConflictOriginal?
+    /// The lines that differ between pm's version and this one, worked out a moment after typing pauses.
+    @State private var diff: [LineDiff.Line] = []
+    @State private var resolving = false
     #if os(macOS)
     @State private var renaming = false
     /// The other note of a recorded meeting's pair (the transcript beside Notes.md, or Notes.md for the transcript).
@@ -43,6 +58,12 @@ struct NoteEditorScreen: View {
     @State private var paneSelection = ""
     /// Which of the two highlights (the note's own, or the transcript's) was made last, so Make tasks with AI uses that one.
     @State private var selectedInPane = false
+
+    /// Checklist items that are to become tasks.
+    struct ItemTasks: Identifiable {
+        let id = UUID()
+        var lines: [NoteChecklist.TaskLine]
+    }
 
     struct SuggestedTasks: Identifiable {
         let id = UUID()
@@ -101,7 +122,10 @@ struct NoteEditorScreen: View {
         }
         .task(id: text) {
             try? await Task.sleep(for: .milliseconds(400))
-            if !Task.isCancelled { words = text.split(whereSeparator: \.isWhitespace).count }
+            guard !Task.isCancelled else { return }
+            words = text.split(whereSeparator: \.isWhitespace).count
+            checks = NoteChecklist.counts(in: text)
+            if let conflictOriginal { diff = LineDiff.changes(from: conflictOriginal.content ?? "", to: text) }
         }
         // A save that failed (pm unreachable, signed out) is tried again, 5 s, 10 s, 20 s… apart, until it works or you change the text.
         .task(id: state) {
@@ -132,6 +156,17 @@ struct NoteEditorScreen: View {
         }
         .sheet(item: $suggestion) { found in
             NoteTasksView(tasks: found.tasks, projectId: found.projectId).environment(session)
+        }
+        .sheet(item: $itemTasks) { found in
+            NoteTasksView(tasks: found.lines.map { .init(title: $0.title) }, projectId: note?.project?.id,
+                          onMade: { made in Task { await linkMade(made, from: found.lines) } })
+                .environment(session)
+        }
+        .sheet(isPresented: $insertingBlock, onDismiss: pickerClosed) {
+            NoteBlockPicker(typed: typedTrigger, keep: { typedTrigger = $0 }) { block in typedTrigger = nil; insert(block) }
+        }
+        .sheet(isPresented: $linkingTo, onDismiss: pickerClosed) {
+            NoteLinkPicker(clients: clients, except: id, typed: typedTrigger, keep: { typedTrigger = $0 }) { target in typedTrigger = nil; Task { await insertLink(target) } }.environment(session)
         }
         #if os(macOS)
         .sheet(isPresented: $renaming) {
@@ -220,9 +255,17 @@ struct NoteEditorScreen: View {
 
     private func editor(_ note: PMNote) -> some View {
         VStack(spacing: 0) {
-            PageTitle(title: note.title, subtitle: "\(note.path) · \(statusText) · \(words) \(words == 1 ? "word" : "words")") {
+            PageTitle(title: note.title, subtitle: "\(note.path) · \(statusText) · \(words) \(words == 1 ? "word" : "words")\(checks.map { " · " + NoteChecklist.progress(done: $0.done, total: $0.total) } ?? "")") {
                 HStack(spacing: 8) {
                     PreviewEye(on: $preview, what: "the note")
+                    NoteInsertMenu(insert: { insert($0) }, link: { linkingTo = true }).disabled(preview)
+                    if !preview, !taskLines.isEmpty {
+                        Button { itemTasks = ItemTasks(lines: taskLines) } label: {
+                            Label(taskLines.count == 1 ? "Make a task" : "Make \(taskLines.count) tasks", icon: "list-plus")
+                        }
+                        .buttonStyle(.quiet)
+                        .help("Turn the checklist item the cursor is on (or the ones highlighted) into tasks, and link them from the note")
+                    }
                     Button { Task { await askAI() } } label: {
                         if asking { Label("Asking AI…", icon: "hourglass") } else { Label("Make tasks with AI", icon: "sparkles") }
                     }
@@ -301,10 +344,80 @@ struct NoteEditorScreen: View {
                 }
                 #endif
             }
+            #if os(macOS)
+            if !preview {
+                Hairline()
+                Text("⌘B bold · ⌘I italic · ⇧⌘K link · / blocks · @ link to a client, project, task or note · ⌘⏎ save and close")
+                    .font(Theme.small).foregroundStyle(Theme.tertiary)
+                    .padding(.horizontal, 20).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            #endif
+        }
+        // ⌘⏎ saves what is typed and goes back, from the text or anywhere else on the page.
+        .background {
+            Button("Save and close") { Task { await saveAndClose() } }
+                .keyboardShortcut(.return, modifiers: .command)
+                .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
         }
         #if os(macOS)
         .task(id: note.path) { await findCompanion(note) }
         #endif
+    }
+
+    /// Saves, then goes back (what Back does). Stays when the save did not work, so nothing typed is left behind.
+    private func saveAndClose() async {
+        if text != savedText { await save() }
+        guard note != nil, theirs == nil, text == savedText else {
+            session.show(.failure, "Not saved yet, so the note stays open")
+            return
+        }
+        dismiss()
+    }
+
+    // MARK: Insert
+
+    /// The unticked checklist items the cursor is on, or the highlighted lines hold, that are not tasks yet.
+    private var taskLines: [NoteChecklist.TaskLine] { NoteChecklist.taskLines(in: text, selection: selectedRange) }
+
+    /// A picker that was left without choosing: what was typed to open it goes into the note after all.
+    private func pickerClosed() {
+        if let typed = typedTrigger {
+            let range = editorHandle.selectedRange
+            editorHandle.applyLiterally(.init(range: range, insert: typed, selection: NSRange(location: range.location + (typed as NSString).length, length: 0)))
+            typedTrigger = nil
+        }
+        editorHandle.focus()
+    }
+
+    private func insert(_ block: NoteBlock) {
+        editorHandle.apply(block.edit(in: text, selection: editorHandle.selectedRange, today: Day.today()))
+    }
+
+    /// A link as Markdown, at the cursor (over the highlighted words, which become its label).
+    private func insertLink(_ target: NoteLinkTarget) async {
+        guard let web = await session.webURL() else {
+            session.show(.failure, "pm does not know the web app's address. Set PUBLIC_APP_URL on the server")
+            return
+        }
+        let range = editorHandle.selectedRange
+        let all = text as NSString
+        let picked = range.length > 0 && NSMaxRange(range) <= all.length ? all.substring(with: range).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+        let link = target.markdown(web: web, words: picked.isEmpty ? nil : picked)
+        editorHandle.apply(.init(range: range, insert: link, selection: NSRange(location: range.location + (link as NSString).length, length: 0)))
+    }
+
+    /// Puts a link to each new task after the item it came from.
+    private func linkMade(_ made: [(title: String, id: Int)], from lines: [NoteChecklist.TaskLine]) async {
+        guard let web = await session.webURL() else {
+            session.show(.failure, "pm does not know the web app's address, so the tasks are not linked from the note. Set PUBLIC_APP_URL on the server")
+            return
+        }
+        var pool = lines
+        let pairs = made.compactMap { item -> (line: String, id: Int)? in
+            guard let at = pool.firstIndex(where: { $0.title == item.title }) else { return nil }
+            return (pool.remove(at: at).line, item.id)
+        }
+        editorHandle.apply(NoteChecklist.linking(text, made: pairs, web: web), keepingSelection: true)
     }
 
     #if os(macOS)
@@ -318,11 +431,22 @@ struct NoteEditorScreen: View {
     #endif
 
     @ViewBuilder private func noteBody(_ note: PMNote) -> some View {
-        if preview {
-            // A box ticked here edits the text, which saves a second later like any other edit.
-            MarkdownPreview(source: text, onToggle: { line in text = MarkdownChecklist.toggled(text, line: line) }).padding(20)
-        } else {
-            MarkdownTextEditor(text: $text, selection: $selection, selectionAction: (title: "Make tasks with AI", run: { Task { await askAI() } }))
+        // The text view stays under the preview (hidden, not editable) so what was typed can still be undone after looking at the preview.
+        ZStack {
+            MarkdownTextEditor(text: $text, selection: $selection, selectionAction: (title: "Make tasks with AI", run: { Task { await askAI() } }),
+                               handle: editorHandle, range: $selectedRange, paused: preview,
+                               onTrigger: { trigger in
+                                   switch trigger {
+                                   case .blocks: typedTrigger = "/"; insertingBlock = true
+                                   case .link: typedTrigger = "@"; linkingTo = true
+                                   }
+                               })
+                .opacity(preview ? 0 : 1).allowsHitTesting(!preview).accessibilityHidden(preview)
+            if preview {
+                // A box ticked here edits the text, which saves a second later like any other edit.
+                MarkdownPreview(source: text, onToggle: { line in text = MarkdownChecklist.toggled(text, line: line) }).padding(20)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Theme.canvas)
+            }
         }
     }
 
@@ -407,13 +531,86 @@ struct NoteEditorScreen: View {
         return false
     }
 
-    /// This note is the copy pm agent kept when the Mac's file and pm's note both changed.
+    /// This note is the copy pm agent kept when the Mac's file and pm's note both changed: what differs, and which version to keep.
     private var conflictCopyBar: some View {
-        Label("This is a conflict copy. This note changed on your Mac and in pm at the same time, so pm kept its version and your Mac's text is here, as its own note. Move what you want into the original, then delete this one.", icon: "triangle-alert")
-            .font(Theme.small).foregroundStyle(Theme.primary)
-            .padding(.horizontal, 20).padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.raised)
+        VStack(alignment: .leading, spacing: 8) {
+            Label("This note changed on your Mac and in pm at the same time.", icon: "triangle-alert")
+                .font(Theme.small.weight(.medium)).foregroundStyle(Theme.danger)
+            if let conflictOriginal {
+                Text("This is the Mac's version. pm's version is \"\(conflictOriginal.title)\". Below are the lines that differ: pm's only, then the Mac's only.")
+                    .font(Theme.small).foregroundStyle(Theme.secondary)
+                diffLines
+            } else {
+                Text("pm's version is gone, so the Mac's version, this one, is all there is. Keeping it makes it the note.")
+                    .font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+            HStack(spacing: 8) {
+                Button { Task { await resolve(keep: "copy") } } label: { Label("Keep the Mac's version", icon: "laptop") }.buttonStyle(.prominent)
+                    .help("The Mac's text replaces pm's, and this copy goes away")
+                if conflictOriginal != nil {
+                    Button { Task { await resolve(keep: "original") } } label: { Label("Keep pm's version", icon: "cloud") }.buttonStyle(.quiet)
+                        .help("Throw away the Mac's text and keep what pm has")
+                }
+                if resolving { ProgressView().controlSize(.small) }
+            }
+            .disabled(resolving)
+        }
+        .padding(.horizontal, 20).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.raised)
+    }
+
+    private var diffLines: some View {
+        let shown = diff.prefix(60)
+        return VStack(alignment: .leading, spacing: 0) {
+            if diff.isEmpty {
+                Text("The text is the same; only the file's other details differ.").font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+            ForEach(Array(shown.enumerated()), id: \.offset) { _, line in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(line.kind == .removed ? "pm" : "Mac").font(Theme.small).foregroundStyle(Theme.secondary).frame(width: 28, alignment: .leading)
+                    Text(line.text.isEmpty ? " " : line.text).font(Theme.mono).foregroundStyle(Theme.primary).lineLimit(2)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 6).padding(.vertical, 1)
+                .background((line.kind == .removed ? Theme.danger : Theme.success).opacity(0.15))
+            }
+            if diff.count > shown.count {
+                Text("and \(diff.count - shown.count) more lines").font(Theme.small).foregroundStyle(Theme.secondary).padding(.top, 4)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    /// Keeps one of the two versions (what is typed is saved first, so "the Mac's version" is what is on screen), then shows the note that is left.
+    private func resolve(keep: String) async {
+        guard note != nil, !resolving else { return }
+        resolving = true
+        defer { resolving = false }
+        if text != savedText { await save() }
+        guard theirs == nil, text == savedText else {
+            session.show(.failure, "Save the note first")
+            return
+        }
+        do {
+            let kept: PMNote = try await session.client().send("POST", "/notes/pm/\(id)/resolve-conflict", body: NoteResolveBody(keep: keep))
+            NoteDrafts.clear(id)
+            session.didChangeData()
+            session.show(.success, keep == "copy" ? "Kept the Mac's version" : "Kept pm's version")
+            if kept.id == id {
+                adopt(try await session.get("/notes/pm/\(id)") as PMNote)
+            } else {
+                // This copy is gone: open the note that is left (nothing here is left to save).
+                note = nil
+                router.open(.note(kept.id))
+            }
+        } catch APIError.server(409, _) {
+            conflictOriginal = nil
+            diff = []
+            session.show(.failure, "pm's version is gone, so only the Mac's can be kept")
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
     }
 
     private func conflictBar(_ theirs: PMNote) -> some View {
@@ -443,6 +640,9 @@ struct NoteEditorScreen: View {
         theirs = nil
         state = .saved
         failedSaves = 0
+        checks = NoteChecklist.counts(in: text)
+        conflictOriginal = fresh.conflictCopy == true ? fresh.conflictOf : nil
+        diff = conflictOriginal.map { LineDiff.changes(from: $0.content ?? "", to: text) } ?? []
         NoteDrafts.clear(id)
     }
 

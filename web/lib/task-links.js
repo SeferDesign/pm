@@ -7,10 +7,10 @@
 export function pmLink(href, origins) {
   const text = String(href || '').trim();
   const read = (path) => {
-    const found = /^\/(?:(tasks|projects)\/(\d+)|(clients)\/([^/?#]+))\/?$/.exec(path);
+    const found = /^\/(?:(tasks|projects|notes)\/(\d+)|(clients)\/([^/?#]+))\/?$/.exec(path);
     if (!found) return null;
     if (found[3]) return found[4] === 'new' ? null : { kind: 'client', ref: decodeURIComponent(found[4]) };
-    return { kind: found[1] === 'tasks' ? 'task' : 'project', ref: Number(found[2]) };
+    return { kind: { tasks: 'task', projects: 'project', notes: 'note' }[found[1]], ref: Number(found[2]) };
   };
   const relative = /^(\/[^?#]*)(?:[?#].*)?$/.exec(text);
   try {

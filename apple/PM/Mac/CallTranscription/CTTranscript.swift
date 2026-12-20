@@ -323,10 +323,10 @@ nonisolated enum CTMeeting {
         return (parts.dropLast() + [other]).joined(separator: "/")
     }
 
-    /// What Notes.md starts with: the same heading as the meeting, and room for attendees, notes and action items.
-    static func notesTemplate(title: String, started: Date, timeZone: TimeZone = .current, locale: Locale = .current) -> String {
+    /// What Notes.md starts with: the same heading as the meeting, the attendees when the calendar named them (room to add them when not), and room for notes and action items.
+    static func notesTemplate(title: String, started: Date, timeZone: TimeZone = .current, locale: Locale = .current, attendees: [String] = []) -> String {
         let day = Date.FormatStyle(locale: locale, timeZone: timeZone).day().month(.abbreviated).year()
-        return "# \(title), \(started.formatted(day))\n\n**Attendees:** \n\n## Notes\n\n- \n\n## Action items\n\n- [ ] \n"
+        return "# \(title), \(started.formatted(day))\n\n**Attendees:** \(attendees.joined(separator: ", "))\n\n## Notes\n\n- \n\n## Action items\n\n- [ ] \n"
     }
 }
 #endif

@@ -78,6 +78,31 @@ export function placeNote(notePath, clients, projects) {
 /** "Name (conflict 2026-12-09).md": what the agent keeps beside pm's version when a note changed on both sides. */
 export const isConflictCopy = (notePath) => /\(conflict \d{4}-\d{2}-\d{2}( \d+)?\)\.md$/i.test(String(notePath || ''));
 
+/** The note a conflict copy was made from: "Name (conflict 2026-12-09).md" → "Name.md" (same folder). */
+export const conflictOriginalPath = (notePath) => String(notePath || '').replace(/ \(conflict \d{4}-\d{2}-\d{2}( \d+)?\)\.md$/i, '.md');
+
+// A checklist item, as one line of a note starts it: a bullet, then its box. Counted as these exact pieces of text (not by reading the
+// Markdown) so the database can count them in a list without loading every note's text: see `checkCountsSql`.
+export const checkTokens = {
+  open: ['- [ ]', '* [ ]', '+ [ ]'],
+  done: ['- [x]', '- [X]', '* [x]', '* [X]', '+ [x]', '+ [X]']
+};
+
+/** How many checklist boxes a note's text has, and how many are ticked: `{ done, total }`, or null when it has none. */
+export function checkCounts(content) {
+  const text = String(content ?? '');
+  const count = (tokens) => tokens.reduce((sum, token) => sum + text.split(token).length - 1, 0);
+  const done = count(checkTokens.done);
+  const total = done + count(checkTokens.open);
+  return total ? { done, total } : null;
+}
+
+/** The same count, in SQL: two columns (`check_open`, `check_done`) for a list that carries only the start of each note's text. */
+export function checkCountsSql(column = 'content') {
+  const count = (tokens) => tokens.map((token) => `((LENGTH(${column}) - LENGTH(REPLACE(${column}, '${token}', ''))) / ${token.length})`).join(' + ');
+  return `(${count(checkTokens.open)}) AS check_open, (${count(checkTokens.done)}) AS check_done`;
+}
+
 /**
  * Whether the file on your Mac has this version of a note: 'synced', or 'waiting' for the next sync. `synced` is what
  * the agent last reported ({ noteId: version }); null when no agent has reported, so nothing is known.
@@ -151,6 +176,10 @@ export function presentNote(note, { clients = [], projects = [], tasks = [], con
     deleted: Boolean(note.deleted),
     mac_sync: macSync(note, synced),
     conflict_copy: isConflictCopy(note.path),
+    // Ticked and all boxes of its checklists (`{ done, total }`), or null without any. A list reads them from the database (`check_open`, `check_done`).
+    checks: note.check_open != null
+      ? (Number(note.check_open) + Number(note.check_done) ? { done: Math.round(Number(note.check_done)), total: Math.round(Number(note.check_open) + Number(note.check_done)) } : null)
+      : checkCounts(note.content),
     tie: task ? 'task' : project ? 'project' : client ? 'client' : 'none',
     client: client ? { id: client.id, slug: client.slug, name: client.name, color: client.color ?? null } : null,
     project: project ? { id: project.id, name: project.name } : null,
@@ -182,12 +211,26 @@ export function noteOutline(note, { client = null, projects = [], tasks = [] } =
   };
 }
 
-/** The Meeting workflow's note: a title, who it is for, and room for an agenda, the notes and what comes out of it. */
-export function meetingNote({ title = null, date, client, project = null }) {
+/**
+ * The names for a note's `**Attendees:**` line, from what a calendar event or a form gives: text, or `{ name, email }` (the name, else
+ * the address). One line, no commas inside a name (they separate the people), each person once, at most 30.
+ */
+export function attendeeNames(list) {
+  const names = [];
+  for (const item of Array.isArray(list) ? list : []) {
+    const raw = typeof item === 'string' ? item : item?.name || item?.email || '';
+    const name = String(raw).replace(/[\r\n*,;]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (name && !names.some((seen) => seen.toLowerCase() === name.toLowerCase())) names.push(name);
+  }
+  return names.slice(0, 30);
+}
+
+/** The Meeting workflow's note: a title, who it is for, who was there, and room for an agenda, the notes and what comes out of it. */
+export function meetingNote({ title = null, date, client, project = null, attendees = [] }) {
   const heading = title || `Meeting ${date}`;
   return {
     title: heading,
-    content: `# ${heading}\n\n**Client:** ${client.name}\n${project ? `**Project:** ${project.name}\n` : ''}**Date:** ${date}\n**Attendees:** \n\n## Agenda\n\n- \n\n## Notes\n\n\n\n## Action items\n\n- [ ] \n`
+    content: `# ${heading}\n\n**Client:** ${client.name}\n${project ? `**Project:** ${project.name}\n` : ''}**Date:** ${date}\n**Attendees:** ${attendeeNames(attendees).join(', ')}\n\n## Agenda\n\n- \n\n## Notes\n\n\n\n## Action items\n\n- [ ] \n`
   };
 }
 

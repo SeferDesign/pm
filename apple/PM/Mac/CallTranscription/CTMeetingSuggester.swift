@@ -113,6 +113,8 @@ final class MeetingSuggester: NSObject, UNUserNotificationCenterDelegate {
 
     private static func userInfo(_ meeting: CalendarMeeting, place: MeetingPlace?) -> [AnyHashable: Any] {
         var info: [AnyHashable: Any] = ["key": meeting.key, "title": meeting.title, "url": meeting.videoUrl, "provider": meeting.provider]
+        let names = meeting.attendees.map { $0.name.flatMap { $0.isEmpty ? nil : $0 } ?? $0.email }
+        if !names.isEmpty { info["attendees"] = names }
         if let client = place?.client { info["client"] = client }
         if let project = place?.project { info["project"] = project }
         if let reason = place?.reason { info["reason"] = reason }
@@ -128,6 +130,7 @@ final class MeetingSuggester: NSObject, UNUserNotificationCenterDelegate {
         var client: String?
         var project: Int?
         var reason: String?
+        var attendees: [String]
 
         init(_ info: [AnyHashable: Any]) {
             key = info["key"] as? String ?? ""
@@ -137,6 +140,7 @@ final class MeetingSuggester: NSObject, UNUserNotificationCenterDelegate {
             client = info["client"] as? String
             project = info["project"] as? Int
             reason = info["reason"] as? String
+            attendees = info["attendees"] as? [String] ?? []
         }
     }
 
@@ -149,6 +153,7 @@ final class MeetingSuggester: NSObject, UNUserNotificationCenterDelegate {
         request.suggestedClient = choice.client
         request.suggestedProject = choice.project
         request.suggestionReason = choice.reason
+        request.attendees = choice.attendees
         CallTranscription.shared.recordRequest = request
         MainWindow.show()
     }

@@ -29,6 +29,14 @@ struct NoteRow: View {
                     if showOwner, let client = note.client { ClientChip(name: client.name, color: Color(hex: client.color)) }
                     if showOwner, let project = note.project { ProjectChip(name: project.name) }
                     // In a list the ones in step are the norm, so only the exceptions are marked.
+                    if !deleted, let checks = note.checks {
+                        HStack(spacing: 4) {
+                            Lucide("list-checks", size: 11)
+                            Text(checks.text).font(Theme.small)
+                        }
+                        .foregroundStyle(checks.done == checks.total ? Theme.success : Theme.secondary)
+                        .help("Checklist items ticked in this note")
+                    }
                     if note.followUp == "pending" { Chip("Follow up", icon: "list-checks", tint: Theme.inProgress).help("Go through this meeting's action items") }
                     if !deleted, let mark = note.syncMark, mark.tone != .ok { NoteSyncChip(mark: mark) }
                     if let when = deleted ? note.deletedText : note.editedText { Text(when).font(Theme.small).foregroundStyle(Theme.secondary) }

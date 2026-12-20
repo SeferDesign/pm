@@ -17,6 +17,8 @@ struct NoteTasksView: View {
         var custom = false
         var project = 0
         var destination = ""
+        /// The title it started with, which is how a checklist item is found again once its task is made (the title can be edited).
+        var originalTitle = ""
     }
 
     /// Where a task goes: its own project and place when it has them, else the ones chosen at the top.
@@ -44,11 +46,15 @@ struct NoteTasksView: View {
 
     /// Set when the tasks come from text rather than a note (New task's "Detect Tasks"): called with what to tell the person once they are made, so the form behind confirms them and closes.
     var onCreated: ((String) -> Void)?
+    /// Set when the tasks are the checklist items the person picked (no AI): told which task each became (by its title), as they are made, so the note can link to them.
+    var onMade: (([(title: String, id: Int)]) -> Void)?
     private var fromNote: Bool { onCreated == nil }
+    private var fromItems: Bool { onMade != nil }
 
-    init(tasks: [NoteSuggestion.Suggested], projectId: Int?, onCreated: ((String) -> Void)? = nil) {
+    init(tasks: [NoteSuggestion.Suggested], projectId: Int?, onCreated: ((String) -> Void)? = nil, onMade: (([(title: String, id: Int)]) -> Void)? = nil) {
         self.onCreated = onCreated
-        _drafts = State(initialValue: tasks.map { Draft(title: $0.title, body: $0.body ?? "") })
+        self.onMade = onMade
+        _drafts = State(initialValue: tasks.map { Draft(title: $0.title, body: $0.body ?? "", originalTitle: $0.title) })
         _project = State(initialValue: projectId ?? 0)
     }
 
@@ -89,7 +95,7 @@ struct NoteTasksView: View {
         #else
         NavigationStack {
             content
-                .navigationTitle(fromNote ? "Tasks from the note" : "Tasks from text").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(fromItems ? "Tasks from the list" : fromNote ? "Tasks from the note" : "Tasks from text").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) { Button(saving ? "Creating…" : "Create") { Task { await create() } }.disabled(!canCreate) }
@@ -109,7 +115,8 @@ struct NoteTasksView: View {
                             .help("Where the tasks are made")
                     }
                 }
-                Text("AI suggested these from \(fromNote ? "the text you highlighted, or the whole note" : "the text you selected"). Untick any you don't want, give one a due date, or send one somewhere else; they're assigned to you.")
+                Text(fromItems ? "One task for each checklist item you picked. Change a title, give one a due date, or send one somewhere else; they're assigned to you, and the note links to each once it is made."
+                     : "AI suggested these from \(fromNote ? "the text you highlighted, or the whole note" : "the text you selected"). Untick any you don't want, give one a due date, or send one somewhere else; they're assigned to you.")
                     .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -229,13 +236,17 @@ struct NoteTasksView: View {
         error = nil
         defer { saving = false }
         var made = 0
+        var madeTasks: [(title: String, id: Int)] = []
+        // The note links to the tasks that were made, also when a later one failed.
+        defer { if !madeTasks.isEmpty { onMade?(madeTasks) } }
         for draft in ticked {
             let text = draft.body.trimmingCharacters(in: .whitespacesAndNewlines)
             let there = place(draft)
             do {
-                let _: CreatedTask = try await session.client().send("POST", "/tasks", body: NewTaskBody(
+                let created: CreatedTask = try await session.client().send("POST", "/tasks", body: NewTaskBody(
                     project: there.project, title: draft.title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text, dueDate: draft.hasDue && there.dueDateAllowed ? Day.string(draft.due) : nil,
                     destination: there.chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) }, assignToMe: true))
+                madeTasks.append((draft.originalTitle, created.id))
                 drafts.removeAll { $0.id == draft.id }
                 made += 1
             } catch {

@@ -237,6 +237,16 @@ final class AppRouter {
         path.append(.route(route))
     }
 
+    /// What the New Meeting page starts with when opened from a calendar event (it takes it when it appears).
+    var meetingPrefill: MeetingPrefill?
+
+    /// Opens New Meeting for a calendar event: its client, title, day and guests filled in. The event's pane or sheet closes.
+    func startMeeting(from prefill: MeetingPrefill) {
+        selectedEvent = nil
+        meetingPrefill = prefill
+        push(.meeting)
+    }
+
     func open(_ destination: Destination) {
         switch destination {
         case .project: route = .projects
@@ -285,6 +295,26 @@ final class AppRouter {
         route = .plan
     }
 
+    /// Opens a project known by its id: its client's slug and its own are read first.
+    func openProject(id: Int) {
+        Task {
+            if let project = try? await Shared.session.get("/projects/\(id)", query: ["brief": "true"]) as Project, let client = project.clientSlug {
+                open(.project("\(client)/\(project.slug)"))
+            } else {
+                Shared.session.show(.failure, "That project could not be opened")
+            }
+        }
+    }
+
+    /// A link to a page of pm's web app (a client, a task, the Notes list…) opens in the app, as if it were seferpm://client/acme.
+    /// Returns whether it did; a link anywhere else, or to a page only the web has, is left for the browser.
+    @discardableResult
+    func openWebLink(_ url: URL) -> Bool {
+        guard let app = WebLink.appURL(for: url, webURLs: Shared.session.knownWebURLs) else { return false }
+        handle(app)
+        return true
+    }
+
     /// seferpm://new-task?text=… (the Share extension's), seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme, seferpm://note/4, seferpm://sources, seferpm://accounts, seferpm://linear.
     func handle(_ url: URL) {
         guard url.scheme == AppLink.scheme else { return }
@@ -296,13 +326,16 @@ final class AppRouter {
         }
         let parts = ([url.host()].compactMap { $0 } + url.pathComponents.filter { $0 != "/" })
         switch (parts.first, parts.dropFirst().first) {
-        case ("task", let id?): if let id = Int(id) { openTask(id) }
+        case ("task", let id?), ("tasks", let id?): if let id = Int(id) { openTask(id) }
         case ("plan", let kind?): openPlan(kind: kind == "week" ? "week" : "day", date: Day.today())
         case ("project", _?): open(.project(parts.dropFirst().joined(separator: "/")))
-        case ("client", let slug?): open(.client(slug))
+        case ("client", let slug?), ("clients", let slug?): open(.client(slug))
+        // A project by its id, which is how the web app addresses it: its client and slug are read to open it.
+        case ("projects", let id?): if let id = Int(id) { openProject(id: id) } else { show(.projects) }
+        case ("follow-up", let id?): if let id = Int(id) { open(.followUp(id)) }
         // The retainers are on the Clients page now; an old link still lands there.
         case ("retainers", _): show(.clients)
-        case ("note", let id?): if let id = Int(id) { open(.note(id)) }
+        case ("note", let id?), ("notes", let id?): if let id = Int(id) { open(.note(id)) }
         // The pages that were folded into others (SDC-281): an old link still lands on the page that has them now.
         case ("start-of-week", _), ("startofweek", _), ("review", _), ("weekly-review", _): show(.week)
         case ("wrapup", _), ("end-of-day", _): show(.today)

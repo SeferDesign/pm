@@ -239,6 +239,7 @@ struct TaskChip: View {
         case .task(let id): "Task \(id)"
         case .client(let slug): slug
         case .project(let id): "Project \(id)"
+        case .note(let id): "Note \(id)"
         case .source: "Loading…"
         }
     }
@@ -248,6 +249,7 @@ struct TaskChip: View {
         case .task(let id): Shared.router.openTask(id)
         case .client(let slug): Shared.router.open(.client(slug))
         case .project: if let route = info?.route { Shared.router.open(.project(route)) }
+        case .note(let id): Shared.router.open(.note(id))
         case .source(let address):
             guard let url = URL(string: address) else { return }
             openURL(SourceLinks.destination(for: url, source: info?.source ?? ""))
@@ -587,9 +589,12 @@ struct MarkdownView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .environment(\.pictureGallery, outerGallery ?? own)
         .environment(\.openURL, OpenURLAction { url in
-            guard taskChips, url.scheme == AppLink.scheme else { return .systemAction }
-            Shared.router.handle(url)
-            return .handled
+            // The app's own links, and links to pm's web pages (a client, a task, a note), open here and not in a browser.
+            if taskChips, url.scheme == AppLink.scheme {
+                Shared.router.handle(url)
+                return .handled
+            }
+            return Shared.router.openWebLink(url) ? .handled : .systemAction
         })
         .task(id: taskChips) { if taskChips { await loader.loadWebURL() } }
         .task(id: taskTargets) { if taskChips { await loader.load(taskTargets) } }
@@ -598,7 +603,7 @@ struct MarkdownView: View {
     /// Every task the text links to (once the web app's address is known), so they are read together as the text changes.
     private var taskTargets: [TaskLink.Target] {
         guard taskChips, let web = loader.webURLs else { return [] }
-        return TaskLink.links(in: source, webURLs: web).map(\.target)
+        return TaskLink.links(in: source, webURLs: web).map(\.target).filter { if case .note = $0 { false } else { true } }
     }
 
     /// A line made only of links to tasks the server can read: the tasks, to show as chips. Anything else is text.

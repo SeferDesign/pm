@@ -124,15 +124,12 @@ struct ProjectDetailScreen: View {
         Loaded(load: { [ref, state] session in try await session.get("/projects/\(APIClient.segment(ref))", query: ["state": state]) as ProjectDetail }, syncScope: { ["project": String($0.project.id)] }) { detail, _ in
             VStack(spacing: 0) {
                 PageTitle(title: detail.project.name, subtitle: [(detail.project.status ?? "active") == "active" ? nil : detail.project.status?.capitalized, detail.project.description?.nilIfEmpty].compactMap { $0 }.joined(separator: " · ").nilIfEmpty) {
-                    // On the Mac these are in the window's toolbar.
-                    #if !os(macOS)
                     HStack(spacing: 8) {
                         projectStatePicker
-                        Button { router.openScope(project: detail.project.id) } label: { Label("Scope Work", icon: "ruler") }.buttonStyle(.quiet)
-                        Button { editing = detail.project } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
-                        Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
+                        Button { router.openScope(project: detail.project.id) } label: { Label("Scope Work", icon: "ruler") }.buttonStyle(.quiet).help("Scope more work for the project")
+                        Button { editing = detail.project } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet).help("Edit the project")
+                        Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet).help("Remove the project from pm")
                     }
-                    #endif
                 }
                 // The client, and where the project lives at each source, each a link (as on the web).
                 QuickLinksRow(links: QuickLinks.build(for: [detail.project])) {
@@ -153,19 +150,6 @@ struct ProjectDetailScreen: View {
                     }
                 }
             }
-            #if os(macOS)
-            .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    projectStatePicker
-                    Button { editing = detail.project } label: { Label("Edit", icon: "pencil").labelStyle(.titleAndIcon) }.help("Edit the project")
-                    Menu {
-                        Section { Button("Scope Work", icon: "ruler") { router.openScope(project: detail.project.id) } }
-                        Section { Button("Delete", icon: "trash-2", role: .destructive) { deleting = detail.project } }
-                    } label: { Lucide("ellipsis", size: 16) }
-                    .menuIcons().help("More").accessibilityLabel("More")
-                }
-            }
-            #endif
         }
         .id(state)
         .newTaskToolbar()
@@ -348,15 +332,12 @@ struct ClientDetailScreen: View {
         Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }, syncScope: { _ in ["client": slug] }) { detail, _ in
             VStack(spacing: 0) {
                 PageTitle(title: detail.client.name, subtitle: [(detail.client.status ?? "active") == "active" ? nil : detail.client.status?.capitalized, "\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }, ClientDraft.describe(detail.client.rhythm).nilIfEmpty.map { "Planned on \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
-                    // On the Mac these are in the window's toolbar.
-                    #if !os(macOS)
                     HStack(spacing: 8) {
-                        Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
-                        Button { router.clientPauseSlug = slug; router.push(.clientPause) } label: { Label(detail.client.status == "paused" ? "Resume or Hand Off" : "Hand Off or Pause", icon: "circle-pause") }.buttonStyle(.quiet)
-                        Button { showingSummary = true } label: { Label("Week's summary", icon: "file-text") }.buttonStyle(.quiet)
+                        Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet).help("Edit the client")
+                        Button { router.clientPauseSlug = slug; router.push(.clientPause) } label: { Label(detail.client.status == "paused" ? "Resume or Hand Off" : "Hand Off or Pause", icon: "circle-pause") }.buttonStyle(.quiet).help("Going away, or handing the client over")
+                        Button { showingSummary = true } label: { Label("Week's summary", icon: "file-text") }.buttonStyle(.quiet).help("Read the week's summary")
                         Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard") }.buttonStyle(.quiet)
                     }
-                    #endif
                 }
                 // Where its active projects live at each source; with several projects each link says which.
                 QuickLinksRow(links: QuickLinks.build(for: detail.projects.filter { ($0.status ?? "active") == "active" }, prefix: detail.projects.count > 1))
@@ -376,16 +357,6 @@ struct ClientDetailScreen: View {
                     }
                 }
             }
-            #if os(macOS)
-            .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    Button { editing = detail.client } label: { Label("Edit", icon: "pencil").labelStyle(.titleAndIcon) }.help("Edit the client")
-                    Button { router.clientPauseSlug = slug; router.push(.clientPause) } label: { Label(detail.client.status == "paused" ? "Resume or Hand Off" : "Hand Off or Pause", icon: "circle-pause").labelStyle(.titleAndIcon) }.help("Going away, or handing the client over")
-                    Button { showingSummary = true } label: { Label("Week's summary", icon: "file-text").labelStyle(.titleAndIcon) }.help("Read the week's summary")
-                    Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard").labelStyle(.titleAndIcon) }
-                }
-            }
-            #endif
         }
         .newTaskToolbar()
         .sheet(item: $editing) { client in ClientFormView(client: client).environment(session) }

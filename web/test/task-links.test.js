@@ -49,3 +49,10 @@ test('links to pm clients and projects are found too', () => {
   assert.equal(pmLink('https://other.example.com/clients/acme', origin), null);
   assert.equal(pmLink('https://pm.example.com/clients/acme', null), null);
 });
+
+test('a link to a pm note, client or project is a pm link too', () => {
+  assert.deepEqual(pmLink('https://pm.example.com/notes/4', origin), { kind: 'note', ref: 4 });
+  assert.deepEqual(pmLink('/notes/4', null), { kind: 'note', ref: 4 });
+  assert.equal(pmLink('https://pm.example.com/notes/new', origin), null);
+  assert.deepEqual(pmLink('https://pm.example.com/clients/acme-co', origin), { kind: 'client', ref: 'acme-co' });
+});
