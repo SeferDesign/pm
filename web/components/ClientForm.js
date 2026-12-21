@@ -5,13 +5,10 @@ import { useRouter } from 'next/navigation';
 import { CalendarClock, CalendarDays, CalendarRange } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { Button } from './ui/button.js';
-import { ColorPicker } from '@seferdesign/ui';
+import { ColorPicker, Button, Input, Textarea } from '@seferdesign/ui';
 import RhythmField from './RhythmField.js';
 import { ColorDot, RichSelect } from '@seferdesign/ui';
 import TieField from './TieField.js';
-import { Input } from './ui/input.js';
-import { Textarea } from './ui/textarea.js';
 
 /** Creates a client, or edits one when `client` is given. */
 export default function ClientForm({ client, initial = {} }) {

@@ -7,9 +7,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { timeAgo } from '../lib/format.js';
 import { webhookHelp } from '../lib/webhooks.js';
 import CopyButton from './CopyButton.js';
-import { Badge } from './ui/badge.js';
-import { Button } from './ui/button.js';
-import { Input } from './ui/input.js';
+import { Badge, Button, Input } from '@seferdesign/ui';
 
 const steps = Object.fromEntries(Object.entries(webhookHelp).map(([source, help]) => [source, help.steps.slice(source === 'linear' ? 2 : 1).join(' ')]));
 

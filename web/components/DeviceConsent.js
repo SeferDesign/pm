@@ -4,10 +4,7 @@ import { useState } from 'react';
 import { CircleCheck, CircleX } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { scopeDetails } from './OAuthConsent.js';
-import { Alert, AlertDescription } from './ui/alert.js';
-import { Button } from './ui/button.js';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './ui/card.js';
-import { Spinner } from './ui/spinner.js';
+import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, Spinner } from '@seferdesign/ui';
 
 export default function DeviceConsent({ userCode, client, availableScopes, selectedScopes }) {
   const [granted, setGranted] = useState(selectedScopes);

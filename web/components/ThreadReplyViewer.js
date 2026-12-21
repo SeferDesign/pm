@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { cancelRead, registerReplyViewer } from '../lib/launch.js';
 import { appLink } from '../lib/format.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import LazyMarkdown from './LazyMarkdown.js';
 

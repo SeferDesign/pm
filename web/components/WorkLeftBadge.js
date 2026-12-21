@@ -1,5 +1,5 @@
 import { TriangleAlert } from 'lucide-react';
-import { Badge } from './ui/badge.js';
+import { Badge } from '@seferdesign/ui';
 
 /** What an agent left that is saved nowhere but its worktree: "3 uncommitted · 2 unpushed", with the whole of it as the tooltip. */
 export default function WorkLeftBadge({ left }) {

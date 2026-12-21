@@ -5,12 +5,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { startRegistration } from '@simplewebauthn/browser';
 import { KeyRound, Trash2 } from 'lucide-react';
-import { Button } from './ui/button.js';
-import { Input } from './ui/input.js';
-import { Badge } from './ui/badge.js';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.js';
-import { Alert, AlertDescription } from './ui/alert.js';
-import { Spinner } from './ui/spinner.js';
+import { Button, Input, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Alert, AlertDescription, Spinner } from '@seferdesign/ui';
 
 export default function SecuritySettings({ initialSettings }) {
   const [settings, setSettings] = useState(initialSettings);

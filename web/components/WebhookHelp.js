@@ -1,7 +1,7 @@
 import { Info } from 'lucide-react';
 import { isLocalUrl, webhookHelp } from '../lib/webhooks.js';
 import BrandIcon from './BrandIcon.js';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.js';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@seferdesign/ui';
 
 /** How to set up live updates at each source, step by step, on the Sources page. */
 export default function WebhookHelp({ url, intervalMinutes, fallbackMinutes }) {

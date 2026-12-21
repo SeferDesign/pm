@@ -16,11 +16,10 @@ import Notice from '../../components/Notice.js';
 import Mentions from '../../components/Mentions.js';
 import NewTaskDialog from '../../components/NewTaskDialog.js';
 import PageHeading from '../../components/PageHeading.js';
-import { ColorDot } from '@seferdesign/ui';
+import { ColorDot, Button } from '@seferdesign/ui';
 import ReviewRequests from '../../components/ReviewRequests.js';
 import TaskList from '../../components/TaskList.js';
 import WrapUpList from '../../components/WrapUpList.js';
-import { Button } from '../../components/ui/button.js';
 
 export const metadata = { title: 'Needs Me' };
 

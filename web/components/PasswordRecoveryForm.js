@@ -7,11 +7,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { useRouter } from 'next/navigation';
 import Brand from './Brand.js';
-import { Button } from './ui/button.js';
-import { Input } from './ui/input.js';
-import { Card, CardContent, CardHeader } from './ui/card.js';
-import { Alert, AlertDescription } from './ui/alert.js';
-import { Spinner } from './ui/spinner.js';
+import { Button, Input, Card, CardContent, CardHeader, Alert, AlertDescription, Spinner } from '@seferdesign/ui';
 
 export function ForgotPasswordForm() {
   const [message, setMessage] = useState('');

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { toggleSkip } from '../lib/notifications.js';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.js';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@seferdesign/ui';
 
 /**
  * Which kinds of notification you skip for this project. It is the same choice as Settings → Notifications → Skip for a project: yours

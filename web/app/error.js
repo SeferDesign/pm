@@ -3,8 +3,7 @@
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { TriangleAlert } from 'lucide-react';
-import { Button } from '../components/ui/button.js';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../components/ui/empty.js';
+import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@seferdesign/ui';
 
 // Shown when a page breaks while it draws (a problem in pm, not a failed request: those are said on the page itself). It sits
 // inside the app's layout, so the sidebar stays and the person can go somewhere else or try again.

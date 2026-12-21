@@ -3,7 +3,7 @@
 import { Bot, Clipboard, RotateCw } from 'lucide-react';
 import { copyFollowUp, launch, rerunChecks } from '../lib/launch.js';
 import { followUps } from '../lib/pullrequest.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 /** What to do about a pull request that is failing or has comments: re-run its checks, or send an agent back to fix them or answer the review. */
 export default function PullRequestActions({ task }) {

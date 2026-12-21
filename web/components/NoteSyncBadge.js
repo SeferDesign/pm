@@ -1,5 +1,5 @@
 import { noteSyncMark } from '../lib/notes-sync.js';
-import { Badge } from './ui/badge.js';
+import { Badge } from '@seferdesign/ui';
 
 const markVariant = { ok: 'success', warn: 'warning' };
 

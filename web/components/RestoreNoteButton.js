@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Undo2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 /** Brings a deleted note back where it was; its file returns to your Mac at the next sync. */
 export default function RestoreNoteButton({ id, title }) {

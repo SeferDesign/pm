@@ -4,8 +4,7 @@ import { CheckCheck, ChevronDown, Hourglass } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatDate, today } from '../lib/format.js';
 import { addDays } from '../lib/schedule.js';
-import { Button } from './ui/button.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger } from '@seferdesign/ui';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger, Button } from '@seferdesign/ui';
 
 /** How long "Wait again" waits, in days: one tap waits the first; the menu offers the others. */
 export const waitChoices = [[3, '3 days'], [1, '1 day'], [7, 'a week']];

@@ -14,8 +14,7 @@ import { SnoozeDropdown } from './SnoozeMenu.js';
 import MoveDialog from './MoveDialog.js';
 import { markActed } from './useLeaving.js';
 import WaitingDialog from './WaitingDialog.js';
-import { Button } from './ui/button.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@seferdesign/ui';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, Button } from '@seferdesign/ui';
 
 /** A menu of days: a few near ones, a day to pick, and what else the action offers (`extra`, such as clearing the plan). */
 function DayMenu({ label, icon: Icon, options, disabled, onPick, min, hint, extra = [] }) {

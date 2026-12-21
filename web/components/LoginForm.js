@@ -7,11 +7,7 @@ import { useRouter } from 'next/navigation';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { KeyRound } from 'lucide-react';
 import Brand from './Brand.js';
-import { Button } from './ui/button.js';
-import { Input } from './ui/input.js';
-import { Card } from './ui/card.js';
-import { Alert, AlertDescription } from './ui/alert.js';
-import { Spinner } from './ui/spinner.js';
+import { Button, Input, Card, Alert, AlertDescription, Spinner } from '@seferdesign/ui';
 
 export default function LoginForm({ returnTo }) {
   const router = useRouter();

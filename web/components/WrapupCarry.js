@@ -7,7 +7,7 @@ import { CalendarArrowDown, CalendarClock } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { plural } from '../lib/format.js';
-import { buttonVariants, Button } from './ui/button.js';
+import { buttonVariants, Button } from '@seferdesign/ui';
 import { cn } from '../lib/utils.js';
 import { markActed } from './useLeaving.js';
 import TaskRows from './TaskRows.js';

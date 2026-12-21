@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from 'react';
 import { Loader2, RefreshCw } from 'lucide-react';
 import { cn } from '../lib/utils.js';
-import { Input } from './ui/input.js';
+import { Input } from '@seferdesign/ui';
 
 /**
  * A text input with a searchable list of suggestions, loaded the first time it gets focus. Typing still works for

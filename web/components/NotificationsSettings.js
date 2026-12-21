@@ -8,13 +8,7 @@ import { clientColor } from '../lib/format.js';
 import {
   ago, applyProjectSkips, browserChangeEvent, browserStorageKey, channelLabels, newestId, readBrowserSetting, sectionCount, setupProblem, testLines, toggleSkip, wantsPush
 } from '../lib/notifications.js';
-import { ColorDot, RichSelect } from '@seferdesign/ui';
-import { Alert, AlertDescription } from './ui/alert.js';
-import { Badge } from './ui/badge.js';
-import { Button } from './ui/button.js';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.js';
-import { Input } from './ui/input.js';
-import { Spinner } from './ui/spinner.js';
+import { ColorDot, RichSelect, Alert, AlertDescription, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Spinner } from '@seferdesign/ui';
 
 const channelIcons = { neither: <BellOff />, push: <Smartphone />, email: <Mail />, both: <BellRing /> };
 

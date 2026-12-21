@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { sourceLabels, timeAgo } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 /**
  * Where you were @-mentioned (GitHub, Linear, ClickUp): not tasks of pm's, so each row opens the thread at its source. Dismissing one

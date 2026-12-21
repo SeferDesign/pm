@@ -11,7 +11,7 @@ import PageHeading from '../../components/PageHeading.js';
 import StartOfWeek from '../../components/StartOfWeek.js';
 import StartOfWeekRetainers from '../../components/StartOfWeekRetainers.js';
 import WeekReview from '../../components/WeekReview.js';
-import { Button } from '../../components/ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 export const metadata = { title: 'Week' };
 

@@ -1,7 +1,7 @@
 import { Gauge } from 'lucide-react';
 import { getApiData } from '../lib/api.js';
 import { durationText, formatDate } from '../lib/format.js';
-import { Badge } from './ui/badge.js';
+import { Badge } from '@seferdesign/ui';
 import { periodNames } from '../lib/retainer.js';
 import RetainerBar, { paceBadges } from './RetainerBar.js';
 

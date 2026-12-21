@@ -8,9 +8,8 @@ import { syncSources } from '../lib/client-sync.js';
 import { formatDate, today } from '../lib/format.js';
 import { attentionLists, paletteCommands, viewCommands } from '../lib/palette-commands.js';
 import NewTaskDialog from './NewTaskDialog.js';
-import { Button } from './ui/button.js';
+import { Button, Input } from '@seferdesign/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { Input } from './ui/input.js';
 
 const attentionIcons = { 'Needs you': BellRing, Focus: Target, 'Due or planned': CalendarClock, 'In progress': CircleDot };
 

@@ -5,8 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Link2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { ColorDot, RichSelect } from '@seferdesign/ui';
-import { Button } from './ui/button.js';
+import { ColorDot, RichSelect, Button } from '@seferdesign/ui';
 
 /** The clients in Biz, with what each is tied to in pm; create pm clients from them, or tie ones you already have. */
 export default function BizClients({ biz, unlinked }) {

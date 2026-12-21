@@ -18,7 +18,7 @@ import NoteRenameDialog from './NoteRenameDialog.js';
 import NoteTasksDialog from './NoteTasksDialog.js';
 import NoteTiePicker, { tieBody } from './NoteTiePicker.js';
 import { NoteSyncBadge } from './NoteSyncBadge.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 const saveDelay = 800;
 const spellKey = 'pm-notes-spellcheck';

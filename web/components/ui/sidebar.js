@@ -7,7 +7,7 @@ import { cva } from 'class-variance-authority';
 import { PanelLeft } from 'lucide-react';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { Button } from './button.js';
+import { Button } from '@seferdesign/ui';
 
 const SidebarContext = createContext(null);
 

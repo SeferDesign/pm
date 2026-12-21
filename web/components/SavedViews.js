@@ -7,9 +7,8 @@ import { Bookmark, BookmarkPlus, Check, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { cn } from '@/lib/utils';
-import { Button } from './ui/button.js';
+import { Button, Input } from '@seferdesign/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { Input } from './ui/input.js';
 
 /** Keeps the whole list of views (the API replaces it as sent) and returns what it saved, or null with the reason shown. */
 async function saveViews(list) {

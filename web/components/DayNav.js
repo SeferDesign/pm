@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Columns2, PanelRight } from 'lucide-react';
 import { addDays } from '../lib/schedule.js';
 import { cn } from '../lib/utils.js';
 import { durationText } from '../lib/format.js';
-import { Button, buttonVariants } from './ui/button.js';
+import { Button, buttonVariants } from '@seferdesign/ui';
 
 /**
  * The page's address for a day: today is the page itself, so coming back to Today always lands on today. A day that is planned is

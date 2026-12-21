@@ -5,8 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import BrandIcon from './BrandIcon.js';
-import { Button } from './ui/button.js';
-import { Input } from './ui/input.js';
+import { Button, Input } from '@seferdesign/ui';
 
 /**
  * Jira has no app to register: an account is a site, the email you sign in with and an API token. pm checks them with Jira and

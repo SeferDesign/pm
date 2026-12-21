@@ -27,10 +27,8 @@ import { HoldBadge, SourceBadge, useTaskChange } from './TaskList.js';
 import WorkLeftBadge from './WorkLeftBadge.js';
 import { taskWorkLeft } from '../lib/agent-runs.js';
 import WaitingDialog from './WaitingDialog.js';
-import { Badge } from './ui/badge.js';
-import { Button } from './ui/button.js';
+import { Badge, Button, Kbd } from '@seferdesign/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { Kbd } from './ui/kbd.js';
 
 // The actions as a grid of equal buttons, two to a row: the label on the left, its ⌘ number on the right.
 // Each child is numbered by a CSS counter (`.decision-actions` in globals.css), and ⌘1, ⌘2… press them in that order (`keys` below).

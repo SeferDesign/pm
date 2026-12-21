@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { CalendarDays, ChevronLeft, ChevronRight, List } from 'lucide-react';
 import { addMonths, monthOf, showOptions } from '../lib/schedule.js';
 import { cn } from '../lib/utils.js';
-import { Button, buttonVariants } from './ui/button.js';
+import { Button, buttonVariants } from '@seferdesign/ui';
 
 export const monthLabel = (month) => new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T12:00:00Z`));
 

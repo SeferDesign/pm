@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Bell, ChevronRight } from 'lucide-react';
 import { getApiData } from '../lib/api.js';
-import { buttonVariants } from './ui/button.js';
+import { buttonVariants } from '@seferdesign/ui';
 
 /**
  * On Today: how many things need the person now (agents, pull requests, reviews, overdue tasks), with a button to Needs Me. Nothing when

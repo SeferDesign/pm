@@ -5,8 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import BrandIcon from './BrandIcon.js';
-import { Button } from './ui/button.js';
-import { Input } from './ui/input.js';
+import { Button, Input } from '@seferdesign/ui';
 
 /**
  * What each provider that connects with a pasted token asks for. GitHub's is for an organisation that does not let pm's OAuth app

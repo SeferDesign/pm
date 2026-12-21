@@ -13,12 +13,8 @@ import CopyButton from './CopyButton.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import SnoozeMenu from './SnoozeMenu.js';
 import { HoldBadge, SourceBadge, useTaskChange } from './TaskList.js';
-import { Badge } from './ui/badge.js';
-import { Button } from './ui/button.js';
+import { Badge, Button, Input, Kbd, Textarea } from '@seferdesign/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { Input } from './ui/input.js';
-import { Kbd } from './ui/kbd.js';
-import { Textarea } from './ui/textarea.js';
 
 // The actions as a grid of equal buttons, numbered ⌘1, ⌘2… by the same CSS counter Decision mode uses.
 const actions = 'decision-actions grid grid-cols-2 gap-2 [&>*]:w-full [&>*]:justify-start';

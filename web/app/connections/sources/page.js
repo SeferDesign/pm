@@ -11,8 +11,7 @@ import SettingSelect from '../../../components/SettingSelect.js';
 import SyncButton from '../../../components/SyncButton.js';
 import WebhookHelp from '../../../components/WebhookHelp.js';
 import WebhookSetup from '../../../components/WebhookSetup.js';
-import { Badge } from '../../../components/ui/badge.js';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../components/ui/card.js';
+import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@seferdesign/ui';
 
 export const metadata = { title: 'Sources' };
 

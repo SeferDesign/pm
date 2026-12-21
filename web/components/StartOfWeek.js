@@ -11,7 +11,7 @@ import { useClock } from './LocaleProvider.js';
 import CapacityWarning from './CapacityWarning.js';
 import NoDueDateList from './NoDueDateList.js';
 import TaskList from './TaskList.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 import WorkflowSteps from './workflow/WorkflowSteps.js';
 
 const defaultSteps = [{ key: 'ahead', title: 'The week ahead' }, { key: 'decide', title: 'Decisions' }, { key: 'plan', title: 'Plan the week' }];

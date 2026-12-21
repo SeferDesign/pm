@@ -5,11 +5,8 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Check, Frame, Palette, PenTool, Pencil, Plus, Trash2 } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
-import { RichSelect } from '@seferdesign/ui';
-import { Button } from './ui/button.js';
+import { RichSelect, Button, Input, Textarea } from '@seferdesign/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { Input } from './ui/input.js';
-import { Textarea } from './ui/textarea.js';
 
 /** What each kind of design tool is called and shown as (there is no logo for them as there is for sources). */
 export const designKindLabels = { doop: 'Doop', figma: 'Figma', other: 'Another tool' };

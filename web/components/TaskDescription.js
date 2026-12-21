@@ -9,7 +9,7 @@ import { descriptionSaved, toggleCheckbox } from '../lib/checklist.js';
 import { canEditDescription } from '../lib/format.js';
 import Markdown from './Markdown.js';
 import MarkdownField from './MarkdownField.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 const notSaved = 'The server did not keep the change. It may be running an older version of pm.';
 

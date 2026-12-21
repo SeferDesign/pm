@@ -8,9 +8,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { plural, timeAgo, today } from '../lib/format.js';
 import { bulkWrapSummary, wrapUpInBatches } from '../lib/wrap-up.js';
-import { Badge } from './ui/badge.js';
-import { Button } from './ui/button.js';
-import { Spinner } from './ui/spinner.js';
+import { Badge, Button, Spinner } from '@seferdesign/ui';
 
 /**
  * The tasks whose pull request merged and that are not wrapped up yet, newest merge first: `items` are `{ task, merged_at, can_finish }` (the

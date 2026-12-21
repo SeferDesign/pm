@@ -3,10 +3,7 @@
 import { useState } from 'react';
 import { Eye, Pencil } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
-import { Alert, AlertDescription } from './ui/alert.js';
-import { Button } from './ui/button.js';
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './ui/card.js';
-import { Spinner } from './ui/spinner.js';
+import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, Spinner } from '@seferdesign/ui';
 
 export const scopeDetails = {
   read: { label: 'Read', icon: Eye, description: 'View clients, projects, tasks, notes, plans and usage.' },

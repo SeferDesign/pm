@@ -7,8 +7,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { formatDate, sourceLabels } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
-import { Button } from './ui/button.js';
-import { Input } from './ui/input.js';
+import { Button, Input } from '@seferdesign/ui';
 
 /**
  * A project's milestones, in its settings: pm's own (a name and a day, added, edited and removed here, each saved as it is changed) and,

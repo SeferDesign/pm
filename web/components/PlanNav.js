@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Settings } from 'lucide-react';
 import { dayLabel, following, previous } from '../lib/plan.js';
 import { mondayOf } from '../lib/schedule.js';
 import { cn } from '../lib/utils.js';
-import { Button, buttonVariants } from './ui/button.js';
+import { Button, buttonVariants } from '@seferdesign/ui';
 
 const href = (kind, date) => `/plan?kind=${kind}&date=${date}`;
 

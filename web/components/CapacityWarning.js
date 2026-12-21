@@ -5,8 +5,7 @@ import { useRouter } from 'next/navigation';
 import { CalendarArrowDown, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { Alert, AlertDescription } from './ui/alert.js';
-import { Button } from './ui/button.js';
+import { Alert, AlertDescription, Button } from '@seferdesign/ui';
 
 /**
  * Days and weeks that hold more planned work than the working day does ("Thursday has 9h planned in a 6h day, and 3 tasks are due

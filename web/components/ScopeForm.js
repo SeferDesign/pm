@@ -13,11 +13,7 @@ import BrandIcon from './BrandIcon.js';
 import { EstimateField } from './EstimateField.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
 import { NewRepoFields, useNewRepo } from './NewGithubRepo.js';
-import { ColorDot, RichSelect } from '@seferdesign/ui';
-import { Button } from './ui/button.js';
-import { Input } from './ui/input.js';
-import { Spinner } from './ui/spinner.js';
-import { Textarea } from './ui/textarea.js';
+import { ColorDot, RichSelect, Button, Input, Spinner, Textarea } from '@seferdesign/ui';
 
 const pollEvery = 2000;
 const giveUpAfter = 4 * 60 * 1000;

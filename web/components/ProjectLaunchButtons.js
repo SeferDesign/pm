@@ -2,7 +2,7 @@
 
 import { Code, SquareTerminal } from 'lucide-react';
 import { launch } from '../lib/launch.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 /** Open a project's repository in the terminal or the editor you chose in Settings, through `pm agent`. */
 export default function ProjectLaunchButtons({ project }) {
