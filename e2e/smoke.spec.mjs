@@ -48,6 +48,12 @@ test('the New Task dialog is done from the keyboard, Tab reaching the title, des
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'Project' })).toBeFocused();
   await page.keyboard.press('Tab');
+  // A project that follows a source can also keep the task in pm (SDC-288), so a "Create in" menu sits between the project and the title.
+  const createIn = page.getByRole('button', { name: 'Create in' });
+  if (await createIn.count()) {
+    await expect(createIn).toBeFocused();
+    await page.keyboard.press('Tab');
+  }
   await expect(title).toBeFocused();
   await page.keyboard.type('Fix the footer');
   await page.keyboard.press('Tab');
