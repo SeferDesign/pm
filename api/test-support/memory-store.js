@@ -1,7 +1,7 @@
 // An in-memory stand-in for MySqlStore with just enough behavior for the sync and route tests.
 import { externalKey, prStatus } from '../src/db/store.js';
 import { dueMatches, priorityLevelOf, sortTasks } from '../src/task-filters.js';
-import { agentTypeOfAction, idleDays, newReply } from '../src/db/store/shared.js';
+import { agentTypeOfAction, idleDays, newReply, presentRun, progressChars, progressKept } from '../src/db/store/shared.js';
 import { clearedHold, holdOf } from '../src/holds.js';
 import { isDeepStrictEqual } from 'node:util';
 import { launchWaiter } from '../src/launch-wait.js';
@@ -433,7 +433,7 @@ export class MemoryStore {
     if (this.threads.some((thread) => thread.task_id === taskId && thread.thread_id === threadId)) return null;
     const thread = { id: this.threads.length + 1, task_id: taskId, thread_id: threadId, link, title, status: 'idle', pending_requests: 0, manual: true, adopted };
     this.threads.push(thread);
-    return { ...thread, images: [] };
+    return { ...thread, images: [], links: [] };
   }
   async removeThread(taskId, id) {
     const at = this.threads.findIndex((thread) => thread.id === id && thread.task_id === taskId && thread.manual);
@@ -464,7 +464,7 @@ export class MemoryStore {
       const looked = report.status === 'working' || Boolean(work);
       const kept = existing ? { work_dirty: existing.work_dirty ?? null, work_unpushed: existing.work_unpushed ?? null } : {};
       const seen = looked ? { work_dirty: report.status === 'working' ? null : work.dirty, work_unpushed: report.status === 'working' ? null : work.unpushed } : kept;
-      if (existing) Object.assign(existing, rest, seen, { images: report.images?.length ? report.images : existing.images || [], pulls: report.pulls?.length ? report.pulls : existing.pulls || [], parent_thread_id: report.parent_thread_id ?? existing.parent_thread_id ?? null, merged_at: existing.merged_at ?? report.merged_at ?? null });
+      if (existing) Object.assign(existing, rest, seen, { images: report.images?.length ? report.images : existing.images || [], links: report.links?.length ? report.links : existing.links || [], pulls: report.pulls?.length ? report.pulls : existing.pulls || [], parent_thread_id: report.parent_thread_id ?? existing.parent_thread_id ?? null, merged_at: existing.merged_at ?? report.merged_at ?? null });
       else this.threads.push({ id: this.threads.length + 1, ...rest, ...seen });
     }
   }
@@ -480,7 +480,7 @@ export class MemoryStore {
       .reverse();
   }
   async listThreads(taskId) {
-    return this.threads.filter((thread) => thread.task_id === taskId).map((thread) => ({ ...thread, manual: Boolean(thread.manual), parent_thread_id: thread.parent_thread_id ?? null, images: thread.images || [], pulls: thread.pulls || [] }));
+    return this.threads.filter((thread) => thread.task_id === taskId).map((thread) => ({ ...thread, manual: Boolean(thread.manual), parent_thread_id: thread.parent_thread_id ?? null, images: thread.images || [], links: thread.links || [], pulls: thread.pulls || [] }));
   }
   async listWrapUpCandidates({ days = 30, doneDays = 7, limit = 100 } = {}) {
     const since = Date.parse(this.clock()) - days * 86_400_000;
@@ -605,6 +605,16 @@ export class MemoryStore {
     const found = new Map();
     for (const launch of this.launches) if (launch.project_id != null && agentTypeOfAction[launch.action]) found.set(launch.project_id, agentTypeOfAction[launch.action]);
     return found;
+  }
+  async listBackgroundRuns(taskId, { limit = 5 } = {}) {
+    return this.launches.filter((launch) => launch.task_id === taskId && ['research', 'design'].includes(launch.action)).reverse().slice(0, limit).map(presentRun);
+  }
+  async addLaunchProgress(id, lines) {
+    const launch = await this.getLaunch(id);
+    if (!launch || launch.status !== 'running') return launch;
+    const at = new Date().toISOString();
+    launch.progress = [...(launch.progress ?? []), ...lines.map((text) => ({ at, text: String(text).slice(0, progressChars) }))].slice(-progressKept);
+    return launch;
   }
   async hasReplyLaunch(taskId, commentId) {
     return this.launches.some((launch) => launch.task_id === taskId && launch.action === 'research' && launch.options?.reply_to === String(commentId));

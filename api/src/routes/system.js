@@ -1,4 +1,5 @@
 import { agentApps, defaultAgentApp, defaultResearchApp, launchActions, researchApps, sqlTime } from '../db/store.js';
+import { progressKept } from '../db/store/shared.js';
 import { createSearchIndex } from '../search-index.js';
 import { listBizClients } from '../biz.js';
 import { slugify } from '../sources/markdown.js';
@@ -19,6 +20,7 @@ import { designPrompt, readDesignTools } from '../design.js';
 import { createResearchReplies } from '../research-replies.js';
 import { readPreferences } from '../preferences.js';
 import { threadImages } from '../images.js';
+import { threadLinks } from '../artifact-links.js';
 import { threadPulls } from '../thread-pulls.js';
 import { taskForBranch } from '../thread-adopt.js';
 import { databaseCheckMs, launchWaiter, maxHoldSeconds, seenWriteMs } from '../launch-wait.js';
@@ -217,6 +219,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
         pending_requests: Math.max(0, Number(item.pending_requests) || 0), pr_url: text(item.pr_url), pr_state: text(item.pr_state),
         // Screenshots the agent sent in the thread, kept by pm (a report without any leaves what was kept).
         images: threadImages(item.images),
+        // Links to other sites the agent gave in its last reply, kept the same way.
+        links: threadLinks(item.links),
         // Every pull request the thread opened (follow-ups after the first), newest first; a report without any leaves what was kept.
         pulls: threadPulls(item.pulls),
         // Since when the thread has been as it is (T3's last update), and why: 'process' (a command it started is still running), 'watch' (it watches its pull request for checks and reviews) or 'question' (its turn ended on one).
@@ -498,6 +502,16 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     // The branch chosen when it was queued wins over one worked out from the title now, which a rename would have changed.
     const forLaunch = task && await taskForLaunch(task, { branch: launch.options?.branch });
     return res.json({ launch, viewing: pulse.viewing(), long_poll: true, notes, task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
+  });
+  // What a running research or design has done so far, from `pm agent` (`steps`: lines, the tools the AI called), which the task's Agents section
+  // shows while it runs. A launch that is not running (it ended, or was lost) takes none, and is answered as it is.
+  v1.post('/launches/:id/progress', async (req, res) => {
+    const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
+    if (!['research', 'design'].includes(launch.action)) fail(400, 'Only research and design report progress');
+    const steps = (Array.isArray(req.body?.steps) ? req.body.steps : []).map((step) => text(step)).filter(Boolean).slice(-progressKept);
+    if (!steps.length) fail(400, 'steps must be a list of lines');
+    const updated = await store.addLaunchProgress(launch.id, steps);
+    res.json({ id: updated.id, status: updated.status, steps: updated.progress?.length ?? 0 });
   });
   v1.post('/launches/:id/finish', async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');

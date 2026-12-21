@@ -76,7 +76,7 @@ async function seeded(store) {
   await store.saveThreads([{ task_id: 1, thread_id: 'abc', link: 'https://t3.example.com/thread/abc', status: 'settled', pr_url: 'https://github.com/acme/site/pull/9', pr_state: 'merged',
     pulls: [{ url: 'https://github.com/acme/site/pull/14', state: 'open' }, { url: 'https://github.com/acme/site/pull/9', state: 'merged' }], merged_at: nowSql() }]);
   // Screenshots the agent of the Linear task sent in its thread.
-  await store.saveThreads([{ task_id: 2, thread_id: 'def', link: 'https://t3.example.com/thread/def', status: 'idle', images: [{ url: 'https://cdn.example.com/images/a.png', alt: 'Desktop' }] }]);
+  await store.saveThreads([{ task_id: 2, thread_id: 'def', link: 'https://t3.example.com/thread/def', status: 'idle', images: [{ url: 'https://cdn.example.com/images/a.png', alt: 'Desktop' }], links: [{ url: 'https://figma.example.com/design/abc', title: 'Design' }] }]);
   const failed = await store.createLaunch({ taskId: 1, projectId: project.id, action: 'claude', title: 'Move DNS' });
   await store.finishLaunch(failed.id, { ok: false, message: 'pm agent could not start it' });
   await store.pruneLaunches();
@@ -118,6 +118,7 @@ const endpoints = [
   ['pulse', '/v1/pulse'],
   ['runs', '/v1/tasks/1/runs'],
   ['pictures', '/v1/tasks/2/pictures'],
+  ['artifacts', '/v1/tasks/2/artifacts'],
   ['agent-runs', '/v1/agent-runs'],
   // The Wrap up workflow: the merged tasks waiting for it, and one task's wrap-up (its pull request cannot be read from here, which it says).
   ['wrap-ups', '/v1/wrap-ups'],
@@ -215,6 +216,27 @@ test('stale tasks are found in the database too: old, not starred, planned, star
   assert.deepEqual((await asked('stale=true')).map((task) => task.external_id), ['OLDER', 'OLD']);
   await store.saveThreads([{ task_id: old, thread_id: 'abc2', link: 'https://t3.example.com/thread/abc2', status: 'idle' }]);
   assert.deepEqual((await asked('stale=30')).map((task) => task.external_id), ['OLDER']);
+});
+
+test('a research run keeps what it has done in the database too, and a task lists the open ones and the latest that ended (SDC-286)', { skip }, async (t) => {
+  const { app, store } = await seeded(await mysqlStore(t));
+  const runs = async () => (await inject(app, { url: '/v1/tasks/1', headers: auth })).json().background_runs;
+  const run = await store.createLaunch({ taskId: 1, projectId: 1, action: 'research', title: 'Move DNS', options: { prompt: 'secret prompt', reply_to: '9' } });
+  await store.claimLaunch();
+  await store.addLaunchProgress(run.id, ['Searching the web: dns']);
+  await store.addLaunchProgress(run.id, ['Reading example.com']);
+  const [open] = await runs();
+  assert.deepEqual([open.status, open.reply, open.steps.map((step) => step.text)], ['running', true, ['Searching the web: dns', 'Reading example.com']]);
+  assert.ok(open.started_at && open.created_at && !open.finished_at);
+  assert.equal(JSON.stringify(open).includes('secret prompt'), false);
+  await store.finishLaunch(run.id, { ok: false, message: 'Claude took longer than twenty minutes' });
+  await store.addLaunchProgress(run.id, ['Late']);
+  const [ended] = await runs();
+  assert.deepEqual([ended.status, ended.message, ended.steps.length, Boolean(ended.finished_at)], ['failed', 'Claude took longer than twenty minutes', 2, true]);
+  // A coding agent's launch is not one of them, and an old finished run is not listed.
+  assert.equal((await runs()).length, 1);
+  await store.pool.query('UPDATE launches SET finished_at = UTC_TIMESTAMP() - INTERVAL 9 DAY WHERE id = ?', [run.id]);
+  assert.equal((await runs()).length, 0);
 });
 
 test('every contract file belongs to an endpoint above', { skip }, async () => {

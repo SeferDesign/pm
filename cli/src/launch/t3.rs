@@ -130,7 +130,12 @@ pub fn parse_reply(stdout: &str) -> Option<Reply> {
 pub struct Waiting {
     pub pid: u32,
     pub reply: std::sync::mpsc::Receiver<Result<Reply>>,
+    /// What the run is doing, a line at a time, for the ones that show it (the AI's research and design work); `None` for the rest.
+    pub steps: Option<Steps>,
 }
+
+/// The lines saying what a run has done so far, which a thread of its own adds to as the run goes on.
+pub type Steps = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
 
 /// Sends a message as `send_message` does, and keeps waiting for the agent to finish its turn and reply (see `Waiting`).
 pub fn send_message_waiting(thread_id: &str, message: &str) -> Result<Waiting> {
@@ -154,7 +159,7 @@ pub fn send_message_waiting(thread_id: &str, message: &str) -> Result<Waiting> {
         });
         let _ = sender.send(result);
     });
-    Ok(Waiting { pid, reply })
+    Ok(Waiting { pid, reply, steps: None })
 }
 
 /// T3 Code's desktop app, by bundle id (the same for its beta build).
@@ -344,6 +349,46 @@ pub fn message_pictures(shown: &Value) -> Vec<(String, String)> {
             let is_picture = [".png", ".jpg", ".jpeg", ".gif", ".webp"].iter().any(|ext| lower.ends_with(ext));
             if path.starts_with('/') && is_picture && !alt.contains('\n') && !found.iter().any(|(_, known)| known == path) {
                 found.push((alt.trim().to_string(), path.to_string()));
+            }
+        }
+    }
+    let skip = found.len().saturating_sub(8);
+    found.split_off(skip)
+}
+
+/// The links to other sites an agent gave since you last wrote to it: web addresses in its messages after your latest one (Markdown
+/// links, `<address>` or bare), as (address, link text), at most eight, the latest kept, each once. Pictures (`![alt](address)`) are
+/// not links. Which sites count (not GitHub's or Linear's own pages, say) is pm's to decide: this reads every address it finds.
+pub fn message_links(shown: &Value) -> Vec<(String, String)> {
+    let messages = shown.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+    let since = messages.iter().rposition(|message| message["role"] == "user").map_or(0, |at| at + 1);
+    let mut found: Vec<(String, String)> = Vec::new();
+    for message in messages[since..].iter().filter(|message| message["role"] == "assistant") {
+        let text = message["text"].as_str().unwrap_or_default();
+        let mut from = 0;
+        while let Some(at) = text[from..].find("http").map(|at| at + from) {
+            let rest = &text[at..];
+            if !(rest.starts_with("http://") || rest.starts_with("https://")) {
+                from = at + 4;
+                continue;
+            }
+            let end = rest.find(|c: char| c.is_whitespace() || matches!(c, ')' | '>' | '<' | '"' | '\'' | '`')).unwrap_or(rest.len());
+            let address = rest[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ']', '*', '_']);
+            from = at + end.max(1);
+            let before = &text[..at];
+            // `[text](address)` has its text; `![text](address)` is a picture.
+            let mut label = String::new();
+            if let Some(opening) = before.strip_suffix("](").or_else(|| before.strip_suffix("](<")) {
+                let line = opening.rsplit('\n').next().unwrap_or_default();
+                if let Some(open) = line.rfind('[') {
+                    if line[..open].ends_with('!') {
+                        continue;
+                    }
+                    label = line[open + 1..].trim().to_string();
+                }
+            }
+            if address.len() > 8 && !found.iter().any(|(known, _)| known == address) {
+                found.push((address.to_string(), label));
             }
         }
     }

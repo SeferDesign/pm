@@ -6,11 +6,11 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { CircleAlert, CircleCheck, ExternalLink, GitMerge, PackageCheck, Sparkles } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
-import { linkTarget, mayHavePictures, plural, pullRequestLabel, sourceLabels, timeAgo, today } from '../lib/format.js';
+import { linkTarget, mayHaveArtifacts, plural, pullRequestLabel, sourceLabels, timeAgo, today } from '../lib/format.js';
 import { ColorDot } from './RichSelect.js';
 import LazyMarkdown from './LazyMarkdown.js';
 import MarkdownField from './MarkdownField.js';
-import { PictureStrip, TaskPicturesProvider } from './TaskPictures.js';
+import { PictureStrip, TaskArtifactsProvider } from './TaskArtifacts.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Spinner } from './ui/spinner.js';
@@ -171,11 +171,11 @@ export default function WrapUpForm({ data }) {
           <h2 className="flex min-w-0 items-center gap-2"><ColorDot color={task.client_color} /><Link href={`/tasks/${task.id}`} className="truncate hover:underline">{task.title}</Link></h2>
         </div>
         <p className="text-sm text-muted-foreground">{[task.client_name, task.project_name, task.state === 'done' ? 'Done' : null].filter(Boolean).join(' · ')}</p>
-        <TaskPicturesProvider task={task} enabled={mayHavePictures(task)}>
+        <TaskArtifactsProvider task={task} enabled={mayHaveArtifacts(task)}>
           {pulls.length ? <ul className="grid gap-2">{pulls.map((pull) => <Pull key={pull.url} pull={pull} />)}</ul> : (
             <p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">pm has no merged pull request for this task. You can still record how it ended.</p>
           )}
-        </TaskPicturesProvider>
+        </TaskArtifactsProvider>
       </section>
 
       <section className="grid gap-2">

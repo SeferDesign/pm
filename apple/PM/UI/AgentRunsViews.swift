@@ -44,13 +44,12 @@ struct AgentRunRow: View {
 }
 
 /// A task's pull requests, the first section of its page: one row each. The first line is its state, its number (which opens it beside the
-/// page), where its checks and review stand, when pm last looked, and a link to it at its source; the second, small thumbnails of the
-/// screenshots in its description. Nothing for a task with none.
+/// page), where its checks and review stand, when pm last looked, and a link to it at its source. Its screenshots and links are in the
+/// Artifacts section. Nothing for a task with none.
 struct TaskPullRequestsSection: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
     var pulls: [TaskPullRequest]
-    var pictures: TaskPicturesLoader
 
     private func look(_ state: String) -> (icon: String, tint: Color) {
         switch state {
@@ -90,7 +89,6 @@ struct TaskPullRequestsSection: View {
                             }
                         }
                         .font(Theme.small)
-                        TaskPictureStrip(loader: pictures, from: "pull_request", link: pull.url)
                     }
                     .padding(.vertical, 6)
                     if pull.id != pulls.last?.id { Hairline() }
@@ -133,8 +131,9 @@ struct TaskThreadsSection: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
     var threads: [TaskThread]
+    /// The AI's research and design runs, in the background (see BackgroundRunsList).
+    var runs: [BackgroundRun] = []
     /// Where the screenshots come from; a row shows its own.
-    var pictures: TaskPicturesLoader? = nil
     /// The thread being written to (see ThreadMessageView).
     @State private var messaging: TaskThread?
     /// The skills on the Mac, for the Skill menu of each row; read when the section appears.
@@ -155,7 +154,7 @@ struct TaskThreadsSection: View {
 
     var body: some View {
         // A closed task with no agents has nothing to show, and nothing to start.
-        if !(task.isDone && threads.isEmpty) {
+        if !(task.isDone && threads.isEmpty && runs.isEmpty) {
             content
                 .sheet(item: $messaging) { thread in ThreadMessageView(task: task, thread: thread).environment(session) }
                 .sheet(isPresented: $connecting) { ConnectThreadView(task: task).environment(session) }
@@ -208,6 +207,11 @@ struct TaskThreadsSection: View {
                 // A closed task (done, or not planned) has no work to start.
                 if !task.isDone { agentButton }
             }
+            // The AI's runs have no thread: where each is, and what it is doing as it goes.
+            if !runs.isEmpty {
+                BackgroundRunsList(taskId: task.id, initial: runs)
+                if !threads.isEmpty { Hairline() }
+            }
             Group {
                 ForEach(threads) { thread in
                     // One row each, without the thread's title (it is nearly always the task's own): what it is doing, when pm last looked,
@@ -225,7 +229,6 @@ struct TaskThreadsSection: View {
                             }
                         }
                         .font(Theme.small)
-                        if let pictures { TaskPictureStrip(loader: pictures, from: "thread", link: thread.link) }
                     }
                     .padding(.vertical, 6)
                     if thread.id != threads.last?.id { Hairline() }

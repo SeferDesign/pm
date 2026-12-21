@@ -26,6 +26,8 @@ import { projectsRoutes } from './routes/projects.js';
 import { conversionRoutes } from './routes/conversions.js';
 import { imageStorageFromEnv } from './images.js';
 import { imagesRoutes } from './routes/images.js';
+import { linkPreviewRoutes } from './routes/link-previews.js';
+import { createLinkPreviews } from './link-previews.js';
 import { notesRoutes } from './routes/notes.js';
 import { clientPauseRoutes } from './routes/client-pause.js';
 import { workflowsRoutes } from './routes/workflows.js';
@@ -76,6 +78,8 @@ export function createApp({
   gmail = undefined,
   // Where pasted pictures are kept (images.js): S3 and CloudFront in the cloud, the database otherwise.
   images = imageStorageFromEnv(store),
+  // Reads the Open Graph card of a link on a task, and its picture (link-previews.js); the demo data answers for its made-up sites.
+  linkPreviews = createLinkPreviews({ fetch }),
   // The newest release on GitHub, for clients that say when they are behind it (release.js). Only the running server reads it.
   latestRelease = { current: () => null },
   corsAllowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean),
@@ -223,11 +227,14 @@ export function createApp({
     return { seen_at: seenAt, online: seconds !== null && seconds < agentOnlineSeconds, host };
   }
 
+  const webUrls = [publicAppUrl, ...String(otherWebUrls || '').split(',')].map((url) => { try { return new URL(String(url).trim()).origin; } catch { return null; } }).filter((url, index, all) => url && all.indexOf(url) === index);
+  // pm's own web addresses (host and port): a link to one of them is not another site's.
+  const ownHosts = webUrls.map((url) => new URL(url).host);
+
   v1.get('/session', async (req, res) => {
     const accounts = await store.listAccounts();
     const connected = (provider) => accounts.some((account) => account.provider === provider && !account.disabled);
     // `web_url` is where the web app is, and `web_urls` every address it is known by, so a client can tell a link to one of pm's own pages (a task in a note) from any other.
-    const webUrls = [publicAppUrl, ...String(otherWebUrls || '').split(',')].map((url) => { try { return new URL(String(url).trim()).origin; } catch { return null; } }).filter((url, index, all) => url && all.indexOf(url) === index);
     res.json({ ok: true, web_url: publicAppUrl ? publicAppUrl.replace(/\/+$/, '') : null, web_urls: webUrls, mcp_url: publicApiUrl ? `${publicApiUrl.replace(/\/+$/, '')}/v1/mcp` : null,
       agent_app: (await store.getSetting('agent_app')) || defaultAgentApp,
       clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,
@@ -338,11 +345,12 @@ export function createApp({
   attentionRoutes({ credentialsNow, fetch, gmail, notifier, store, v1 });
   emailRoutes({ credentialsNow, fetch, findTask, gmail, oauth, store, v1 });
   imagesRoutes({ credentialsNow, fetch, images, publicApiUrl, v1 });
+  linkPreviewRoutes({ linkPreviews, v1 });
   notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 });
   workflowsRoutes({ store, v1 });
   scopeRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, makeRepo, prepareRepo, repoLabel, store, sync, v1 });
   usageRoutes({ findClient, findTask, store, v1 });
-  const { changeTask } = tasksRoutes({ afterComment: (...args) => researchReplies?.afterComment(...args), agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
+  const { changeTask } = tasksRoutes({ afterComment: (...args) => researchReplies?.afterComment(...args), agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, ownHosts, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
   clientPauseRoutes({ agentStatus, changeTask, credentialsNow, fetch, findClient, google, store, v1 });
   wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, store, sync, v1, writeAtSource });
   ({ researchReplies } = systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }));

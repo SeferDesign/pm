@@ -16,6 +16,9 @@ use crate::launch::{self, Action};
 use crate::pm_notes;
 use crate::out::Out;
 
+mod replies;
+use replies::{AWAITED, Awaited, ai_message, finish_replies, read_thread_report};
+
 pub const LABEL: &str = "com.seferdesign.pm-agent";
 
 pub fn hostname() -> String {
@@ -109,7 +112,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
                 Ok(waiting) => {
                     out.say(format!("[message] {title}: sent, waiting for the reply"));
                     let link = options["link"].as_str().map(String::from);
-                    AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link, since: Instant::now(), waiting, update: None });
+                    AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link, since: Instant::now(), waiting, update: None, sent: 0 });
                     return Ok(true);
                 }
                 Err(error) => Err(error),
@@ -136,7 +139,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         match started {
             Ok(waiting) => {
                 out.say(format!("[research] {title}: started"));
-                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None });
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None, sent: 0 });
                 return Ok(true);
             }
             Err(error) => Err(error),
@@ -149,7 +152,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         match launch::start_design(prompt, &servers) {
             Ok(waiting) => {
                 out.say(format!("[design] {title}: started"));
-                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None });
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None, sent: 0 });
                 return Ok(true);
             }
             Err(error) => Err(error),
@@ -164,7 +167,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         match launch::update::start(repo, &target, options["switch"].as_bool() == Some(true)) {
             Ok(launch::update::Update::Running(waiting)) => {
                 out.say(format!("[update] {title}: started"));
-                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: Some(target) });
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: Some(target), sent: 0 });
                 return Ok(true);
             }
             Ok(launch::update::Update::NeedsSwitch(branch)) => {
@@ -195,112 +198,6 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
     out.say(format!("[{name}] {title}: {}", report["message"].as_str().unwrap_or("")));
     api.post(&format!("/launches/{id}/finish"), &report)?;
     Ok(true)
-}
-
-/// A message sent with "wait for the reply" whose launch is still open: it finishes when the thread's run does.
-struct Awaited {
-    id: i64,
-    title: String,
-    link: Option<String>,
-    since: Instant,
-    waiting: launch::Waiting,
-    /// Set for an update (where it installs: `mac` or `iphone`) rather than a message or a research.
-    update: Option<String>,
-}
-
-static AWAITED: Mutex<Vec<Awaited>> = Mutex::new(Vec::new());
-
-/// How long a reply is waited for before giving up (an agent's turn can run for a long while, but not forever).
-const REPLY_LIMIT: Duration = Duration::from_secs(2 * 60 * 60);
-/// The most of a reply pm keeps (the API keeps the same).
-const REPLY_CHARS: usize = 50_000;
-
-/// What goes back for a launch whose message was waited on: how the run ended, and what the agent said (or why it failed).
-fn reply_report(result: Result<launch::Reply>, link: Option<&str>) -> Value {
-    match result {
-        Ok(reply) => {
-            let ok = matches!(reply.status.as_str(), "completed" | "waiting" | "answered");
-            let message = match reply.status.as_str() {
-                "completed" => "The agent replied".to_string(),
-                "waiting" => "The agent is waiting for your answer".to_string(),
-                "answered" => "Answered the agent's question".to_string(),
-                status => reply.error.clone().unwrap_or_else(|| format!("The agent's run ended: {status}")),
-            };
-            let text = reply.reply.as_deref().map(|text| text.chars().take(REPLY_CHARS).collect::<String>());
-            json!({ "ok": ok, "message": message, "url": link, "output": { "status": reply.status, "reply": text, "error": reply.error } })
-        }
-        Err(error) => json!({ "ok": false, "message": format!("{error:#}"), "url": link }),
-    }
-}
-
-/// What goes back for a read of a thread's last message: what the agent said (`reply`, none when it has said nothing yet), or why T3 could not be asked.
-fn read_thread_report(thread: Option<&str>, link: Option<&str>) -> Value {
-    let Some(thread) = thread else { return json!({ "ok": false, "message": "the read has no thread" }) };
-    let Some(shown) = launch::thread_messages(thread) else {
-        return json!({ "ok": false, "message": "could not read the thread: is T3's command on PATH and the thread still there?", "url": link });
-    };
-    let reply = launch::last_agent_message(&shown).map(|text| text.chars().take(REPLY_CHARS).collect::<String>());
-    let message = if reply.is_some() { "Read the agent's last message" } else { "The agent has not said anything yet" };
-    json!({ "ok": true, "message": message, "url": link, "output": { "status": "read", "reply": reply, "error": null } })
-}
-
-/// What goes back for an update that ran to its end: that it installed, or the last of what it said when it did not.
-fn update_report(result: Result<launch::Reply>, target: &str) -> Value {
-    match result {
-        Ok(reply) if reply.status == "completed" => {
-            let device = if target == "iphone" { "your iPhone" } else { "this Mac" };
-            json!({ "ok": true, "message": format!("Updated pm and installed it on {device}"), "output": { "state": "installed" } })
-        }
-        Ok(reply) => json!({ "ok": false, "message": reply.error.unwrap_or_else(|| format!("The update ended: {}", reply.status)) }),
-        Err(error) => json!({ "ok": false, "message": format!("{error:#}") }),
-    }
-}
-
-/// Finishes the messages whose replies have come (or been waited for too long), and returns how many are still waiting. The agent does
-/// this on each turn of its loop, so a long reply never holds up the launches queued behind it.
-fn finish_replies(api: &Api, out: &Out) -> usize {
-    use std::sync::mpsc::TryRecvError;
-    let mut ended = Vec::new();
-    let left = {
-        let mut list = AWAITED.lock().unwrap_or_else(|error| error.into_inner());
-        let mut still = Vec::new();
-        for item in list.drain(..) {
-            match item.waiting.reply.try_recv() {
-                Ok(result) => ended.push((item, result)),
-                Err(TryRecvError::Empty) if item.since.elapsed() < REPLY_LIMIT => still.push(item),
-                Err(TryRecvError::Empty) => {
-                    let _ = Command::new("kill").arg(item.waiting.pid.to_string()).output();
-                    ended.push((item, Err(anyhow::anyhow!("stopped waiting for the reply after two hours"))));
-                }
-                Err(TryRecvError::Disconnected) => ended.push((item, Err(anyhow::anyhow!("lost track of the reply")))),
-            }
-        }
-        *list = still;
-        list.len()
-    };
-    for (item, result) in ended {
-        let (label, report) = match &item.update {
-            Some(target) => ("update", update_report(result, target)),
-            None => ("message", reply_report(result, item.link.as_deref())),
-        };
-        out.say(format!("[{label}] {}: {}", item.title, report["message"].as_str().unwrap_or("")));
-        if let Err(error) = api.post(&format!("/launches/{}/finish", item.id), &report) {
-            eprintln!("pm agent: could not report a reply: {error:#}");
-        }
-        // An update has also installed a new `pm`: restart into it (launchd starts the agent again), now that the result is told.
-        if item.update.is_some() && report["ok"] == true {
-            restart_if_installed();
-        }
-    }
-    left
-}
-
-/// How an AI answer is reported: the number of tasks for tasks from a note, otherwise just that it answered.
-fn ai_message(answer: &Value) -> String {
-    match answer["tasks"].as_array().map(Vec::len) {
-        Some(count) => format!("AI proposed {count} task{}", if count == 1 { "" } else { "s" }),
-        None => "AI answered".to_string(),
-    }
 }
 
 /// Asks Claude for a plan and hands the answer (or why there is none) to the API, which checks it against your calendar.
@@ -388,6 +285,11 @@ fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, f
         let images = thread_pictures(api, &messages);
         if !images.is_empty() {
             report["images"] = json!(images);
+        }
+        // Links to other sites the agent gave (a design, a preview): pm shows them as cards beside the screenshots and decides which sites count.
+        let links: Vec<Value> = launch::message_links(&messages).into_iter().map(|(url, title)| json!({ "url": url, "title": title })).collect();
+        if !links.is_empty() {
+            report["links"] = json!(links);
         }
         if report["status"] == "idle" && launch::ends_on_question(&messages) {
             report["reason"] = json!("question");
@@ -804,6 +706,7 @@ pub fn uninstall(out: &Out) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::replies::{REPLY_CHARS, reply_report, update_report};
     use super::*;
 
     #[test]

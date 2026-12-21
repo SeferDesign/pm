@@ -3,6 +3,9 @@
 // It runs on the first start of an empty demo database and again after `npm run local -- demo reset`, with days counted from today, so
 // "overdue", "due today" and "next week" are always true. Nothing here is read from, or sent to, GitHub, ClickUp or Linear.
 
+import { deflateSync } from 'node:zlib';
+import { newImageToken } from './images.js';
+
 const addDays = (day, days) => {
   const date = new Date(`${day}T12:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
@@ -39,7 +42,7 @@ const tasks = [
   { project: 'brand-site', source: 'clickup', scope: 'harbor-pine/brand', id: 'cu-86a1b3d', title: 'Replace the hero photo on the home page', due: 6, priority: 'normal', status: 'to do', hours: 12 },
   { project: 'brand-site', source: 'clickup', scope: 'harbor-pine/brand', id: 'cu-86a1b4e', title: 'Audit page speed and compress images', due: -5, priority: 'normal', status: 'to do', hours: 50 },
   { project: 'brand-site', source: 'clickup', scope: 'harbor-pine/brand', id: 'cu-86a1b5f', title: 'Set up the 2027 content calendar', due: 20, priority: 'low', status: 'future', hours: 70 },
-  { project: 'portfolio', source: 'linear', scope: 'northwind', id: 'NW-18', title: 'Case study layout for the three featured projects', due: 2, priority: 'high', status: 'In Progress', state: 'active', hours: 6, mine: true, by: 'Priya Nair' },
+  { project: 'portfolio', source: 'linear', scope: 'northwind', id: 'NW-18', title: 'Case study layout for the three featured projects', due: 2, priority: 'high', status: 'In Progress', state: 'active', hours: 6, mine: true, by: 'Priya Nair', agent: true },
   { project: 'portfolio', source: 'linear', scope: 'northwind', id: 'NW-21', title: 'Dark mode for the gallery', due: 9, priority: 'normal', status: 'Backlog', hours: 18 },
   { project: 'portfolio', source: 'linear', scope: 'northwind', id: 'NW-23', title: 'Contact form spam protection', due: 4, priority: 'normal', status: 'Todo', hours: 9 },
   { project: 'portfolio', source: 'github', scope: 'northwind/portfolio', id: 'northwind/portfolio#9', title: 'Lazy-load the gallery images', kind: 'pr', due: null, checks: 'pending', mergeable: 'mergeable', head: 'lazy-gallery', hours: 1 },
@@ -63,14 +66,95 @@ const tasks = [
   { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#101', title: 'Waiting list for full days', state: 'done', due: -12, hours: 70 }
 ];
 
+// What an agent left on the task NW-18 (SDC-287): two screenshots, kept as pictures in the demo database, and links to other sites whose
+// cards come from `demoLinkPreviews` below (no site is asked).
+const demoLinks = [
+  { url: 'https://figma.example.com/design/northwind-case-studies', title: 'Case study layouts in Figma' },
+  { url: 'https://preview.example.com/northwind/case-studies', title: 'Preview of the case study page' },
+  { url: 'https://canvas.example.com/notes/featured-projects', title: '' }
+];
+const demoCards = {
+  'figma.example.com': { title: 'Northwind case studies — Figma', description: 'Three layouts for the featured projects: a wide hero, a two-column story and a gallery.', site: 'Figma', hue: [124, 92, 255] },
+  'preview.example.com': { title: 'Case studies · Northwind Studio (preview)', description: 'The branch deployed for review: scroll through all three featured projects at any width.', site: 'Preview deployment', hue: [47, 125, 109] },
+  'canvas.example.com': { title: 'Featured projects: notes and references', description: null, site: 'Canvas', hue: [217, 130, 43] }
+};
+
+const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = (bytes) => { let c = 0xffffffff; for (const byte of bytes) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+const chunk = (type, data) => {
+  const body = Buffer.concat([Buffer.from(type), data]);
+  const head = Buffer.alloc(4);
+  head.writeUInt32BE(data.length);
+  const tail = Buffer.alloc(4);
+  tail.writeUInt32BE(crc32(body));
+  return Buffer.concat([head, body, tail]);
+};
+
+/** A made-up picture of a web page as a PNG: a bar in `accent`, a headline block, lines of text and a few cards (so a screenshot of the demo has something to show). */
+export function demoPicture(width, height, accent) {
+  const pixels = Buffer.alloc((width * 4 + 1) * height);
+  const paint = (x0, y0, w, h, [red, green, blue]) => {
+    for (let y = Math.max(0, y0); y < Math.min(height, y0 + h); y += 1) {
+      for (let x = Math.max(0, x0); x < Math.min(width, x0 + w); x += 1) pixels.set([red, green, blue, 255], y * (width * 4 + 1) + 1 + x * 4);
+    }
+  };
+  paint(0, 0, width, height, [247, 247, 244]);
+  paint(0, 0, width, Math.round(height * 0.12), accent);
+  paint(Math.round(width * 0.08), Math.round(height * 0.24), Math.round(width * 0.5), Math.round(height * 0.07), [34, 34, 38]);
+  for (const line of [0, 1, 2]) paint(Math.round(width * 0.08), Math.round(height * (0.38 + line * 0.06)), Math.round(width * (0.62 - line * 0.1)), Math.round(height * 0.025), [200, 200, 196]);
+  for (const card of [0, 1, 2]) paint(Math.round(width * (0.08 + card * 0.3)), Math.round(height * 0.64), Math.round(width * 0.26), Math.round(height * 0.26), card === 1 ? accent.map((value) => Math.min(255, value + 70)) : [226, 226, 221]);
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 6, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(pixels)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/**
+ * Link previews for the demo's made-up sites (`*.example.com` above), and the real thing for any other address: it answers the same two
+ * questions as `createLinkPreviews` (link-previews.js).
+ */
+export function demoLinkPreviews(real) {
+  return {
+    async preview(address) {
+      const url = (() => { try { return new URL(address); } catch { return null; } })();
+      const card = url && demoCards[url.hostname];
+      if (!card) return real.preview(address);
+      return { url: url.href, title: card.title, description: card.description, image: `${url.origin}/og-image.png`, site: card.site };
+    },
+    async picture(address) {
+      const url = (() => { try { return new URL(address); } catch { return null; } })();
+      const card = url && demoCards[url.hostname];
+      return card ? { type: 'image/png', data: demoPicture(640, 336, card.hue) } : real.picture(address);
+    }
+  };
+}
+
 const notes = [
   { client: 'harbor-pine', title: 'Kickoff: online shop', content: '# Kickoff: online shop\n\nAttendees: Jamie, Robin\n\n## Decisions\n- Launch before the spring sale\n- Apple Pay after launch, not before\n\n## Follow-ups\n- [ ] Send the checkout flow for sign-off\n- [ ] Confirm the shipping zones\n' },
   { client: 'lumen-health', title: 'Weekly check-in', content: '# Weekly check-in\n\n- Reminders bug is the priority this week\n- Rescheduling goes to review on Thursday\n- Ask about the SMS provider\'s rate limits\n' },
   { client: null, title: 'Ideas', content: '# Ideas\n\n- A shared component library for the three web projects\n- Quarterly retainer summaries\n' }
 ];
 
+/** An agent's thread on a task, with the screenshots and links it left (they show under Artifacts). */
+async function seedAgent(store, taskId, apiUrl) {
+  const images = [];
+  for (const [alt, width, height, accent] of [['Case study, desktop', 960, 600, [79, 107, 216]], ['Case study, phone width', 360, 640, [79, 107, 216]]]) {
+    const token = newImageToken();
+    await store.createImage({ token, content_type: 'image/png', data: demoPicture(width, height, accent) });
+    images.push({ url: `${apiUrl}/v1/images/${token}.png`, alt });
+  }
+  await store.saveThreads([{ task_id: taskId, thread_id: 'demo-case-study', link: 'https://t3.example.com/thread/demo-case-study', title: 'Case study layout for the three featured projects', status: 'idle', pending_requests: 0, pr_url: '', pr_state: '', images, links: demoLinks }]);
+}
+
+// The AI's research and design runs that ended, for a task's Agents section: what each did, line by line (SDC-286).
+const runs = [
+  { task: 'cu-86a1b2c', action: 'research', ok: true, minutes: 6, hours: 20, message: 'Posted the research as a comment on the task', steps: ['Searching the web: spring journal post ideas for a garden shop', 'Reading harborandpine.example.com/journal', 'Searching the web: seasonal planting guides 2027', 'Reading example.com/planting-guide', 'Searching the web: SEO length for blog posts'] },
+  { task: 'NW-21', action: 'design', ok: false, minutes: 40, hours: 30, message: 'Claude took longer than forty minutes', steps: ['doop: get canvas', 'doop: get guidelines', 'doop: create frame', 'doop: append frame html', 'doop: get frame screenshot'] }
+];
+
 /** Makes the demo clients, projects, tasks and notes when there are no clients yet. Returns what it made, or null when it did nothing. */
-export async function seedDemo(store, { today = new Date().toISOString().slice(0, 10) } = {}) {
+export async function seedDemo(store, { today = new Date().toISOString().slice(0, 10), apiUrl = (process.env.PUBLIC_API_URL || 'http://localhost:3000').replace(/\/+$/, '') } = {}) {
   if ((await store.listClients({ status: 'all' })).length) return null;
   const clientIds = new Map();
   for (const client of clients) clientIds.set(client.slug, (await store.createClient({ ...client, status: 'active' })).id);
@@ -80,6 +164,7 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
     projectIds.set(project.slug, { id: created.id, client_id: clientIds.get(client) });
   }
   let count = 0;
+  const taskIds = new Map();
   for (const task of tasks) {
     const { id: projectId, client_id: clientId } = projectIds.get(task.project);
     const done = task.state === 'done';
@@ -97,13 +182,26 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
     }, { quiet: true });
     for (const comment of task.thread || []) await store.addTaskComment(saved.id, { body: comment.body, author: comment.by, at: new Date(ago(comment.hours)) });
     if (task.thread?.length) await store.refreshCommentActivity(saved.id);
+    taskIds.set(task.id, { id: saved.id, project_id: projectId });
     if (task.sleep && saved.id) await store.updateTask(saved.id, { hold: 'waiting', hold_status: task.status || 'open', hold_since: ago(1), follow_up_on: addDays(today, task.sleep), snoozed: true, snoozed_until: null });
     if (task.mine && saved.id) await store.markAssigned(saved.id, { by: task.by, at: ago(task.hours ?? 6) });
+    if (task.agent && saved.id) await seedAgent(store, saved.id, apiUrl);
     count += 1;
   }
   for (const note of notes) {
     const slug = note.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     await store.createPmNote({ path: `${note.client || 'general'}/${slug}.md`, content: note.content, hash: slug, client_id: note.client ? clientIds.get(note.client) : null });
+  }
+  for (const run of runs) {
+    const task = taskIds.get(run.task);
+    if (!task?.id) continue;
+    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id, action: run.action, title: tasks.find((item) => item.id === run.task).title, options: { prompt: 'Demo' } });
+    await store.claimLaunch();
+    await store.addLaunchProgress(launch.id, run.steps);
+    await store.finishLaunch(launch.id, { ok: run.ok, message: run.message });
+    // When it ran (a database keeps times; the in-memory store has none).
+    const sql = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
+    await store.pool?.query('UPDATE launches SET created_at = ?, claimed_at = ?, finished_at = ? WHERE id = ?', [sql(run.hours + 0.1), sql(run.hours + 0.05), sql(run.hours - run.minutes / 60), launch.id]);
   }
   return { clients: clients.length, projects: projects.length, tasks: count, notes: notes.length };
 }

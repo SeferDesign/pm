@@ -2,14 +2,14 @@ import { getApiData, getLinks } from '../../../lib/api.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
 import { ChevronRight } from 'lucide-react';
-import { canComment, canHaveSubtasks, mayHavePictures } from '../../../lib/format.js';
+import { canComment, canHaveSubtasks, mayHaveArtifacts } from '../../../lib/format.js';
 import CopyButton from '../../../components/CopyButton.js';
 import Notice from '../../../components/Notice.js';
 import TaskDescription from '../../../components/TaskDescription.js';
 import TaskComments from '../../../components/TaskComments.js';
 import { TaskEmails } from '../../../components/EmailTasks.js';
 import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
-import { TaskPicturesProvider } from '../../../components/TaskPictures.js';
+import { TaskArtifacts, TaskArtifactsProvider } from '../../../components/TaskArtifacts.js';
 import TaskPullRequests from '../../../components/TaskPullRequests.js';
 import TaskWrapUp from '../../../components/TaskWrapUp.js';
 import TaskThreads from '../../../components/TaskThreads.js';
@@ -42,10 +42,11 @@ export default async function TaskPage({ params }) {
                 {task.subtasks?.length ? <TaskList tasks={task.subtasks} links={links} showClient={false} showProject={false} /> : null}
               </section>
             ) : null}
-            <TaskPicturesProvider task={task} enabled={mayHavePictures(task)}>
+            <TaskArtifactsProvider task={task} enabled={mayHaveArtifacts(task)}>
               <TaskPullRequests task={task} />
               <TaskThreads task={task} />
-            </TaskPicturesProvider>
+              <TaskArtifacts />
+            </TaskArtifactsProvider>
             <TaskEmails emails={task.emails} />
             <TaskWrapUp task={task} />
             {/* Making a note from a task is rare: with none, there is no section, and New note is in the More menu. */}

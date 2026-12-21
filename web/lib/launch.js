@@ -103,6 +103,10 @@ const researchSources = ['github', 'clickup', 'linear', 'pm'];
 /** Whether the AI can research the task: it is open, and its source takes comments. */
 export const canResearch = (task) => task.state !== 'done' && task.kind !== 'pr' && researchSources.includes(task.source);
 
+/** Tells a task's Agents section (TaskBackgroundRuns) that a run was queued, so it shows it at once. */
+export const runStartedEvent = 'pm:run-started';
+const announceRun = () => window.dispatchEvent(new Event(runStartedEvent));
+
 /**
  * Has the AI look into a task that is not code, on the web (`pm agent` runs it on the Mac, in no repository). It takes minutes, so this does
  * not wait for it: when it is done the answer is a comment on the task, mentioning you, and the task is In Review. `onStarted` is called when
@@ -113,6 +117,7 @@ export async function research({ taskId, onStarted }) {
   try {
     const { agent, message: started } = await apiFetch('/launches', { method: 'POST', body: { task_id: taskId, action: 'research' } });
     if (started) onStarted?.();
+    announceRun();
     if (!agent.online) {
       toast.warning('Queued, but pm agent is not running', {
         id,
@@ -138,6 +143,7 @@ export async function design({ taskId, onStarted }) {
   try {
     const { agent, message: started } = await apiFetch('/launches', { method: 'POST', body: { task_id: taskId, action: 'design' } });
     if (started) onStarted?.();
+    announceRun();
     if (!agent.online) {
       toast.warning('Queued, but pm agent is not running', {
         id,
