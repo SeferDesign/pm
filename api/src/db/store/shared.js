@@ -27,7 +27,7 @@ export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor'
 /** The type of agent a launch action is: what "last used" remembers, for the button a task or a new task offers first. */
 export const agentTypeOfAction = { t3: 'coding', claude: 'coding', codex: 'coding', research: 'research', design: 'design' };
 export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'status'];
-export const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
+export const projectFields = ['client_id', 'slug', 'task_key', 'name', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
 
 /** MySQL's UTC "YYYY-MM-DD HH:MM:SS" for a Date. */

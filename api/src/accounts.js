@@ -8,7 +8,7 @@ import { googleSettings, refreshGoogleToken } from './google.js';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 export const providers = ['github', 'clickup', 'linear', 'jira', 'bitbucket', 'google', 'biz'];
-export const providerLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', bitbucket: 'Bitbucket', google: 'Google', biz: 'Biz' };
+export const providerLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', bitbucket: 'Bitbucket', google: 'Google', biz: 'Biz', pm: 'pm' };
 // Jira and Bitbucket have no app to register: an account is an email and an API token (Jira also a site), pasted in (see
 // sources/jira.js and sources/bitbucket.js).
 export const tokenProviders = ['jira', 'bitbucket'];

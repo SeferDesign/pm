@@ -18,6 +18,8 @@ import { credentialsFor, identify, loadCredentials, readWithCredentials } from '
 
 // What a sync can refresh: where tasks come from.
 export const sourceNames = ['github', 'clickup', 'linear', 'jira', 'bitbucket'];
+/** Where a task can be from: a source that is read, or pm itself (native.js), which nothing reads. */
+export const taskSources = [...sourceNames, 'pm'];
 
 /**
  * What to refresh after a write to one task: its source, and only the project it is in (and any it moved to), since the write has
@@ -127,6 +129,8 @@ let running = null;
 
 /** Refreshes the named sources (all by default). Concurrent calls share one run. */
 export function runSync(store, options = {}) {
+  // Tasks that live in pm (native.js) have nothing to read: a refresh that names only them has nothing to do.
+  if (Array.isArray(options.sources) && !options.sources.some((source) => sourceNames.includes(source))) return Promise.resolve({});
   // A refresh of chosen projects (from a webhook) waits for the run in progress rather than being lost to it.
   if (running && !options.projectIds) return running;
   const started = running ? running.catch(() => {}).then(() => runSyncNow(store, options)) : runSyncNow(store, options);

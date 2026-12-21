@@ -49,7 +49,7 @@ test('ClickUp: a followed space is opened into its lists, and the task goes into
     return ok({});
   });
   const listed = await inject(app, { method: 'GET', url: '/v1/projects/1/destinations', headers: auth });
-  assert.deepEqual(listed.json().destinations.map((item) => [item.id, item.label]), [['101', 'ClickUp · Web › Backlog'], ['102', 'ClickUp · Web › Inbox']]);
+  assert.deepEqual(listed.json().destinations.map((item) => [item.id, item.label]), [['101', 'ClickUp · Web › Backlog'], ['102', 'ClickUp · Web › Inbox'], ['1', 'pm · App']]);
   const made = await inject(app, { method: 'POST', url: '/v1/tasks', headers: auth, payload: { project: 1, title: 'Copy', destination: { source: 'clickup', kind: 'list', id: '102' } } });
   assert.equal(made.statusCode, 201);
   assert.deepEqual(calls.at(-1), { url: 'https://api.clickup.com/api/v2/list/102/task', method: 'POST', body: { name: 'Copy', assignees: [77] } });
@@ -84,12 +84,12 @@ test('one trailing period is dropped from a new task\'s title, so a dictated sen
   assert.equal((await post({ title: ' . ' })).statusCode, 400);
 });
 
-test('a task needs a title and a project that is connected to a source', async () => {
+test('a task needs a title and a project; a project that follows no source keeps its tasks in pm', async () => {
   const { post } = await setup({}, {}, async () => ok({}));
   assert.equal((await post({ title: '  ' })).statusCode, 400);
-  const none = await post({ title: 'Hi' });
-  assert.equal(none.statusCode, 409);
-  assert.match(none.json().error, /not connected to GitHub, ClickUp or Linear/);
+  const made = await post({ title: 'Hi' });
+  assert.equal(made.statusCode, 201);
+  assert.deepEqual([made.json().source, made.json().external_id], ['pm', 'APP-1']);
   assert.equal((await post({ project: 99, title: 'Hi' })).statusCode, 404);
 });
 
@@ -110,7 +110,7 @@ async function answerEverywhere(url, options = {}) {
 test('a project that follows several places lists Linear, then ClickUp, then GitHub, and the first is the default', async () => {
   const { calls, app, post } = await setup(everywhere, allTokens, answerEverywhere);
   const listed = await inject(app, { method: 'GET', url: '/v1/projects/1/destinations', headers: auth });
-  assert.deepEqual(listed.json().destinations.map((item) => item.source), ['linear', 'clickup', 'github']);
+  assert.deepEqual(listed.json().destinations.map((item) => item.source), ['linear', 'clickup', 'github', 'pm']);
   assert.deepEqual(listed.json().assignees, { linear: 'rob-linear', clickup: 'rob', github: 'rob' });
   const made = await post({ title: 'Copy' });
   assert.equal(made.statusCode, 201);

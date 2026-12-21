@@ -319,6 +319,8 @@ export function createApp({
   }
   // Changed at the source with the account that reads the task's project (falling back to the others, as a sync does).
   const writeAtSource = async (task, write) => {
+    // A task that lives in pm has no source to sign in to: the change is pm's own.
+    if (task.source === 'pm') return write(null, null);
     const project = task.project_id ? await store.getProject(task.project_id) : null;
     const credentials = await credentialsNow();
     const candidates = project ? credentialsFor(project, task.source, credentials) : credentials[task.source];

@@ -295,6 +295,16 @@ export class MemoryStore {
     Object.assign(this.tasks.find((item) => item.id === id), { parent_external_id: parent.external_id, parent_title: parent.title });
     return this.getTask(id);
   }
+  async nextTaskNumber(taskKey, { atLeast = 0 } = {}) {
+    this.taskCounters ??= new Map();
+    const next = Math.max(this.taskCounters.get(taskKey) ?? 0, atLeast) + 1;
+    this.taskCounters.set(taskKey, next);
+    return next;
+  }
+  async raiseTaskCounter(taskKey, number) {
+    this.taskCounters ??= new Map();
+    this.taskCounters.set(taskKey, Math.max(this.taskCounters.get(taskKey) ?? 0, number));
+  }
   async deleteTask(id) {
     const before = this.tasks.length;
     this.tasks = this.tasks.filter((item) => item.id !== Number(id));

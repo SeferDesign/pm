@@ -6,7 +6,7 @@ import { branchFor } from './launch.js';
 /** The part of a branch that names a task whatever the task is later renamed to: `CU-86bd8_`, `eng-123-`, `pm-12-`, `42-`. */
 function identifier(task) {
   if (task.source === 'clickup') return `CU-${task.external_id}_`;
-  if (task.source === 'linear' || task.source === 'jira') return `${String(task.external_id).toLowerCase()}-`;
+  if (task.source === 'linear' || task.source === 'jira' || task.source === 'pm') return `${String(task.external_id).toLowerCase()}-`;
   if (task.source === 'github') return `${String(task.external_id).split('#').pop()}-`;
   return `pm-${task.id}-`;
 }

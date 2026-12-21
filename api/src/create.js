@@ -6,12 +6,13 @@ import { githubHeaders } from './github-headers.js';
 import { clickupAuthorization, mapTask as clickupTask, resolveTarget } from './sources/clickup.js';
 import { issueFields, linearQuery, mapIssue as linearIssue } from './sources/linear.js';
 import { identify, credentialsFor, readWithCredentials } from './accounts.js';
+import { createNativeTask } from './native.js';
 
 const lifetimeMs = 5 * 60 * 1000;
 const cache = new Map();
 
 // Where a new task goes when you don't choose: Linear first, then ClickUp, then GitHub. Destinations are listed in this order too.
-const sourceOrder = ['linear', 'clickup', 'github'];
+const sourceOrder = ['linear', 'clickup', 'github', 'pm'];
 const byPriority = (left, right) => sourceOrder.indexOf(left.source) - sourceOrder.indexOf(right.source);
 
 const github = (repo) => ({ source: 'github', kind: 'repo', id: repo, name: repo, label: `GitHub · ${repo}` });
@@ -47,6 +48,8 @@ export async function destinationsFor(project, credentials, { fetch = globalThis
     destinations.push({ source: 'linear', kind: target.kind, id: String(target.id), name: target.name || String(target.id),
       label: `Linear · ${target.name || target.id}${target.kind === 'team' ? ' (team)' : ''}` });
   }
+  // Every project can keep tasks in pm itself (native.js). It goes last, so a project that follows a source still defaults to it until pm is made the first choice.
+  destinations.push({ source: 'pm', kind: 'project', id: String(project.id), name: project.name, label: `pm · ${project.name}` });
   // The same list can be reached twice (followed itself and inside a followed space).
   const seen = new Set();
   const unique = destinations.filter((item) => !seen.has(`${item.source}:${item.kind}:${item.id}`) && seen.add(`${item.source}:${item.kind}:${item.id}`)).sort(byPriority);
@@ -143,7 +146,8 @@ async function createLinear(destination, { title, body, assignToMe, dueDate, par
  */
 export async function assigneesFor(project, destinations, credentials, { fetch = globalThis.fetch } = {}) {
   const names = {};
-  for (const source of new Set(destinations.map((item) => item.source))) {
+  // pm's own tasks need no account: they are assigned to the person signed in (the route knows them).
+  for (const source of new Set(destinations.map((item) => item.source).filter((name) => name !== 'pm'))) {
     const credential = credentialsFor(project, source, credentials).find((item) => item.token);
     if (!credential) continue;
     try {
@@ -183,8 +187,10 @@ const creators = { github: createGithub, clickup: createClickup, linear: createL
 /** The scope a sync files a task made in this destination under (a GitHub repository, or a project's list for the others), so it is not retired as stale. */
 export const scopeFor = (project, destination) => (destination.source === 'github' ? `github:${destination.id}` : `${destination.source}:project:${project.id}`);
 
+
 /** Makes the task at its source with the first account that can, and returns it as pm stores tasks. */
-export async function createTask(project, destination, input, credentials, { fetch = globalThis.fetch } = {}) {
+export async function createTask(project, destination, input, credentials, { fetch = globalThis.fetch, store = null, actor = null } = {}) {
+  if (destination.source === 'pm') return createNativeTask(store, project, input, { actor });
   const create = creators[destination.source];
   return readWithCredentials(credentialsFor(project, destination.source, credentials),
     (token, credential) => create(destination, input, { token, credential, fetch }), { what: destination.label });
@@ -194,7 +200,8 @@ export async function createTask(project, destination, input, credentials, { fet
  * Makes a task under another one, at the same source: a GitHub sub-issue (in the parent's repository), a ClickUp subtask (in
  * the parent's list) or a Linear sub-issue (in the parent's team and project). Jira is not made here at all. Returns it as pm stores tasks.
  */
-export async function createSubtask(project, parent, input, credentials, { fetch = globalThis.fetch } = {}) {
+export async function createSubtask(project, parent, input, credentials, { fetch = globalThis.fetch, store = null, actor = null } = {}) {
+  if (parent.source === 'pm') return createNativeTask(store, project, { ...input, parent }, { actor });
   const create = creators[parent.source];
   const destination = { source: parent.source, kind: 'subtask', id: parent.external_id, name: parent.external_id, label: `${parent.source} · ${parent.external_id}` };
   return readWithCredentials(credentialsFor(project, parent.source, credentials),

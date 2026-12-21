@@ -13,7 +13,8 @@ import { loadPlanning } from '../planning/settings.js';
 import { dueFilters, isDay, priorityFilters, taskSorts } from '../task-filters.js';
 import { taskForLink } from '../task-links.js';
 import { wrapUpOnClose } from '../wrap-up.js';
-import { refreshOf, sourceNames } from '../sync.js';
+import { refreshOf, taskSources } from '../sync.js';
+import { actorNameOf } from '../native.js';
 import { presentRun, statistics } from '../agent-runs.js';
 import { fail, snoozeMoment, text } from './inputs.js';
 import { staleDaysSetting } from './settings.js';
@@ -79,7 +80,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     const found = await store.listTasks({
       clientId: client?.id,
       projectId: req.query.project === 'none' ? 'none' : project?.id,
-      source: sourceNames.includes(req.query.source) ? req.query.source : undefined,
+      source: taskSources.includes(req.query.source) ? req.query.source : undefined,
       state: req.query.state || 'open',
       focus: req.query.focus === 'true',
       scheduled: req.query.scheduled === 'true',
@@ -271,7 +272,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     res.json({ id: task.id, deleted: true, dropped: false, message: result.message });
   });
   // Changes one task as the body says (PATCH /tasks/:id, and each task of POST /tasks/batch): what it did, or the error it failed with.
-  const changeTask = async (task, body) => {
+  const changeTask = async (task, body, { actor = null } = {}) => {
     if (body.focus !== undefined) await store.updateTask(task.id, { focus: Boolean(body.focus) });
     // Said you have seen that someone assigned it to you: it is no longer listed as new.
     if (body.assignment_seen === true) await store.acknowledgeAssignment(task.id);
@@ -320,7 +321,9 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
         });
       } else {
         // Anything else (start, done, reopen, drop) ends the mark.
-        await store.updateTask(task.id, { status: keptStatus(body.status, result.status), state: stateForStatus[body.status], ...clearedHold });
+        // Starting a task that lives in pm assigns it to whoever starts it, as starting one at a source does.
+        const assigned = task.source === 'pm' && body.status === 'in_progress' && actor && !(task.assignees || []).includes(actor) ? { assignees: [...(task.assignees || []), actor] } : {};
+        await store.updateTask(task.id, { status: keptStatus(body.status, result.status), state: stateForStatus[body.status], ...clearedHold, ...assigned });
         // Closing a task by hand counts as wrapping it up (Merged, to wrap up).
         if (body.status === 'done') await wrapUpOnClose(store, task);
       }
@@ -411,17 +414,21 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
       const target = await findProject(projectRef ?? fail(400, 'Choose the project to move the task to'));
       if (target.id === task.project_id) fail(409, `${task.external_id} is already in ${target.name}`);
       if (task.kind === 'pr') fail(409, 'Pull requests stay where they are');
-      const move = moveWriters[task.source] || fail(409, `pm can only move Linear tasks to another project. ${providerLabels[task.source] || task.source} tasks stay where they were made`);
-      const place = linearTargetOf(target) || fail(409, `${target.name} does not follow a Linear project or team yet. Connect one in the project's settings`);
+      const move = moveWriters[task.source] || fail(409, `pm can only move Linear tasks and tasks made in pm to another project. ${providerLabels[task.source] || task.source} tasks stay where they were made`);
+      const place = task.source === 'pm' ? target : linearTargetOf(target) || fail(409, `${target.name} does not follow a Linear project or team yet. Connect one in the project's settings`);
       const result = await atSource((token, credential) => move(task, place, { token, credential, fetch }));
       await store.moveTask(task.id, { client_id: target.client_id, project_id: target.id, scope: `${task.source}:project:${target.id}`, ...result });
       message = `Moved ${result.external_id} to ${target.name}`;
       sync(refreshOf(task, target.id)).catch(() => {});
     }
+    // What changed a task made in pm is when it was last touched, as a source's own update time says it for the others.
+    if (task.source === 'pm' && ['status', 'due_date', 'priority', 'title', 'body', 'parent_id', 'project', 'project_id', 'labels', 'assignees', 'blocked_by'].some((field) => body[field] !== undefined)) {
+      await store.updateTask(task.id, { source_updated_at: new Date().toISOString() });
+    }
     const updated = await store.getTask(task.id);
     return updated ? { ...updated, ...(message && { message }) } : { ...task, deleted: true };
   };
-  v1.patch('/tasks/:id', async (req, res) => res.json(await changeTask(await findTask(req.params.id), req.body || {})));
+  v1.patch('/tasks/:id', async (req, res) => res.json(await changeTask(await findTask(req.params.id), req.body || {}, { actor: await actorNameOf(store, req.authUserId) })));
   // Changes many tasks at once: { ids, action, ... }, the action naming what to do to each, with the same fields PATCH /tasks/:id takes.
   // Each task is changed as PATCH would change it, one after the other, and each answers for itself, so one the source refuses is shown
   // without stopping the rest. The answer is 200 when the request was sound, whatever became of each task.
@@ -431,11 +438,12 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     if (!Array.isArray(ids) || !ids.length || !ids.every((id) => Number.isInteger(id) && id > 0)) fail(400, 'ids is required: a list of task ids');
     if (ids.length > batchLimit) fail(400, `Change at most ${batchLimit} tasks at a time`);
     const patch = batchPatch(body);
+    const actor = await actorNameOf(store, req.authUserId);
     const results = [];
     for (const id of new Set(ids)) {
       try {
         const task = await findTask(id);
-        const updated = await changeTask(task, patch);
+        const updated = await changeTask(task, patch, { actor });
         results.push({ id, ok: true, task: updated, message: updated.message || null });
       } catch (error) {
         results.push({ id, ok: false, status: error.status || 500, error: error.status ? error.message : 'Could not change the task' });
@@ -450,7 +458,8 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     const project = await findProject(req.params.ref);
     const credentials = await credentialsNow();
     const found = await destinationsFor(project, credentials, { fetch });
-    res.json({ ...found, assignees: await assigneesFor(project, found.destinations, credentials, { fetch }) });
+    const me = await actorNameOf(store, req.authUserId);
+    res.json({ ...found, assignees: { ...await assigneesFor(project, found.destinations, credentials, { fetch }), ...(me && { pm: me }) } });
   });
   // Makes a task at its source: { project, title, body?, due_date?, priority? (urgent, high, medium or low: ClickUp and Linear), estimate_minutes? (pm's own), destination?: { source, kind, id }, assign_to_me? (default true) }, or, with `parent_id` (instead of project and destination), a subtask of that task.
   // Without a destination, the project's first is used (Linear, then ClickUp, then GitHub). due_date (YYYY-MM-DD) is for ClickUp and Linear. The new task is added to pm straight away.
@@ -463,6 +472,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     if (due.error) fail(400, due.error);
     const estimate = estimateInput(body.estimate_minutes);
     if (estimate.error) fail(400, estimate.error);
+    const actor = await actorNameOf(store, req.authUserId);
     // A priority (urgent, high, medium or low) is set at the source once the task is made, where the source has one: ClickUp and Linear.
     const priority = body.priority === undefined || body.priority === null ? null : priorityInput(body.priority) || fail(400, `priority must be one of ${priorityLevels.join(', ')}`);
     const setPriority = async (source, externalId) => {
@@ -484,7 +494,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
       if (!parentWriters[parent.source]) fail(409, `pm can't make subtasks in ${providerLabels[parent.source] || parent.source}`);
       if (due.day && parent.source === 'github') fail(400, 'GitHub issues have no due date. Leave it empty, or make the subtask in ClickUp or Linear');
       const home = parent.project_id ? await findProject(parent.project_id) : fail(409, 'The task is not in a project, so a subtask cannot be made under it');
-      const made = await createSubtask(home, parent, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, await credentialsNow(), { fetch })
+      const made = await createSubtask(home, parent, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, await credentialsNow(), { fetch, store, actor })
         .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
       const kept = await store.upsertTask({ ...made, client_id: parent.client_id, project_id: home.id, source: parent.source, scope: parent.scope, parent_external_id: parent.external_id, parent_title: parent.title, seen_at: sqlTime() }, { quiet: true });
       if (estimate.minutes) await store.updateTask(kept.id, { estimate_minutes: estimate.minutes });
@@ -503,7 +513,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     if (due.day && destination.source === 'github') fail(400, 'GitHub issues have no due date. Leave it empty, or make the task in ClickUp or Linear');
     // The New Task form's pull request and merge boxes: kept for this task only when they differ from what the project would do.
     for (const field of ['open_pr', 'auto_merge']) if (body[field] !== undefined && typeof body[field] !== 'boolean') fail(400, `${field} must be true or false`);
-    const created = await createTask(project, destination, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, credentials, { fetch })
+    const created = await createTask(project, destination, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, credentials, { fetch, store, actor })
       .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
     const saved = await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination), seen_at: sqlTime() }, { quiet: true });
     const clientOpensPr = project.client_auto_pr ?? (await findClient(project.client_slug)).auto_pr;
