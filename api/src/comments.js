@@ -121,7 +121,7 @@ export function linearComment(comment) {
   };
 }
 
-async function linearComments(task, { token, fetch }) {
+export async function linearComments(task, { token, fetch }) {
   const what = `Linear ${task.external_id}`;
   const found = await linearQuery(`query($id: String!) { issue(id: $id) { id comments(first: 100) { nodes { ${linearFields} } } } }`, { id: task.external_id }, { token, fetch, what });
   if (!found.issue) throw Object.assign(new Error(`${what}: not found`), { status: 404 });

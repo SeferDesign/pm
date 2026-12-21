@@ -33,11 +33,11 @@ export const taskCommentsMethods = {
     return result.affectedRows > 0;
   },
 
-  /** What a task says about its comments (how many, the newest one's time and author) from the comments it holds. Comments written in pm are the person's own. */
-  async refreshCommentActivity(taskId) {
+  /** What a task says about its comments (how many, the newest one's time and author) from the comments it holds. Comments written in pm are the person's own (`mine`); copied ones are not. */
+  async refreshCommentActivity(taskId, { mine = true } = {}) {
     const [count] = await this.query('SELECT COUNT(*) AS total FROM task_comments WHERE task_id = ?', [taskId]);
     const [last] = await this.query('SELECT author, created_at FROM task_comments WHERE task_id = ? ORDER BY created_at DESC, id DESC LIMIT 1', [taskId]);
     await this.pool.query('UPDATE tasks SET comment_count = ?, last_comment_at = ?, last_comment_by = ?, last_comment_mine = ? WHERE id = ?',
-      [Number(count.total), last?.created_at ?? null, last?.author ?? null, last ? 1 : null, taskId]);
+      [Number(count.total), last?.created_at ?? null, last?.author ?? null, last ? (mine ? 1 : 0) : null, taskId]);
   }
 };

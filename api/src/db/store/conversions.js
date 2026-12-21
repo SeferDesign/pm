@@ -8,7 +8,7 @@ export function presentConversion(row) {
   if (!row) return null;
   return {
     id: Number(row.id), project_id: Number(row.project_id), status: row.status, previous: parsed(row.previous, {}), summary: parsed(row.summary, {}),
-    items: parsed(row.items, []), relinks: parsed(row.relinks, []), moved: parsed(row.moved, {}),
+    items: parsed(row.items, []), relinks: parsed(row.relinks, []), follow_up: parsed(row.follow_up, {}),
     created_at: row.created_at ? new Date(row.created_at).toISOString() : null, undone_at: row.undone_at ? new Date(row.undone_at).toISOString() : null
   };
 }
@@ -114,8 +114,8 @@ export const conversionsMethods = {
     return presentConversion(row);
   },
 
-  /** What was done in Linear after a conversion, by task id (see convert-linear-state.js); replaces what was kept. */
-  async saveConversionMoves(id, moved) {
-    await this.pool.query('UPDATE task_conversions SET moved = ? WHERE id = ?', [JSON.stringify(moved), id]);
+  /** What was done for each task after a conversion, by task id (comments and pictures copied, the Linear state): replaces what was kept. */
+  async saveConversionFollowUp(id, followUp) {
+    await this.pool.query('UPDATE task_conversions SET follow_up = ? WHERE id = ?', [JSON.stringify(followUp), id]);
   }
 };

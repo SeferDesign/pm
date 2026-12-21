@@ -319,10 +319,10 @@ export class MemoryStore {
     this.taskComments = (this.taskComments ?? []).filter((comment) => !(comment.task_id === Number(taskId) && comment.id === Number(id)));
     return this.taskComments.length < before;
   }
-  async refreshCommentActivity(taskId) {
+  async refreshCommentActivity(taskId, { mine = true } = {}) {
     const comments = await this.listTaskComments(taskId);
     const last = comments.at(-1);
-    Object.assign(this.tasks.find((task) => task.id === Number(taskId)), { comment_count: comments.length, last_comment_at: last?.created_at ?? null, last_comment_by: last?.author ?? null, last_comment_mine: last ? true : null });
+    Object.assign(this.tasks.find((task) => task.id === Number(taskId)), { comment_count: comments.length, last_comment_at: last?.created_at ?? null, last_comment_by: last?.author ?? null, last_comment_mine: last ? mine : null });
   }
   async nextTaskNumber(taskKey, { atLeast = 0 } = {}) {
     this.taskCounters ??= new Map();
@@ -359,7 +359,7 @@ export class MemoryStore {
     for (const [key, number] of Object.entries(counters)) await this.raiseTaskCounter(key, number);
     Object.assign(this.projects.find((project) => project.id === projectId), { linear_targets: [], task_key: taskKey });
     this.conversions ??= [];
-    const conversion = { id: this.conversions.length + 1, project_id: projectId, status: 'converted', previous: previous ?? {}, summary, items, relinks, moved: {}, created_at: this.clock(), undone_at: null };
+    const conversion = { id: this.conversions.length + 1, project_id: projectId, status: 'converted', previous: previous ?? {}, summary, items, relinks, follow_up: {}, created_at: this.clock(), undone_at: null };
     this.conversions.push(conversion);
     return structuredClone(conversion);
   }
@@ -380,8 +380,8 @@ export class MemoryStore {
     const found = (this.conversions ?? []).filter((item) => item.project_id === projectId).at(-1);
     return found ? structuredClone(found) : null;
   }
-  async saveConversionMoves(id, moved) {
-    this.conversions.find((item) => item.id === id).moved = moved;
+  async saveConversionFollowUp(id, followUp) {
+    this.conversions.find((item) => item.id === id).follow_up = followUp;
   }
   async deleteTask(id) {
     const before = this.tasks.length;

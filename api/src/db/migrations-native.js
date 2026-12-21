@@ -23,8 +23,8 @@ export const nativeMigrations = [
   // A task moved to pm from Linear keeps its id and number; the address it had there stays for the link back, and an old link to it finds it.
   [110, 'ALTER TABLE tasks ADD COLUMN legacy_url VARCHAR(1024) NULL'],
   // What a conversion of a project's Linear tasks changed, so it can be undone: the project's old settings, each task's old source, scope,
-  // keys and address, and the other tasks (subtasks, pull requests) whose link to a converted task was rewritten. `moved` is what was done
-  // in Linear afterwards, task by task, with the state each issue was in.
+  // keys and address, and the other tasks (subtasks, pull requests) whose link to a converted task was rewritten. `follow_up` is what was done
+  // afterwards, task by task: comments and pictures copied, and the state each Linear issue was moved from and to.
   [111, `CREATE TABLE IF NOT EXISTS task_conversions (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     project_id BIGINT UNSIGNED NOT NULL,
@@ -33,7 +33,7 @@ export const nativeMigrations = [
     summary JSON NULL,
     items LONGTEXT NOT NULL,
     relinks LONGTEXT NOT NULL,
-    moved LONGTEXT NULL,
+    follow_up LONGTEXT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     undone_at DATETIME NULL,
     INDEX task_conversions_project_idx (project_id, id)

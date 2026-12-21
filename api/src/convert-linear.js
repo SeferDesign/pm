@@ -4,6 +4,8 @@
 // so the numbers pm hands out next are new); changing Linear is convert-linear-state.js's, after the conversion is saved.
 import { credentialsFor, readWithCredentials } from './accounts.js';
 import { externalKey } from './db/store.js';
+import { removeCopiedComments } from './convert-linear-content.js';
+import { restoreIssueStates } from './convert-linear-state.js';
 import { deriveTaskKey, nativeSource, normalizeTaskKey, numberOfIdentifier } from './native.js';
 import { linearQuery } from './sources/linear.js';
 import { waitForSync } from './sync.js';
@@ -113,9 +115,14 @@ export async function convertProject(store, project, { credentials, fetch }) {
   });
 }
 
-/** Puts a conversion back as it was. Only the newest conversion of a project can be undone, and only once. */
-export async function undoProjectConversion(store, project) {
+/**
+ * Puts a conversion back as it was. Only the newest conversion of a project can be undone, and only once. Issues moved to "Moved to pm" go back
+ * to the state they were in; one Linear will not take back does not stop the undo, and is listed in `restore_failed`.
+ */
+export async function undoProjectConversion(store, project, { credentials, fetch }) {
   const latest = await store.latestConversion(project.id);
   if (!latest || latest.status !== 'converted') fail(409, `${project.name} has no conversion to undo`);
-  return store.undoConversion(latest.id);
+  const restoreFailed = await restoreIssueStates(store, project, latest, { credentials, fetch });
+  await removeCopiedComments(store, latest);
+  return { ...(await store.undoConversion(latest.id)), restore_failed: restoreFailed };
 }
