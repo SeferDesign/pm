@@ -2,13 +2,13 @@
 export const nativeMigrations = [
   // A project's `task_key` is the front of its tasks' identifiers (SDC-12); the numbers come from `task_counters`, one row per key, so projects that
   // share a key never hand out the same identifier.
-  [107, 'ALTER TABLE projects ADD COLUMN task_key VARCHAR(10) NULL AFTER slug'],
-  [108, `CREATE TABLE IF NOT EXISTS task_counters (
+  [109, 'ALTER TABLE projects ADD COLUMN task_key VARCHAR(10) NULL AFTER slug'],
+  [110, `CREATE TABLE IF NOT EXISTS task_counters (
     task_key VARCHAR(10) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
     last_number INT UNSIGNED NOT NULL DEFAULT 0
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
   // The comments on a task made in pm (every other source keeps its own at the source and pm reads them live).
-  [109, `CREATE TABLE IF NOT EXISTS task_comments (
+  [111, `CREATE TABLE IF NOT EXISTS task_comments (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     task_id BIGINT UNSIGNED NOT NULL,
     user_id INT NULL,
@@ -21,11 +21,11 @@ export const nativeMigrations = [
     CONSTRAINT task_comments_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
   // A task moved to pm from Linear keeps its id and number; the address it had there stays for the link back, and an old link to it finds it.
-  [110, 'ALTER TABLE tasks ADD COLUMN legacy_url VARCHAR(1024) NULL'],
+  [112, 'ALTER TABLE tasks ADD COLUMN legacy_url VARCHAR(1024) NULL'],
   // What a conversion of a project's Linear tasks changed, so it can be undone: the project's old settings, each task's old source, scope,
   // keys and address, and the other tasks (subtasks, pull requests) whose link to a converted task was rewritten. `follow_up` is what was done
   // afterwards, task by task: comments and pictures copied, and the state each Linear issue was moved from and to.
-  [111, `CREATE TABLE IF NOT EXISTS task_conversions (
+  [113, `CREATE TABLE IF NOT EXISTS task_conversions (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     project_id BIGINT UNSIGNED NOT NULL,
     status VARCHAR(16) NOT NULL DEFAULT 'converted',
