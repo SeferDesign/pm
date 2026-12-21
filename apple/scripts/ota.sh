@@ -80,7 +80,7 @@ case "$action" in
 esac
 
 # Everything the page shows about pm comes from here (the version and build come from the build below).
-publish_args=(--title PM --icon "$APPLE_DIR/PM/Icon.icon/Assets/pm.svg" --minutes "$MINUTES")
+publish_args=(--title PM --icon "$APPLE_DIR/PM/Assets.xcassets/AppIconDark.imageset/pm-dark.svg" --minutes "$MINUTES")
 [[ "${OTA_NOTIFY:-1}" == "0" ]] || publish_args+=(--on-ready "bash '$SCRIPT_DIR/ota.sh' notify")
 
 if [[ "${OTA_BUILD:-1}" != "0" ]]; then
