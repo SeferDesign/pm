@@ -61,13 +61,15 @@ async function copyTask(store, project, item, before, context) {
 
 /**
  * Copies the content of up to `limit` tasks of a conversion that have not had it (or whose last try did not all come over, when `retry`).
- * Answers `{ done, remaining, failed: [{ id, external_id, problems }] }`; the record keeps each task's result.
+ * `after` (the `last` of the call before) skips what that pass already did, so a retry takes each failed task once. Answers
+ * `{ done, remaining, last, failed: [{ id, external_id, problems }] }`; the record keeps each task's result.
  */
-export async function copyConversionContent(store, project, conversion, { credentials, fetch, images, apiUrl, limit = 10, retry = false }) {
+export async function copyConversionContent(store, project, conversion, { credentials, fetch, images, apiUrl, limit = 10, retry = false, after = 0 }) {
   if (conversion.status !== 'converted') return { done: 0, remaining: 0, failed: [] };
   const followUp = conversion.follow_up ?? {};
   const wanted = (item) => !followUp[item.task_id]?.content || (retry && followUp[item.task_id].content !== 'done');
-  const batch = conversion.items.filter(wanted).slice(0, limit);
+  const due = [...conversion.items].sort((a, b) => a.task_id - b.task_id).filter((item) => item.task_id > after && wanted(item));
+  const batch = due.slice(0, limit);
   for (const item of batch) {
     const result = await copyTask(store, project, item, followUp[item.task_id], { credentials, fetch, images, apiUrl });
     followUp[item.task_id] = { ...followUp[item.task_id], ...result };
@@ -75,8 +77,7 @@ export async function copyConversionContent(store, project, conversion, { creden
   }
   const failed = conversion.items.filter((item) => followUp[item.task_id]?.content && followUp[item.task_id].content !== 'done')
     .map((item) => ({ id: item.task_id, external_id: item.external_id, problems: followUp[item.task_id].problems }));
-  const remaining = conversion.items.filter((item) => !followUp[item.task_id]?.content).length;
-  return { done: batch.length, remaining, failed };
+  return { done: batch.length, remaining: due.length - batch.length, last: batch.at(-1)?.task_id ?? after, failed };
 }
 
 /** What undoing a conversion takes back of the content: the comments it copied (the pictures stay stored, harmlessly). */

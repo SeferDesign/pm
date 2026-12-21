@@ -40,7 +40,7 @@ export function conversionRoutes({ credentialsNow, fetch, findProject, images, p
     const project = await findProject(req.params.ref);
     res.json(conversionView(await undoProjectConversion(store, project, { credentials: await credentialsNow(), fetch })));
   });
-  // Copies each converted task's comments and pictures from Linear, a few tasks at a time: send it again until `remaining` is 0. `retry: true`
+  // Copies each converted task's comments and pictures from Linear, a few tasks at a time: send it again with `after` set to the answer's `last` until `remaining` is 0. `retry: true`
   // takes up the tasks whose last try left something behind (`failed` lists them and why).
   v1.post('/projects/:ref/convert-linear/content', async (req, res) => {
     const project = await findProject(req.params.ref);
@@ -48,7 +48,7 @@ export function conversionRoutes({ credentialsNow, fetch, findProject, images, p
     if (!conversion || conversion.status !== 'converted') fail(409, `${project.name} has no conversion to copy for`);
     const limit = Math.min(Math.max(Math.trunc(Number(req.body?.limit)) || 10, 1), 50);
     const apiUrl = (publicApiUrl || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
-    const progress = await copyConversionContent(store, project, conversion, { credentials: await credentialsNow(), fetch, images, apiUrl, limit, retry: req.body?.retry === true });
+    const progress = await copyConversionContent(store, project, conversion, { credentials: await credentialsNow(), fetch, images, apiUrl, limit, retry: req.body?.retry === true, after: Number(req.body?.after) || 0 });
     res.json({ ...progress, conversion: conversionView(await store.getConversion(conversion.id)) });
   });
   // Moves the converted issues to a "Moved to pm" state in Linear (the only step that changes Linear), a few at a time like the copying: send it
@@ -59,7 +59,7 @@ export function conversionRoutes({ credentialsNow, fetch, findProject, images, p
     const conversion = await store.latestConversion(project.id);
     if (!conversion || conversion.status !== 'converted') fail(409, `${project.name} has no conversion to tell Linear about`);
     const limit = Math.min(Math.max(Math.trunc(Number(req.body?.limit)) || 10, 1), 50);
-    const progress = await moveIssuesToPmState(store, project, conversion, { credentials: await credentialsNow(), fetch, limit, retry: req.body?.retry === true, comment: req.body?.comment === true, closed: req.body?.closed === true });
+    const progress = await moveIssuesToPmState(store, project, conversion, { credentials: await credentialsNow(), fetch, limit, retry: req.body?.retry === true, comment: req.body?.comment === true, closed: req.body?.closed === true, after: Number(req.body?.after) || 0 });
     res.json({ ...progress, conversion: conversionView(await store.getConversion(conversion.id)) });
   });
   // The newest conversion of the project (undone or not), or `null`.

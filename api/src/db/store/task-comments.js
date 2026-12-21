@@ -19,7 +19,7 @@ export const taskCommentsMethods = {
 
   async addTaskComment(taskId, { body, author = null, user_id = null, at = new Date() }) {
     const [result] = await this.pool.query('INSERT INTO task_comments (task_id, user_id, author, body, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [taskId, user_id, author ? String(author).slice(0, 255) : null, body, sqlTime(at), sqlTime(at)]);
+      [taskId, user_id, author ? String(author).slice(0, 255) : null, body, sqlTime(new Date(at)), sqlTime(new Date(at))]);
     return this.getTaskComment(taskId, result.insertId);
   },
 

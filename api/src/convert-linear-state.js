@@ -65,14 +65,15 @@ async function moveOne(item, { project, credentials, fetch, states, comment, clo
 
 /**
  * Moves up to `limit` converted issues to "Moved to pm" (those not tried yet, plus the failed ones when `retry`). `comment` adds a one-line
- * comment to each, `closed` moves issues that were already closed too. Answers `{ done, remaining, failed: [{ id, external_id, error }] }`.
+ * comment to each, `closed` moves issues that were already closed too. `after` (the `last` of the call before) skips what that pass already did. Answers `{ done, remaining, last, failed: [{ id, external_id, error }] }`.
  */
-export async function moveIssuesToPmState(store, project, conversion, { credentials, fetch, limit = 10, retry = false, comment = false, closed = false }) {
+export async function moveIssuesToPmState(store, project, conversion, { credentials, fetch, limit = 10, retry = false, comment = false, closed = false, after = 0 }) {
   if (conversion.status !== 'converted') return { done: 0, remaining: 0, failed: [] };
   const followUp = conversion.follow_up ?? {};
   const tried = (item) => followUp[item.task_id]?.linear?.state;
   const wanted = (item) => !tried(item) || (retry && tried(item) === 'failed');
-  const batch = conversion.items.filter(wanted).slice(0, limit);
+  const due = [...conversion.items].sort((a, b) => a.task_id - b.task_id).filter((item) => item.task_id > after && wanted(item));
+  const batch = due.slice(0, limit);
   const states = new Map();
   for (const item of batch) {
     const result = await moveOne(item, { project, credentials, fetch, states, comment, closed });
@@ -80,7 +81,7 @@ export async function moveIssuesToPmState(store, project, conversion, { credenti
     await store.saveConversionFollowUp(conversion.id, followUp);
   }
   const failed = conversion.items.filter((item) => tried(item) === 'failed').map((item) => ({ id: item.task_id, external_id: item.external_id, error: followUp[item.task_id].linear.error }));
-  return { done: batch.length, remaining: conversion.items.filter((item) => !tried(item)).length, failed };
+  return { done: batch.length, remaining: due.length - batch.length, last: batch.at(-1)?.task_id ?? after, failed };
 }
 
 /** Puts the issues that were moved back in the state they were in. Answers the ones it could not (the conversion is undone either way). */

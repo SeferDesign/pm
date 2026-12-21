@@ -442,6 +442,7 @@ function TaskProperties({ task, links, change, className = '' }) {
             {task.external_id ? (href ? <a href={href} {...linkTarget(href)} className="font-mono text-sm hover:underline">{task.external_id}</a> : <span className="font-mono text-sm">{task.external_id}</span>) : <span className="text-muted-foreground">{sourceLabels[task.source] || task.source}</span>}
           </span>
         </Property>
+        {task.legacy_url ? <Property label="Moved from"><span className="inline-flex min-w-0 items-center gap-1.5"><BrandIcon source="linear" className="size-3.5 shrink-0" /><a href={task.legacy_url} {...linkTarget(task.legacy_url)} className="text-sm hover:underline">Linear</a></span></Property> : null}
         <div className="col-span-full grid min-w-0 gap-0.5 lg:grid-cols-[5rem_minmax(0,1fr)] lg:gap-2" data-testid="task-repos">
           <dt className="text-sm text-muted-foreground">Folders</dt>
           <dd className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-sm">

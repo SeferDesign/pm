@@ -109,3 +109,13 @@ test('a project\'s Linear tasks become pm tasks in one step, keep their rows and
   assert.equal(await store.undoConversion(conversion.id), null);
   assert.equal((await store.latestConversion(project.id)).status, 'undone');
 });
+
+test('a comment copied with an ISO time keeps that time, in order', { skip }, async (t) => {
+  const store = await database(t);
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site', task_key: 'ENG' });
+  const made = await store.upsertTask({ ...await createNativeTask(store, project, { title: 'Copied' }), client_id: client.id, project_id: project.id, source: 'pm', scope: `pm:project:${project.id}`, seen_at: '2026-12-20 10:00:00' }, { quiet: true });
+  await store.addTaskComment(made.id, { body: 'Second', author: 'dana', at: '2026-12-02T10:00:00.000Z' });
+  await store.addTaskComment(made.id, { body: 'First', author: 'dana', at: '2026-12-01T10:00:00.000Z' });
+  assert.deepEqual((await store.listTaskComments(made.id)).map((comment) => [comment.body, comment.created_at]), [['First', '2026-12-01T10:00:00Z'], ['Second', '2026-12-02T10:00:00Z']]);
+});
