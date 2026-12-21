@@ -43,6 +43,8 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 | `pm delete <id> [--yes]` | Delete a task at its source: Linear, ClickUp and Jira remove it (and from pm, for good); GitHub cannot delete issues, so it closes it as not planned. It asks first on a terminal; with no terminal it needs `--yes`. Pull requests are refused. |
 | `pm status` | The API, whether the agent is running, task counts, and this `pm`'s version, which says when a newer release is out (see [operations.md](operations.md#releases)). |
 
+A task made in pm itself (its identifier is the project's task key and a number, like `SDC-12`) shows, lists and changes with the same commands. Moving a project's Linear tasks into pm, and everything else about them (labels, assignees, blockers, comments), is left to the web and Apple apps on purpose.
+
 ## Clients and projects
 
 A project can be named by id, slug, or `client/slug`.

@@ -117,6 +117,7 @@ struct ProjectFormView: View {
             } header: { Text("Task sources") } footer: {
                 Text(shown.isEmpty ? "Where this project reads its tasks from." : "Where this project reads its tasks from, below. The setting applies to all of them.")
             }
+            if let editing { MoveToPmSection(project: editing) }
             if shown.contains("github") {
                 Section {
                     GithubReposField(repos: $draft.githubRepos, projectName: draft.name)

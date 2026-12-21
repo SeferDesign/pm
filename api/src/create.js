@@ -11,7 +11,8 @@ import { createNativeTask } from './native.js';
 const lifetimeMs = 5 * 60 * 1000;
 const cache = new Map();
 
-// Where a new task goes when you don't choose: Linear first, then ClickUp, then GitHub. Destinations are listed in this order too.
+// Where a new task goes when you don't choose: Linear first, then ClickUp, then GitHub, and pm last: a project that follows a source keeps making its
+// tasks there, and one that follows none (or was moved to pm, SDC-288) makes them in pm. Destinations are listed in this order too.
 const sourceOrder = ['linear', 'clickup', 'github', 'pm'];
 const byPriority = (left, right) => sourceOrder.indexOf(left.source) - sourceOrder.indexOf(right.source);
 

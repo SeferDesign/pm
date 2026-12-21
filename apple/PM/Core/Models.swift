@@ -20,6 +20,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var status: String?
     var state: String
     var url: String?
+    /// The address a task moved to pm from Linear had there (nil for any other).
+    var legacyUrl: String?
     var section: String?
     var priority: String?
     var estimateMinutes: Int?

@@ -1,6 +1,6 @@
 # pm
 
-An internal hub for client work. It pulls every in-progress project and task into one place, from five sources:
+An internal hub for client work. It pulls every in-progress project and task into one place, from five sources (and keeps tasks of its own: see **pm** below):
 
 - **Notes**: written in pm (web, Mac, iPhone, iPad, `pm note`) and tied to a client, project or task. pm keeps a copy of each as a Markdown file in `~/.pm/notes` on your Mac, which you can edit in any editor; it never makes tasks from them on its own. In the editor, `/` inserts a block (headings, checklist, quote, code, table, today's date), `@` links a client, project, task or note, a click ticks a checklist box, **Make a task** turns an unticked box into a task and links the line to it, and ⌘↩ saves and closes. A note with checkboxes shows "3 of 5 done" (also in the list), and when your Mac and pm change a note at once, the copy shows what differs and you keep either version.
 - **GitHub**: open issues and pull requests of the repositories you attach to projects.
@@ -8,6 +8,7 @@ An internal hub for client work. It pulls every in-progress project and task int
 - **Linear**: open issues of the teams and projects you attach to projects.
 - **Jira**: open issues of the Jira projects you attach to projects.
 - **Bitbucket**: open pull requests and issues of the Bitbucket repositories you attach to projects (read only).
+- **pm**: tasks made in pm itself, with no other system behind them (SDC-288): an identifier like `SDC-12` from the project's **Task key**, comments, labels, assignees and blockers of their own, and everything else a task does. A project that follows no source makes its tasks here; a project that follows Linear can **move to pm** (Settings of the project): its tasks keep their identifiers, threads, plans and notes, their comments and pictures are copied, each Linear issue is moved to a "Moved to pm" state, and it can be undone. See [docs/decoupling-linear.md](docs/decoupling-linear.md).
 
 Connect as many GitHub, ClickUp, Linear, Jira and Bitbucket accounts as you work in (the **Accounts** page). Each project
 reads with the account you pin it to, or with whichever connected account can see it. See [docs/accounts.md](docs/accounts.md).

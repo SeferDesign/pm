@@ -233,7 +233,7 @@ export const tools = [
   },
   {
     name: 'create_task', access: 'write', annotations: external, title: 'Create a task',
-    description: 'Make an issue or task at the project\'s source (Linear first, then ClickUp, then GitHub; pm cannot make Jira issues or Bitbucket ones), assigned to the person unless assign_to_me is false. It appears in pm straight away. GitHub issues have no due date. With parent_id (instead of project) it is made as a subtask of that task: a GitHub sub-issue, a ClickUp subtask or a Linear sub-issue, in the parent\'s repository, list or team and project (not for Jira).',
+    description: 'Make an issue or task at the project\'s source (Linear first, then ClickUp, then GitHub; pm cannot make Jira issues or Bitbucket ones), or in pm itself when the project follows none of them (a task of pm has an identifier like SDC-12, from the project\'s task key), assigned to the person unless assign_to_me is false. It appears in pm straight away. GitHub issues have no due date. With parent_id (instead of project) it is made as a subtask of that task: a GitHub sub-issue, a ClickUp subtask or a Linear sub-issue, in the parent\'s repository, list or team and project (not for Jira).',
     input: {
       project: ref('project').optional().describe('The project to make it in. Not needed with parent_id'), parent_id: id('task').optional().describe('Make it a subtask of this task (pm\'s id): it goes where the parent is'),
       title: z.string().min(1).max(500), body: z.string().optional().describe('The description, as Markdown'),

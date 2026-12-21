@@ -5,6 +5,8 @@ client's GitHub account, and two ClickUp workspaces' logins. GitHub can also be 
 Bitbucket with an API token, for organisations and workspaces you are a member of but do not control (see [GitHub personal access
 tokens](#github-personal-access-tokens) and [Bitbucket](#bitbucket)).
 
+Tasks made in pm itself (the `pm` source) need no account: they live in pm's own database.
+
 ## Which account reads a project
 
 - A project **pinned** to an account (project settings) is
