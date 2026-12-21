@@ -2,7 +2,8 @@
 // it on the web (`claude -p`, with web search and nothing that writes), and when it is done the answer is posted as a comment on the task
 // at its source, mentioning you, and the task moves to In Review (pm's own mark where the source has no such status). Nothing runs in a repository.
 import { identify } from './accounts.js';
-import { commentLimit, commentWriters } from './comments.js';
+import { commentLimit, commentWriters, mentionLine } from './comments.js';
+import { actorNameOf } from './native.js';
 import { moveToReview } from './review-on-merge.js';
 import { fenced, taskMarkdown, untrustedNotice } from './launch.js';
 
@@ -20,7 +21,10 @@ export function researchPrompt(task) {
 
 /** The end of every comment the AI posts: it says how to reply, and is how pm knows a comment is the AI's (not yours, though it is posted as you). */
 export const aiSignature = 'to ask the AI more';
-const signature = `_Start a reply with \`/ai\` ${aiSignature}._`;
+// A task in pm names the AI with `@ai` (nobody else's address is at stake there); at GitHub, ClickUp and Linear an `@ai` would mention a person
+// of that name, so the hint there says `/ai`. Both start a reply wherever they are written (research-replies.js).
+export const replyAlias = (source) => (source === 'pm' ? '@ai' : '/ai');
+const signature = (source) => `_Start a reply with \`${replyAlias(source)}\` ${aiSignature}._`;
 
 /** Whether a comment is one the AI posted. */
 export const isAiComment = (body) => String(body || '').includes(aiSignature);
@@ -55,10 +59,10 @@ export function researchReplyPrompt(task, { comments, question }) {
 }
 
 /** The comment: a line saying what it is (after the mention the source adds), then the AI's answer, then how to reply. */
-export function researchComment(report, { reply = false, design = false } = {}) {
+export function researchComment(report, { reply = false, design = false, source = null } = {}) {
   const first = design ? 'The AI finished the design work on this task. Here is what it made:' : 'The AI finished researching this task. Here is what it found:';
   const head = `${reply ? 'The AI replied:' : first}\n\n---\n\n`;
-  const tail = `\n\n---\n\n${signature}`;
+  const tail = `\n\n---\n\n${signature(source)}`;
   return `${head}${String(report).trim().slice(0, commentLimit - head.length - tail.length)}${tail}`;
 }
 
@@ -67,7 +71,7 @@ export function researchComment(report, { reply = false, design = false } = {}) 
  * the task moves to In Review. Returns what to store for the launch: `{ ok, message, url, output }`. The answer is kept either way,
  * so a comment that could not be posted still leaves it readable with the launch.
  */
-export async function finishResearch({ report, task, writeAtSource, store, fetch, reply = false, design = false }) {
+export async function finishResearch({ report, task, writeAtSource, store, fetch, reply = false, design = false, askedBy = null }) {
   const what = design ? 'the design work' : 'the research';
   const answer = typeof report === 'string' ? report.trim() : '';
   const output = answer ? { status: 'completed', reply: answer } : null;
@@ -77,7 +81,9 @@ export async function finishResearch({ report, task, writeAtSource, store, fetch
   if (!add) return { ok: false, message: `${design ? 'Designed' : 'Researched'}, but pm cannot comment on ${task.source} tasks. The answer is kept with this launch`, output };
   let comment;
   try {
-    comment = await writeAtSource(task, async (token, credential) => add(task, researchComment(answer, { reply, design }), { token, fetch, store, mention: await identify(task.source, credential, fetch).catch(() => null) }));
+    // A task in pm has no account to mention: the person who asked is named, which notifies them, as a mention at the other sources does.
+    const asker = task.source === 'pm' && askedBy ? await actorNameOf(store, askedBy) : null;
+    comment = await writeAtSource(task, async (token, credential) => add(task, `${asker ? mentionLine('pm', { login: asker }) : ''}${researchComment(answer, { reply, design, source: task.source })}`, { token, fetch, store, mention: credential ? await identify(task.source, credential, fetch).catch(() => null) : null }));
   } catch (error) {
     return { ok: false, message: `${design ? 'Designed' : 'Researched'}, but the comment was not posted: ${error.message}`, output };
   }

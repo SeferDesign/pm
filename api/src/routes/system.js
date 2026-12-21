@@ -335,12 +335,12 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     return startResearch(task, { prompt: text(body.prompt)?.slice(0, 60_000) || researchPrompt(await taskForLaunch(task)), app: text(body.app) });
   }
   // `replyTo`: the comment this answers, when you replied to the AI in the task's comments (research-replies.js).
-  async function startResearch(task, { prompt, app = null, replyTo = null }) {
+  async function startResearch(task, { prompt, app = null, replyTo = null, askedBy = null }) {
     // The app is the one asked for, else the project's research app, else the account's choice in Settings.
     const project = task.project_id ? await store.getProject(task.project_id) : null;
     const chosen = app || project?.research_app || (await store.getSetting('research_app')) || defaultResearchApp;
     if (!researchApps.includes(chosen)) fail(400, `app must be one of ${researchApps.join(', ')}`);
-    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'research', title: task.title, options: { prompt, app: chosen, ...(replyTo && { reply_to: replyTo }) } });
+    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'research', title: task.title, options: { prompt, app: chosen, ...(replyTo && { reply_to: replyTo }), ...(replyTo && askedBy && { reply_by: askedBy }) } });
     const started = task.state === 'open' ? await startAtSource(task) : null;
     return { launch, agent: await agentStatus(), ...(started && { message: started }) };
   }
@@ -519,7 +519,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     // The AI's answer to a research is posted on the task now, with the account that reads it, which `pm agent` has no access to.
     if (['research', 'design'].includes(launch.action) && result.ok) {
       const task = launch.task_id ? await store.getTask(launch.task_id) : null;
-      result = await finishResearch({ report: text(req.body?.output?.reply)?.slice(0, maxReply), task, writeAtSource, store, fetch, reply: Boolean(launch.options?.reply_to), design: launch.action === 'design' });
+      result = await finishResearch({ report: text(req.body?.output?.reply)?.slice(0, maxReply), task, writeAtSource, store, fetch, reply: Boolean(launch.options?.reply_to), askedBy: launch.options?.reply_by ?? null, design: launch.action === 'design' });
     }
     // A new thread on a branch that was taken goes on another: the launch keeps the name it really used, so the next round counts from it.
     const startedOn = result.ok && agentApps.includes(launch.action) ? text(req.body?.branch)?.slice(0, 255) : undefined;

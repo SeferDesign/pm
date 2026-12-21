@@ -1,8 +1,9 @@
 // A conversation with the AI in a task's comments. Its answer is posted as you (pm only holds your credentials), so a comment starting with
-// `/ai` (or `@ai`; also `agent`, `bot` and `pm`) is how you talk back: pm queues another research with the conversation so far and your message,
+// `@ai` (or `/ai`; also `agent`, `bot` and `pm`) is how you talk back: pm queues another research with the conversation so far and your message,
 // and the answer is posted as the next comment. Only comments by one of your own accounts count, so nobody else on a shared task can start
 // the AI. The AI's own comments end with a line saying how to reply (research.js), which is how they are told from yours, and they never
-// start with an alias, so an answer cannot start another.
+// start with an alias, so an answer cannot start another. On a task in pm `@ai` is what the AI's hint says, as nobody's address is at stake
+// there; at GitHub, ClickUp and Linear an `@ai` would mention a person of that name, so the hint says `/ai` (both work everywhere).
 //
 // It is heard two ways: a comment made from pm (the task page) and a webhook for a comment made at the source (GitHub, Linear, ClickUp).
 // Either way a comment starts one reply at most (the launch keeps the comment's id).
@@ -42,7 +43,7 @@ export function createResearchReplies({ store, taskForLaunch, writeAtSource, cre
    * Starts the AI on one comment: `commentId` is the comment at the task's source. `trusted` is for a comment pm just made as you (so who
    * wrote it is known); one from a webhook is checked. Answers the queued launch, or null when it is not for the AI (or already started).
    */
-  async function answer({ task, commentId, trusted = false, question = null }) {
+  async function answer({ task, commentId, trusted = false, question = null, askedBy = null }) {
     if (!task || task.state === 'done' || task.kind === 'pr') return null;
     const read = commentReaders[task.source];
     if (!read || !commentWriters[task.source] || !commentId) return null;
@@ -54,7 +55,7 @@ export function createResearchReplies({ store, taskForLaunch, writeAtSource, cre
     if (!asked) return null;
     if (!trusted && !(found && await isMine(task.source, found.author))) return null;
     const earlier = comments.filter((comment) => comment !== found && comment.id !== String(commentId));
-    return queue(task, { prompt: researchReplyPrompt(await taskForLaunch(task), { comments: earlier, question: asked }), replyTo: String(commentId) });
+    return queue(task, { prompt: researchReplyPrompt(await taskForLaunch(task), { comments: earlier, question: asked }), replyTo: String(commentId), askedBy });
   }
 
   /** The task a webhook's comment is on, and the comment: `null` for an event that is not a new comment. */
@@ -85,7 +86,7 @@ export function createResearchReplies({ store, taskForLaunch, writeAtSource, cre
     async afterComment(task, comment, textOfIt) {
       const question = askedOfAi(textOfIt);
       if (!question) return null;
-      return answer({ task, commentId: comment.id, trusted: true, question }).catch((error) => { log.error?.(`research reply on ${task.external_id} failed: ${error.message}`); return null; });
+      return answer({ task, commentId: comment.id, trusted: true, question, askedBy: comment.user_id ?? null }).catch((error) => { log.error?.(`research reply on ${task.external_id} failed: ${error.message}`); return null; });
     },
     /** A webhook from a source: starts a reply when it is a comment of yours that starts with an alias. */
     async onWebhook(source, body) {

@@ -58,7 +58,10 @@ const tasks = [
   // Made in pm: `assignees` (names), `parent` (an identifier), `blocked` (identifiers) and `thread` (comments, oldest first).
   { project: 'intake-forms', source: 'pm', id: 'INT-1', title: 'Map the questions on the current paper form', due: -1, priority: 'high', status: 'In progress', state: 'active', labels: ['research'], assignees: ['Demo Person'], hours: 3, mine: false,
     body: 'Photograph the paper form and list every question.\n\n- Which are required by law?\n- Which can be skipped for returning patients?',
-    thread: [{ by: 'Demo Person', hours: 30, body: 'Clinic sent the scans, starting on this today.' }, { by: 'Priya Nair', hours: 5, body: 'Two of the questions are duplicates of the booking form. @Demo can we drop them?' }] },
+    thread: [{ by: 'Demo Person', hours: 30, body: 'Clinic sent the scans, starting on this today.' }, { by: 'Priya Nair', hours: 5, body: 'Two of the questions are duplicates of the booking form. @Demo can we drop them?' },
+      // A conversation with the AI on a task in pm: `@ai` asks, and its answer (no author: pm posts it) is named for whoever asked.
+      { by: 'Demo Person', hours: 4, body: '@ai Which of these questions does the law require, and which could we skip for returning patients?' },
+      { hours: 3, body: '@Demo Person\n\nThe AI replied:\n\n---\n\n**Required by law:** name, date of birth and a consent signature.\n\n**Safe to skip for returning patients:** address and emergency contact, if nothing has changed (ask them to confirm instead).\n\nSources: [Privacy rules for clinics](https://example.com/clinic-privacy).\n\n---\n\n_Start a reply with `@ai` to ask the AI more._' }] },
   { project: 'intake-forms', source: 'pm', id: 'INT-2', title: 'Design the form as one question per screen', due: 6, priority: 'normal', status: 'Open', labels: ['design'], hours: 20, blocked: ['INT-1'] },
   { project: 'intake-forms', source: 'pm', id: 'INT-3', title: 'Prototype the consent step', due: 9, status: 'Open', labels: ['design', 'legal'], parent: 'INT-2', assignees: ['Demo Person'], hours: 20 },
   { project: 'intake-forms', source: 'pm', id: 'INT-4', title: 'Autosave answers so a patient can come back later', due: null, status: 'Open', labels: ['enhancement'], hours: 44 },
