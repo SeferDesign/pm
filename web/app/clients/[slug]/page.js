@@ -32,7 +32,7 @@ export default async function ClientPage({ params, searchParams }) {
   const timelined = client.projects.filter((project) => project.status !== 'done' && hasTimeline(project));
   return (
     <>
-      <PageHeading title={client.name} description={`${client.status !== 'active' ? `${client.status[0].toUpperCase()}${client.status.slice(1)} · ` : ''}${plural(client.projects.length, 'project')}${client.linear_initiative ? ` · Linear: ${client.linear_initiative.name || client.linear_initiative.id}` : ''}${client.clickup_workspace ? ` · ClickUp: ${client.clickup_workspace.name || client.clickup_workspace.id}` : ''}${client.rhythm?.length ? ` · Planned on ${rhythmText(client.rhythm)}` : ''}`}>
+      <PageHeading title={client.name} description={`${client.status !== 'active' ? `${client.status[0].toUpperCase()}${client.status.slice(1)} · ` : ''}${plural(client.projects.length, 'project')}${client.clickup_workspace ? ` · ClickUp: ${client.clickup_workspace.name || client.clickup_workspace.id}` : ''}${client.rhythm?.length ? ` · Planned on ${rhythmText(client.rhythm)}` : ''}`}>
         <Button asChild size="sm" variant="outline"><Link href={`/workflows/client-pause?client=${client.slug}`}><CirclePause aria-hidden="true" /> {client.status === 'paused' ? 'Resume or Hand Off' : 'Hand Off or Pause'}</Link></Button>
         <NewTaskDialog client={{ slug: client.slug }} />
         <Button asChild size="sm" variant="outline"><Link href={`/projects/new?client=${client.slug}`}><Plus aria-hidden="true" /> Add Project</Link></Button>

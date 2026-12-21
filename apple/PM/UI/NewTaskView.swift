@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 #endif
 
-/// Making a task at GitHub, ClickUp or Linear, from a client and project: the same form as the web app's. From a client or
+/// Making a task in pm (the default) or at GitHub, ClickUp or Linear, from a client and project: the same form as the web app's. From a client or
 /// project page those are chosen for you; from anywhere else it starts from the last pair you used. It is assigned to you
 /// unless you say otherwise, and goes where the project follows its tasks, or where you pick if that is several places.
 struct NewTaskView: View {
@@ -52,7 +52,7 @@ struct NewTaskView: View {
     @State private var due = Date()
     /// The size (XS to XL) as minutes: none unless chosen, and then the task has no estimate.
     @State private var estimate: Int?
-    /// urgent, high, medium, low or "none": set at the source once the task is made (ClickUp and Linear).
+    /// urgent, high, medium, low or "none": set in pm, or at the source once the task is made (ClickUp and Linear).
     @State private var priority = "none"
     @State private var saving = false
     @State private var writingTitle = false
@@ -88,7 +88,7 @@ struct NewTaskView: View {
                   due: hasDue ? due : nil, estimate: estimate, priority: priority == "none" ? nil : priority, openPr: openPr, autoMerge: autoMerge)
     }
 
-    private var usable: [Project] { projects.filter(\.canCreateTasks) }
+    private var usable: [Project] { projects }
     private var clients: [(slug: String, name: String, color: String?)] {
         var seen = Set<String>()
         return usable.compactMap { item in
@@ -100,7 +100,7 @@ struct NewTaskView: View {
     private var chosen: TaskDestination? { destinations?.first { $0.key == destination } }
     /// "Me (rob)": the account that makes the task at the chosen place.
     private var meLabel: String { (parent.map { Optional($0.source) } ?? chosen?.source).flatMap { assignees[$0] }.map { "Me (\($0))" } ?? "Me" }
-    /// ClickUp and Linear tasks have a priority pm can set; GitHub's have none (and pm cannot make Jira's).
+    /// pm, ClickUp and Linear tasks have a priority pm can set; GitHub's have none (and pm cannot make Jira's).
     private var priorityAllowed: Bool { ["clickup", "linear", "pm"].contains(parent?.source ?? chosen?.source ?? "") }
     private var dueDateAllowed: Bool { parent.map { $0.source != "github" } ?? chosen?.supportsDueDate ?? true }
     /// "Create & Code" needs a folder to work in: the chosen project's repository on this Mac. "Create & Research" needs none.
@@ -230,8 +230,6 @@ struct NewTaskView: View {
             clientSuggestion
             if let problem = splitProblem ?? error {
                 Label(problem, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2)
-            } else if parent == nil && clients.isEmpty && !projects.isEmpty {
-                Text("Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             optionChips
         }

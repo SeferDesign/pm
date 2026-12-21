@@ -119,3 +119,34 @@ test('a comment copied with an ISO time keeps that time, in order', { skip }, as
   await store.addTaskComment(made.id, { body: 'First', author: 'dana', at: '2026-12-01T10:00:00.000Z' });
   assert.deepEqual((await store.listTaskComments(made.id)).map((comment) => [comment.body, comment.created_at]), [['First', '2026-12-01T10:00:00Z'], ['Second', '2026-12-02T10:00:00Z']]);
 });
+
+test('a finished task of pm is never retired or purged, where a synced one goes after 30 days', { skip }, async (t) => {
+  const store = await database(t);
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site' });
+  const old = '2020-01-01 00:00:00';
+  const own = { client_id: client.id, project_id: project.id, seen_at: old, state: 'done', status: 'closed', kind: 'issue', title: 'Done long ago' };
+  const mine = await store.upsertTask({ ...own, source: 'pm', scope: `pm:project:${project.id}`, external_id: 'SITE-1' }, { quiet: true });
+  const open = await store.upsertTask({ ...own, state: 'open', status: 'open', source: 'pm', scope: `pm:project:${project.id}`, external_id: 'SITE-2' }, { quiet: true });
+  const synced = await store.upsertTask({ ...own, source: 'github', scope: 'acme/site', external_id: 'acme/site#1' }, { quiet: true });
+  await store.retireStaleTasks(`pm:project:${project.id}`, '2030-01-01 00:00:00');
+  await store.retireStaleTasks('acme/site', '2030-01-01 00:00:00');
+  await store.deleteStaleScopes('pm', []);
+  assert.equal((await store.getTask(mine.id))?.state, 'done');
+  assert.equal((await store.getTask(open.id))?.state, 'open');
+  assert.equal(await store.getTask(synced.id), null);
+});
+
+test('the Linear initiative tie goes: its color becomes the client\'s own first, a color already picked stays, and the column is dropped', { skip }, async (t) => {
+  const store = await database(t);
+  const pool = store.pool;
+  // Put the database back as it was before the migration: the column, two clients tied to an initiative, and the two versions not yet applied.
+  await pool.query('ALTER TABLE clients ADD COLUMN linear_initiative JSON NULL');
+  await pool.query('DELETE FROM schema_migrations WHERE version IN (114, 115)');
+  await pool.query("INSERT INTO clients (slug, name, color, linear_initiative) VALUES ('plain', 'Plain', NULL, JSON_OBJECT('id', 'i1', 'color', '#F2994A')), ('picked', 'Picked', '#112233', JSON_OBJECT('id', 'i2', 'color', '#F2994A')), ('none', 'None', NULL, JSON_OBJECT('id', 'i3')), ('bad', 'Bad', NULL, JSON_OBJECT('id', 'i4', 'color', 'orange')), ('free', 'Free', NULL, NULL)");
+  await initializeSchema(pool);
+  const [rows] = await pool.query('SELECT slug, color FROM clients ORDER BY slug');
+  assert.deepEqual(rows.map((row) => [row.slug, row.color]), [['bad', null], ['free', null], ['none', null], ['picked', '#112233'], ['plain', '#f2994a']]);
+  const [columns] = await pool.query("SHOW COLUMNS FROM clients LIKE 'linear_initiative'");
+  assert.equal(columns.length, 0);
+});

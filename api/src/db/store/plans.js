@@ -1,4 +1,4 @@
-import { json, reposOf, sqlTime, isoTime, threadIdOf, externalKey, clientColorSql, presentListedTask, presentPlan, pick } from './shared.js';
+import { json, reposOf, sqlTime, isoTime, threadIdOf, externalKey, presentListedTask, presentPlan, pick } from './shared.js';
 
 // Plans: part of the flat MySqlStore API (see ../store.js).
 export const plansMethods = {
@@ -143,7 +143,7 @@ export const plansMethods = {
 
   /** The newest events first; `since` (an ISO time) keeps only later ones. */
   async listEvents({ since, limit = 200 } = {}) {
-    const rows = await this.query(`SELECT e.*, c.slug AS client_slug, c.name AS client_name, ${clientColorSql('c')} AS client_color, p.name AS project_name
+    const rows = await this.query(`SELECT e.*, c.slug AS client_slug, c.name AS client_name, c.color AS client_color, p.name AS project_name
       FROM task_events e LEFT JOIN clients c ON c.id = e.client_id LEFT JOIN projects p ON p.id = e.project_id
       ${since ? 'WHERE e.created_at > ?' : ''} ORDER BY e.id DESC LIMIT ?`, [...(since ? [sqlTime(new Date(since))] : []), Math.min(Number(limit) || 200, 1000)]);
     return rows.map((row) => ({ ...row, created_at: isoTime(row.created_at) }));
@@ -156,6 +156,7 @@ export const plansMethods = {
   },
 
   async deleteStaleScopes(source, liveScopes) {
+    if (source === 'pm') return 0;
     // What a scope that is no longer read reported (milestones, target dates) goes with it.
     await this.pool.query(liveScopes.length ? 'DELETE FROM project_milestones WHERE source = ? AND scope IS NOT NULL AND scope NOT IN (?)' : 'DELETE FROM project_milestones WHERE source = ? AND scope IS NOT NULL', [source, liveScopes]);
     if (!liveScopes.length) return (await this.pool.query('DELETE FROM tasks WHERE source = ?', [source]))[0].affectedRows;

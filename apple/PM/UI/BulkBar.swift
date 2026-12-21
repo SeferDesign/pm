@@ -116,7 +116,7 @@ struct BulkBar: View {
             Button("Mark done") { run(.done) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Each one is closed at its source (GitHub, ClickUp, Linear or Jira), where others will see it.")
+            Text("Each one is closed at its source (pm itself, GitHub, ClickUp, Linear or Jira), where others will see it.")
         }
         .confirmationDialog(priorityTo.map { $0.value == "none" ? "Clear the priority of \(BulkRules.eligible(.priority, picked).count) tasks?" : "Set the priority of \(BulkRules.eligible(.priority, picked).count) tasks to \($0.title)?" } ?? "Set the priority?",
                             isPresented: Binding(get: { priorityTo != nil }, set: { if !$0 { priorityTo = nil } }), titleVisibility: .visible) {
@@ -129,7 +129,7 @@ struct BulkBar: View {
             Button("Move") { if let project = moveTo { run(.move, ["project": .int(project.id)]) } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("They move in Linear itself, into the project's Linear project or team.")
+            Text("A task made in pm moves within pm. A Linear task moves in Linear itself, into the project's Linear project or team.")
         }
     }
 
@@ -164,9 +164,9 @@ struct BulkBar: View {
         .menuIcons().menuStyle(.button).buttonStyle(.quiet).fixedSize().disabled(off(.priority))
     }
 
-    /// The projects that follow a Linear project or team, by client (the only places a task can be moved to).
+    /// The active projects, by client: a pm task can go to any of them, a Linear task only to one that follows a Linear project or team.
     private var moveGroups: [(client: String, projects: [Project])] {
-        let others = session.projects.filter { $0.followsLinear && ($0.status ?? "active") == "active" }
+        let others = session.projects.filter { ($0.status ?? "active") == "active" }
         return Dictionary(grouping: others) { $0.clientName ?? "" }
             .map { (client: $0.key, projects: $0.value.sorted { $0.name < $1.name }) }
             .sorted { $0.client < $1.client }
@@ -175,7 +175,7 @@ struct BulkBar: View {
     private var moveMenu: some View {
         Menu {
             if moveGroups.isEmpty {
-                Text("No project follows Linear")
+                Text("No active project")
             } else {
                 ForEach(moveGroups, id: \.client) { group in
                     Section(group.client) {

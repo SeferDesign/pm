@@ -18,7 +18,6 @@ import { Spinner } from './ui/spinner.js';
 import { cn } from '../lib/utils.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
 
-const connected = (project) => Boolean(project.github_repo || project.clickup_targets?.length || project.linear_targets?.length);
 // A small field for a row of options, as New task's; the place is quieter still.
 const chip = 'h-7 w-auto max-w-56 gap-1.5 px-2 text-xs [&_svg]:size-3.5';
 const quiet = 'border-transparent bg-transparent text-muted-foreground shadow-none hover:border-input';
@@ -27,7 +26,7 @@ const giveUpAfter = 4 * 60 * 1000;
 
 /**
  * Highlighted text (the whole note when nothing is highlighted) → tasks. AI (through pm agent) proposes them; you untick, edit, pick where they go, and pm creates
- * the ones you keep at GitHub, ClickUp or Linear. Opens whenever `selection` is set.
+ * the ones you keep in pm or at GitHub, ClickUp or Linear. Opens whenever `selection` is set.
  *
  * With `lines` (`[{ line, title }]`, the checklist items to make tasks of) there is no AI: each line is a task to review as the others are. `onCreated`
  * gets what was made (`[{ line, id }]`) so the note can link its lines to the tasks.
@@ -52,7 +51,7 @@ export default function NoteTasksDialog({ note, selection, lines = null, onClose
     const started = Date.now();
     const loadPlaces = () => Promise.all([apiFetch('/projects'), apiFetch('/clients')]).then(([projectList, clientList]) => {
       if (!live) return;
-      setProjects(projectList.filter(connected));
+      setProjects(projectList);
       setClients(clientList);
     }).catch(() => {});
     if (lines) {

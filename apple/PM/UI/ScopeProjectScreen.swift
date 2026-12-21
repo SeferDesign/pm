@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Scope a Project, the same page as the web app's: paste a brief, an email or a call transcript (or choose a note), and AI (through pm agent)
 /// proposes a project with its milestones and tasks. You edit the proposal, and only when you confirm does pm make the project (or add to one
-/// that exists), its milestones, and the tasks, where the project keeps its work (Linear, ClickUp or GitHub).
+/// that exists), its milestones, and the tasks, where the project keeps its work (pm itself, by default, or GitHub, or the same place as another
+/// project of the client).
 struct ScopeProjectScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
@@ -14,7 +15,6 @@ struct ScopeProjectScreen: View {
     @State private var clients: [Client] = []
     @State private var projects: [Project] = []
     @State private var notes: [PMNote] = []
-    @State private var linearConnected = false
     @State private var githubConnected = false
 
     // The brief.
@@ -30,9 +30,6 @@ struct ScopeProjectScreen: View {
     @State private var place = ""
     @State private var destinations: [TaskDestination]?
     @State private var destination = ""
-    @State private var initiatives: [LinearInitiativeAccounts.Item]?
-    @State private var teams: [LinearLocation]?
-    @State private var team = ""
     @State private var repo = NewRepoDraft()
     /// The project once it is made: trying again after a task failed adds the rest to it.
     @State private var made: (id: Int, name: String, address: String, destinations: [TaskDestination])?
@@ -150,13 +147,9 @@ struct ScopeProjectScreen: View {
         .background(Theme.canvas)
         .safeAreaInset(edge: .bottom, spacing: 0) { createBar }
         .task(id: placeProject) { await loadDestinations() }
-        .task(id: place) { await loadTeams() }
         .onChange(of: placeOptions.map(\.value)) { _, values in
             if !reviewing || existing != nil || made != nil { return }
             if !values.contains(place) { place = values.first ?? "" }
-        }
-        .onChange(of: offeredTeams?.map(\.key)) { _, keys in
-            if let keys, keys.count == 1 { team = keys[0] } else if let keys, !keys.contains(team) { team = "" }
         }
     }
 
@@ -195,16 +188,9 @@ struct ScopeProjectScreen: View {
                         if drafts.hasTarget { DatePicker("Target date", selection: $drafts.target, displayedComponents: .date).labelsHidden().disabled(busy) }
                     }
                     field("Where its tasks live") {
-                        if placeOptions.isEmpty {
-                            Text("There is nowhere to make tasks yet: connect Linear or GitHub in the web app, under Accounts, or add a project for \(chosenClient?.name ?? "the client") that has a repository or task list.")
-                                .font(Theme.small).foregroundStyle(Theme.danger)
-                        } else {
-                            RichMenuPicker(selection: $place, options: placeOptions).disabled(busy)
-                        }
-                        if place == "linear" {
-                            RichMenuPicker(selection: $team, options: (offeredTeams ?? []).map { .init($0.key, $0.name, detail: $0.id + (teamAccounts > 1 ? " · \($0.account ?? "")" : ""), mark: .source("linear")) },
-                                           placeholder: offeredTeams == nil ? "Loading…" : "Choose a Linear team…").disabled(offeredTeams == nil || busy)
-                            Text("The Linear team the new project belongs to. It is made in the client's initiative.").font(Theme.small).foregroundStyle(Theme.secondary)
+                        RichMenuPicker(selection: $place, options: placeOptions).disabled(busy)
+                        if place == "pm" {
+                            Text("The tasks are kept in pm. Connect a source to the project in its settings whenever you want one.").font(Theme.small).foregroundStyle(Theme.secondary)
                         }
                         if place == "github" { Form { NewRepoFields(draft: repo, project: drafts.name.trimmingCharacters(in: .whitespaces)) }.pageForm().frame(minHeight: 180).scrollDisabled(true) }
                         if place.hasPrefix("same:") { placeFields }
@@ -218,7 +204,7 @@ struct ScopeProjectScreen: View {
     @ViewBuilder private var placeFields: some View {
         if let destinations {
             if destinations.isEmpty {
-                Text(existing != nil || made != nil ? "This project has no GitHub repository, ClickUp list or Linear team to make tasks in yet. Connect one in its settings." : "That project has nowhere to make tasks.")
+                Text(existing != nil || made != nil ? "This project has nowhere to make tasks yet. Connect a source in its settings." : "That project has nowhere to make tasks.")
                     .font(Theme.small).foregroundStyle(Theme.danger)
             } else if destinations.count == 1 {
                 Label("Tasks are made in \(destinations[0].place)", source: destinations[0].source).font(Theme.small).foregroundStyle(Theme.secondary)
@@ -335,7 +321,7 @@ struct ScopeProjectScreen: View {
 
     private var placeOptions: [RichMenuPicker<String>.Option] {
         var list: [RichMenuPicker<String>.Option] = []
-        if chosenClient?.linearInitiative?.id != nil, linearConnected { list.append(.init("linear", "A new Linear project", detail: chosenClient?.linearInitiative?.name, mark: .source("linear"))) }
+        list.append(.init("pm", "pm", detail: "Tasks live in pm", mark: .source("pm")))
         for item in siblings { list.append(.init("same:\(item.id)", "Same place as \(item.name)", mark: .source(item.firstSource))) }
         if githubConnected { list.append(.init("github", "A new GitHub repository", mark: .source("github"))) }
         return list
@@ -350,25 +336,16 @@ struct ScopeProjectScreen: View {
 
     private var chosenPlace: TaskDestination? { destinations?.first { $0.key == destination } }
 
-    /// The project goes in the initiative's own Linear account, so only that account's teams are offered.
-    private var offeredTeams: [LinearLocation]? {
-        guard let teams, let initiatives else { return nil }
-        let account = initiatives.first { $0.id == chosenClient?.linearInitiative?.id }?.accountId
-        return teams.filter { account == nil || $0.accountId == account }
-    }
-    private var teamAccounts: Int { Set((offeredTeams ?? []).map { $0.account ?? "" }).count }
-    private var chosenTeam: LinearLocation? { offeredTeams?.first { $0.key == team } }
-
     /// GitHub issues have no due date.
     private var dueAllowed: Bool {
-        let source = placeProject != nil ? chosenPlace?.source : place == "linear" ? "linear" : place == "github" ? "github" : nil
+        let source = placeProject != nil ? chosenPlace?.source : place == "pm" ? "pm" : place == "github" ? "github" : nil
         return source.map { $0 != "github" } ?? true
     }
 
     private var placeReady: Bool {
         if made != nil || existing != nil { return chosenPlace != nil }
         switch place {
-        case "linear": return chosenTeam != nil
+        case "pm": return true
         case "github": return githubConnected && repo.request(for: drafts.name.trimmingCharacters(in: .whitespaces)) != nil
         case let same where same.hasPrefix("same:"): return chosenPlace != nil
         default: return false
@@ -393,7 +370,6 @@ struct ScopeProjectScreen: View {
     private func load() async {
         if preview { return }
         let found: SessionSources? = try? await session.get("/session")
-        linearConnected = found?.sources.linear ?? false
         githubConnected = found?.sources.github ?? false
         async let loadedClients = try? session.get("/clients") as [Client]
         async let loadedProjects = try? session.get("/projects") as [Project]
@@ -442,7 +418,7 @@ struct ScopeProjectScreen: View {
                 drafts = ScopeDrafts(proposal)
                 made = nil
                 error = nil
-                place = ""
+                place = "pm"
                 phase = .review
                 return
             }
@@ -462,7 +438,7 @@ struct ScopeProjectScreen: View {
         made = nil
         error = nil
         destinations = nil
-        place = ""
+        place = "pm"
     }
 
     private func loadDestinations() async {
@@ -476,23 +452,6 @@ struct ScopeProjectScreen: View {
             if found.destinations.isEmpty, let problem = found.problems?.first { error = problem }
         } catch {
             destinations = []
-            self.error = error.localizedDescription
-        }
-    }
-
-    private func loadTeams() async {
-        guard reviewing, place == "linear", made == nil, existing == nil else { return }
-        do {
-            if initiatives == nil {
-                let found: LinearInitiativeAccounts? = try? await session.get("/accounts/linear/initiatives")
-                initiatives = found?.initiatives ?? []
-            }
-            if teams == nil {
-                let found: LinearLocations = try await session.get("/accounts/linear/locations")
-                teams = found.locations.filter { $0.kind == "team" }
-                if teams?.isEmpty == true, let problem = found.problems?.first { error = problem }
-            }
-        } catch {
             self.error = error.localizedDescription
         }
     }
@@ -512,7 +471,7 @@ struct ScopeProjectScreen: View {
                     let name = drafts.name.trimmingCharacters(in: .whitespaces)
                     let placeBody: ScopeProjectBody.Place
                     switch place {
-                    case "linear": placeBody = .init(kind: "linear", team: chosenTeam?.id, account: chosenTeam?.accountId)
+                    case "pm": placeBody = .init(kind: "pm")
                     case "github": placeBody = .init(kind: "github", repo: repo.request(for: name))
                     default: placeBody = .init(kind: "same_as", project: Int(place.dropFirst(5)))
                     }
@@ -521,7 +480,7 @@ struct ScopeProjectScreen: View {
                 }
                 let result: ScopedProject = try await session.client().send("POST", "/workflows/scope/project", body: body)
                 if result.destinations.isEmpty {
-                    throw ScopeFailure(message: result.problems?.first ?? "\(result.project.name) has nowhere to make tasks yet. Connect GitHub, ClickUp or Linear in its settings")
+                    throw ScopeFailure(message: result.problems?.first ?? "\(result.project.name) has nowhere to make tasks yet. Connect a source in its settings")
                 }
                 target = (result.project.id, result.project.name, "\(result.project.clientSlug ?? client)/\(result.project.slug)", result.destinations)
                 made = target
@@ -566,8 +525,8 @@ private struct ScopeFailure: LocalizedError {
 }
 
 private extension Project {
-    /// Whether tasks can be made in it: it follows a repository, a ClickUp list or a Linear team or project.
+    /// Whether it has a place at a source to share: it follows a repository, a ClickUp list or a Linear team or project.
     var hasPlace: Bool { githubRepo != nil || !(githubRepos ?? []).isEmpty || !(clickupTargets ?? []).isEmpty || !(linearTargets ?? []).isEmpty }
-    /// The source of its first place, for the logo (Linear, then ClickUp, then GitHub, as tasks are made).
+    /// The source of its first place, for the logo (Linear, then ClickUp, then GitHub; pm itself is its own choice above).
     var firstSource: String { !(linearTargets ?? []).isEmpty ? "linear" : !(clickupTargets ?? []).isEmpty ? "clickup" : "github" }
 }

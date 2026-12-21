@@ -140,7 +140,7 @@ struct WrapUpRows: View {
             Button("Wrap up") { run(skip: false) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Each one that is not done is marked done at its source (GitHub, ClickUp, Linear or Jira), where others will see it. Nothing is said about what shipped.")
+            Text("Each one that is not done is marked done at its source (pm itself, GitHub, ClickUp, Linear or Jira), where others will see it. Nothing is said about what shipped.")
         }
     }
 
@@ -283,7 +283,7 @@ private struct WrapUpFlow: View {
 
             Section {
                 if details.unblocked.isEmpty {
-                    Text("Nothing was waiting on this task. pm reads what blocks a task from Linear only.").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Text("Nothing was waiting on this task. pm reads what blocks a task from pm and Linear.").font(Theme.small).foregroundStyle(Theme.secondary)
                 }
                 ForEach(details.unblocked) { item in
                     Button { router.openTask(item.id) } label: { Label(item.title, icon: "circle-dot") }.buttonStyle(.plain)

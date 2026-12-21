@@ -7,15 +7,11 @@ import { clearDirectoryCache } from '../src/directory.js';
 
 const auth = { authorization: 'Bearer t' };
 
-const initiatives = [
-  { id: 'i1', name: 'Acme 2026', url: 'u1', status: 'Active', projects: { nodes: [{ slugId: 'aaaaaaaa1111' }, { slugId: 'bbbbbbbb2222' }] } },
-  { id: 'i2', name: 'Globex', url: 'u2', status: 'Planned', projects: { nodes: [] } }
-];
 const projects = [
-  { id: 'p1', slugId: 'aaaaaaaa1111', name: 'Website', url: 'pu1', status: { name: 'In Progress', type: 'started' }, teams: { nodes: [{ key: 'WEB', name: 'Web' }] }, initiatives: { nodes: [{ id: 'i1', name: 'Acme 2026' }] } },
-  { id: 'p2', slugId: 'bbbbbbbb2222', name: 'Mobile', url: 'pu2', status: { name: 'Planned', type: 'planned' }, teams: { nodes: [{ key: 'MOB', name: 'Mobile' }] }, initiatives: { nodes: [{ id: 'i1', name: 'Acme 2026' }] } },
-  { id: 'p3', slugId: 'cccccccc3333', name: 'Archive', url: 'pu3', status: { name: 'Completed', type: 'completed' }, teams: { nodes: [{ key: 'WEB', name: 'Web' }] }, initiatives: { nodes: [] } },
-  { id: 'p4', slugId: 'dddddddd4444', name: 'Billing', url: 'pu4', status: { name: 'In Progress', type: 'started' }, teams: { nodes: [{ key: 'FIN', name: 'Finance' }] }, initiatives: { nodes: [] } }
+  { id: 'p1', slugId: 'aaaaaaaa1111', name: 'Website', url: 'pu1', status: { name: 'In Progress', type: 'started' }, teams: { nodes: [{ key: 'WEB', name: 'Web' }] } },
+  { id: 'p2', slugId: 'bbbbbbbb2222', name: 'Mobile', url: 'pu2', status: { name: 'Planned', type: 'planned' }, teams: { nodes: [{ key: 'MOB', name: 'Mobile' }] } },
+  { id: 'p3', slugId: 'cccccccc3333', name: 'Archive', url: 'pu3', status: { name: 'Completed', type: 'completed' }, teams: { nodes: [{ key: 'WEB', name: 'Web' }] } },
+  { id: 'p4', slugId: 'dddddddd4444', name: 'Billing', url: 'pu4', status: { name: 'In Progress', type: 'started' }, teams: { nodes: [{ key: 'FIN', name: 'Finance' }] } }
 ];
 
 const quotas = [
@@ -23,7 +19,7 @@ const quotas = [
   { key: 'max-issues-per-team', name: 'Issues per team', description: 'Maximum number of active issues in a team.', limit: 60000, scope: 'team' }
 ];
 
-/** Answers Linear's projects, initiatives and limits queries. */
+/** Answers Linear's projects and limits queries. */
 const linear = async (url, options) => {
   const { query } = JSON.parse(options.body);
   if (query.includes('quotas(')) return { ok: true, status: 200, json: async () => ({ data: { quotas: { nodes: quotas } } }) };
@@ -31,15 +27,14 @@ const linear = async (url, options) => {
     const data = { viewer: { organization: { id: 'o1', name: 'Sefer', urlKey: 'sefer', createdIssueCount: 251, userCount: 1, trialEndsAt: null, subscription: null } }, teams: { nodes: [{ issueCount: 150 }, { issueCount: 52 }] } };
     return { ok: true, status: 200, json: async () => ({ data }) };
   }
-  const data = query.includes('initiatives(first: 50') ? { initiatives: { nodes: initiatives } }
-    : { viewer: { organization: { name: 'Sefer' } }, projects: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: projects } };
+  const data = { viewer: { organization: { name: 'Sefer' } }, projects: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: projects } };
   return { ok: true, status: 200, json: async () => ({ data }) };
 };
 
 async function setup() {
   clearDirectoryCache();
   const store = new MemoryStore();
-  const acme = await store.createClient({ slug: 'acme', name: 'Acme', linear_initiative: { id: 'i1', name: 'Acme 2026', url: 'u1' } });
+  const acme = await store.createClient({ slug: 'acme', name: 'Acme' });
   await store.createClient({ slug: 'globex', name: 'Globex' });
   await store.createProject({ client_id: acme.id, slug: 'site', name: 'Site', linear_targets: [{ kind: 'project', id: 'aaaaaaaa1111', name: 'Website' }] });
   await store.createProject({ client_id: acme.id, slug: 'web-team', name: 'Web team', linear_targets: [{ kind: 'team', id: 'WEB' }] });
@@ -47,7 +42,7 @@ async function setup() {
   return { store, app };
 }
 
-test('every Linear project says which pm projects follow it, and an unfollowed one suggests its initiative\'s client', async () => {
+test('every Linear project says which pm projects follow it, by itself or through its team', async () => {
   const { app } = await setup();
   const found = (await inject(app, { method: 'GET', url: '/v1/linear/overview', headers: auth })).json();
   assert.equal(found.connected, true);
@@ -55,29 +50,20 @@ test('every Linear project says which pm projects follow it, and an unfollowed o
   assert.deepEqual(found.projects.map((project) => project.name), ['Billing', 'Mobile', 'Website', 'Archive']);
   const byName = Object.fromEntries(found.projects.map((project) => [project.name, project]));
   assert.deepEqual(byName.Website.pm_projects.map((project) => project.name), ['Site']);
-  assert.equal(byName.Website.suggested_client, null);
   assert.deepEqual(byName.Website.via_team, []);
   // Followed only through its team.
   assert.deepEqual(byName.Archive.pm_projects, []);
   assert.deepEqual(byName.Archive.via_team.map((project) => project.name), ['Web team']);
-  // Not followed: its initiative is tied to Acme.
+  // Not followed by anything.
   assert.deepEqual(byName.Mobile.pm_projects, []);
-  assert.equal(byName.Mobile.suggested_client.slug, 'acme');
-  assert.equal(byName.Billing.suggested_client, null);
-  assert.deepEqual(byName.Mobile.initiatives, [{ id: 'i1', name: 'Acme 2026' }]);
+  assert.ok(!('initiatives' in byName.Mobile) && !('suggested_client' in byName.Mobile));
   assert.equal(byName.Website.status, 'In Progress');
-});
-
-test('every Linear initiative says which pm client it is tied to', async () => {
-  const { app } = await setup();
-  const found = (await inject(app, { method: 'GET', url: '/v1/linear/overview', headers: auth })).json();
-  assert.deepEqual(found.initiatives.map((item) => [item.name, item.client?.slug ?? null, item.project_count]), [['Acme 2026', 'acme', 2], ['Globex', null, 0]]);
 });
 
 test('without a Linear account the overview says it is not connected', async () => {
   const app = createApp({ store: new MemoryStore(), apiAccessToken: 't', settings: {}, sync: async () => ({}), fetch: linear });
   const found = (await inject(app, { method: 'GET', url: '/v1/linear/overview', headers: auth })).json();
-  assert.deepEqual(found, { connected: false, projects: [], initiatives: [], limits: [], problems: [] });
+  assert.deepEqual(found, { connected: false, projects: [], limits: [], problems: [] });
 });
 
 test('a workspace with no subscription is on the Free plan, whose limit is 250 open issues', async () => {

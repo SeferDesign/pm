@@ -20,7 +20,7 @@ How they behave, for all of them:
 
 | Workflow | Where | What it does |
 |---|---|---|
-| **Onboard Client** | Clients → Onboard Client, `/workflows/onboarding` | Sets up a client or project in pm, in Linear when you manage the work there, and a GitHub repository. |
+| **Onboard Client** | Clients → Onboard Client, `/workflows/onboarding` | Sets up a client or project in pm, and optionally a GitHub repository for it. Nothing is made in Linear or ClickUp. |
 | **New Meeting** | Notes → New Meeting, `/workflows/meeting` | Starts a note for a meeting, tied to a client or project, with its attendees and room for an agenda, notes and action items. A calendar event with guests, from two days back to two days ahead, has a **Make a note** button in its details (web, Mac, iPhone, iPad) that opens this form filled in: the client and project pm matches from the title, the invitation and the guests' email domains (the reason is shown under the form), the title, the day and the guests. On the Mac, **Record** does the same for a recording. |
 | **Scope a Project** | Projects → Scope a Project, a project's **Scope Work**, a note's **Scope a project**, `/workflows/scope` | AI proposes a project, its milestones and tasks from a brief, an email or a call; you edit it, and pm makes it when you confirm. |
 | **Meeting Follow-up** | Notes → a note's **Follow up** button, `/workflows/meeting/<note>/follow-up`; the list of waiting meetings at `/workflows/meeting/follow-up` | Turns a meeting's action items into tasks you tick, and drafts a recap email. |
@@ -193,16 +193,16 @@ proposal, and only then does pm make anything.
 
 ### Where the tasks live
 
-Tasks are made at a source, so a new project needs somewhere to put them. *Where its tasks live* offers what is possible:
+A new project needs somewhere to put its tasks. *Where its tasks live* offers what is possible:
 
-- **A new Linear project**, in the client's Linear initiative, in the Linear team you choose (shown when the client is tied to an initiative
-  and a Linear account is connected).
+- **In pm** (the default): the tasks are kept in pm itself, with identifiers from the project's task key. No source is needed, and one can be
+  added in the project's settings later.
 - **Same place as *another project*** of the client's: its GitHub repositories, ClickUp lists and Linear teams are copied. This is how ClickUp
-  is covered, since pm cannot make ClickUp lists.
+  and Linear are covered, since pm cannot make ClickUp lists or Linear projects.
 - **A new GitHub repository**, private by default, with the usual owner and name fields.
 
-For an existing project the tasks go where it already follows (the default is Linear, then ClickUp, then GitHub, as for any task), with a
-menu when there is more than one.
+For an existing project the tasks go to pm unless you choose a place it follows (the order is pm, then Linear, ClickUp and GitHub, as for any
+task), with a menu when there is more than one.
 
 ### Starting points
 

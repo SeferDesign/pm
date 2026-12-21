@@ -15,7 +15,7 @@ enum DropdownShape {
 struct RichMenuPicker<Value: Hashable>: View {
     enum Mark {
         case none
-        /// "github", "clickup", "linear", "jira" or "bitbucket".
+        /// "pm", "github", "clickup", "linear", "jira" or "bitbucket".
         case source(String)
         case color(Color?)
         case symbol(String, Color? = nil)

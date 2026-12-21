@@ -523,8 +523,8 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     const me = await actorNameOf(store, req.authUserId);
     res.json({ ...found, assignees: { ...await assigneesFor(project, found.destinations, credentials, { fetch }), ...(me && { pm: me }) } });
   });
-  // Makes a task at its source: { project, title, body?, due_date?, priority? (urgent, high, medium or low: ClickUp and Linear), estimate_minutes? (pm's own), destination?: { source, kind, id }, assign_to_me? (default true) }, or, with `parent_id` (instead of project and destination), a subtask of that task.
-  // Without a destination, the project's first is used (Linear, then ClickUp, then GitHub). due_date (YYYY-MM-DD) is for ClickUp and Linear. The new task is added to pm straight away.
+  // Makes a task at its source: { project, title, body?, due_date?, priority? (urgent, high, medium or low: ClickUp and Linear), estimate_minutes? (pm's own), destination?: { source, kind, id } or just source? (the project's first place there: pm, github, clickup or linear), assign_to_me? (default true) }, or, with `parent_id` (instead of project and destination), a subtask of that task.
+  // Without a destination, the project's first is used (pm, then Linear, ClickUp, GitHub). due_date (YYYY-MM-DD) is for pm, ClickUp and Linear. The new task is added to pm straight away.
   v1.post('/tasks', async (req, res) => {
     const body = req.body || {};
     const title = newTaskTitle(body.title);
@@ -554,7 +554,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
       const parent = await findTask(body.parent_id);
       if (parent.kind === 'pr') fail(409, 'Pull requests have no subtasks');
       if (!parentWriters[parent.source]) fail(409, `pm can't make subtasks in ${providerLabels[parent.source] || parent.source}`);
-      if (due.day && parent.source === 'github') fail(400, 'GitHub issues have no due date. Leave it empty, or make the subtask in ClickUp or Linear');
+      if (due.day && parent.source === 'github') fail(400, 'GitHub issues have no due date. Leave it empty, or make the subtask in pm, ClickUp or Linear');
       const home = parent.project_id ? await findProject(parent.project_id) : fail(409, 'The task is not in a project, so a subtask cannot be made under it');
       const made = await createSubtask(home, parent, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, await credentialsNow(), { fetch, store, actor })
         .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
@@ -567,12 +567,16 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     const project = await findProject(body.project_id ?? body.project ?? fail(400, 'Choose a project'));
     const credentials = await credentialsNow();
     const { destinations, problems } = await destinationsFor(project, credentials, { fetch });
-    if (!destinations.length) fail(409, problems[0] || `${project.name} is not connected to GitHub, ClickUp or Linear yet. Connect one in the project's settings${project.jira_targets?.length ? ' (pm reads Jira issues but cannot make them)' : ''}`);
+    if (!destinations.length) fail(409, problems[0] || `${project.name} has nowhere to make tasks yet`);
     const wanted = body.destination;
+    // `source` alone (pm, github, clickup or linear) is the project's first place at that source, for callers that do not list the places.
+    const wantedSource = body.source === undefined || body.source === null || body.source === '' ? null : String(body.source);
     const destination = wanted
       ? destinations.find((item) => item.source === wanted.source && item.kind === wanted.kind && String(item.id) === String(wanted.id)) || fail(400, 'That is not one of this project\'s destinations')
-      : destinations[0];
-    if (due.day && destination.source === 'github') fail(400, 'GitHub issues have no due date. Leave it empty, or make the task in ClickUp or Linear');
+      : wantedSource
+        ? destinations.find((item) => item.source === wantedSource) || fail(400, `${project.name} does not follow anything at ${wantedSource} to make a task in`)
+        : destinations[0];
+    if (due.day && destination.source === 'github') fail(400, 'GitHub issues have no due date. Leave it empty, or make the task in pm, ClickUp or Linear');
     // The New Task form's pull request and merge boxes: kept for this task only when they differ from what the project would do.
     for (const field of ['open_pr', 'auto_merge']) if (body[field] !== undefined && typeof body[field] !== 'boolean') fail(400, `${field} must be true or false`);
     const created = await createTask(project, destination, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, credentials, { fetch, store, actor })
@@ -587,7 +591,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     if (Object.keys(choices).length) await store.updateTask(saved.id, choices);
     const unset = await setPriority(destination.source, created.external_id);
     sync({ sources: [destination.source], projectIds: [project.id] }).catch(() => {});
-    res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.label.replace(/^[^·]+· /, '')}${unset}` });
+    res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.source === 'pm' ? destination.name : destination.label.replace(/^[^·]+· /, '')}${unset}` });
   });
   // What the Workflows change tasks with: the same as PATCH /tasks/:id, so a task is changed one way wherever the change starts.
   return { changeTask };

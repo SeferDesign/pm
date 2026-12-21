@@ -77,7 +77,7 @@ export default async function SourcesPage() {
                 {hooks[source] ? <WebhookSetup source={source} label={label} info={hooks[source]} intervalMinutes={webhookData.data.interval_minutes} fallbackMinutes={webhookData.data.fallback_minutes} /> : null}
                 <div className="flex flex-wrap gap-2">
                   <SyncButton source={source} label={`Sync ${label}`} />
-                  {source === 'linear' && configured ? <Button asChild size="sm" variant="outline"><Link href="/connections/linear"><Link2 aria-hidden="true" /> Projects and Initiatives</Link></Button> : null}
+                  {source === 'linear' && configured ? <Button asChild size="sm" variant="outline"><Link href="/connections/linear"><Link2 aria-hidden="true" /> Projects</Link></Button> : null}
                 </div>
               </CardContent>
             </Card>

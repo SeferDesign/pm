@@ -1,6 +1,6 @@
 // What the routes check and read from request bodies: validation helpers, shared constants and the error they throw.
 import { agentApps, clientStatuses, projectStatuses, researchApps } from '../db/store.js';
-import { linearColor, normalizeLinearTarget } from '../sources/linear.js';
+import { normalizeLinearTarget } from '../sources/linear.js';
 import { normalizeClickupTarget } from '../sources/clickup.js';
 import { normalizeJiraTarget } from '../sources/jira.js';
 import { normalizeBitbucketRepo } from '../sources/bitbucket.js';
@@ -34,7 +34,6 @@ export function clientInput(body, { creating }) {
   if (body.color !== undefined) input.color = body.color ? (colorPattern.test(body.color) ? body.color : fail(400, 'Color must look like #3a7bd5')) : null;
   if (body.instructions !== undefined) input.instructions = text(body.instructions);
   if (body.status !== undefined) input.status = clientStatuses.includes(body.status) ? body.status : fail(400, `Status must be one of ${clientStatuses.join(', ')}`);
-  if (body.linear_initiative !== undefined) input.linear_initiative = tieInput(body.linear_initiative, 'linear_initiative');
   if (body.clickup_workspace !== undefined) input.clickup_workspace = tieInput(body.clickup_workspace, 'clickup_workspace');
   if (body.biz_client_id !== undefined) input.biz_client_id = text(String(body.biz_client_id ?? ''));
   if (body.auto_pr !== undefined) input.auto_pr = body.auto_pr === true || body.auto_pr === 'true';
@@ -53,13 +52,12 @@ export function retainerHoursInput(value) {
   return Math.round(hours * 100) / 100;
 }
 
-/** What a client is tied to at a source (a Linear initiative, a ClickUp workspace): { id, name, url } as the picker gives it (a Linear initiative also its color), or empty to untie. */
+/** What a client is tied to at a source (a ClickUp workspace): { id, name, url } as the picker gives it, or empty to untie. */
 export function tieInput(value, field) {
   if (value === null || value === '') return null;
   const id = value && typeof value === 'object' ? text(String(value.id ?? '')) : null;
   if (!id) fail(400, `${field} needs an id (pick one from your connected accounts)`);
-  const color = field === 'linear_initiative' ? linearColor(value.color) : null;
-  return { id, name: text(value.name) || null, url: text(value.url) || null, ...(color && { color }) };
+  return { id, name: text(value.name) || null, url: text(value.url) || null };
 }
 
 export function targetsInput(value, normalize, label, expected) {

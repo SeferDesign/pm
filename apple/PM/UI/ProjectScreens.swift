@@ -331,7 +331,7 @@ struct ClientDetailScreen: View {
     var body: some View {
         Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }, syncScope: { _ in ["client": slug] }) { detail, _ in
             VStack(spacing: 0) {
-                PageTitle(title: detail.client.name, subtitle: [(detail.client.status ?? "active") == "active" ? nil : detail.client.status?.capitalized, "\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }, ClientDraft.describe(detail.client.rhythm).nilIfEmpty.map { "Planned on \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
+                PageTitle(title: detail.client.name, subtitle: [(detail.client.status ?? "active") == "active" ? nil : detail.client.status?.capitalized, "\(detail.projects.count) projects", detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }, ClientDraft.describe(detail.client.rhythm).nilIfEmpty.map { "Planned on \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
                         Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet).help("Edit the client")
                         Button { router.clientPauseSlug = slug; router.push(.clientPause) } label: { Label(detail.client.status == "paused" ? "Resume or Hand Off" : "Hand Off or Pause", icon: "circle-pause") }.buttonStyle(.quiet).help("Going away, or handing the client over")

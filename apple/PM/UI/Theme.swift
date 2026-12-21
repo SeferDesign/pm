@@ -5,7 +5,7 @@ import AppKit
 import UIKit
 #endif
 
-/// The look: Linear's, set in SF Pro. A quiet interface on cool neutral grey and white, one deep teal accent, 14 pt text, one 40 pt line
+/// The look: set in SF Pro. A quiet interface on cool neutral grey and white, one deep teal accent, 14 pt text, one 40 pt line
 /// per task, hairline dividers, capsule labels and a quiet strip for each group.
 enum Theme {
     /// Deep teal (#0F766E), and a lighter one (#3CCFBA) on the dark canvas.

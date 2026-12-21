@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A task's comments, read live from its source (GitHub, ClickUp or Linear) and shown as Markdown, with a box to add one. The box is the
+/// A task's comments, read live from its source (pm itself, GitHub, ClickUp or Linear) and shown as Markdown, with a box to add one. The box is the
 /// same Markdown text the description uses, so a picture can be pasted into it. They load when the task opens, not with the page, because
 /// the source answers in its own time and may be out of reach.
 struct TaskCommentsSection: View {

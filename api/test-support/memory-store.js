@@ -202,7 +202,7 @@ export class MemoryStore {
   }
   async retireStaleTasks(scope, seenBefore) {
     let count = 0;
-    for (const task of this.tasks.filter((item) => item.scope === scope && item.seen_at < seenBefore && item.state !== 'done')) {
+    for (const task of this.tasks.filter((item) => item.scope === scope && item.source !== 'pm' && item.seen_at < seenBefore && item.state !== 'done')) {
       Object.assign(task, { state: 'done', vanished: true, completed_at: this.clock() });
       this.event(task, 'cleared', 'closed, or no longer yours');
       count += 1;
@@ -216,6 +216,7 @@ export class MemoryStore {
     return 0;
   }
   async deleteStaleScopes(source, liveScopes) {
+    if (source === 'pm') return 0;
     this.tasks = this.tasks.filter((task) => task.source !== source || liveScopes.includes(task.scope));
   }
   async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, finishedBefore, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, workLeft = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), priority, assignee, unplanned = false, sort, activeClients = false } = {}) {

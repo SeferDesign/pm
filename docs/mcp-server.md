@@ -38,9 +38,9 @@ client can let the read tools run without asking and ask before the others.
 | Change a task | `update_task` (focus it, plan it for a day, size it (`estimate_minutes`: XS 15, S 45, M 60, L 120, XL 240 minutes, or null to clear; pm only), change its due date, priority or description, move a Linear task to another project, make it a subtask of another task, start, finish, reopen or drop it at its source, or mark it in review or waiting with who and a follow-up day) |
 | Change many tasks | `update_tasks` (up to 200 at once: plan, snooze (to a day, or with `snooze_at` to a time), focus, set a priority, mark waiting, move, finish, or set a status; each is changed as `update_task` would, and the answer says what happened to each, so one the source refuses does not stop the rest) |
 | Plan a client's work | `update_client` (the weekdays, and halves of the day, a client's work is planned on, and its retainer hours and period) |
-| Make a task | `create_task` (at Linear, ClickUp or GitHub, or in pm itself when the project follows none of them; pm cannot make Jira or Bitbucket issues; with `parent_id` it is made as a subtask of another task; with `estimate_minutes` it is sized, in pm only) |
+| Make a task | `create_task` (in pm by default, or at Linear, ClickUp or GitHub with `source`; pm cannot make Jira or Bitbucket issues; with `parent_id` it is made as a subtask of another task; with `estimate_minutes` it is sized, in pm only) |
 | Put an agent on it | `start_task_thread` (an agent on your Mac, in the app you chose: T3 Code, Claude Code or Codex, or with `followup` back onto the task's pull request to fix CI or answer its review) |
-| Comment on a task | `add_task_comment` (Markdown, at GitHub, ClickUp or Linear; not Jira) |
+| Comment on a task | `add_task_comment` (Markdown, in pm, or at GitHub, ClickUp or Linear; not Jira) |
 | Pull requests | `rerun_pull_request_checks` |
 | Sources | `sync` |
 | Plan your time | `create_plan`, `revise_plan`, `lock_plan` (books events on your calendar), `unlock_plan`, `carry_over_tasks` (plan what is left over from today for the next working day; only pm's own day changes), `relieve_capacity` (push the lowest-ranked work off an overbooked day or week to the next day with room) |

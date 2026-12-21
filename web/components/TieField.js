@@ -6,7 +6,7 @@ import { apiFetch } from '../lib/client-api.js';
 import Combobox from './Combobox.js';
 
 /**
- * Ties a client to one thing at a source (a Linear initiative, a ClickUp workspace): the tied one with a × to untie it,
+ * Ties a client to one thing at a source (a ClickUp workspace): the tied one with a × to untie it,
  * and a search over what the connected accounts can see. `endpoint` answers `{ [listKey]: [{ id, name, url?, ... }], problems }`.
  */
 export default function TieField({ label, placeholder, help, endpoint, listKey, value, onChange, describe }) {

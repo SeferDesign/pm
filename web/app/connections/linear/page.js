@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { Gauge, Link2, Plus, RefreshCw } from 'lucide-react';
 import { getApiData, getLinks } from '../../../lib/api.js';
-import { clientColor, linkTarget, plural, sourceUrl } from '../../../lib/format.js';
-import { issueUsage, newClientHref, newProjectHref, planName } from '../../../lib/linear.js';
+import { linkTarget, plural, sourceUrl } from '../../../lib/format.js';
+import { issueUsage, newProjectHref, planName } from '../../../lib/linear.js';
 import BrandIcon from '../../../components/BrandIcon.js';
 import PageHeading from '../../../components/PageHeading.js';
 import Notice from '../../../components/Notice.js';
@@ -13,9 +13,6 @@ export const metadata = { title: 'Sources: Linear' };
 
 const finished = (project) => ['completed', 'canceled'].includes(project.status_type);
 
-function ClientDot({ client }) {
-  return <span className="client-dot" style={{ backgroundColor: clientColor(client) }} />;
-}
 
 /** Where a Linear project stands in pm: the pm projects that follow it, or a way to make one. */
 function ProjectState({ project }) {
@@ -99,17 +96,15 @@ export default async function LinearPage({ searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   const waiting = show === 'waiting';
   const projects = data.projects.filter((project) => !waiting || !project.pm_projects.length);
-  const initiatives = data.initiatives.filter((initiative) => !waiting || !initiative.client);
-  const accounts = new Set(data.projects.map((project) => project.account_id ?? 0).concat(data.initiatives.map((initiative) => initiative.account_id ?? 0)));
+  const accounts = new Set(data.projects.map((project) => project.account_id ?? 0));
   const followed = data.projects.filter((project) => project.pm_projects.length).length;
-  const tied = data.initiatives.filter((initiative) => initiative.client).length;
   return (
     <>
-      <PageHeading title="Linear" description="Every project and initiative your connected Linear accounts can see, and whether pm follows it. Creating a project or client here starts it tied to the Linear one.">
+      <PageHeading title="Linear" description="Every project your connected Linear accounts can see, and whether pm follows it. Creating a project here starts it following the Linear one.">
         <Button asChild size="sm" variant="outline"><Link href="/connections/sources">Sources</Link></Button>
         <Button asChild size="sm" variant="outline"><Link href={`/connections/linear?${new URLSearchParams({ ...(show && { show }), refresh: 'true' })}`}><RefreshCw aria-hidden="true" /> Refresh</Link></Button>
       </PageHeading>
-      {!data.connected ? <Notice title="No Linear account connected">Connect one under Accounts to see its projects and initiatives here.</Notice> : (
+      {!data.connected ? <Notice title="No Linear account connected">Connect one under Accounts to see its projects here.</Notice> : (
         <>
           <nav className="filter-row text-sm" aria-label="Show">
             <Link href="/connections/linear" className={waiting ? 'text-muted-foreground hover:text-foreground' : 'font-semibold'}>All</Link>
@@ -144,7 +139,6 @@ export default async function LinearPage({ searchParams }) {
                       </span>
                       <div className="task-meta">
                         {project.teams.length ? <span>{project.teams.map((team) => team.key).join(', ')}</span> : null}
-                        {project.initiatives.length ? <span>In {project.initiatives.map((initiative) => initiative.name).join(', ')}</span> : null}
                         {accounts.size > 1 && project.account ? <span>{project.account}</span> : null}
                       </div>
                     </div>
@@ -153,42 +147,6 @@ export default async function LinearPage({ searchParams }) {
                 ))}
               </ul>
             ) : <p className="text-sm text-muted-foreground">{waiting ? 'Every Linear project is followed by a pm project.' : 'No projects.'}</p>}
-          </section>
-          <section className="grid gap-3">
-            <div className="section-heading">
-              <h2>Initiatives</h2>
-              <span className="section-note">{tied} of {data.initiatives.length} tied to a pm client</span>
-            </div>
-            {initiatives.length ? (
-              <ul className="task-list">
-                {initiatives.map((initiative) => (
-                  <li key={initiative.id} className="task-row">
-                    <div className="min-w-0 flex-1">
-                      <span className="task-title inline-flex flex-wrap items-center gap-2">
-                        <BrandIcon source="linear" />
-                        {initiative.url ? <a {...open(initiative.url)} className="hover:underline">{initiative.name}</a> : initiative.name}
-                        {initiative.status ? <Badge variant={initiative.status === 'Completed' ? 'outline' : 'info'}>{initiative.status}</Badge> : null}
-                      </span>
-                      <div className="task-meta">
-                        <span>{plural(initiative.project_count, 'project')}</span>
-                        {accounts.size > 1 && initiative.account ? <span>{initiative.account}</span> : null}
-                      </div>
-                    </div>
-                    <div className="task-actions min-w-0 shrink flex-wrap sm:max-w-[50%] sm:justify-end">
-                      {initiative.client ? (
-                        <span className="inline-flex items-center gap-1.5 text-sm">
-                          <Link2 className="size-3.5 text-success" aria-hidden="true" />
-                          <ClientDot client={initiative.client} />
-                          <Link href={`/clients/${initiative.client.slug}`} className="hover:underline">{initiative.client.name}</Link>
-                        </span>
-                      ) : (
-                        <Button asChild size="sm" variant="outline"><Link href={newClientHref(initiative)}><Plus aria-hidden="true" /> Create client</Link></Button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="text-sm text-muted-foreground">{waiting ? 'Every Linear initiative is tied to a pm client.' : 'No initiatives. Some Linear plans do not have them.'}</p>}
           </section>
         </>
       )}

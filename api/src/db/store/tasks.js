@@ -299,15 +299,16 @@ export const tasksMethods = {
 
   /**
    * Tasks that left a remote scope (closed, or not assigned to you any more) stay as done for 30 days, so "what did I
-   * finish" has an answer; older ones go.
+   * finish" has an answer; older ones go. A task of pm itself is never retired or purged: nothing else holds it, so pm keeps it for good (SDC-288).
    */
   async retireStaleTasks(scope, seenBefore) {
-    const gone = await this.query("SELECT id, client_id, project_id, source, title FROM tasks WHERE scope = ? AND seen_at < ? AND state <> 'done'", [scope, seenBefore]);
+    if (scope.startsWith('pm:')) return 0;
+    const gone = await this.query("SELECT id, client_id, project_id, source, title FROM tasks WHERE scope = ? AND source <> 'pm' AND seen_at < ? AND state <> 'done'", [scope, seenBefore]);
     if (gone.length) {
       await this.pool.query("UPDATE tasks SET state = 'done', vanished = TRUE, completed_at = UTC_TIMESTAMP() WHERE id IN (?)", [gone.map((task) => task.id)]);
       for (const task of gone) await this.recordEvent({ task_id: task.id, row: task, kind: 'cleared', detail: 'closed, or no longer yours' });
     }
-    const [purged] = await this.pool.query("DELETE FROM tasks WHERE scope = ? AND state = 'done' AND seen_at < UTC_TIMESTAMP() - INTERVAL 30 DAY", [scope]);
+    const [purged] = await this.pool.query("DELETE FROM tasks WHERE scope = ? AND source <> 'pm' AND state = 'done' AND seen_at < UTC_TIMESTAMP() - INTERVAL 30 DAY", [scope]);
     return gone.length + purged.affectedRows;
   },
 };

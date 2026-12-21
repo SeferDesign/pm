@@ -57,11 +57,9 @@ nonisolated struct ScopeProjectBody: Encodable, Sendable {
         var name: String
         var date: String
     }
-    /// `kind` "linear" (with `team` and `account`), "github" (with `repo`) or "same_as" (with `project`: another project of the client's).
+    /// `kind` "pm" (the tasks live in pm), "github" (with `repo`) or "same_as" (with `project`: another project of the client's).
     nonisolated struct Place: Encodable, Sendable {
         var kind: String
-        var team: String?
-        var account: Int?
         var repo: NewGithubRepo?
         var project: Int?
     }

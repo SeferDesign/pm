@@ -63,8 +63,8 @@ struct PriorityMenuItems: View {
     }
 }
 
-/// Moves a Linear task to another project (at Linear, so it stays there): the projects that follow a Linear project or team,
-/// by client.
+/// Moves a task to another project: a pm task to any active project, a Linear task (at Linear, so it stays there) to one that follows a
+/// Linear project or team, by client.
 struct MoveToProjectMenu: View {
     @Environment(AppSession.self) private var session
     var task: PMTask

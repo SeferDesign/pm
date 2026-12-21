@@ -56,7 +56,7 @@ test('a task made in pm gets the next identifier of its project key, is saved in
 test('a project with no key is given one from its name, and with no other destination pm is the one', async () => {
   const { store, call } = await setup();
   const listed = await call('GET', '/projects/1/destinations');
-  assert.deepEqual(listed.json().destinations.map((item) => [item.source, item.label]), [['pm', 'pm · Site Rebuild']]);
+  assert.deepEqual(listed.json().destinations.map((item) => [item.source, item.label]), [['pm', 'pm']]);
   const made = await call('POST', '/tasks', { project: 1, title: 'First' });
   assert.equal(made.json().external_id, 'SR-1');
   assert.equal(store.projects[0].task_key, 'SR');
@@ -175,4 +175,15 @@ test('labels, assignees and blockers of a task in pm are kept by pm, and a block
   assert.equal((await patch(b.id, { blocked_by: [b.id] })).statusCode, 409);
   await patch(a.id, { status: 'done' });
   assert.deepEqual((await call('GET', `/tasks/${b.id}`)).json().blocked_by, []);
+});
+
+test('a sync never retires, purges or deletes the tasks of pm, however long since they were seen', async () => {
+  const { store } = await setup();
+  const [client] = await store.listClients();
+  const [project] = await store.listProjects({ clientId: client.id, status: 'all' });
+  const scope = `pm:project:${project.id}`;
+  const saved = await store.upsertTask({ client_id: client.id, project_id: project.id, source: 'pm', scope, external_id: 'SITE-1', title: 'Kept', state: 'open', status: 'open', kind: 'issue', seen_at: '2020-01-01 00:00:00' }, { quiet: true });
+  await store.retireStaleTasks(scope, '2030-01-01 00:00:00');
+  await store.deleteStaleScopes('pm', []);
+  assert.equal((await store.getTask(saved.id)).state, 'open');
 });

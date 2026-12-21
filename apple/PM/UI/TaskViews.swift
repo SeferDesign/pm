@@ -35,7 +35,7 @@ struct TaskMenu: View {
                     if !task.isActive { Button("Start", icon: "circle-dot") { Task { await session.update(task, status: "in_progress") } } }
                     Button("Mark done", icon: "check") { Task { await session.update(task, status: "done") } }
                 }
-                // Closed at GitHub as not planned; cancelled in ClickUp, Linear and Jira.
+                // Closed at GitHub as not planned; cancelled in pm, ClickUp, Linear and Jira.
                 Button("Close as not planned", icon: "circle-x") { Task { await session.update(task, status: "dropped") } }
             }
             if !task.isDone && task.kind != "pr" && task.canChangeStatus {

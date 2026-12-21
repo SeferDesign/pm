@@ -24,14 +24,13 @@ const chip = 'h-7 w-auto max-w-56 gap-1.5 px-2 text-xs [&_svg]:size-3.5';
 const quiet = 'border-transparent bg-transparent text-muted-foreground shadow-none hover:border-input';
 const pollEvery = 2000;
 const giveUpAfter = 4 * 60 * 1000;
-const connected = (project) => Boolean(project.github_repo || project.clickup_targets?.length || project.linear_targets?.length);
 
 /**
  * After a meeting: go through its notes, tick the action items to make into tasks (AI proposes them; every one starts unticked, and none
  * is made until the last step), draft a recap email to copy or open in your mail app (pm sends nothing), then create what you ticked.
  */
 export default function MeetingFollowUp({ note, attendees, projects: allProjects, clients, status }) {
-  const projects = useMemo(() => allProjects.filter(connected), [allProjects]);
+  const projects = allProjects;
   const [step, setStep] = useState('notes');
   const [reached, setReached] = useState('notes');
   const [phase, setPhase] = useState('asking');

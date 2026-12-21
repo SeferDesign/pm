@@ -11,17 +11,17 @@ import { createNativeTask } from './native.js';
 const lifetimeMs = 5 * 60 * 1000;
 const cache = new Map();
 
-// Where a new task goes when you don't choose: Linear first, then ClickUp, then GitHub, and pm last: a project that follows a source keeps making its
-// tasks there, and one that follows none (or was moved to pm, SDC-288) makes them in pm. Destinations are listed in this order too.
-const sourceOrder = ['linear', 'clickup', 'github', 'pm'];
+// Where a new task goes when you don't choose: pm first, then Linear, ClickUp and GitHub. pm is a source of its own, so every project can keep
+// its tasks there, and a project that follows another source still offers it as a choice. Destinations are listed in this order too.
+const sourceOrder = ['pm', 'linear', 'clickup', 'github'];
 const byPriority = (left, right) => sourceOrder.indexOf(left.source) - sourceOrder.indexOf(right.source);
 
 const github = (repo) => ({ source: 'github', kind: 'repo', id: repo, name: repo, label: `GitHub · ${repo}` });
 
 /**
  * Where a project's new tasks can go: its GitHub repository, each ClickUp list (a followed folder or space is opened up
- * into its lists), each Linear team and project, with Linear first, then ClickUp, then GitHub (the first is the default). Returns { destinations, problems }; a ClickUp location that could not
- * be read is a problem, not a failure.
+ * into its lists), each Linear team and project, and pm itself, in the order of `sourceOrder` (the first is the default). Returns { destinations, problems };
+ * a ClickUp location that could not be read is a problem, not a failure.
  */
 export async function destinationsFor(project, credentials, { fetch = globalThis.fetch } = {}) {
   const key = `${project.id}:${JSON.stringify(project.github_repos)}:${JSON.stringify(project.clickup_targets)}:${JSON.stringify(project.linear_targets)}`;
@@ -49,8 +49,8 @@ export async function destinationsFor(project, credentials, { fetch = globalThis
     destinations.push({ source: 'linear', kind: target.kind, id: String(target.id), name: target.name || String(target.id),
       label: `Linear · ${target.name || target.id}${target.kind === 'team' ? ' (team)' : ''}` });
   }
-  // Every project can keep tasks in pm itself (native.js). It goes last, so a project that follows a source still defaults to it until pm is made the first choice.
-  destinations.push({ source: 'pm', kind: 'project', id: String(project.id), name: project.name, label: `pm · ${project.name}` });
+  // Every project can keep tasks in pm itself (native.js), and it is the default: the project is already in context, so the label is just "pm".
+  destinations.push({ source: 'pm', kind: 'project', id: String(project.id), name: project.name, label: 'pm' });
   // The same list can be reached twice (followed itself and inside a followed space).
   const seen = new Set();
   const unique = destinations.filter((item) => !seen.has(`${item.source}:${item.kind}:${item.id}`) && seen.add(`${item.source}:${item.kind}:${item.id}`)).sort(byPriority);

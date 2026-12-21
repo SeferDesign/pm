@@ -3,7 +3,7 @@
 // few dozen requests.
 import { clickupAuthorization } from './sources/clickup.js';
 import { githubHeaders } from './github-headers.js';
-import { linearColor, linearQuery } from './sources/linear.js';
+import { linearQuery } from './sources/linear.js';
 import { jiraRequest, parseJiraToken } from './sources/jira.js';
 import { bitbucketRequest } from './sources/bitbucket.js';
 
@@ -230,26 +230,8 @@ export async function listLinearLocations(credentials, { fetch = globalThis.fetc
   return { locations: items, problems };
 }
 
-/** Linear initiatives (not completed ones first), each with its Linear color and the short ids of its projects. Plans without initiatives answer with a problem. */
-export async function listLinearInitiatives(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
-  const load = async (token) => {
-    const data = await linearQuery(`{
-        initiatives(first: 50) { nodes { id name url status color projects(first: 100) { nodes { slugId } } } }
-      }`, {}, { token, fetch, what: 'Linear initiatives' });
-    return data.initiatives.nodes.map((initiative) => ({
-      id: initiative.id, name: initiative.name, url: initiative.url || null, status: initiative.status || null, color: linearColor(initiative.color),
-      project_ids: initiative.projects.nodes.map((project) => project.slugId)
-    }));
-  };
-  const { items, problems } = await gather(credentials, 'linear-initiatives', refresh, load, (initiative) => initiative.id);
-  const finished = (initiative) => Number(initiative.status === 'Completed');
-  items.sort((left, right) => finished(left) - finished(right) || left.name.localeCompare(right.name));
-  return { initiatives: items, problems };
-}
-
 /**
- * Every Linear project each account's workspace has, finished ones too, with the teams it belongs to and the initiatives
- * it is in. For the screen that shows which Linear projects pm follows.
+ * Every Linear project each account's workspace has, finished ones too, with the teams it belongs to. For the screen that shows which Linear projects pm follows.
  */
 export async function listLinearProjects(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
   const load = async (token) => {
@@ -260,7 +242,7 @@ export async function listLinearProjects(credentials, { fetch = globalThis.fetch
           viewer { organization { name } }
           projects(first: 100, after: $after) {
             pageInfo { hasNextPage endCursor }
-            nodes { id slugId name url status { name type } teams(first: 10) { nodes { key name } } initiatives(first: 10) { nodes { id name } } }
+            nodes { id slugId name url status { name type } teams(first: 10) { nodes { key name } } }
           }
         }`, { after }, { token, fetch, what: 'Linear projects' });
       workspace = data.viewer?.organization?.name || workspace;
@@ -271,8 +253,7 @@ export async function listLinearProjects(credentials, { fetch = globalThis.fetch
     return found.map((project) => ({
       id: project.id, slug_id: project.slugId, name: project.name, url: project.url || null,
       status: project.status?.name || null, status_type: project.status?.type || null, workspace,
-      teams: project.teams.nodes.map((team) => ({ key: team.key, name: team.name })),
-      initiatives: (project.initiatives?.nodes || []).map((initiative) => ({ id: initiative.id, name: initiative.name }))
+      teams: project.teams.nodes.map((team) => ({ key: team.key, name: team.name }))
     }));
   };
   const { items, problems } = await gather(credentials, 'linear-projects', refresh, load, (project) => project.slug_id);

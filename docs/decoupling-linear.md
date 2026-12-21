@@ -188,11 +188,14 @@ comment and picture copy, and tests against a Linear fixture. The tasks table up
 All eleven tickets, on the branch of SDC-288. The study above is kept as it was written; these are the places the build chose
 differently or added something.
 
-- **Default destination: pm stays last.** The ticket for step 4 of the order asked for pm to be the first place a new task is made.
-  That would silently move every project that follows a source (and 12 existing tests assume Linear, ClickUp, GitHub, then pm).
-  So `sourceOrder` in `api/src/create.js` is `linear, clickup, github, pm`: a project that follows a source keeps making tasks
-  there, and a project that follows none (a converted one, or a new one) makes them in pm. A request can always name `destination: "pm"`.
-  Making pm first is the one-line change to `sourceOrder`, to be taken as its own decision.
+- **Default destination: pm is first.** `sourceOrder` in `api/src/create.js` is `pm, linear, clickup, github`. It was last while the move was
+  new, so a project that followed a source kept making tasks there; it is first now that pm is a source of its own. A project that
+  follows Linear, ClickUp or GitHub still offers them in New Task's *Create in* menu (the pm entry is just "pm", since the project is
+  already in context), and a caller can name one: `destination: { source, kind, id }`, or `source` alone (the project's first place there).
+- **Linear is a source like the others (follow-up).** Nothing in the app treats Linear as its home any more. A client is no longer tied to a
+  Linear initiative (`clients.linear_initiative` is gone; an initiative's color became the client's own first, so no client changed color),
+  Onboard Client and Scope Work make things in pm and GitHub only, and the Linear page lists projects, not initiatives. The ClickUp
+  workspace tie stays. Tasks in pm are never retired or purged: the 30-day purge is for what a source stopped reporting.
 - **Closed Linear issues are not moved to the *Moved to pm* state** unless the request says `closed: true`, so a finished issue
   keeps the state it was finished in. The state is created once per team when it is missing (type *canceled*, which needs a Linear
   workspace admin); each issue's earlier state is kept, so **Undo** puts it back. A line of comment on the issue is off by default.

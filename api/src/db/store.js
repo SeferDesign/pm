@@ -23,7 +23,7 @@ import { taskEmailsMethods } from './store/task-emails.js';
 import { taskCommentsMethods } from './store/task-comments.js';
 import { conversionsMethods } from './store/conversions.js';
 
-export { projectStatuses, clientStatuses, agentApps, defaultAgentApp, researchApps, defaultResearchApp, agentTypeOfAction, launchActions, sqlTime, threadIdOf, externalKey, clientColors, prStatus, presentTask } from './store/shared.js';
+export { projectStatuses, clientStatuses, agentApps, defaultAgentApp, researchApps, defaultResearchApp, agentTypeOfAction, launchActions, sqlTime, threadIdOf, externalKey, prStatus, presentTask } from './store/shared.js';
 
 export class MySqlStore {
   constructor(pool = getPool()) {

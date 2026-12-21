@@ -47,9 +47,9 @@ struct SourcesScreen: View {
                             if let allowance = run.allowanceText {
                                 Text("API allowance: \(allowance)").font(Theme.small).foregroundStyle(Theme.secondary)
                             }
-                            // Linear's projects and initiatives, and whether pm follows them, are a page of their own.
+                            // Linear's projects, and whether pm follows them, are a page of their own.
                             if run.source == "linear" {
-                                Button { router.push(.linear) } label: { Label("Projects and Initiatives", icon: "link-2") }.buttonStyle(.quiet)
+                                Button { router.push(.linear) } label: { Label("Projects", icon: "link-2") }.buttonStyle(.quiet)
                             }
                         }
                         .padding(14)

@@ -13,7 +13,7 @@ const ref = (what) => z.string().min(1).describe(`The ${what}'s slug or id (as l
 
 const read = { readOnlyHint: true, openWorldHint: false };
 const additive = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
-// Changes something outside pm: a task at its source (GitHub, ClickUp, Linear or Jira), a calendar, a check run, a thread on the
+// Changes something outside pm: a task in pm or at its source (GitHub, ClickUp, Linear or Jira), a calendar, a check run, a thread on the
 // person's Mac.
 const external = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
 
@@ -33,7 +33,7 @@ export const tools = [
   },
   {
     name: 'get_client', access: 'read', annotations: read, title: 'Get a client',
-    description: 'One client with its projects, standing instructions and the Linear initiative or ClickUp workspace it is tied to.',
+    description: 'One client with its projects, standing instructions and the ClickUp workspace it is tied to.',
     input: { client: ref('client') },
     request: ({ client }) => ({ path: `/clients/${encodeURIComponent(client)}` })
   },
@@ -81,7 +81,7 @@ export const tools = [
   },
   {
     name: 'get_project', access: 'read', annotations: read, title: 'Get a project',
-    description: 'One project: its client, repository folders (`repos`), what it follows at GitHub (`github_repos`), Bitbucket (`bitbucket_repos`), ClickUp, Linear and Jira, and its standing instructions.',
+    description: 'One project: its client, repository folders (`repos`), what it follows at GitHub (`github_repos`), Bitbucket (`bitbucket_repos`), ClickUp, Linear and Jira, and its standing instructions (a project with none of them keeps its tasks in pm).',
     input: { project: ref('project') },
     request: ({ project }) => ({ path: `/projects/${encodeURIComponent(project)}` })
   },
@@ -111,7 +111,7 @@ export const tools = [
   },
   {
     name: 'list_task_comments', access: 'read', annotations: { readOnlyHint: true, openWorldHint: true }, title: 'A task\'s comments',
-    description: 'The comments on a GitHub, ClickUp or Linear task (or GitHub pull request), oldest first, read live from the source: who wrote each, when, and the text as Markdown (by_ai is true for a comment the AI posted with the author account). Jira tasks are not covered.',
+    description: 'The comments on a task in pm, or on a GitHub, ClickUp or Linear task (or GitHub pull request), oldest first, kept in pm or read live from the source: who wrote each, when, and the text as Markdown (by_ai is true for a comment the AI posted with the author account). Jira tasks are not covered.',
     input: { id: id('task') },
     request: ({ id: taskId }) => ({ path: `/tasks/${taskId}/comments` })
   },
@@ -140,8 +140,8 @@ export const tools = [
     request: () => ({ path: '/sync' })
   },
   {
-    name: 'get_linear_ties', access: 'read', annotations: read, title: 'Linear projects and initiatives in pm',
-    description: 'Every project and initiative the connected Linear accounts can see, with the pm projects that follow each Linear project (or read it through its team), the client its initiative is tied to, and the pm client tied to each initiative. Shows what in Linear pm does not follow yet. Also each workspace plan and issue limit (limits: open issues against the Free plan 250) and Linear other limits.',
+    name: 'get_linear_ties', access: 'read', annotations: read, title: 'Linear projects in pm',
+    description: 'Every project the connected Linear accounts can see, with the pm projects that follow each Linear project (or read it through its team). Shows what in Linear pm does not follow yet. Also each workspace plan and issue limit (limits: open issues against the Free plan 250) and Linear other limits.',
     input: {},
     request: () => ({ path: '/linear/overview' })
   },
@@ -182,15 +182,15 @@ export const tools = [
       focus: z.boolean().optional().describe('Star or unstar the task'),
       assignment_seen: z.literal(true).optional().describe('Say the person has seen that someone assigned this task to them (it stops being listed as newly assigned)'),
       planned_for: day('The day to plan the task for').nullable().optional().describe('A day to plan the task for (YYYY-MM-DD), or null to clear it'),
-      due_date: day('The due date').nullable().optional().describe('Change the due date at its source (ClickUp, Linear or Jira) to a day (YYYY-MM-DD), or null to remove it'),
+      due_date: day('The due date').nullable().optional().describe('Change the due date in pm or at its source (ClickUp, Linear or Jira) to a day (YYYY-MM-DD), or null to remove it'),
       estimate_minutes: estimate.nullable().optional().describe('How long the task is expected to take, in minutes (the sizes are XS 15, S 45, M 60, L 120, XL 240), or null to clear it. Only in pm: nothing changes at the source. The planner uses it for the task\'s block, ahead of the source\'s estimate'),
-      priority: z.enum(['urgent', 'high', 'medium', 'low', 'none']).nullable().optional().describe('Change the priority at its source (ClickUp, Linear or Jira). none (or null) clears it, except on Jira'),
-      status: z.enum(['open', 'in_progress', 'done', 'dropped', 'in_review', 'waiting']).optional().describe('Change it at its source (GitHub, ClickUp, Linear or Jira). in_review and waiting (with the client, or on someone else) move it to the source\'s matching status where there is one, and otherwise only mark it in pm; any other status ends the mark'),
+      priority: z.enum(['urgent', 'high', 'medium', 'low', 'none']).nullable().optional().describe('Change the priority in pm or at its source (ClickUp, Linear or Jira). none (or null) clears it, except on Jira'),
+      status: z.enum(['open', 'in_progress', 'done', 'dropped', 'in_review', 'waiting']).optional().describe('Change it in pm or at its source (GitHub, ClickUp, Linear or Jira). in_review and waiting (with the client, or on someone else) move it to the source\'s matching status where there is one, and otherwise only mark it in pm; any other status ends the mark'),
       waiting_on: z.string().max(255).nullable().optional().describe('With status waiting (or on a task that is waiting): who it is waiting on, or null for nobody'),
       follow_up_on: day('The day to follow up').nullable().optional().describe('With status waiting (or on a task that is waiting): the day to follow up (YYYY-MM-DD), or null for none. The task leaves the schedule until then'),
       snooze: day('The day to snooze it until').nullable().optional().describe('Set the task aside in pm until this day (YYYY-MM-DD), or null to wake it now. Only in pm: nothing changes at the source. It leaves Today, plans and Needs Me until then'),
       snooze_at: z.iso.datetime({ offset: true }).optional().describe('With snooze: the moment it comes back, as an ISO 8601 time with its offset (2026-12-18T18:00:00-06:00), for a snooze to a time of day. snooze is then that moment\'s day where the person is. Without it the task comes back when the day starts'),
-      body: z.string().max(100000).nullable().optional().describe('Replace the description, as Markdown (GitHub, ClickUp and Linear), or null to remove it'),
+      body: z.string().max(100000).nullable().optional().describe('Replace the description, as Markdown (pm, GitHub, ClickUp and Linear), or null to remove it'),
       project: z.union([z.string().min(1), z.number().int()]).optional().describe('Move a Linear task to this project (slug or id, as listed by the list tools), in Linear too'),
       parent_id: id('task').optional().describe('Make this task a subtask of this one (pm\'s id), at the source. It must be a task of the same source and project, not one of this task\'s own subtasks')
     },
@@ -233,11 +233,12 @@ export const tools = [
   },
   {
     name: 'create_task', access: 'write', annotations: external, title: 'Create a task',
-    description: 'Make an issue or task at the project\'s source (Linear first, then ClickUp, then GitHub; pm cannot make Jira issues or Bitbucket ones), or in pm itself when the project follows none of them (a task of pm has an identifier like SDC-12, from the project\'s task key), assigned to the person unless assign_to_me is false. It appears in pm straight away. GitHub issues have no due date. With parent_id (instead of project) it is made as a subtask of that task: a GitHub sub-issue, a ClickUp subtask or a Linear sub-issue, in the parent\'s repository, list or team and project (not for Jira).',
+    description: 'Make a task in pm itself (the default: it has an identifier like SDC-12, from the project\'s task key), or, with source, an issue or task at GitHub, ClickUp or Linear, where the project follows one (pm cannot make Jira issues or Bitbucket ones), assigned to the person unless assign_to_me is false. It appears in pm straight away. GitHub issues have no due date. With parent_id (instead of project) it is made as a subtask of that task: a GitHub sub-issue, a ClickUp subtask or a Linear sub-issue, in the parent\'s repository, list or team and project (not for Jira).',
     input: {
       project: ref('project').optional().describe('The project to make it in. Not needed with parent_id'), parent_id: id('task').optional().describe('Make it a subtask of this task (pm\'s id): it goes where the parent is'),
       title: z.string().min(1).max(500), body: z.string().optional().describe('The description, as Markdown'),
       due_date: day('The due date').optional(), estimate_minutes: estimate.optional().describe('How long it is expected to take, in minutes (XS 15, S 45, M 60, L 120, XL 240). Kept in pm only, and the planner uses it for the task\'s block'),
+      source: z.enum(['pm', 'github', 'clickup', 'linear']).optional().describe('Where to make it, when the project can make tasks in more than one place. Left out: in pm'),
       assign_to_me: z.boolean().default(true)
     },
     request: ({ assign_to_me: assignToMe, ...body }) => ({ method: 'POST', path: '/tasks', body: { ...body, assign_to_me: assignToMe } })
@@ -250,7 +251,7 @@ export const tools = [
   },
   {
     name: 'add_task_comment', access: 'write', annotations: external, title: 'Comment on a task',
-    description: 'Add a comment to a GitHub, ClickUp or Linear task at its source, as the account pm reads it with. The text is Markdown (a picture is written ![image](address)); people subscribed to the task are notified there. Jira tasks are not covered.',
+    description: 'Add a comment to a task in pm, or to a GitHub, ClickUp or Linear task at its source, as the account pm reads it with. The text is Markdown (a picture is written ![image](address)); people subscribed to the task are notified there. Jira tasks are not covered.',
     input: { id: id('task'), body: z.string().min(1).max(65000).describe('The comment, as Markdown') },
     request: ({ id: taskId, body }) => ({ method: 'POST', path: `/tasks/${taskId}/comments`, body: { body } })
   },

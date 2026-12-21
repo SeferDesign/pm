@@ -53,7 +53,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     setValues((previous) => ({ ...previous, ...source.clear }));
     setAddedSources((previous) => previous.filter((key) => key !== source.key));
   };
-  // What the chosen client is tied to (a Linear initiative, a ClickUp workspace): from the clients we were given, else asked for.
+  // What the chosen client is tied to (a ClickUp workspace): from the clients we were given, else asked for.
   const clientSlug = project?.client_slug || values.client;
   const [fetchedClient, setFetchedClient] = useState(null);
   const knownClient = clients?.find((client) => client.slug === clientSlug);
@@ -63,15 +63,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     apiFetch(`/clients/${encodeURIComponent(clientSlug)}`).then((found) => live && setFetchedClient(found)).catch(() => {});
     return () => { live = false; };
   }, [knownClient, clientSlug]);
-  const initiative = (knownClient || fetchedClient)?.linear_initiative || null;
   const workspace = (knownClient || fetchedClient)?.clickup_workspace || null;
-  const linearTie = initiative && {
-    name: initiative.name || 'initiative',
-    belongs: async () => {
-      const { initiatives = [] } = await apiFetch('/accounts/linear/initiatives').catch(() => ({}));
-      return new Set((initiatives.find((item) => item.id === initiative.id)?.project_ids || []).map((id) => `project:${id}`));
-    }
-  };
   const clickupTie = workspace && {
     name: workspace.name || 'workspace',
     belongs: async (locations) => new Set(locations.filter((item) => item.workspace === workspace.id).map((item) => `${item.kind}:${item.id}`))
@@ -252,8 +244,8 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
             ) : null}
             {source.key === 'linear' ? (
               <>
-                <TargetsField key={`linear-${initiative?.id || 'none'}`} provider="linear" tie={linearTie} label="Teams and projects" placeholder="Search teams and projects, or paste a Linear URL"
-                  help={`Pick from your connected Linear accounts, or type a team key (ENG) or paste a team or project URL and press Add.${initiative ? ` Projects in ${initiative.name || 'the client’s initiative'} are listed first.` : ' Tie the client to a Linear initiative (in its settings) to see its projects first.'}`}
+                <TargetsField provider="linear" label="Teams and projects" placeholder="Search teams and projects, or paste a Linear URL"
+                  help="Pick from your connected Linear accounts, or type a team key (ENG) or paste a team or project URL and press Add."
                   targets={values.linear_targets} onChange={(targets) => setValues((previous) => ({ ...previous, linear_targets: targets }))} />
                 <AccountSelect provider="linear" label="Linear" accounts={accounts} value={values.linear_account_id} onChange={pick('linear_account_id')} />
               </>

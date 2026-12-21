@@ -55,7 +55,7 @@ struct MeetingFollowUpContent: View {
 
     enum Phase { case asking, ready, failed }
 
-    private var usable: [Project] { projects.filter(\.canCreateTasks) }
+    private var usable: [Project] { projects }
     private var chosen: TaskDestination? { destinations?.first { $0.key == destination } }
     private var dueAllowed: Bool { chosen?.supportsDueDate ?? true }
     private var ticked: [Row] { rows.filter { $0.include && !$0.title.isBlank } }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The main window: a Linear-style sidebar, the page, and the open task beside it.
+/// The main window: a sidebar, the page, and the open task beside it.
 struct RootView: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router

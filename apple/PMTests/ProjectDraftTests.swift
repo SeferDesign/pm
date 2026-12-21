@@ -126,21 +126,21 @@ struct ProjectDraftTests {
         #expect(try json(draft.body(creating: false))["slug"] as? String == "meal-plans")
     }
 
-    @Test func aProjectMadeFromALinearProjectFollowsItInTheClientOfItsInitiative() throws {
+    @Test func aProjectMadeFromALinearProjectFollowsIt() throws {
         let project = LinearProject(id: "u1", slugId: "aaa111", name: "Website", url: nil, status: nil, statusType: nil, accountId: 4, account: "rob",
-                                    teams: [], initiatives: [], pmProjects: [], viaTeam: [], suggestedClient: LinearClientRef(id: 3, slug: "acme", name: "Acme", color: nil))
+                                    teams: [], pmProjects: [], viaTeam: [])
         let draft = ProjectDraft(following: project)
-        #expect(draft.isValid(creating: true))
-        let body = try json(draft.body(creating: true))
+        // The form asks for the client.
+        #expect(!draft.isValid(creating: true))
+        var chosen = draft
+        chosen.clientId = 3
+        #expect(chosen.isValid(creating: true))
+        let body = try json(chosen.body(creating: true))
         #expect(body["name"] as? String == "Website")
         #expect(body["client_id"] as? Int == 3)
         #expect(body["linear_targets"] as? [String] == ["project:aaa111"])
         #expect(draft.linear.first?.title == "Website")
         #expect(body["linear_account_id"] as? Int == 4)
-        // No suggested client: the form asks for one.
-        var unsure = project
-        unsure.suggestedClient = nil
-        #expect(!ProjectDraft(following: unsure).isValid(creating: true))
     }
 
     @Test func theAccountsAndTheListsTheFormPicksFromDecode() throws {
