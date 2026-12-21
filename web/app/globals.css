@@ -1,4 +1,8 @@
 @import "tailwindcss";
+/* The look is Sefer Design Co.'s: the roles, fonts, radius and motion come from the brand package (pm's accent on the shared base), and
+   Tailwind's colors and `dark:` from its Tailwind file. Light, dark or the system's: `data-theme` on <html> (Settings → Account → Appearance). */
+@import "@seferdesign/brand/css/pm";
+@import "@seferdesign/brand/tailwind";
 /* Build output is not source: in the dev container no .gitignore is in sight, and the source maps in these hold class names with the quotes escaped, which Tailwind turns into broken CSS. */
 @source not "../.next";
 @source not "../.next-e2e";
@@ -9,183 +13,6 @@
   select,
   [data-slot="select-trigger"] {
     font-size: 1rem;
-  }
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent-soft: var(--accent-soft);
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
-  --color-destructive: var(--destructive);
-  --color-success: var(--success);
-  --color-success-soft: var(--success-soft);
-  --color-warning: var(--warning);
-  --color-warning-soft: var(--warning-soft);
-  --color-info: var(--info);
-  --color-info-soft: var(--info-soft);
-  --color-danger: var(--danger);
-  --color-danger-soft: var(--danger-soft);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-}
-
-:root, .theme-sample-light {
-  color-scheme: light;
-  --radius: 0.625rem;
-  --background: #ffffff;
-  --foreground: #1b1c1f;
-  --card: #ffffff;
-  --card-foreground: #1b1c1f;
-  --popover: #ffffff;
-  --popover-foreground: #1b1c1f;
-  --primary: #0f766e;
-  --primary-foreground: #ffffff;
-  --secondary: #f3f3f5;
-  --secondary-foreground: #1b1c1f;
-  --muted: #f3f3f5;
-  --muted-foreground: #62646c;
-  --accent: #f0f0f3;
-  --accent-foreground: #1b1c1f;
-  --accent-soft: #e1f0ee;
-  --destructive: #d14b3b;
-  --success: #2f7a55;
-  --success-soft: #edf5ef;
-  --warning: #9a6700;
-  --warning-soft: #fbf3df;
-  --info: #496d99;
-  --info-soft: #eef3f9;
-  --danger: #c2412d;
-  --danger-soft: #fceeeb;
-  --border: #e6e6ea;
-  --input: #e0e0e5;
-  --ring: #9a9ca4;
-  --sidebar: #f3f3f5;
-  --sidebar-foreground: #1b1c1f;
-  --sidebar-primary: #0f766e;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e8e8ec;
-  --sidebar-accent-foreground: #1b1c1f;
-  --sidebar-border: #e6e6ea;
-  --sidebar-ring: #9a9ca4;
-}
-
-/* Light, dark or the system's (the default): Settings → Account → Appearance sets `data-theme` on <html> (none = the system's). */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --background: #141517;
-    --foreground: #edeef0;
-    --card: #1c1d20;
-    --card-foreground: #edeef0;
-    --popover: #1c1d20;
-    --popover-foreground: #edeef0;
-    --primary: #3ccfba;
-    --primary-foreground: #0c0d0e;
-    --secondary: #26272b;
-    --secondary-foreground: #edeef0;
-    --muted: #1c1d20;
-    --muted-foreground: #a0a2aa;
-    --accent: #26272b;
-    --accent-foreground: #edeef0;
-    --accent-soft: #14312e;
-    --destructive: #f08a78;
-    --success: #7fc79d;
-    --success-soft: #1c3025;
-    --warning: #e0b04a;
-    --warning-soft: #342c1d;
-    --info: #9bb9dc;
-    --info-soft: #202d3e;
-    --danger: #f08a78;
-    --danger-soft: #3a2420;
-    --border: #2c2d32;
-    --input: #34353a;
-    --ring: #6b6d75;
-    --sidebar: #0c0d0e;
-    --sidebar-foreground: #edeef0;
-    --sidebar-primary: #3ccfba;
-    --sidebar-primary-foreground: #0c0d0e;
-    --sidebar-accent: #1c1d20;
-    --sidebar-accent-foreground: #edeef0;
-    --sidebar-border: #26272b;
-    --sidebar-ring: #6b6d75;
-  }
-}
-
-:root[data-theme="dark"], .theme-sample-dark {
-  color-scheme: dark;
-  --background: #141517;
-  --foreground: #edeef0;
-  --card: #1c1d20;
-  --card-foreground: #edeef0;
-  --popover: #1c1d20;
-  --popover-foreground: #edeef0;
-  --primary: #3ccfba;
-  --primary-foreground: #0c0d0e;
-  --secondary: #26272b;
-  --secondary-foreground: #edeef0;
-  --muted: #1c1d20;
-  --muted-foreground: #a0a2aa;
-  --accent: #26272b;
-  --accent-foreground: #edeef0;
-  --accent-soft: #14312e;
-  --destructive: #f08a78;
-  --success: #7fc79d;
-  --success-soft: #1c3025;
-  --warning: #e0b04a;
-  --warning-soft: #342c1d;
-  --info: #9bb9dc;
-  --info-soft: #202d3e;
-  --danger: #f08a78;
-  --danger-soft: #3a2420;
-  --border: #2c2d32;
-  --input: #34353a;
-  --ring: #6b6d75;
-  --sidebar: #0c0d0e;
-  --sidebar-foreground: #edeef0;
-  --sidebar-primary: #3ccfba;
-  --sidebar-primary-foreground: #0c0d0e;
-  --sidebar-accent: #1c1d20;
-  --sidebar-accent-foreground: #edeef0;
-  --sidebar-border: #26272b;
-  --sidebar-ring: #6b6d75;
-}
-
-/* Tailwind's `dark:` follows the same choice. */
-@custom-variant dark {
-  &:where([data-theme="dark"], [data-theme="dark"] *) {
-    @slot;
-  }
-
-  @media (prefers-color-scheme: dark) {
-    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
-      @slot;
-    }
   }
 }
 
@@ -497,20 +324,20 @@
    pixels, one after another (not on every page after, which would feel slow), and a lane that is opened fades in. Buttons give under a press (see `ui/button.js`). All of it is short and
    eases out, and the rule below turns it into a cut for people who ask for less motion. */
 @keyframes motion-rise {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(var(--motion-rise)); }
   to { opacity: 1; transform: none; }
 }
 @keyframes motion-fade {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-#content.motion-arrive > * { animation: motion-rise 300ms ease-out both; }
-#content.motion-arrive > :nth-child(2) { animation-delay: 50ms; }
-#content.motion-arrive > :nth-child(3) { animation-delay: 100ms; }
-#content.motion-arrive > :nth-child(4) { animation-delay: 150ms; }
-#content.motion-arrive > :nth-child(5) { animation-delay: 200ms; }
-#content.motion-arrive > :nth-child(n + 6) { animation-delay: 250ms; }
-.motion-fade { animation: motion-fade 220ms ease-out both; }
+#content.motion-arrive > * { animation: motion-rise var(--motion-reveal) ease-out both; }
+#content.motion-arrive > :nth-child(2) { animation-delay: calc(var(--motion-stagger) * 1); }
+#content.motion-arrive > :nth-child(3) { animation-delay: calc(var(--motion-stagger) * 2); }
+#content.motion-arrive > :nth-child(4) { animation-delay: calc(var(--motion-stagger) * 3); }
+#content.motion-arrive > :nth-child(5) { animation-delay: calc(var(--motion-stagger) * 4); }
+#content.motion-arrive > :nth-child(n + 6) { animation-delay: calc(var(--motion-stagger) * 5); }
+.motion-fade { animation: motion-fade var(--motion-fade) ease-out both; }
 
 /* People who ask their system for less motion get none: no slides, fades or spinners that move. */
 @media (prefers-reduced-motion: reduce) {
