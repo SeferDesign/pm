@@ -86,8 +86,8 @@ different scopes and sit side by side.
 - **Who assigned it to you.** `assignments.js` reads Linear's history. Natively pm knows the actor on every write, so this becomes simpler,
   but only if each write records the signed-in user (it does not have to today).
 - **Linear's own features** that pm does not mirror stop applying to these tasks: cycles, SLAs, triage, project updates, the Linear
-  app on a phone, Linear's views and its integrations (Slack, GitHub app, Zendesk). If anyone besides you reads or triages in Linear,
-  moving a task out of Linear takes it away from them. That is a product decision, not a technical limit (see *Questions*).
+  app on a phone, Linear's views and its integrations (Slack, GitHub app, Zendesk). (Only the owner uses Linear for this work, so
+  nobody else loses a view of it.)
 - **Timeline marks.** A Linear project's target date and a cycle's end come from Linear. pm already has its own target date and
   milestones (`project_milestones`, source `pm`), so a project that leaves Linear keeps a timeline.
 - **Client color.** A client's color falls back to its Linear initiative's color; the client's own color (`ColorPicker`) already wins, so
@@ -151,8 +151,9 @@ comment and picture copy, and tests against a Linear fixture. The tasks table up
 
 ## Risks and open questions
 
-1. **Who else uses Linear for this work?** pm is a single-person view over shared systems. A client, or a teammate, who files, triages or
-   comments in Linear loses that when a task is native. Decide per client whether the work is *yours* (move it) or *shared* (keep Linear).
+1. **Who else uses Linear for this work?** Answered: no one besides the owner. Nothing is lost to a teammate or a client when a task
+   becomes native, so this is no longer a risk and conversion need not be held back per client. Converting project by project (with the
+   dry run and undo) is still the safer way to find a problem early, but it is a precaution, not a need.
 2. **Comments are the real cost.** Everything else is a column pm already has. A comment table, mentions between pm users and parity in two
    clients is the part that turns "a week" into "three weeks".
 3. **Multi-user.** pm has users, but tasks have no owner column and assignees are plain names. A native source works for one person today;
