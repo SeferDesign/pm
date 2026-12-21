@@ -32,7 +32,7 @@
     {
       "key": "mention",
       "label": "Mentions",
-      "description": "Someone @-mentioned you on GitHub, Linear or ClickUp"
+      "description": "Someone @-mentioned you on GitHub, Linear or ClickUp, or in a comment in pm"
     },
     {
       "key": "pr_update",
@@ -79,7 +79,7 @@
     {
       "key": "mention",
       "label": "Mentions",
-      "description": "Someone @-mentioned you on GitHub, Linear or ClickUp"
+      "description": "Someone @-mentioned you on GitHub, Linear or ClickUp, or in a comment in pm"
     },
     {
       "key": "pr_update",

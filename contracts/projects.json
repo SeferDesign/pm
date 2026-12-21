@@ -3,6 +3,7 @@
     "id": 1,
     "client_id": 1,
     "slug": "site",
+    "task_key": null,
     "name": "Site",
     "status": "active",
     "description": null,
