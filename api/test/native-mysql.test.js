@@ -69,3 +69,43 @@ test('a task made in pm is saved with its lists, comments and counts, and its co
   const [[left]] = await store.pool.query('SELECT COUNT(*) AS total FROM task_comments');
   assert.equal(Number(left.total), 0);
 });
+
+test('a project\'s Linear tasks become pm tasks in one step, keep their rows and links, and undo puts them back', { skip }, async (t) => {
+  const store = await database(t);
+  const { externalKey } = await import('../src/db/store.js');
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site', linear_targets: [{ kind: 'team', id: 'ENG', name: 'Eng' }] });
+  const issue = (number, extra = {}) => store.upsertTask({ source: 'linear', scope: `linear:project:${project.id}`, external_id: `ENG-${number}`, title: `Issue ${number}`, status: 'Todo', state: 'open', kind: 'task', url: `https://linear.app/acme/issue/ENG-${number}`, client_id: client.id, project_id: project.id, seen_at: new Date(), ...extra });
+  const parent = await issue(3);
+  const child = await issue(4, { parent_external_id: 'ENG-3' });
+  const pull = await store.upsertTask({ source: 'github', scope: 'github:acme/site', external_id: 'acme/site#7', title: 'Fix', status: 'open', state: 'open', kind: 'pr', client_id: client.id, project_id: project.id, seen_at: new Date() });
+  await store.setClosesKeys(new Map([[pull.id, externalKey('linear', 'ENG-3')]]), new Map());
+
+  assert.deepEqual([...await store.heldExternalIds('pm', ['ENG-3'])], []);
+  assert.equal((await store.taskLinksTo([externalKey('linear', 'ENG-3')])).length, 2);
+  const conversion = await store.convertProjectToPm(project.id, {
+    fromScope: `linear:project:${project.id}`, toScope: `pm:project:${project.id}`, taskKey: 'ENG', counters: { ENG: 57 },
+    previous: { linear_targets: [{ kind: 'team', id: 'ENG', name: 'Eng' }], task_key: null }
+  });
+  assert.equal(conversion.items.length, 2);
+  assert.equal(conversion.relinks.length, 2);
+
+  const moved = await store.getTask(parent.id);
+  assert.deepEqual([moved.source, moved.scope, moved.external_id, moved.url, moved.legacy_url, moved.external_key], ['pm', `pm:project:${project.id}`, 'ENG-3', null, 'https://linear.app/acme/issue/ENG-3', externalKey('pm', 'ENG-3')]);
+  assert.equal((await store.getTask(child.id)).parent_id, parent.id);
+  assert.equal((await store.getTask(pull.id)).closes_key, externalKey('pm', 'ENG-3'));
+  const kept = await store.getProject(project.id);
+  assert.deepEqual([kept.linear_targets, kept.task_key], [[], 'ENG']);
+  assert.equal(await store.nextTaskNumber('ENG'), 58);
+  assert.deepEqual([...await store.heldExternalIds('pm', ['ENG-3', 'ENG-99'])], ['ENG-3']);
+
+  const undone = await store.undoConversion(conversion.id);
+  assert.equal(undone.status, 'undone');
+  const back = await store.getTask(parent.id);
+  assert.deepEqual([back.source, back.scope, back.url, back.legacy_url, back.external_key], ['linear', `linear:project:${project.id}`, 'https://linear.app/acme/issue/ENG-3', null, externalKey('linear', 'ENG-3')]);
+  assert.equal((await store.getTask(child.id)).parent_id, parent.id);
+  assert.equal((await store.getTask(pull.id)).closes_key, externalKey('linear', 'ENG-3'));
+  assert.equal((await store.getProject(project.id)).linear_targets.length, 1);
+  assert.equal(await store.undoConversion(conversion.id), null);
+  assert.equal((await store.latestConversion(project.id)).status, 'undone');
+});

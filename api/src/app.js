@@ -23,6 +23,7 @@ import { settingsRoutes } from './routes/settings.js';
 import { accountsRoutes } from './routes/accounts.js';
 import { clientsRoutes } from './routes/clients.js';
 import { projectsRoutes } from './routes/projects.js';
+import { conversionRoutes } from './routes/conversions.js';
 import { imageStorageFromEnv } from './images.js';
 import { imagesRoutes } from './routes/images.js';
 import { notesRoutes } from './routes/notes.js';
@@ -332,6 +333,7 @@ export function createApp({
   accountsRoutes({ agentStatus, credentialsNow, fetch, findProject, makeRepo, oauth, prepareRepo, repoLabel, settings, store, sync, useBiz, v1, webhooks });
   clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
   projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 });
+  conversionRoutes({ credentialsNow, fetch, findProject, store, v1 });
   notificationsRoutes({ agentStatus, notifier, store, v1 });
   attentionRoutes({ credentialsNow, fetch, gmail, notifier, store, v1 });
   emailRoutes({ credentialsNow, fetch, findTask, gmail, oauth, store, v1 });

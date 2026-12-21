@@ -32,7 +32,9 @@ export function referenceInLink(link) {
 export async function taskForLink(store, link) {
   const reference = referenceInLink(link);
   if (!reference) return null;
-  const task = await store.getTaskByExternalId(reference.source, reference.externalId);
+  // A Linear issue that was moved into pm keeps its identifier: the old link finds it there.
+  const task = await store.getTaskByExternalId(reference.source, reference.externalId)
+    ?? (reference.source === 'linear' ? await store.getTaskByExternalId('pm', reference.externalId) : null);
   if (!task) return null;
   // A Jira key is only unique on its site: the task has to be on the site the link names.
   if (reference.mustMatchHost) {
