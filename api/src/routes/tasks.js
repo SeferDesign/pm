@@ -462,7 +462,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
       const place = task.source === 'pm' ? target : linearTargetOf(target) || fail(409, `${target.name} does not follow a Linear project or team yet. Connect one in the project's settings`);
       const result = await atSource((token, credential) => move(task, place, { token, credential, fetch }));
       await store.moveTask(task.id, { client_id: target.client_id, project_id: target.id, scope: `${task.source}:project:${target.id}`, ...result });
-      message = `Moved ${result.external_id} to ${target.name}`;
+      message = `Moved ${result.external_id ?? task.external_id} to ${target.name}`;
       sync(refreshOf(task, target.id)).catch(() => {});
     }
     // The labels, who has it and what blocks it are kept by pm for a task made in pm; the other sources keep their own.

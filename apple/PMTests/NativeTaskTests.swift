@@ -53,5 +53,8 @@ struct NativeTaskTests {
         #expect(conversion.converted && conversion.hasLoose)
         let step = try decoder.decode(ConversionStep.self, from: Data(#"{"done":3,"remaining":0,"last":12,"failed":[{"id":12,"external_id":"ENG-12","problems":["comments: busy"]}],"conversion":{"id":1,"status":"converted","tasks":3,"content":{"done":2,"problems":1,"pending":0},"linear":{"moved":0,"skipped":0,"failed":0,"pending":3}}}"#.utf8))
         #expect(step.failed.first?.externalId == "ENG-12" && step.conversion.linear.pending == 3)
+        // A move made without the Linear step leaves it for the person to ask for: a retry never starts it.
+        #expect(!step.conversion.linearStarted && step.conversion.linearLeft && step.conversion.hasLoose)
+        #expect(conversion.linearStarted && !conversion.linearLeft)
     }
 }

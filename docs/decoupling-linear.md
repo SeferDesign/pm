@@ -199,7 +199,9 @@ differently or added something.
 - **A Linear failure never blocks or undoes the move.** Comments, pictures and the write-back run after the tasks are converted, a
   few at a time (`limit` up to 50, an `after` cursor, `retry`), and every task keeps its own result in `task_conversions.follow_up`
   (comments copied, pictures, problems, the Linear state before and after, the error). The page asks again until nothing is left;
-  **Finish what is left** and **Try again** use the same calls.
+  **Finish what is left** and **Try again** use the same calls. A retry only repeats the Linear step once it has run;
+  a move made without it offers **Move the Linear issues…** instead, so nothing changes in Linear that was not asked for. The project form
+  takes up the changed Linear places and task key after a move or an undo, so saving it never sends the old ones back.
 - **Undo** puts back the Linear states first, removes the comments it copied, then reverses the rows (source, scope, key, address) and
   the project's Linear targets, from the record kept in `task_conversions`. Pictures that were copied stay stored.
 - **Where it is:** the project's Settings on the web (*Move to pm*), the project's edit form on the Mac, iPhone and iPad, and the

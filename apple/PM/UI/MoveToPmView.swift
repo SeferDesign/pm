@@ -33,8 +33,12 @@ nonisolated struct Conversion: Decodable, Sendable {
     var restoreFailed: [Restore]?
 
     var converted: Bool { status == "converted" }
-    /// Something is left to bring over or tell Linear.
-    var hasLoose: Bool { converted && content.pending + content.problems + linear.pending + linear.failed > 0 }
+    /// The Linear step has run before (it moved, skipped or failed an issue). A retry only repeats it then: it changes Linear, so it never runs as a side effect.
+    var linearStarted: Bool { linear.moved + linear.failed + linear.skipped > 0 }
+    /// Something is left to bring over, or to put right in Linear after it was started.
+    var hasLoose: Bool { converted && content.pending + content.problems + linear.failed + (linearStarted ? linear.pending : 0) > 0 }
+    /// A move made without the Linear step: its issues wait until the person asks.
+    var linearLeft: Bool { converted && !linearStarted && linear.pending > 0 }
 }
 
 /// One call of the copy (comments and pictures) or the Linear step: a few tasks done, how many remain, and what failed and why.
@@ -50,11 +54,14 @@ nonisolated struct ConversionStep: Decodable, Sendable {
 struct MoveToPmSection: View {
     @Environment(AppSession.self) private var session
     var project: Project
+    /// Called when a move is made or undone, so the form around it can take up what changed in the project (its Linear places and task key).
+    var onChanged: () async -> Void = {}
     @State private var conversion: Conversion?
     @State private var loaded = false
     @State private var reviewing = false
     @State private var busy = false
     @State private var confirmUndo = false
+    @State private var confirmLinear = false
     @State private var progress: String?
 
     private var converted: Bool { conversion?.converted == true }
@@ -67,6 +74,7 @@ struct MoveToPmSection: View {
                         .font(Theme.small).foregroundStyle(Theme.secondary)
                     if let progress { HStack(spacing: 6) { ProgressView().controlSize(.small); Text(progress).font(Theme.small).foregroundStyle(Theme.secondary) } }
                     if conversion.hasLoose { Button { Task { await finish() } } label: { Label("Finish what is left", icon: "refresh-cw") }.disabled(busy) }
+                    if conversion.linearLeft { Button { confirmLinear = true } label: { Label("Move the Linear issues…", icon: "folder-input") }.disabled(busy) }
                     Button(role: .destructive) { confirmUndo = true } label: { Label("Undo the move", icon: "undo-2") }.disabled(busy)
                 } else {
                     Text(project.followsLinear ? "Keep this project’s tasks in pm instead of Linear. They keep their identifiers, threads, plans and notes. You see what changes before anything does, and it can be undone." : "The last move was undone.")
@@ -75,6 +83,10 @@ struct MoveToPmSection: View {
                 }
             } header: { Text("Linear tasks in pm") }
             .sheet(isPresented: $reviewing) { MoveToPmSheet(project: project) { conversion = $0 }.environment(session) }
+            .onChange(of: conversion?.status) { Task { await onChanged() } }
+            .confirmationDialog("Move the Linear issues?", isPresented: $confirmLinear, titleVisibility: .visible) {
+                Button("Move them") { Task { await tellLinear() } }
+            } message: { Text("This changes Linear: each converted issue goes to a “Moved to pm” state, made in the team if it is missing (that needs a workspace admin). Closed issues are left as they are, and Undo puts the states back.") }
             .confirmationDialog("Undo the move to pm?", isPresented: $confirmUndo, titleVisibility: .visible) {
                 Button("Undo", role: .destructive) { Task { await undo() } }
             } message: { Text("The tasks go back to Linear, comments copied into pm are removed, and the Linear issues go back to the state they were in.") }
@@ -93,7 +105,20 @@ struct MoveToPmSection: View {
         busy = true
         defer { busy = false; progress = nil }
         do {
-            conversion = try await MoveToPmRun.followUp(project: project, session: session, retry: true, tellLinear: true, comment: false) { progress = $0 }.conversion
+            conversion = try await MoveToPmRun.followUp(project: project, session: session, retry: true, tellLinear: conversion?.linearStarted == true, comment: false) { progress = $0 }.conversion
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
+    }
+
+    /// The Linear step alone, for a move made without it.
+    private func tellLinear() async {
+        busy = true
+        defer { busy = false; progress = nil }
+        do {
+            let step = try await MoveToPmRun.batches("/projects/\(project.id)/convert-linear/linear", body: ["retry": .bool(false), "comment": .bool(false)], session: session) { progress = "Moving the Linear issues to “Moved to pm”… \($0.remaining) to go" }
+            conversion = step.conversion
+            if !step.failed.isEmpty { session.show(.failure, "Linear would not take: \(step.failed.map(\.externalId).joined(separator: ", ")).") }
         } catch {
             session.show(.failure, error.localizedDescription)
         }
@@ -229,7 +254,7 @@ struct MoveToPmSheet: View {
         busy = true
         defer { busy = false; progress = nil }
         do {
-            let done = try await MoveToPmRun.followUp(project: project, session: session, retry: true, tellLinear: true, comment: comment) { progress = $0 }
+            let done = try await MoveToPmRun.followUp(project: project, session: session, retry: true, tellLinear: outcome?.conversion.linearStarted == true, comment: comment) { progress = $0 }
             outcome = done
             onMoved(done.conversion)
         } catch {

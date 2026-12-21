@@ -87,7 +87,7 @@ export default async function ProjectPage({ params, searchParams }) {
         <TabsContent value="settings" className="pt-2">
           {notificationChoices.data?.project_event_types?.length ? <ProjectNotifications project={project} initial={notificationChoices.data} /> : null}
           <MoveToPmPanel project={project} conversion={conversion.data} />
-          <ProjectForm project={project} accounts={accounts} />
+          <ProjectForm key={`${conversion.data?.id}:${conversion.data?.status}`} project={project} accounts={accounts} />
         </TabsContent>
       </Tabs>
     </>

@@ -38,6 +38,8 @@ export default function MoveToPmPanel({ project, conversion }) {
   const [confirmed, setConfirmed] = useState(false);
   const [current, setCurrent] = useState(conversion);
   const converted = current?.status === 'converted';
+  // The step that changes Linear only runs again when it has run before, or when the person asks for it (never as a side effect of a retry).
+  const linearStarted = Boolean(current?.linear && current.linear.moved + current.linear.failed + current.linear.skipped > 0);
   const follows = Boolean(project.linear_targets?.length);
 
   async function review() {
@@ -83,7 +85,25 @@ export default function MoveToPmPanel({ project, conversion }) {
     setBusy(true);
     setError(null);
     try {
-      await followUp(true, { linear: true });
+      await followUp(true, { linear: linearStarted });
+      router.refresh();
+    } catch (failure) {
+      setError(failure.message);
+      setProgress(null);
+    }
+    setBusy(false);
+  }
+
+  /** The Linear step on its own, for a move made without it: asked for, never part of a retry. */
+  async function tellLinearNow() {
+    if (!window.confirm('Move each converted Linear issue to a “Moved to pm” state? This changes Linear: the state is made in the team if it is missing (that needs a workspace admin). Issues already closed are left as they are, and Undo puts the states back.')) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const done = await inBatches(`${base(project)}/convert-linear/linear`, { retry: false, comment: false }, (step) => setProgress(`Moving the Linear issues to “Moved to pm”… ${step.remaining} to go`));
+      setProgress(null);
+      setCurrent(done.conversion);
+      setOutcome({ content: [], linear: done.failed });
       router.refresh();
     } catch (failure) {
       setError(failure.message);
@@ -110,7 +130,8 @@ export default function MoveToPmPanel({ project, conversion }) {
   if (!follows && !current) return null;
   const content = current?.content;
   const linear = current?.linear;
-  const loose = converted && ((content?.pending ?? 0) + (content?.problems ?? 0) + (linear?.pending ?? 0) + (linear?.failed ?? 0)) > 0;
+  const loose = converted && ((content?.pending ?? 0) + (content?.problems ?? 0) + (linear?.failed ?? 0) + (linearStarted ? linear?.pending ?? 0 : 0)) > 0;
+  const linearLeft = converted && !linearStarted && (linear?.pending ?? 0) > 0;
 
   return (
     <section aria-label="Move to pm" className="mb-4 grid gap-3 rounded-lg border border-border bg-card p-4">
@@ -129,6 +150,7 @@ export default function MoveToPmPanel({ project, conversion }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {loose ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={again}>{busy ? 'Working…' : 'Finish what is left'}</Button> : null}
+          {linearLeft ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={tellLinearNow}>Move the Linear issues…</Button> : null}
           {converted ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={undo}><Undo2 aria-hidden="true" /> Undo</Button> : null}
           {!converted && follows ? <Button type="button" size="sm" variant="outline" onClick={review}><ArrowRightLeft aria-hidden="true" /> Move to pm…</Button> : null}
         </div>

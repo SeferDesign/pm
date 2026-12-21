@@ -103,6 +103,8 @@ export async function convertProject(store, project, { credentials, fetch }) {
   if (plan.empty) fail(409, `pm holds no Linear tasks for ${project.name}. Sync it first, then try again`);
   if (!plan.ready) fail(409, plan.problems[0]);
   const counters = Object.fromEntries(plan.teams.map((team) => [team.key, team.highest]));
+  // Linear was read slowly above: a sync that began meanwhile would read the project while it still follows Linear, so it is waited for once more just before the commit.
+  await waitForSync();
   // New tasks of the project are numbered with its key; a key that is not a team's own still starts above the highest of that name.
   counters[plan.task_key.next] = Math.max(counters[plan.task_key.next] ?? 0, 0);
   return store.convertProjectToPm(project.id, {

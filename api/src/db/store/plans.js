@@ -163,7 +163,6 @@ export const plansMethods = {
     return result.affectedRows;
   },
 
-  /** Removes a task from pm (after it was deleted at its source). Notes tied to it stay, untied; events and launches keep their text. */
   /**
    * The next number for a task key (the 12 of SDC-12): one more than the last handed out, taken in one step so two tasks made at once never
    * share it. `atLeast` raises the counter first, when numbers up to there are already taken (a conversion from another system).
@@ -185,6 +184,7 @@ export const plansMethods = {
     await this.pool.query('INSERT INTO task_counters (task_key, last_number) VALUES (?, ?) ON DUPLICATE KEY UPDATE last_number = GREATEST(last_number, ?)', [taskKey, number, number]);
   },
 
+  /** Removes a task from pm (after it was deleted at its source). Notes tied to it stay, untied; events and launches keep their text. */
   async deleteTask(id) {
     const [result] = await this.pool.query('DELETE FROM tasks WHERE id = ?', [id]);
     return result.affectedRows > 0;

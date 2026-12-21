@@ -52,7 +52,9 @@ export default function TaskDetailsDialog({ task, open, onOpenChange, onSave }) 
       setBlockers(list.filter((item) => held.has(item.external_id)).map((item) => String(item.id)));
     }).catch((failure) => { if (live) setError(failure.message); });
     return () => { live = false; };
-  }, [open, task.id, task.project_id, task.blocked_by]);
+  // Only when the dialog opens for a task: a refresh that hands over an equal task must not reset what was just ticked.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, task.id, task.project_id]);
 
   // Everyone pm knows, and anyone already on the task who is not one of them.
   const peopleItems = useMemo(() => {
