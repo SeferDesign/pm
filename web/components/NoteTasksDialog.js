@@ -10,7 +10,7 @@ import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../l
 import { newTaskBody, proposalFrom } from '../lib/note-proposals.js';
 import { useTaskPlaces } from './workflow/useTaskPlaces.js';
 import BrandIcon from './BrandIcon.js';
-import RichSelect, { ColorDot } from './RichSelect.js';
+import { ColorDot, RichSelect } from '@seferdesign/ui';
 import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';

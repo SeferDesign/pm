@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '../lib/client-api.js';
 import { today } from '../lib/format.js';
-import RichSelect, { ColorDot } from './RichSelect.js';
+import { ColorDot, RichSelect } from '@seferdesign/ui';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 

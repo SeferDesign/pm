@@ -6,9 +6,9 @@ import { CalendarClock, CalendarDays, CalendarRange } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { Button } from './ui/button.js';
-import ColorPicker from './ColorPicker.js';
+import { ColorPicker } from '@seferdesign/ui';
 import RhythmField from './RhythmField.js';
-import RichSelect, { ColorDot } from './RichSelect.js';
+import { ColorDot, RichSelect } from '@seferdesign/ui';
 import TieField from './TieField.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
@@ -49,9 +49,9 @@ export default function ClientForm({ client, initial = {} }) {
         <span className="form-label">Status</span>
         <RichSelect aria-label="Status" value={values.status} onValueChange={(status) => setValues((previous) => ({ ...previous, status }))}
           options={[
-            { value: 'active', label: 'Active', icon: <ColorDot color="#22c55e" /> },
-            { value: 'paused', label: 'Paused', icon: <ColorDot color="#f59e0b" /> },
-            { value: 'done', label: 'Done', icon: <ColorDot color="#94a3b8" /> }
+            { value: 'active', label: 'Active', icon: <ColorDot color="var(--status-active)" /> },
+            { value: 'paused', label: 'Paused', icon: <ColorDot color="var(--status-paused)" /> },
+            { value: 'done', label: 'Done', icon: <ColorDot color="var(--status-done)" /> }
           ]} />
         <span className="form-help">The Clients page lists active clients unless you pick another status. A done client, with its projects and tasks, is hidden everywhere else.</span>
       </div>

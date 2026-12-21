@@ -3,7 +3,7 @@
 import { Check, ChevronDown, CircleAlert, Minus } from 'lucide-react';
 import { priorityChoices, priorityLabel, priorityLevel } from '../lib/task-facts.js';
 import { Button } from './ui/button.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@seferdesign/ui';
 
 /** Priority as Linear draws it, and the Apple app: three bars filled up to the level, and a red alert for urgent. Nothing for no priority. */
 export function PriorityMark({ priority, decorative = false }) {

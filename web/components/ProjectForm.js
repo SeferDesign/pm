@@ -8,7 +8,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { formatDate, sourceLabels } from '../lib/format.js';
 import { agentAppOptions, researchAppOptions } from './agentApps.js';
 import ProjectMilestones from './ProjectMilestones.js';
-import RichSelect, { ColorDot } from './RichSelect.js';
+import { ColorDot, RichSelect } from '@seferdesign/ui';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
@@ -118,9 +118,9 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
           <span className="form-label">Status</span>
           <RichSelect aria-label="Status" value={values.status} onValueChange={pick('status')}
             options={[
-              { value: 'active', label: 'Active', icon: <ColorDot color="#22c55e" /> },
-              { value: 'paused', label: 'Paused', icon: <ColorDot color="#f59e0b" /> },
-              { value: 'done', label: 'Done', icon: <ColorDot color="#94a3b8" /> }
+              { value: 'active', label: 'Active', icon: <ColorDot color="var(--status-active)" /> },
+              { value: 'paused', label: 'Paused', icon: <ColorDot color="var(--status-paused)" /> },
+              { value: 'done', label: 'Done', icon: <ColorDot color="var(--status-done)" /> }
             ]} />
         </div>
         <label className="form-field form-field-wide">

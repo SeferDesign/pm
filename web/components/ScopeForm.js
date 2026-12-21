@@ -13,7 +13,7 @@ import BrandIcon from './BrandIcon.js';
 import { EstimateField } from './EstimateField.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
 import { NewRepoFields, useNewRepo } from './NewGithubRepo.js';
-import RichSelect, { ColorDot } from './RichSelect.js';
+import { ColorDot, RichSelect } from '@seferdesign/ui';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Spinner } from './ui/spinner.js';

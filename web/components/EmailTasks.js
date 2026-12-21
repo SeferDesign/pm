@@ -9,7 +9,7 @@ import { plural, timeAgo } from '../lib/format.js';
 import NewTaskDialog from './NewTaskDialog.js';
 import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger } from '@seferdesign/ui';
 import { Input } from './ui/input.js';
 
 /** Connect a conversation to a task that is already there. Returns whether it worked. */

@@ -33,8 +33,8 @@
 - Production needs a secret for anything new that is not in `cdk/host/deploy.sh`'s list (and `docs/operations.md`).
 
 ## Brand and style
-- pm's look is Sefer Design Co.'s, taken from the brand package, never copied: `SeferBrand` on Apple (`Theme` in `apple/PM/UI/Theme.swift` only names `BrandTheme.pm`, `BrandFont` and `BrandLayout`). The web app is moving to `@seferdesign/brand` once it is on npmjs.org.
-- Follow the guidelines at https://github.com/SeferDesign/brand/tree/main/guidelines. Take colors, type, radius and motion from the package (roles such as `Theme.secondary`), never a literal value, and icons from Lucide.
+- pm's look is Sefer Design Co.'s, taken from the brand package, never copied: `@seferdesign/brand` on the web (`web/app/globals.css` imports `css/pm` and `tailwind`) and `SeferBrand` on Apple (`Theme` in `apple/PM/UI/Theme.swift` only names `BrandTheme.pm`, `BrandFont` and `BrandLayout`).
+- Follow the guidelines in `node_modules/@seferdesign/brand/guidelines/` (or https://github.com/SeferDesign/brand/tree/main/guidelines). Take colors, type, radius and motion from the package (roles such as `bg-muted`, `var(--primary)`, `Theme.secondary`), never a literal value, and icons from Lucide.
 - A value the package lacks (a role, a size, a motion) is added to the tokens in the brand repo and released, not to pm. Raise it in the PR.
 - Where this file and the guidelines disagree, this file wins for pm; say so in the PR so the guideline can change.
 
@@ -45,13 +45,13 @@
 - Show a task's description (the `body` pulled from GitHub, ClickUp, Linear or a note) as Markdown: web `components/Markdown.js`, Mac `MarkdownView`. Never render raw HTML from it. The CLI prints the source text, which reads fine in a terminal.
 
 ## Dropdowns and colors
-- Don't add a plain `<select>` or `Picker` where the options have something to show: a source (GitHub, ClickUp, Linear logo), a client's color, an account's avatar, an icon. Use `RichSelect` (web, `web/components/RichSelect.js`; `FilterSelect` inside a GET form) and `RichMenuPicker` (Apple, `PM/UI/Components.swift`), with `BrandIcon` / `SourceLogo` for sources. A plain select is fine when there is nothing to add (a number of days).
+- Don't add a plain `<select>` or `Picker` where the options have something to show: a source (GitHub, ClickUp, Linear logo), a client's color, an account's avatar, an icon. Use `RichSelect` (web, `@seferdesign/ui`; `FilterSelect` inside a GET form) and `RichMenuPicker` (Apple, `SeferUI`), with `BrandIcon` / `SourceLogo` for sources. A plain select is fine when there is nothing to add (a number of days).
 - Every item of a menu (a dropdown, a right-click or context menu) has an icon: Lucide's on the web (`<Icon />` inside the item), `Button("Title", icon: "name")` in the Apple app, with `.menuIcons()` on the menu's content (a macOS menu shows only titles without it) and `Label("Open in X", source:)` for a source's own logo. Keep the two in step.
-- Group a menu's items by what they do, and let the wrapper draw the lines: `DropdownMenuGroups` on the web (`web/components/ui/dropdown-menu.js`), one `Section` per group in the Apple app. Both skip an empty group and never double a divider, so the two stay in step. Don't place `DropdownMenuSeparator` or `Divider()` by hand to split groups.
-- Any color field uses `ColorPicker` (`web/components/ColorPicker.js`): swatches, none, any color and a hex field. Never a bare text box for a color.
+- Group a menu's items by what they do, and let the wrapper draw the lines: `DropdownMenuGroups` on the web (`@seferdesign/ui`), one `Section` per group in the Apple app. Both skip an empty group and never double a divider, so the two stay in step. Don't place `DropdownMenuSeparator` or `Divider()` by hand to split groups.
+- Any color field uses `ColorPicker` (`@seferdesign/ui`): swatches, none, any color and a hex field. Never a bare text box for a color.
 
 ## Filter bars
-- A page's filters are one `FilterBar` (web `web/components/FilterBar.js`, a GET form that keeps its choices in the address; Apple `FilterBar` from `SeferUI`): Select at the left, then the search box and the filters, each only its icon until something is chosen (`FilterSelect`, `RichMenuPicker` with `collapsedAt`), then Filter and Clear. Don't build a page's own row of filters; a control that acts at once (Needs Me's email menu) goes in the bar's `end` slot.
+- A page's filters are one `FilterBar` (web `web/components/FilterBar.js`, `@seferdesign/ui`'s with Next's `Link`, a GET form that keeps its choices in the address; Apple `FilterBar` from `SeferUI`): Select at the left, then the search box and the filters, each only its icon until something is chosen (`FilterSelect`, `RichMenuPicker` with `collapsedAt`), then Filter and Clear. Don't build a page's own row of filters; a control that acts at once (Needs Me's email menu) goes in the bar's `end` slot.
 
 ## Accessibility
 - `npm run lint` checks the web markup with `jsx-a11y`: every control has a name (icon-only buttons need `aria-label`), every input a label (wrap it in a `<label>`, or add a `controlComponents` entry in `eslint.config.js` for a new field component), and anything clickable can be reached and used with the keyboard. Fix a finding rather than disabling it.

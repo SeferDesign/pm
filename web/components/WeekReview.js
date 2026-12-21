@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { plural } from '../lib/format.js';
 import { cn } from '../lib/utils.js';
 import CollapsibleSection from './CollapsibleSection.js';
-import { ColorDot } from './RichSelect.js';
+import { ColorDot } from '@seferdesign/ui';
 import TaskList from './TaskList.js';
 
 // What each kind is called, and which kinds a week in each place has (`mode`): a week that is over says what was done and what was planned

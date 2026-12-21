@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import RichSelect from './RichSelect.js';
+import { RichSelect } from '@seferdesign/ui';
 
 /** One shared setting (the Apple apps change the same ones), saved as soon as it changes. `endpoint` is where it lives: `/settings` (shared by everyone) or `/preferences` (yours alone). */
 export default function SettingSelect({ name, label, value, options, icons = {}, endpoint = '/settings' }) {

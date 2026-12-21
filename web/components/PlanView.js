@@ -12,7 +12,7 @@ import DayTimeline from './DayTimeline.js';
 import PlanRules from './PlanRules.js';
 import BrandIcon from './BrandIcon.js';
 import { progressToast } from '../lib/progress.js';
-import RichSelect, { ColorDot } from './RichSelect.js';
+import { ColorDot, RichSelect } from '@seferdesign/ui';
 import PlanningOverlay from './PlanningOverlay.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';

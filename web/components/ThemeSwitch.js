@@ -2,10 +2,14 @@
 
 import { useState } from 'react';
 import { Monitor, Moon, Sun } from 'lucide-react';
+import { colors } from '@seferdesign/brand';
 import { themeCookie, themeOptions } from '../lib/theme.js';
 import { cn } from '../lib/utils.js';
 
 const icons = { light: Sun, dark: Moon, system: Monitor };
+
+/** pm's roles in one mode as CSS variables, so a sample is drawn in that mode whatever the page is in. */
+const sampleStyle = (mode) => ({ colorScheme: mode, ...Object.fromEntries(Object.entries(colors('pm', mode)).map(([role, value]) => [`--${role}`, value])) });
 
 /** Light | Dark | System. The choice applies at once (`data-theme` on <html>, none for the system's) and is kept in a cookie for a year. */
 export default function ThemeSwitch({ initial }) {
@@ -43,7 +47,7 @@ export default function ThemeSwitch({ initial }) {
 function ThemeSample({ mode, label, chosen }) {
   return (
     <div className="grid gap-1">
-      <div className={cn(`theme-sample-${mode}`, 'flex h-24 w-40 overflow-hidden rounded-lg border bg-background text-foreground', chosen ? 'border-ring ring-2 ring-ring/40' : 'border-border')}>
+      <div style={sampleStyle(mode)} className={cn('flex h-24 w-40 overflow-hidden rounded-lg border bg-background text-foreground', chosen ? 'border-ring ring-2 ring-ring/40' : 'border-border')}>
         <div className="grid w-10 shrink-0 content-start gap-1.5 border-r border-sidebar-border bg-sidebar p-2">
           <span className="h-1.5 rounded-full bg-sidebar-primary" />
           <span className="h-1.5 rounded-full bg-muted-foreground/40" />

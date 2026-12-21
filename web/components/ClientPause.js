@@ -9,7 +9,7 @@ import { addDays } from '../lib/schedule.js';
 import { dayLabel } from '../lib/plan.js';
 import { cn } from '../lib/utils.js';
 import { Button } from './ui/button.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger } from '@seferdesign/ui';
 import { Input } from './ui/input.js';
 import { Spinner } from './ui/spinner.js';
 import ClientPicker from './workflow/ClientPicker.js';

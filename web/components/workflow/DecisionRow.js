@@ -3,7 +3,7 @@
 import { ChevronDown } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { Button } from '../ui/button.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger } from '@seferdesign/ui';
 
 /**
  * One thing to decide about, in a checklist of them: what it is (`children`, usually the task's title and chips) and the choice made so far,

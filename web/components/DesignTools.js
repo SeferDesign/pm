@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Check, Frame, Palette, PenTool, Pencil, Plus, Trash2 } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
-import RichSelect from './RichSelect.js';
+import { RichSelect } from '@seferdesign/ui';
 import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';

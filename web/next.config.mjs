@@ -19,6 +19,8 @@ const nextConfig = {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
   reactStrictMode: true,
+  // @seferdesign/ui ships its JSX source: Next compiles it with the app.
+  transpilePackages: ['@seferdesign/ui'],
   // Sources and Accounts became pages of Connections; the old addresses (bookmarks, notifications, sign-in returns) keep working.
   async redirects() {
     return [

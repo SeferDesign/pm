@@ -13,7 +13,7 @@ import NewTaskDialog from './NewTaskDialog.js';
 import { cn } from '../lib/utils.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger } from '@seferdesign/ui';
 
 /** A round picture of who wrote it, or their first letter where the source gave none. */
 function Avatar({ comment }) {

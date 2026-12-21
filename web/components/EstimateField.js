@@ -3,7 +3,7 @@
 import { Clock, X } from 'lucide-react';
 import { estimateSizeOf, estimateSizes, estimateText } from '../lib/task-facts.js';
 import { durationText } from '../lib/format.js';
-import RichSelect from './RichSelect.js';
+import { RichSelect } from '@seferdesign/ui';
 
 /**
  * A task's own page: one small chip, as New Task has it, saying the size ("M") or "None" while there is none (the row's label already says Estimate), with the sizes (XS 15

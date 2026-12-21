@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { PaceBadge } from './ClientRetainer.js';
-import { ColorDot } from './RichSelect.js';
+import { ColorDot } from '@seferdesign/ui';
 
 /** The clients whose retainer needs a look this week: behind pace, or over it or heading there. Read from Biz, so it is streamed in. */
 export default async function StartOfWeekRetainers({ retainers }) {

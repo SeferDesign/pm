@@ -7,7 +7,7 @@ import PageHeading from '../../components/PageHeading.js';
 import FilterSelect from '../../components/FilterSelect.js';
 import { Button } from '../../components/ui/button.js';
 import ProjectCard from '../../components/ProjectCard.js';
-import { ColorDot } from '../../components/RichSelect.js';
+import { ColorDot } from '@seferdesign/ui';
 
 export const metadata = { title: 'Projects' };
 

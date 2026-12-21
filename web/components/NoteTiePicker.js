@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CircleOff, FolderKanban, Users } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import BrandIcon from './BrandIcon.js';
-import RichSelect, { ColorDot } from './RichSelect.js';
+import { ColorDot, RichSelect } from '@seferdesign/ui';
 
 /** The value the picker uses for a note's tie: none, client:<slug>, project:<id> or task:<id>. */
 export const tieValue = (note) => (note.task ? `task:${note.task.id}` : note.project ? `project:${note.project.id}` : note.client ? `client:${note.client.slug}` : 'none');

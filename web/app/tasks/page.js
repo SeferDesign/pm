@@ -10,7 +10,7 @@ import Notice from '../../components/Notice.js';
 import NewTaskDialog from '../../components/NewTaskDialog.js';
 import PageHeading from '../../components/PageHeading.js';
 import SavedViews from '../../components/SavedViews.js';
-import { ColorDot } from '../../components/RichSelect.js';
+import { ColorDot } from '@seferdesign/ui';
 import SettingSelect from '../../components/SettingSelect.js';
 import TaskList from '../../components/TaskList.js';
 import { Button } from '../../components/ui/button.js';

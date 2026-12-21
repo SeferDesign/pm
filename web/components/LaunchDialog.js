@@ -6,7 +6,7 @@ import { Rocket } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { launch } from '../lib/launch.js';
 import { agentAppLabels, agentAppOptions } from './agentApps.js';
-import RichSelect from './RichSelect.js';
+import { RichSelect } from '@seferdesign/ui';
 import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
