@@ -56,6 +56,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var name = ""
     var slug = ""
     var description = ""
+    var taskKey = ""
     var status = "active"
     /// The day the project is due ("YYYY-MM-DD"), or "" for none. A date a source reports is used only while this is empty.
     var targetDate = ""
@@ -99,6 +100,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         name = project.name
         slug = project.slug
         description = project.description ?? ""
+        taskKey = project.taskKey ?? ""
         status = project.status ?? "active"
         targetDate = project.ownTargetDate ?? ""
         repos = project.repos ?? project.repoPath.map { [$0] } ?? []
@@ -180,6 +182,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             // The server makes the slug from the name when it is blank; a project that exists keeps the one it has.
             "slug": slug.trimmingCharacters(in: .whitespaces).isEmpty ? .null : .string(slug.trimmingCharacters(in: .whitespaces)),
             "description": text(description),
+            "task_key": text(taskKey.uppercased()),
             "status": .string(status),
             "target_date": targetDate.isEmpty ? .null : .string(targetDate),
             "repos": strings(repos),

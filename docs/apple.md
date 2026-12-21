@@ -511,6 +511,10 @@ checks, changes requested, open comments or a merge conflict. Its menu starts wi
 or focused (five of each). Below are **Start Next Task**, **Plan My Day**, **Search…** (the launcher), **New Task…** and **Open pm**.
 A click on a task opens it in the app. The numbers are read every minute, also while the window is closed.
 
+## Tasks made in pm (SDC-288)
+
+A task can live in pm itself, with no source behind it (see [decoupling-linear.md](decoupling-linear.md)). It has an identifier made of its project's **Task key** (a field in the project form: two to ten letters or digits, made from the project's name when left blank) and a number: `APP-12`. **New task** always offers **pm** under *Create in*, with the pm mark (a list icon). The More menu of such a task has the same items as a task at a source and more of them work: **Edit title…**, **Priority**, **Due date**, **Move to project** (to any other active project, not only one that follows Linear), **Add subtask…**, **Delete task…** (which takes its comments with it) and **Labels, assignees and blockers…**, a sheet with the labels in a field, the people pm knows as checkboxes and the project's other pm tasks as checkboxes (a blocker leaves the list when it is finished). Its comments are pm's own: the **⋯** menu of a comment has **Edit comment…** and **Delete comment…** (not on an AI comment), an edited comment says *(edited)*, and an `@Name` mentions a person (they get a notification). The web app does the same. The launcher is unchanged: **New task** already reaches the pm destination and pm tasks come up in its search like any other task.
+
 ## Widgets (iPhone and iPad)
 
 *PM → Today* and *PM → Pull requests* are Home Screen and Lock Screen widgets. A tap on a task opens it in the app.

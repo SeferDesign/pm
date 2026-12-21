@@ -61,6 +61,7 @@ struct TaskMenu: View {
             if task.canChangePriority && !task.isDone {
                 Menu { PriorityMenuItems(task: task) } label: { Label("Priority", menuIcon: "signal-high") }
             }
+            if task.canEditDetails { Button("Labels, assignees and blockers…", icon: "list-checks") { session.detailsTask = task } }
             if task.canMoveProject { MoveToProjectMenu(task: task) }
             if task.canHaveSubtasks {
                 Button("Add subtask…", icon: "list-plus") { session.subtaskParent = task }

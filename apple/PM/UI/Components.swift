@@ -128,6 +128,7 @@ struct SourceLogo: View {
         case "linear": Image("LogoLinear").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("Linear")
         case "jira": Image("LogoJira").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("Jira")
         case "bitbucket": Image("LogoBitbucket").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("Bitbucket")
+        case "pm": Lucide("list-todo", size: size - 1).foregroundStyle(Theme.secondary).accessibilityLabel("pm")
         default: Lucide("file-text", size: size - 2).foregroundStyle(Theme.secondary)
         }
     }
@@ -153,7 +154,7 @@ extension Label where Title == Text, Icon == Image {
     /// colors), or a plain icon for a source without one. A menu draws an image at its own size, so the logo is drawn at 16 pt first.
     init(_ title: String, source: String) {
         let asset = ["github": "LogoGitHub", "clickup": "LogoClickUp", "linear": "LogoLinear", "jira": "LogoJira", "bitbucket": "LogoBitbucket"][source]
-        guard let asset else { self.init(title, menuIcon: "file-text"); return }
+        guard let asset else { self.init(title, menuIcon: source == "pm" ? "list-todo" : "file-text"); return }
         let side: CGFloat = 16
         #if os(macOS)
         let image = (NSImage(named: asset)?.copy() as? NSImage) ?? NSImage()
@@ -177,6 +178,7 @@ extension PMTask {
         case "linear": "layers"
         case "jira": "square-kanban"
         case "bitbucket": "git-branch"
+        case "pm": "list-todo"
         default: "file-text"
         }
     }
@@ -188,6 +190,7 @@ extension PMTask {
         case "linear": "Linear"
         case "jira": "Jira"
         case "bitbucket": "Bitbucket"
+        case "pm": "pm"
         default: source.capitalized
         }
     }

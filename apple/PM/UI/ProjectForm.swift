@@ -66,6 +66,12 @@ struct ProjectFormView: View {
                 }
                 TextField("Name", text: $draft.name)
                 TextField("Description", text: $draft.description, axis: .vertical).lineLimit(1...4)
+                TextField("Task key", text: $draft.taskKey, prompt: Text("Made from the name, e.g. SDC")).autocorrectionDisabled()
+                    .help("The letters tasks made in pm are numbered with: SDC-1, SDC-2…")
+                    .onChange(of: draft.taskKey) { _, key in
+                        let cleaned = String(key.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(10))
+                        if cleaned != key { draft.taskKey = cleaned }
+                    }
                 LabeledContent("Status") {
                     RichMenuPicker(selection: $draft.status, options: ProjectDraft.statuses.map { .init($0, $0.capitalized, mark: .color($0 == "active" ? Theme.success : $0 == "paused" ? .orange : Theme.tertiary)) })
                 }

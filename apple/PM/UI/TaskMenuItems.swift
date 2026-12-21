@@ -70,7 +70,7 @@ struct MoveToProjectMenu: View {
     var task: PMTask
 
     private var groups: [(client: String, projects: [Project])] {
-        let others = session.projects.filter { $0.id != task.projectId && $0.followsLinear && ($0.status ?? "active") == "active" }
+        let others = session.projects.filter { $0.id != task.projectId && (task.source == "pm" || $0.followsLinear) && ($0.status ?? "active") == "active" }
         return Dictionary(grouping: others) { $0.clientName ?? "" }
             .map { (client: $0.key, projects: $0.value.sorted { $0.name < $1.name }) }
             .sorted { $0.client < $1.client }
@@ -79,7 +79,7 @@ struct MoveToProjectMenu: View {
     var body: some View {
         Menu {
             if groups.isEmpty {
-                Text("No other project follows Linear")
+                Text(task.source == "pm" ? "No other active project" : "No other project follows Linear")
             } else {
                 ForEach(groups, id: \.client) { group in
                     Section(group.client) {
