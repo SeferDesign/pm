@@ -14,7 +14,7 @@ extension PMTask {
     var progress: TaskProgress? {
         guard !isDone, let total = childrenTotal, total > 0 else { return nil }
         let done = min(max(childrenDone ?? 0, 0), total)
-        let words = ["github": "sub-issues", "linear": "sub-issues", "clickup": "checklist items", "jira": "subtasks"][source] ?? "parts"
+        let words = ["github": "sub-issues", "linear": "sub-issues", "clickup": "checklist items", "jira": "subtasks", "pm": "subtasks"][source] ?? "parts"
         return TaskProgress(done: done, total: total, title: "\(done) of \(total) \(words) done")
     }
 }

@@ -163,6 +163,27 @@ export const plansMethods = {
     return result.affectedRows;
   },
 
+  /**
+   * The next number for a task key (the 12 of SDC-12): one more than the last handed out, taken in one step so two tasks made at once never
+   * share it. `atLeast` raises the counter first, when numbers up to there are already taken (a conversion from another system).
+   */
+  async nextTaskNumber(taskKey, { atLeast = 0 } = {}) {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.query('INSERT INTO task_counters (task_key, last_number) VALUES (?, ?) ON DUPLICATE KEY UPDATE last_number = GREATEST(last_number, ?)', [taskKey, atLeast, atLeast]);
+      await connection.query('UPDATE task_counters SET last_number = LAST_INSERT_ID(last_number + 1) WHERE task_key = ?', [taskKey]);
+      const [[row]] = await connection.query('SELECT LAST_INSERT_ID() AS number');
+      return Number(row.number);
+    } finally {
+      connection.release();
+    }
+  },
+
+  /** Raises a key's counter so the next number is above `number` (it never lowers it). */
+  async raiseTaskCounter(taskKey, number) {
+    await this.pool.query('INSERT INTO task_counters (task_key, last_number) VALUES (?, ?) ON DUPLICATE KEY UPDATE last_number = GREATEST(last_number, ?)', [taskKey, number, number]);
+  },
+
   /** Removes a task from pm (after it was deleted at its source). Notes tied to it stay, untied; events and launches keep their text. */
   async deleteTask(id) {
     const [result] = await this.pool.query('DELETE FROM tasks WHERE id = ?', [id]);
@@ -170,7 +191,10 @@ export const plansMethods = {
   },
 
   async updateTask(id, input) {
-    const fields = pick(input, ['focus', 'status', 'state', 'planned_for', 'due_date', 'priority', 'estimate_minutes', 'title', 'body', 'hold', 'hold_status', 'hold_note', 'hold_since', 'follow_up_on', 'snoozed', 'snoozed_until', 'open_pr_override', 'auto_merge_override']);
+    const fields = pick(input, ['focus', 'status', 'state', 'planned_for', 'due_date', 'priority', 'estimate_minutes', 'title', 'body', 'hold', 'hold_status', 'hold_note', 'hold_since', 'follow_up_on', 'snoozed', 'snoozed_until', 'open_pr_override', 'auto_merge_override', 'labels', 'assignees', 'blocked_by', 'source_updated_at']);
+    // Lists are kept as JSON (labels, assignees, what blocks a task).
+    for (const column of ['labels', 'assignees', 'blocked_by']) if (fields[column] !== undefined) fields[column] = fields[column]?.length ? JSON.stringify(fields[column]) : null;
+    if (fields.source_updated_at) fields.source_updated_at = sqlTime(new Date(fields.source_updated_at));
     if (fields.hold_since) fields.hold_since = sqlTime(new Date(fields.hold_since));
     if (fields.snoozed_until) fields.snoozed_until = sqlTime(new Date(fields.snoozed_until));
     // Finishing a task here counts as finishing it now (the next sync would not know when).

@@ -23,6 +23,7 @@ import { settingsRoutes } from './routes/settings.js';
 import { accountsRoutes } from './routes/accounts.js';
 import { clientsRoutes } from './routes/clients.js';
 import { projectsRoutes } from './routes/projects.js';
+import { conversionRoutes } from './routes/conversions.js';
 import { imageStorageFromEnv } from './images.js';
 import { imagesRoutes } from './routes/images.js';
 import { linkPreviewRoutes } from './routes/link-previews.js';
@@ -326,6 +327,8 @@ export function createApp({
   }
   // Changed at the source with the account that reads the task's project (falling back to the others, as a sync does).
   const writeAtSource = async (task, write) => {
+    // A task that lives in pm has no source to sign in to: the change is pm's own.
+    if (task.source === 'pm') return write(null, null);
     const project = task.project_id ? await store.getProject(task.project_id) : null;
     const credentials = await credentialsNow();
     const candidates = project ? credentialsFor(project, task.source, credentials) : credentials[task.source];
@@ -337,6 +340,7 @@ export function createApp({
   accountsRoutes({ agentStatus, credentialsNow, fetch, findProject, makeRepo, oauth, prepareRepo, repoLabel, settings, store, sync, useBiz, v1, webhooks });
   clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
   projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 });
+  conversionRoutes({ credentialsNow, fetch, findProject, images, publicApiUrl, store, v1 });
   notificationsRoutes({ agentStatus, notifier, store, v1 });
   attentionRoutes({ credentialsNow, fetch, gmail, notifier, store, v1 });
   emailRoutes({ credentialsNow, fetch, findTask, gmail, oauth, store, v1 });

@@ -140,7 +140,7 @@ test('confirming: a new project in a Linear team of the client\'s initiative, wi
   assert.deepEqual([body.project.slug, body.project.client_id, body.project.target_date, body.project.description], ['portal', client.id, '2027-03-01', 'Customer portal']);
   assert.deepEqual(body.project.linear_targets.map((target) => [target.kind, target.id]), [['project', 'abc123def456']]);
   assert.deepEqual(body.milestones.map((mark) => [mark.name, mark.date]), [['Beta', '2027-01-15'], ['Launch', '2027-03-01']]);
-  assert.deepEqual(body.destinations.map((item) => [item.source, item.kind, item.id]), [['linear', 'project', 'abc123def456']]);
+  assert.deepEqual(body.destinations.map((item) => [item.source, item.kind, item.id]), [['linear', 'project', 'abc123def456'], ['pm', 'project', String(body.project.id)]]);
   assert.equal(body.reused, false);
   assert.deepEqual(fake.asked.map((item) => item.op), ['initiatives(', 'teams(', 'initiative(', 'projectCreate', 'initiativeToProjectCreate']);
   assert.deepEqual(synced, [{ sources: ['linear'], projectIds: [body.project.id] }]);
@@ -166,7 +166,7 @@ test('confirming: a new private GitHub repository the project follows', async ()
   assert.equal(made.statusCode, 201, made.body);
   assert.deepEqual(github.created().map((item) => [item.path, item.body]), [['/orgs/acme/repos', { name: 'site-rebuild', private: true }]]);
   assert.deepEqual(made.json().project.github_repos, ['acme/site-rebuild']);
-  assert.deepEqual(made.json().destinations.map((item) => [item.source, item.id]), [['github', 'acme/site-rebuild']]);
+  assert.deepEqual(made.json().destinations.map((item) => [item.source, item.id]), [['github', 'acme/site-rebuild'], ['pm', String(made.json().project.id)]]);
 });
 
 test('confirming: the same place as another project of the client, ClickUp lists included', async () => {
@@ -176,7 +176,7 @@ test('confirming: the same place as another project of the client, ClickUp lists
   const made = await call('POST', '/v1/workflows/scope/project', { client: 'initech', new: { name: 'Next', place: { kind: 'same_as', project: sibling.id } } });
   assert.equal(made.statusCode, 201, made.body);
   assert.deepEqual([made.json().project.clickup_targets.map((item) => item.id), made.json().project.github_repos], [['901'], ['acme/old']]);
-  assert.deepEqual(made.json().destinations.map((item) => item.source), ['clickup', 'github']);
+  assert.deepEqual(made.json().destinations.map((item) => item.source), ['clickup', 'github', 'pm']);
   // A project with nowhere for tasks to go, or one of another client's, is no place to copy.
   assert.equal((await call('POST', '/v1/workflows/scope/project', { client: 'initech', new: { name: 'Third', place: { kind: 'same_as', project: bare.id } } })).statusCode, 409);
   const other = await store.createClient({ slug: 'globex', name: 'Globex' });
@@ -189,7 +189,7 @@ test('confirming: adding to an existing project only adds the milestones, and sa
   const project = await store.createProject({ client_id: client.id, slug: 'portal', name: 'Portal', github_repos: ['acme/portal'] });
   const done = await call('POST', '/v1/workflows/scope/project', { project: project.id, milestones: [{ name: 'Beta', date: '2027-01-15' }] });
   assert.equal(done.statusCode, 200, done.body);
-  assert.deepEqual([done.json().milestones.map((mark) => mark.name), done.json().destinations.map((item) => item.id), store.projects.length], [['Beta'], ['acme/portal'], 1]);
+  assert.deepEqual([done.json().milestones.map((mark) => mark.name), done.json().destinations.map((item) => item.id), store.projects.length], [['Beta'], ['acme/portal', String(done.json().project.id)], 1]);
   assert.equal((await call('POST', '/v1/workflows/scope/project', { client: 'globex-nope', project: project.id })).statusCode, 400);
 });
 

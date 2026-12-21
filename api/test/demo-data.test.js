@@ -11,7 +11,7 @@ const auth = { authorization: `Bearer ${token}` };
 test('the demo data fills an empty pm with clients, projects, tasks and notes, once', async () => {
   const store = new MemoryStore();
   const made = await seedDemo(store, { today: '2026-12-18' });
-  assert.deepEqual(made, { clients: 3, projects: 6, tasks: 23, notes: 3 });
+  assert.deepEqual(made, { clients: 3, projects: 7, tasks: 27, notes: 3 });
   assert.equal(await seedDemo(store), null, 'a pm that has clients is left alone');
   assert.equal((await store.listClients({ status: 'all' })).length, 3);
 });
@@ -26,7 +26,7 @@ test('its days count from today, and it reaches the screens that matter', async 
   assert.ok(tasks.some((task) => due(task) < '2026-12-18'), 'something is overdue');
   assert.ok(tasks.some((task) => due(task) === '2026-12-18'), 'something is due today');
   assert.ok(tasks.some((task) => due(task) > '2026-12-18'), 'something is coming up');
-  assert.deepEqual([...new Set(tasks.map((task) => task.source))].sort(), ['clickup', 'github', 'linear']);
+  assert.deepEqual([...new Set(tasks.map((task) => task.source))].sort(), ['clickup', 'github', 'linear', 'pm']);
   const sleeping = (await get('/v1/overview')).active.filter((task) => task.snoozed);
   assert.equal(sleeping.length, 3, 'a few tasks in progress are snoozed, for the In Progress page\'s Sleeping group');
   const needsMe = await get('/v1/attention?today=2026-12-18');

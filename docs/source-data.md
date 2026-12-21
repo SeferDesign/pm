@@ -24,7 +24,7 @@ what it costs, before building on it.
 | Due date | all (GitHub: milestone due date) | yes | yes | yes |
 | Start / created / updated | ClickUp, Linear (start = when it began), all | yes | yes | yes |
 | Parent ("Part of") | all | yes | yes | yes |
-| Blocked by | Linear only | yes | yes | yes |
+| Blocked by | Linear; tasks made in pm (your own) | yes | yes | yes |
 | Repeats | Linear only | yes | yes | yes |
 | Section | ClickUp list, Linear project/team, Jira project | yes | task page only | yes |
 | Priority | ClickUp, Linear, Jira, Bitbucket | yes | **only as an amber tint for Urgent/High** | icon on every row |
@@ -33,6 +33,7 @@ what it costs, before building on it.
 | Author | GitHub | **no** (read, used once at sync, dropped) | no | no |
 | Pull request checks, review, mergeable, open threads, branch | GitHub (Bitbucket: checks, review, branch) | yes | yes (branch: no) | yes |
 | Comments, pull request details (checks by name, threads, size) | GitHub, ClickUp, Linear / GitHub | read live, never kept | task page | task page |
+| Comments of a task made in pm (and the ones copied when a project moves from Linear) | pm itself | **kept** (the one source whose comments pm holds) | task page, edit and delete | task page, edit and delete |
 | Who assigned it to you | GitHub, Linear, Jira, ClickUp (webhook) | yes | yes | yes |
 | Calendar events: time, attendees, video link, description, declined, free/busy | Google | yes | yes | yes |
 | Email: conversations in the inbox (subject, sender, snippet, body as plain text) | Gmail | read live, kept a minute in memory, never saved | Needs Me (web and apps) | Needs Me (web and apps) |

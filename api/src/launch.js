@@ -15,7 +15,7 @@ export function branchSlug(text, max = 50) {
 export function branchFor(task) {
   if (task.source === 'clickup') return `CU-${task.external_id}_${branchSlug(task.title)}`;
   // Linear's GitHub integration links any branch or pull request that mentions the issue's identifier (ENG-123).
-  if (task.source === 'linear') return `${String(task.external_id).toLowerCase()}-${branchSlug(task.title).toLowerCase()}`;
+  if (task.source === 'linear' || task.source === 'pm') return `${String(task.external_id).toLowerCase()}-${branchSlug(task.title).toLowerCase()}`;
   // Jira's GitHub integration links a branch that mentions the issue key (WEB-12) the same way.
   if (task.source === 'jira') return `${String(task.external_id).toLowerCase()}-${branchSlug(task.title).toLowerCase()}`;
   if (task.source === 'github') {
@@ -28,12 +28,12 @@ export function branchFor(task) {
 /** How a commit or pull request should mention the task, if the source has a convention for it. */
 function reference(task) {
   if (task.source === 'clickup') return `CU-${task.external_id}`;
-  if (task.source === 'linear' || task.source === 'jira') return task.external_id;
+  if (task.source === 'linear' || task.source === 'jira' || task.source === 'pm') return task.external_id;
   if (task.source === 'github' && task.kind === 'issue') return `#${String(task.external_id).split('#').pop()}`;
   return null;
 }
 
-const sourceNames = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', bitbucket: 'Bitbucket' };
+const sourceNames = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', bitbucket: 'Bitbucket', pm: 'pm' };
 
 /**
  * Text other people wrote (a task's description, a comment, a review), as data in a block it cannot close: a fence longer than any run of
@@ -123,7 +123,7 @@ export function promptFor(task, branch = branchFor(task)) {
     'If the task is ambiguous, ask before building.',
     // T3 shows a thread as idle (waiting for a reply) as soon as a turn ends; a command or monitor still running is not that.
     'If you start a command or monitor in the background and must wait for it, call the `t3_background_wait` tool with its task id before your turn ends (and again with `waiting: false` once it is over), so the thread stays Working instead of idle.',
-    `Don't change ${sourceNames[task.source] || task.source}.`
+    task.source === 'pm' ? 'Don\'t change the task in pm.' : `Don't change ${sourceNames[task.source] || task.source}.`
   ].filter(Boolean).join(' ');
   return { branch, prompt: `> ${intro}\n\n${taskMarkdown(task)}\n` };
 }

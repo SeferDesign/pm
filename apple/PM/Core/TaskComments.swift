@@ -14,6 +14,8 @@ nonisolated struct TaskComment: Decodable, Hashable, Identifiable, Sendable {
     var byAi: Bool?
     /// Only on the answer to a new comment: "Commented on ENG-5".
     var message: String?
+    /// Changed after it was written (only comments made in pm are).
+    var edited: Bool?
 
     var createdDate: Date? { createdAt.flatMap(ISO8601DateFormatter.moment) }
     var authorName: String { author ?? "Someone" }
@@ -21,6 +23,11 @@ nonisolated struct TaskComment: Decodable, Hashable, Identifiable, Sendable {
     /// The text to show: the AI's comments lose the line that says what they are (and the mention before it), which their style already says.
     var shownBody: String { isAi ? CommentDraft.withoutLeadIn(body) : body }
     var link: URL? { url.flatMap(URL.init(string:)) }
+}
+
+/// The body of PATCH /tasks/:id/comments/:comment.
+nonisolated struct ChangedTaskComment: Encodable, Sendable {
+    var body: String
 }
 
 /// The body of POST /tasks/:id/comments.

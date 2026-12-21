@@ -204,6 +204,8 @@ final class AppSession {
     var parentChoiceTask: PMTask?
     /// A task whose title is being edited (Edit title…, in its menu); the app shows the sheet.
     var titleTask: PMTask?
+    /// A task made in pm whose labels, assignees and blockers are being edited (in its menu); the app shows the sheet.
+    var detailsTask: PMTask?
     /// A task a note is being started for (New note…, in its menu); the app shows the sheet.
     var noteTask: PMTask?
     /// A task waiting for its delete to be confirmed; the app shows the question.

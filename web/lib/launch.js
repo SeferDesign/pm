@@ -98,7 +98,7 @@ async function follow(launchId, id, { success, failure }) {
 }
 
 /** The sources pm can comment on, which is how research reports back (the same as the task's comments). */
-const researchSources = ['github', 'clickup', 'linear'];
+const researchSources = ['github', 'clickup', 'linear', 'pm'];
 
 /** Whether the AI can research the task: it is open, and its source takes comments. */
 export const canResearch = (task) => task.state !== 'done' && task.kind !== 'pr' && researchSources.includes(task.source);

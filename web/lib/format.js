@@ -1,7 +1,7 @@
 export const emptyValue = '—';
 
 // Where tasks come from: every source the Sources page shows.
-export const sourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', bitbucket: 'Bitbucket' };
+export const sourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', bitbucket: 'Bitbucket', pm: 'pm' };
 /** How a task is shown: its state, except that a finished task closed without doing it is `dropped` ("Not planned"). */
 export const shownState = (task) => (task?.state === 'done' && task.outcome === 'not_planned' ? 'dropped' : task?.state);
 export const stateLabels = { open: 'Open', active: 'In progress', done: 'Done', dropped: 'Not planned' };
@@ -75,36 +75,46 @@ export const asleep = (task, now = today(), moment = Date.now()) => Boolean(task
 /** Soonest to wake first: by the day it wakes, then by the time of day (a snooze made without a time wakes as the day starts). */
 export const byWaking = (a, b) => String(a.follow_up_on ?? '').localeCompare(String(b.follow_up_on ?? '')) || (a.snoozed_until ? Date.parse(a.snoozed_until) : 0) - (b.snoozed_until ? Date.parse(b.snoozed_until) : 0);
 
-/** Whether pm can change the task's due date at its source: ClickUp, Linear and Jira tasks (GitHub issues have none of their own). */
-export const canChangeDueDate = (task) => ['clickup', 'linear', 'jira'].includes(task.source) && task.kind !== 'pr';
+/** Whether pm can change the task's due date at its source: ClickUp, Linear and Jira tasks (GitHub issues have none of their own), and tasks made in pm. */
+export const canChangeDueDate = (task) => ['clickup', 'linear', 'jira', 'pm'].includes(task.source) && task.kind !== 'pr';
 
 /** Whether pm can change the task's priority at its source: ClickUp, Linear and Jira tasks (GitHub has none, and Bitbucket is read only). */
-export const canChangePriority = (task) => ['clickup', 'linear', 'jira'].includes(task.source) && task.kind !== 'pr';
+export const canChangePriority = (task) => ['clickup', 'linear', 'jira', 'pm'].includes(task.source) && task.kind !== 'pr';
 
 /** Whether pm can change the task's title at its source: every source it reads from. */
-export const canEditTitle = (task) => ['github', 'clickup', 'linear', 'jira'].includes(task.source);
+export const canEditTitle = (task) => ['github', 'clickup', 'linear', 'jira', 'pm'].includes(task.source);
 /** A typed title with its line breaks and runs of spaces made single spaces (a title is one line). */
 export const cleanTitle = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
 
 /** Whether pm can change the task's description at its source: GitHub, ClickUp and Linear (Jira keeps its own document format). */
-export const canEditDescription = (task) => ['github', 'clickup', 'linear'].includes(task.source);
+export const canEditDescription = (task) => ['github', 'clickup', 'linear', 'pm'].includes(task.source);
 /** Whether pm can read a task's comments and add one at its source: GitHub, ClickUp and Linear (Jira keeps its own document format). */
-export const canComment = (task) => ['github', 'clickup', 'linear'].includes(task.source) && Boolean(task.external_id);
+export const canComment = (task) => ['github', 'clickup', 'linear', 'pm'].includes(task.source) && Boolean(task.external_id);
 /** Whether a task has anything that could hold artifacts (screenshots, links): an agent thread or a pull request. */
 export const mayHaveArtifacts = (task) => Boolean(task.thread_states?.length || task.pull_requests?.length || task.kind === 'pr');
-/** Whether pm can move the task to another project (at its source): Linear issues. */
-export const canMoveProject = (task) => task.source === 'linear' && task.kind !== 'pr';
+/** Whether pm can move the task to another project (at its source): Linear issues, and tasks made in pm. */
+export const canMoveProject = (task) => ['linear', 'pm'].includes(task.source) && task.kind !== 'pr';
 
 /** A subtask can be made under a task, and a task made a subtask of another, at GitHub (sub-issues), ClickUp and Linear. Jira keeps subtasks as an issue type of their own. */
-export const canHaveSubtasks = (task) => ['github', 'clickup', 'linear'].includes(task.source) && task.kind !== 'pr' && Boolean(task.project_id);
+export const canHaveSubtasks = (task) => ['github', 'clickup', 'linear', 'pm'].includes(task.source) && task.kind !== 'pr' && Boolean(task.project_id);
 
 /** A task can be deleted from pm when its source can take it (or, GitHub, close it): not pull requests, not notes. */
-export const canDeleteTask = (task) => ['github', 'clickup', 'linear', 'jira'].includes(task.source) && task.kind !== 'pr';
+export const canDeleteTask = (task) => ['github', 'clickup', 'linear', 'jira', 'pm'].includes(task.source) && task.kind !== 'pr';
+
+/** Whether a task's labels, who has it and what blocks it are pm's to change: the tasks that live in pm (the other sources keep their own). */
+export const canEditDetails = (task) => task.source === 'pm' && task.kind !== 'pr';
+
+/** The labels typed in a comma separated box: trimmed, without blanks or repeats (case aside). */
+export const labelsOf = (text) => {
+  const seen = new Set();
+  return String(text || '').split(',').map((label) => label.trim()).filter((label) => label && !seen.has(label.toLowerCase()) && seen.add(label.toLowerCase()));
+};
 
 /** What deleting says before it happens: where it goes and that it cannot be undone. GitHub cannot delete issues, so it closes them. */
 export function deleteWarning(task) {
   const name = `${task.external_id} “${task.title}”`;
   if (task.source === 'github') return `GitHub cannot delete issues, so ${name} will be closed as not planned instead. Continue?`;
+  if (task.source === 'pm') return `Delete ${name}? Its comments go with it, and that cannot be undone.`;
   return `Delete ${name} in ${sourceLabels[task.source] || task.source}? It is removed there as well as from pm, and that cannot be undone.`;
 }
 

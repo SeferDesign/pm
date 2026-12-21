@@ -101,7 +101,7 @@ struct NewTaskView: View {
     /// "Me (rob)": the account that makes the task at the chosen place.
     private var meLabel: String { (parent.map { Optional($0.source) } ?? chosen?.source).flatMap { assignees[$0] }.map { "Me (\($0))" } ?? "Me" }
     /// ClickUp and Linear tasks have a priority pm can set; GitHub's have none (and pm cannot make Jira's).
-    private var priorityAllowed: Bool { ["clickup", "linear"].contains(parent?.source ?? chosen?.source ?? "") }
+    private var priorityAllowed: Bool { ["clickup", "linear", "pm"].contains(parent?.source ?? chosen?.source ?? "") }
     private var dueDateAllowed: Bool { parent.map { $0.source != "github" } ?? chosen?.supportsDueDate ?? true }
     /// "Create & Code" needs a folder to work in: the chosen project's repository on this Mac. "Create & Research" needs none.
     private var chosenProject: Project? { projects.first { $0.id == project } }

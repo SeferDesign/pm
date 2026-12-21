@@ -1,4 +1,5 @@
 import { getPool } from './pool.js';
+import { nativeMigrations } from './migrations-native.js';
 
 // Numbered migrations, applied in order and recorded in schema_migrations. Never edit one that has shipped; add another.
 export const migrations = [
@@ -708,7 +709,7 @@ export async function initializeSchema(pool = getPool()) {
     ) ENGINE=InnoDB`);
     const [rows] = await connection.query('SELECT version FROM schema_migrations');
     const applied = new Set(rows.map((row) => Number(row.version)));
-    for (const [version, statement] of migrations) {
+    for (const [version, statement] of [...migrations, ...nativeMigrations]) {
       if (applied.has(version)) continue;
       await connection.query(statement);
       await connection.query('INSERT INTO schema_migrations (version) VALUES (?)', [version]);

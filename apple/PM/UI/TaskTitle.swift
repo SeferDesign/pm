@@ -2,7 +2,7 @@ import SwiftUI
 
 extension PMTask {
     /// pm can change the title at its source for every source it reads from but Bitbucket.
-    var canEditTitle: Bool { ["github", "clickup", "linear", "jira"].contains(source) }
+    var canEditTitle: Bool { ["github", "clickup", "linear", "jira", "pm"].contains(source) }
 }
 
 /// Edit title…, from a task's More menu: the title in a field, and Save, which changes it at the source. Save is only on for a

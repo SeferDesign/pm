@@ -54,7 +54,7 @@ export function assigneesText(task, { always = false } = {}) {
 }
 
 /** What the children of a task are called at its source, for "3 of 5 sub-issues done". */
-const childWords = { github: 'sub-issues', linear: 'sub-issues', clickup: 'checklist items', jira: 'subtasks' };
+const childWords = { github: 'sub-issues', linear: 'sub-issues', clickup: 'checklist items', jira: 'subtasks', pm: 'subtasks' };
 
 /**
  * How far along a task is by its own parts, as its source counts them (sub-issues, checklist items, subtasks): `{ text: '3 of 5', title, done, total, complete }`,

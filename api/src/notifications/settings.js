@@ -8,7 +8,7 @@ export const channels = ['neither', 'push', 'email', 'both'];
 /** What can be told, and what each is for. `kind` on a notification is one of these (a digest has its own switch). */
 export const eventTypes = [
   { key: 'review_requested', label: 'Review requested', description: 'A pull request where you were asked to review' },
-  { key: 'mention', label: 'Mentions', description: 'Someone @-mentioned you on GitHub, Linear or ClickUp' },
+  { key: 'mention', label: 'Mentions', description: 'Someone @-mentioned you on GitHub, Linear or ClickUp, or in a comment in pm' },
   { key: 'pr_update', label: 'Your pull requests', description: 'Checks pass or fail, a review comes in, new review comments' },
   { key: 'overdue', label: 'Overdue', description: 'A task you planned, or that was due, is now overdue, a follow-up you set is due, or a snooze has ended' },
   { key: 'assigned', label: 'Assigned to you', description: 'A task newly assigned to you at its source' },

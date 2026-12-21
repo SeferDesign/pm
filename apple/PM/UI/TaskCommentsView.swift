@@ -68,7 +68,9 @@ struct TaskCommentsSection: View {
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(comments) { comment in
-                            TaskCommentRow(task: task, comment: comment, onTask: { newTask(from: comment) }, onSubtask: { subtaskFrom = comment })
+                            TaskCommentRow(task: task, comment: comment, onTask: { newTask(from: comment) }, onSubtask: { subtaskFrom = comment },
+                                           onChanged: { changed in self.comments = self.comments?.map { $0.id == changed.id ? changed : $0 } },
+                                           onDeleted: { self.comments = self.comments?.filter { $0.id != comment.id } })
                         }
                     }
                 }
@@ -131,6 +133,13 @@ private struct TaskCommentRow: View {
     var comment: TaskComment
     var onTask: () -> Void
     var onSubtask: () -> Void
+    var onChanged: (TaskComment) -> Void
+    var onDeleted: () -> Void
+    @State private var editing = false
+    @State private var draft = ""
+    @State private var selection = ""
+    @State private var saving = false
+    @State private var deleting = false
 
     private var hasText: Bool { !comment.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -156,11 +165,25 @@ private struct TaskCommentRow: View {
                         Text(date, format: .relative(presentation: .named)).foregroundStyle(Theme.tertiary)
                     }
                 }
+                if comment.edited == true { Text("(edited)").foregroundStyle(Theme.tertiary) }
                 Spacer(minLength: 0)
                 if hasText { actions }
             }
             .font(Theme.small)
-            if !hasText {
+            if editing {
+                MarkdownTextEditor(text: $draft, selection: $selection)
+                    .frame(minHeight: 80)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+                    .accessibilityLabel("Edit the comment")
+                HStack {
+                    Spacer()
+                    Button("Cancel") { editing = false }.buttonStyle(.quiet)
+                    Button(saving ? "Saving…" : "Save") { save() }
+                        .buttonStyle(.prominent)
+                        .disabled(saving || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            } else if !hasText {
                 Text("No text.").font(Theme.small).foregroundStyle(Theme.secondary)
             } else {
                 MarkdownView(source: comment.shownBody)
@@ -171,6 +194,38 @@ private struct TaskCommentRow: View {
         .background(comment.isAi ? Theme.accent.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(comment.isAi ? Theme.accent.opacity(0.5) : Theme.divider))
         .accessibilityElement(children: .contain)
+        .confirmationDialog("Delete this comment?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete comment", role: .destructive) { remove() }
+        } message: { Text("It is removed from \(task.externalId ?? "the task") and cannot be brought back.") }
+    }
+
+    /// A comment made in pm is the only kind pm can change or delete: the others belong to their source.
+    private var changeable: Bool { task.source == "pm" && !comment.isAi }
+
+    private func save() {
+        saving = true
+        let text = draft
+        Task {
+            defer { saving = false }
+            do {
+                let changed: TaskComment = try await session.client().send("PATCH", "/tasks/\(task.id)/comments/\(comment.id)", body: ChangedTaskComment(body: text))
+                editing = false
+                onChanged(changed)
+            } catch {
+                session.show(.failure, "Could not change the comment: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func remove() {
+        Task {
+            do {
+                let _: APIClient.Empty = try await session.client().send("DELETE", "/tasks/\(task.id)/comments/\(comment.id)")
+                onDeleted()
+            } catch {
+                session.show(.failure, "Could not delete the comment: \(error.localizedDescription)")
+            }
+        }
     }
 
     /// What can be made of a comment (SDC-219), most useful on the AI's answer to a research: an agent started on it (a new thread of this
@@ -183,6 +238,12 @@ private struct TaskCommentRow: View {
                         Task { await session.launch(task: task, newThread: true, comment: LaunchComment(body: comment.body, author: comment.author)) }
                     }
                     .disabled((task.projectRepos ?? []).isEmpty)
+                }
+            }
+            if changeable {
+                Section {
+                    Button("Edit comment…", icon: "pencil") { draft = comment.body; editing = true }
+                    Button("Delete comment…", icon: "trash-2", role: .destructive) { deleting = true }
                 }
             }
             Section {

@@ -61,6 +61,7 @@ struct TaskMenu: View {
             if task.canChangePriority && !task.isDone {
                 Menu { PriorityMenuItems(task: task) } label: { Label("Priority", menuIcon: "signal-high") }
             }
+            if task.canEditDetails { Button("Labels, assignees and blockers…", icon: "list-checks") { session.detailsTask = task } }
             if task.canMoveProject { MoveToProjectMenu(task: task) }
             if task.canHaveSubtasks {
                 Button("Add subtask…", icon: "list-plus") { session.subtaskParent = task }
@@ -624,6 +625,7 @@ private struct TaskProperties: View {
                 if let start = task.startDate, start <= Day.today() { PropertyRow("Started", quiet: true) { Text(Day.short(start)) } }
                 if let author = task.author { PropertyRow("Opened by", quiet: true) { Text(author) } }
                 PropertyRow("Source", quiet: true) { SourceLine(task: task) }
+                if let moved = task.legacyUrl.flatMap(URL.init(string:)) { PropertyRow("Moved from", quiet: true) { Link(destination: moved) { Label("Linear", source: "linear") } } }
                 #if os(macOS)
                 let folders = task.projectRepos ?? task.projectRepoPath.map { [$0] } ?? []
                 if !folders.isEmpty { PropertyRow("Folders", quiet: true) { RepoFolders(paths: folders, wraps: true) } }

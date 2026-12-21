@@ -8,6 +8,7 @@ import { linearQuery } from './sources/linear.js';
 import { identify } from './accounts.js';
 import { jiraRequest } from './sources/jira.js';
 import { holdKinds, statusFits } from './holds.js';
+import { nativeChange, nativeDelete, nativeNothing } from './native.js';
 
 export const taskStatuses = ['open', 'in_progress', 'done', 'dropped', ...holdKinds];
 const holdWords = { in_review: 'in review', waiting: 'waiting' };
@@ -153,7 +154,7 @@ async function jiraChange(task, status, { token, credential, fetch }) {
   return { status: transition.to?.name || transition.name, message: `Moved ${task.external_id} to ${transition.to?.name || transition.name}${status === 'in_progress' ? ' and assigned it to you' : ''}` };
 }
 
-export const writers = { github: githubChange, clickup: clickupChange, linear: linearChange, jira: jiraChange };
+export const writers = { github: githubChange, clickup: clickupChange, linear: linearChange, jira: jiraChange, pm: nativeChange };
 
 // ----------------------------------------------------------------------------------------------------------- Deleting
 //
@@ -189,7 +190,7 @@ async function jiraDelete(task, { token, fetch }) {
   return { message: `Deleted ${task.external_id} in Jira` };
 }
 
-export const deleters = { clickup: clickupDelete, linear: linearDelete, jira: jiraDelete };
+export const deleters = { clickup: clickupDelete, linear: linearDelete, jira: jiraDelete, pm: nativeDelete };
 
 // ------------------------------------------------------------------------------------------------------- Due dates
 
@@ -222,7 +223,7 @@ async function jiraDue(task, day, { token, fetch }) {
  * Change a task's due date at its source: a day (2026-12-31), or null to clear it. GitHub issues have none of their own
  * (a milestone's date is the milestone's), so only these three can be changed.
  */
-export const dueWriters = { clickup: clickupDue, linear: linearDue, jira: jiraDue };
+export const dueWriters = { clickup: clickupDue, linear: linearDue, jira: jiraDue, pm: nativeNothing };
 
 // -------------------------------------------------------------------------------------------------------- Priorities
 
@@ -231,7 +232,7 @@ export const priorityLevels = ['urgent', 'high', 'medium', 'low', 'none'];
 /** How pm shows a level on a task (and keeps it until the next sync brings the source's own wording). */
 export const priorityNames = { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low', none: null };
 /** The sources with a priority pm can change. GitHub has none, and pm only reads Bitbucket. Jira always has one, so it has no `none`. */
-export const priorityChoices = { linear: priorityLevels, clickup: priorityLevels, jira: priorityLevels.slice(0, 4) };
+export const priorityChoices = { linear: priorityLevels, clickup: priorityLevels, jira: priorityLevels.slice(0, 4), pm: priorityLevels };
 
 /** A priority as typed (`Urgent`, `normal`, null for none) as one of pm's levels, or null when it is not one. */
 export function priorityInput(value) {
@@ -282,7 +283,7 @@ async function jiraPriority(task, level, { token, fetch }) {
 }
 
 /** Change a task's priority at its source: ClickUp, Linear and Jira (GitHub has none, and Bitbucket is read only). */
-export const priorityWriters = { clickup: clickupPriority, linear: linearPriority, jira: jiraPriority };
+export const priorityWriters = { clickup: clickupPriority, linear: linearPriority, jira: jiraPriority, pm: nativeNothing };
 
 // ------------------------------------------------------------------------------------------------------ Descriptions
 
@@ -319,7 +320,7 @@ export function readOnlyHint(what) {
  * Change a task's description at its source, as Markdown: GitHub, ClickUp and Linear. Jira keeps descriptions in its own
  * document format, which pm cannot write.
  */
-export const bodyWriters = { github: githubBody, clickup: clickupBody, linear: linearBody };
+export const bodyWriters = { github: githubBody, clickup: clickupBody, linear: linearBody, pm: nativeNothing };
 
 // ---------------------------------------------------------------------------------------------------------------- Titles
 
@@ -349,7 +350,7 @@ async function jiraTitle(task, title, { token, fetch }) {
 }
 
 /** Change a task's title at its source: GitHub (issues and pull requests), ClickUp, Linear and Jira. */
-export const titleWriters = { github: githubTitle, clickup: clickupTitle, linear: linearTitle, jira: jiraTitle };
+export const titleWriters = { github: githubTitle, clickup: clickupTitle, linear: linearTitle, jira: jiraTitle, pm: nativeNothing };
 
 // ------------------------------------------------------------------------------------------------------------ Moving
 
@@ -385,7 +386,7 @@ async function linearMove(task, target, { token, fetch }) {
 }
 
 /** Change which project a task is in, at its source. Only Linear for now: GitHub, ClickUp and Jira tasks stay where they were made. */
-export const moveWriters = { linear: linearMove };
+export const moveWriters = { linear: linearMove, pm: nativeNothing };
 
 /** The Linear place a pm project follows, to move an issue into: its first Linear project, else its first team. */
 export function linearTargetOf(project) {
@@ -428,4 +429,4 @@ async function linearParent(task, parent, { token, fetch }) {
  * Make a task a subtask of another, at its source: GitHub (a sub-issue), ClickUp and Linear. Jira keeps subtasks as their own
  * issue type, so an issue cannot be turned into one without changing its type.
  */
-export const parentWriters = { github: githubParent, clickup: clickupParent, linear: linearParent };
+export const parentWriters = { github: githubParent, clickup: clickupParent, linear: linearParent, pm: nativeNothing };

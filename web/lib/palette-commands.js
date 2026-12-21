@@ -28,7 +28,7 @@ const commands = [
 export function paletteCommands(query) {
   const text = String(query || '').trim().toLowerCase();
   const create = [
-    { key: 'new-task', label: 'New Task', hint: 'At GitHub, ClickUp or Linear', action: 'new-task' },
+    { key: 'new-task', label: 'New Task', hint: 'In pm, or at GitHub, ClickUp or Linear', action: 'new-task' },
     ...workflowItems('Create')
   ];
   const goTo = pages.map(([label, href]) => ({ key: `page${href}`, label, hint: '', href }));

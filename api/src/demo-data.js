@@ -25,7 +25,9 @@ const projects = [
   { client: 'northwind-studio', slug: 'portfolio', name: 'Portfolio redesign', github_repos: ['northwind/portfolio'], description: 'A new portfolio, ready for the spring launch.' },
   { client: 'northwind-studio', slug: 'newsletter', name: 'Newsletter', description: 'Templates and the sending pipeline.' },
   { client: 'lumen-health', slug: 'booking-app', name: 'Booking app', github_repos: ['lumenhealth/booking'], description: 'Patients book and move appointments.' },
-  { client: 'lumen-health', slug: 'patient-portal', name: 'Patient portal', description: 'Records, invoices and messages.' }
+  { client: 'lumen-health', slug: 'patient-portal', name: 'Patient portal', description: 'Records, invoices and messages.' },
+  // Tasks that live in pm itself (SDC-288): no source behind them, identifiers from the project's key.
+  { client: 'lumen-health', slug: 'intake-forms', name: 'Intake forms', task_key: 'INT', description: 'Digital forms patients fill in before their first visit.' }
 ];
 
 // due: days from today (negative is overdue); state: open | active | done; mine: assigned to you (listed under Needs Me); sleep: snoozed for this many days
@@ -53,6 +55,13 @@ const tasks = [
   { project: 'patient-portal', source: 'clickup', scope: 'lumen/portal', id: 'cu-86c7d8e', title: 'Invoices page: download as PDF', due: 5, priority: 'normal', status: 'to do', hours: 15 },
   { project: 'patient-portal', source: 'clickup', scope: 'lumen/portal', id: 'cu-86c7d9f', title: 'Secure messaging: attachments', due: 11, priority: 'high', status: 'to discuss', hours: 22 },
   { project: 'patient-portal', source: 'clickup', scope: 'lumen/portal', id: 'cu-86c7e0a', title: 'Accessibility review of the sign-in flow', due: -3, priority: 'high', status: 'in progress', state: 'active', hours: 10, mine: true, by: 'Dana Whitfield' },
+  // Made in pm: `assignees` (names), `parent` (an identifier), `blocked` (identifiers) and `thread` (comments, oldest first).
+  { project: 'intake-forms', source: 'pm', id: 'INT-1', title: 'Map the questions on the current paper form', due: -1, priority: 'high', status: 'In progress', state: 'active', labels: ['research'], assignees: ['Demo Person'], hours: 3, mine: false,
+    body: 'Photograph the paper form and list every question.\n\n- Which are required by law?\n- Which can be skipped for returning patients?',
+    thread: [{ by: 'Demo Person', hours: 30, body: 'Clinic sent the scans, starting on this today.' }, { by: 'Priya Nair', hours: 5, body: 'Two of the questions are duplicates of the booking form. @Demo can we drop them?' }] },
+  { project: 'intake-forms', source: 'pm', id: 'INT-2', title: 'Design the form as one question per screen', due: 6, priority: 'normal', status: 'Open', labels: ['design'], hours: 20, blocked: ['INT-1'] },
+  { project: 'intake-forms', source: 'pm', id: 'INT-3', title: 'Prototype the consent step', due: 9, status: 'Open', labels: ['design', 'legal'], parent: 'INT-2', assignees: ['Demo Person'], hours: 20 },
+  { project: 'intake-forms', source: 'pm', id: 'INT-4', title: 'Autosave answers so a patient can come back later', due: null, status: 'Open', labels: ['enhancement'], hours: 44 },
   { project: 'shop', source: 'github', scope: 'harborpine/shop', id: 'harborpine/shop#38', title: 'Product reviews on the catalog', state: 'done', due: -9, labels: ['enhancement'], hours: 80 },
   { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#101', title: 'Waiting list for full days', state: 'done', due: -12, hours: 70 }
 ];
@@ -159,15 +168,20 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
   for (const task of tasks) {
     const { id: projectId, client_id: clientId } = projectIds.get(task.project);
     const done = task.state === 'done';
+    const native = task.source === 'pm';
+    const parent = task.parent ? tasks.find((item) => item.id === task.parent) : null;
     const saved = await store.upsertTask({
-      client_id: clientId, project_id: projectId, source: task.source, scope: task.scope, external_id: task.id, kind: task.kind || (task.source === 'github' ? 'issue' : 'task'),
+      client_id: clientId, project_id: projectId, source: task.source, scope: native ? `pm:project:${projectId}` : task.scope, external_id: task.id, kind: task.kind || (task.source === 'github' ? 'issue' : 'task'),
       title: task.title, body: task.body ?? null, state: task.state || 'open', status: task.status || (done ? 'closed' : 'open'),
-      url: task.source === 'github' ? `https://github.com/${task.id.replace('#', task.kind === 'pr' ? '/pull/' : '/issues/')}` : `https://example.com/${task.source}/${task.id}`,
-      labels: task.labels || [], assignees: task.mine ? ['you'] : [], priority: task.priority ?? null, due_date: task.due == null ? null : addDays(today, task.due),
+      url: native ? null : task.source === 'github' ? `https://github.com/${task.id.replace('#', task.kind === 'pr' ? '/pull/' : '/issues/')}` : `https://example.com/${task.source}/${task.id}`,
+      labels: task.labels || [], assignees: task.assignees || (task.mine ? ['you'] : []), blocked_by: (task.blocked || []).map((id) => ({ id, title: tasks.find((item) => item.id === id).title })),
+      ...(parent && { parent_external_id: parent.id, parent_title: parent.title }), priority: task.priority ?? null, due_date: task.due == null ? null : addDays(today, task.due),
       pr_checks: task.checks ?? null, pr_mergeable: task.mergeable ?? null, pr_head_ref: task.head ?? null,
       author: task.by || 'jamie-r', comment_count: task.comments ?? 0, last_comment_at: task.comments ? ago(task.hours ?? 6) : null,
       source_created_at: ago(24 * 9), source_updated_at: ago(task.hours ?? 6), seen_at: new Date().toISOString().slice(0, 19).replace('T', ' ')
     }, { quiet: true });
+    for (const comment of task.thread || []) await store.addTaskComment(saved.id, { body: comment.body, author: comment.by, at: new Date(ago(comment.hours)) });
+    if (task.thread?.length) await store.refreshCommentActivity(saved.id);
     taskIds.set(task.id, { id: saved.id, project_id: projectId });
     if (task.sleep && saved.id) await store.updateTask(saved.id, { hold: 'waiting', hold_status: task.status || 'open', hold_since: ago(1), follow_up_on: addDays(today, task.sleep), snoozed: true, snoozed_until: null });
     if (task.mine && saved.id) await store.markAssigned(saved.id, { by: task.by, at: ago(task.hours ?? 6) });

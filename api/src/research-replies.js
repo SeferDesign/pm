@@ -47,7 +47,7 @@ export function createResearchReplies({ store, taskForLaunch, writeAtSource, cre
     const read = commentReaders[task.source];
     if (!read || !commentWriters[task.source] || !commentId) return null;
     if (await store.hasReplyLaunch(task.id, String(commentId))) return null;
-    const comments = await writeAtSource(task, (token) => read(task, { token, fetch }));
+    const comments = await writeAtSource(task, (token) => read(task, { token, fetch, store }));
     // ClickUp's webhook does not always name the comment as its list does: its newest one is the one.
     const found = comments.find((comment) => comment.id === String(commentId)) || (task.source === 'clickup' ? comments.at(-1) : null);
     const asked = question ?? askedOfAi(found?.body);

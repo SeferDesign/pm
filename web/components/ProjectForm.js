@@ -14,7 +14,7 @@ import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 import { TargetsField, GithubReposField, AccountSelect, ReposField, FormSection, taskSources, SourceGroup, AddSource } from './ProjectFormFields.js';
 
-const fields = ['name', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
+const fields = ['name', 'task_key', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 
 
 
@@ -136,6 +136,11 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
         <label className="form-field form-field-wide">
           <span className="form-label">Description</span>
           <Textarea value={values.description} onChange={set('description')} rows={3} />
+        </label>
+        <label className="form-field">
+          <span className="form-label">Task key</span>
+          <Input value={values.task_key} onChange={(event) => setValues((previous) => ({ ...previous, task_key: event.target.value.toUpperCase() }))} maxLength={10} placeholder="Chosen from the name" className="w-44" />
+          <span className="form-help">The front of the identifiers of tasks made in pm (SDC-12). Projects that share a key share its numbering.</span>
         </label>
       </FormSection>
 

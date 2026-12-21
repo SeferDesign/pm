@@ -11,6 +11,7 @@ import { normalizeRhythm } from '../planning/rhythm.js';
 import { retainerPeriods } from '../retainer.js';
 import { HttpError, fail } from '../http-error.js';
 import { dayOf } from '../timeline.js';
+import { normalizeTaskKey } from '../native.js';
 
 // Where ClickUp and Linear task links open: the desktop app (clickup:// or linear://) or the browser.
 export const clickupLinkTargets = ['app', 'web'];
@@ -100,6 +101,10 @@ export function projectInput(body, { creating }) {
   const input = {};
   if (body.name !== undefined) input.name = text(body.name) || fail(400, 'A project needs a name');
   if (body.slug !== undefined || creating) input.slug = slugify(body.slug || body.name) || fail(400, 'A project needs a name');
+  // The front of the identifiers of the tasks made in pm (SDC-12): two to ten letters or digits, starting with a letter. Empty lets pm choose one from the name.
+  if (body.task_key !== undefined) {
+    input.task_key = text(body.task_key) === null ? null : normalizeTaskKey(body.task_key) || fail(400, 'A task key is two to ten letters or digits, starting with a letter (SDC)');
+  }
   if (body.status !== undefined) input.status = projectStatuses.includes(body.status) ? body.status : fail(400, `Status must be one of ${projectStatuses.join(', ')}`);
   for (const field of ['description', 'base_branch', 'instructions', 'agent_provider', 'agent_model']) {
     if (body[field] !== undefined) input[field] = text(body[field]);

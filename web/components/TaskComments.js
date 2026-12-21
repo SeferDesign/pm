@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { Bot, ChevronDown, ListPlus, MessageSquare, MoreHorizontal, Plus, Rocket } from 'lucide-react';
+import { Bot, ChevronDown, ListPlus, MessageSquare, MoreHorizontal, Pencil, Plus, Rocket, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { canHaveSubtasks, linkTarget, plural, timeAgo } from '../lib/format.js';
@@ -26,7 +26,7 @@ function Avatar({ comment }) {
  * What can be made of a comment (SDC-219), most useful on the AI's answer to a research: an agent started on it (a new thread of this task,
  * so it shows in the task's Agents section) and a task or subtask made from it (the New task form, started with its text).
  */
-function CommentMenu({ task, comment, onTask, onSubtask }) {
+function CommentMenu({ task, comment, onTask, onSubtask, onEdit, onDelete }) {
   const canCode = Boolean(task.project_repos?.length);
   const open = task.state !== 'done';
   const agent = () => launch({ taskId: task.id, newThread: true, comment: { body: comment.body, author: comment.author }, repos: task.project_repos });
@@ -40,6 +40,8 @@ function CommentMenu({ task, comment, onTask, onSubtask }) {
       <DropdownMenuContent align="end">
         <DropdownMenuGroups groups={[
           open ? [<DropdownMenuItem key="agent" disabled={!canCode} onSelect={agent} title={canCode ? 'An agent in a new worktree, with this comment in its prompt' : 'Set the project\'s repository folder first'}><Rocket aria-hidden="true" /> Start an agent from this comment</DropdownMenuItem>] : [],
+          // A comment on a task made in pm is pm's own, so it can be changed (the other sources keep theirs at the source).
+          onEdit ? [<DropdownMenuItem key="edit" onSelect={onEdit}><Pencil aria-hidden="true" /> Edit comment…</DropdownMenuItem>, <DropdownMenuItem key="delete" variant="destructive" onSelect={onDelete}><Trash2 aria-hidden="true" /> Delete comment…</DropdownMenuItem>] : [],
           [
             <DropdownMenuItem key="task" onSelect={onTask}><Plus aria-hidden="true" /> New task from this comment…</DropdownMenuItem>,
             canHaveSubtasks(task) ? <DropdownMenuItem key="subtask" onSelect={onSubtask}><ListPlus aria-hidden="true" /> New subtask from this comment…</DropdownMenuItem> : null
@@ -55,8 +57,33 @@ function CommentMenu({ task, comment, onTask, onSubtask }) {
  * you: a colored border, a robot in place of your picture, "AI" with an Agent badge in place of your name, and a note that it was sent
  * from your account.
  */
-function Comment({ task, comment, onTask, onSubtask }) {
+function Comment({ task, comment, onTask, onSubtask, onSaved, onDeleted }) {
   const ai = comment.by_ai;
+  const own = task.source === 'pm';
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(comment.body);
+  const [saving, setSaving] = useState(false);
+  async function save() {
+    setSaving(true);
+    try {
+      const saved = await apiFetch(`/tasks/${task.id}/comments/${comment.id}`, { method: 'PATCH', body: { body: draft } });
+      onSaved(saved);
+      setEditing(false);
+    } catch (error) {
+      toast.error('Could not change the comment', { description: error.message });
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function remove() {
+    if (!window.confirm('Delete this comment? That cannot be undone.')) return;
+    try {
+      await apiFetch(`/tasks/${task.id}/comments/${comment.id}`, { method: 'DELETE' });
+      onDeleted(comment.id);
+    } catch (error) {
+      toast.error('Could not delete the comment', { description: error.message });
+    }
+  }
   const when = comment.url
     ? <a href={comment.url} {...linkTarget(comment.url)} className="text-xs text-muted-foreground hover:text-foreground hover:underline" title="Open at its source">{timeAgo(comment.created_at)}</a>
     : <span className="text-xs text-muted-foreground">{timeAgo(comment.created_at)}</span>;
@@ -77,15 +104,24 @@ function Comment({ task, comment, onTask, onSubtask }) {
           </>
         )}
         {when}
-        {comment.body.trim() ? <CommentMenu task={task} comment={comment} onTask={onTask} onSubtask={onSubtask} /> : null}
+        {comment.edited ? <span className="text-xs text-muted-foreground">(edited)</span> : null}
+        {comment.body.trim() ? <CommentMenu task={task} comment={comment} onTask={onTask} onSubtask={onSubtask} onEdit={own ? () => { setDraft(comment.body); setEditing(true); } : null} onDelete={own ? remove : null} /> : null}
       </div>
-      {comment.body.trim() ? <Markdown>{ai ? withoutLeadIn(comment.body) : comment.body}</Markdown> : <p className="text-sm text-muted-foreground">No text.</p>}
+      {editing ? (
+        <div className="grid gap-2">
+          <MarkdownField value={draft} onChange={setDraft} ariaLabel="Edit comment" minHeight="5rem" />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)}>Cancel</Button>
+            <Button type="button" size="sm" onClick={save} disabled={saving || !draft.trim()}>{saving ? 'Saving…' : 'Save'}</Button>
+          </div>
+        </div>
+      ) : comment.body.trim() ? <Markdown>{ai ? withoutLeadIn(comment.body) : comment.body}</Markdown> : <p className="text-sm text-muted-foreground">No text.</p>}
     </li>
   );
 }
 
 /**
- * A task's comments, read live from its source (GitHub, ClickUp or Linear) and shown as Markdown, with a box to add one: the same
+ * A task's comments, read live from its source (GitHub, ClickUp or Linear; a task made in pm keeps its own) and shown as Markdown, with a box to add one: the same
  * editor as the description, so a picture can be pasted or dropped in. They are loaded here, not with the page, because the source
  * answers in its own time and may be unreachable. The section is folded until there are comments (the heading opens it, to add one).
  */
@@ -149,7 +185,7 @@ export default function TaskComments({ task }) {
         ) : comments === null ? (
           <p className="text-sm text-muted-foreground" role="status">Loading the comments…</p>
         ) : comments.length ? (
-          <ul className="grid gap-2" aria-label={plural(comments.length, 'comment')}>{comments.map((comment) => <Comment key={comment.id} task={task} comment={comment} onTask={() => setMaking({ kind: 'task', comment })} onSubtask={() => setMaking({ kind: 'subtask', comment })} />)}</ul>
+          <ul className="grid gap-2" aria-label={plural(comments.length, 'comment')}>{comments.map((comment) => <Comment key={comment.id} task={task} comment={comment} onSaved={(saved) => setComments((now) => now.map((item) => (item.id === saved.id ? saved : item)))} onDeleted={(id) => setComments((now) => now.filter((item) => item.id !== id))} onTask={() => setMaking({ kind: 'task', comment })} onSubtask={() => setMaking({ kind: 'subtask', comment })} />)}</ul>
         ) : (
           <p className="flex items-center justify-center gap-2 rounded-md border border-dashed border-border px-4 py-6 text-sm text-muted-foreground"><MessageSquare className="size-4" aria-hidden="true" />No comments yet.</p>
         )}
