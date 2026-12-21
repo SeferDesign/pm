@@ -13,10 +13,13 @@ export const BrandProvider = BrandContext.Provider;
 export function BrandLockup({ brand, size = 'md', showLogo = true }) {
   const withLogo = showLogo && brand.logo;
   const large = size === 'lg';
+  const size6 = withLogo ? (large ? 'size-6' : 'size-5') : (large ? 'size-11' : 'size-8');
   return (
     <>
       {withLogo ? <img src={brand.logo} alt={brand.name} className={cn('h-auto max-w-none shrink-0 brightness-0 dark:invert', large ? 'w-[170px]' : 'w-[130px]')} /> : null}
-      <img src="/images/pm.svg" alt="pm" className={cn('shrink-0 dark:invert', withLogo ? (large ? 'size-6 rounded' : 'size-5 rounded-[5px]') : (large ? 'size-11 rounded-md' : 'size-8 rounded-md'))} />
+      {/* The app icon, light and dark (SeferDesign/brand); each is already a rounded square, so no radius of our own. */}
+      <img src="/images/pm-light.svg" alt="pm" className={cn('shrink-0 dark:hidden', size6)} />
+      <img src="/images/pm-dark.svg" alt="" aria-hidden="true" className={cn('hidden shrink-0 dark:block', size6)} />
     </>
   );
 }

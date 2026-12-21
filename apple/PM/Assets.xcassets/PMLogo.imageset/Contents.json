@@ -1,7 +1,17 @@
 {
   "images" : [
     {
-      "filename" : "pm.svg",
+      "filename" : "pm-light.svg",
+      "idiom" : "universal"
+    },
+    {
+      "appearances" : [
+        {
+          "appearance" : "luminosity",
+          "value" : "dark"
+        }
+      ],
+      "filename" : "pm-dark.svg",
       "idiom" : "universal"
     }
   ],
