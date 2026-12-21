@@ -20,7 +20,7 @@ RUN chmod +x /usr/local/bin/pm-entrypoint.sh
 
 # Dependency layer: cached until a manifest changes.
 FROM node-base AS deps
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY api/package.json ./api/package.json
 COPY web/package.json ./web/package.json
 COPY mcp/package.json ./mcp/package.json
@@ -34,7 +34,7 @@ RUN --mount=type=cache,target=/root/.npm \
 FROM node-base AS api-local
 ENV NODE_ENV=development
 COPY --from=deps /app/node_modules ./node_modules
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY api ./api
 COPY mcp ./mcp
 EXPOSE 3000
@@ -42,7 +42,7 @@ ENTRYPOINT ["/usr/local/bin/pm-entrypoint.sh"]
 CMD ["node", "--watch", "api/src/server.js"]
 
 FROM node-base AS api-production
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY api/package.json ./api/package.json
 COPY web/package.json ./web/package.json
 COPY mcp/package.json ./mcp/package.json
@@ -64,7 +64,7 @@ CMD ["node", "api/src/server.js"]
 FROM node-base AS web-local
 ENV NODE_ENV=development
 COPY --from=deps /app/node_modules ./node_modules
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY web ./web
 WORKDIR /app/web
 EXPOSE 3000
@@ -74,7 +74,7 @@ CMD ["node", "/app/node_modules/next/dist/bin/next", "dev", "--hostname", "0.0.0
 
 # The build needs only the web app's own packages (dev ones included), not the API's, the MCP server's or the lint tools'.
 FROM node-base AS web-deps
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY api/package.json ./api/package.json
 COPY web/package.json ./web/package.json
 COPY mcp/package.json ./mcp/package.json
@@ -90,7 +90,7 @@ RUN --mount=type=cache,target=/app/web/.next/cache \
 
 FROM node-base AS web-production
 ENV NEXT_TELEMETRY_DISABLED=1
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
 COPY api/package.json ./api/package.json
 COPY web/package.json ./web/package.json
 COPY mcp/package.json ./mcp/package.json
