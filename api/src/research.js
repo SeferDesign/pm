@@ -77,7 +77,7 @@ export async function finishResearch({ report, task, writeAtSource, store, fetch
   if (!add) return { ok: false, message: `${design ? 'Designed' : 'Researched'}, but pm cannot comment on ${task.source} tasks. The answer is kept with this launch`, output };
   let comment;
   try {
-    comment = await writeAtSource(task, async (token, credential) => add(task, researchComment(answer, { reply, design }), { token, fetch, mention: await identify(task.source, credential, fetch).catch(() => null) }));
+    comment = await writeAtSource(task, async (token, credential) => add(task, researchComment(answer, { reply, design }), { token, fetch, store, mention: await identify(task.source, credential, fetch).catch(() => null) }));
   } catch (error) {
     return { ok: false, message: `${design ? 'Designed' : 'Researched'}, but the comment was not posted: ${error.message}`, output };
   }

@@ -8,6 +8,7 @@ import { clickupAuthorization } from './sources/clickup.js';
 import { githubHeaders } from './github-headers.js';
 import { linearQuery } from './sources/linear.js';
 import { readOnlyHint } from './writes.js';
+import { addNativeComment, nativeComments } from './native-comments.js';
 
 export const commentLimit = 65_000;
 
@@ -138,7 +139,7 @@ async function linearAdd(task, text, { token, fetch, mention }) {
 }
 
 /** Read a task's comments at its source: GitHub (issues and pull requests), ClickUp and Linear. */
-export const commentReaders = { github: githubComments, clickup: clickupComments, linear: linearComments };
+export const commentReaders = { github: githubComments, clickup: clickupComments, linear: linearComments, pm: nativeComments };
 
 /** Add a comment, as Markdown, to a task at its source. Answers the comment that was made. */
-export const commentWriters = { github: githubAdd, clickup: clickupAdd, linear: linearAdd };
+export const commentWriters = { github: githubAdd, clickup: clickupAdd, linear: linearAdd, pm: addNativeComment };

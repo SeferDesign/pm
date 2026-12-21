@@ -122,3 +122,57 @@ test('the author and the first assignee of a task made in pm is whoever made it'
   const loose = await createNativeTask(store, project, { title: 'Not mine', assignToMe: false }, { actor: 'Dana Lee' });
   assert.deepEqual(loose.assignees, []);
 });
+
+test('comments on a task in pm are kept in pm, can be edited and deleted, and keep the task\'s comment activity', async () => {
+  const { store, call } = await setup();
+  const task = (await call('POST', '/tasks', { project: 1, title: 'Talk' })).json();
+  assert.deepEqual((await call('GET', `/tasks/${task.id}/comments`)).json(), []);
+  const first = await call('POST', `/tasks/${task.id}/comments`, { body: 'First **note**' });
+  assert.equal(first.statusCode, 201, first.body);
+  const second = await call('POST', `/tasks/${task.id}/comments`, { body: 'Second' });
+  const listed = (await call('GET', `/tasks/${task.id}/comments`)).json();
+  assert.deepEqual(listed.map((comment) => comment.body), ['First **note**', 'Second']);
+  assert.equal(listed[0].edited, false);
+  const after = (await call('GET', `/tasks/${task.id}`)).json();
+  assert.deepEqual([after.comment_count, after.last_comment_mine], [2, true]);
+  const edited = await call('PATCH', `/tasks/${task.id}/comments/${first.json().id}`, { body: 'First, changed' });
+  assert.deepEqual([edited.statusCode, edited.json().body, edited.json().edited], [200, 'First, changed', true]);
+  assert.equal((await call('PATCH', `/tasks/${task.id}/comments/${first.json().id}`, { body: '  ' })).statusCode, 400);
+  assert.equal((await call('DELETE', `/tasks/${task.id}/comments/${second.json().id}`)).statusCode, 200);
+  assert.equal((await call('GET', `/tasks/${task.id}`)).json().comment_count, 1);
+  assert.equal((await call('DELETE', `/tasks/${task.id}/comments/99`)).statusCode, 404);
+  // Another source's comments are not pm's to change.
+  await store.upsertTask({ client_id: 1, project_id: null, source: 'linear', scope: 'linear:project:1', seen_at: 'z', external_id: 'ENG-1', title: 'Elsewhere', state: 'open' });
+  assert.equal((await call('DELETE', `/tasks/2/comments/1`)).statusCode, 409);
+  // Deleting the task takes its comments.
+  await call('DELETE', `/tasks/${task.id}`);
+  assert.deepEqual(store.taskComments, []);
+});
+
+test('a comment that @-mentions a person is a notification for them, and not for its author', async () => {
+  const { store } = await setup();
+  const { mentionedUsers, addNativeComment } = await import('../src/native-comments.js');
+  const users = [{ id: 1, email: 'dana@example.com', first_name: 'Dana', last_name: 'Lee' }, { id: 2, email: 'sam@example.com', first_name: 'Sam', last_name: '' }];
+  assert.deepEqual(mentionedUsers('Ping @Dana Lee and @sam, not me@dana.example.com', users).map((user) => user.id), [1, 2]);
+  assert.deepEqual(mentionedUsers('no mention here, dana', users), []);
+  const task = await store.upsertTask({ client_id: 1, project_id: 1, source: 'pm', scope: 'pm:project:1', seen_at: 'z', external_id: 'SR-1', title: 'T', state: 'open' }).then((made) => store.getTask(made.id));
+  store.listUsers = async () => users;
+  store.getUserProfile = async (id) => users.find((user) => user.id === id);
+  await addNativeComment(task, 'Hey @Sam and @Dana', { store, actor: 'Dana Lee', userId: 1 });
+  assert.deepEqual(store.notifications.map((item) => [item.kind, item.user_id]), [['mention', 2]]);
+});
+
+test('labels, assignees and blockers of a task in pm are kept by pm, and a blocker leaves when it is finished', async () => {
+  const { call } = await setup();
+  const [a, b] = [(await call('POST', '/tasks', { project: 1, title: 'A' })).json(), (await call('POST', '/tasks', { project: 1, title: 'B' })).json()];
+  const patch = (id, payload) => call('PATCH', `/tasks/${id}`, payload);
+  const labelled = (await patch(b.id, { labels: [' design ', 'Design', 'urgent'], assignees: ['Dana Lee'] })).json();
+  assert.deepEqual([labelled.labels, labelled.assignees], [['design', 'urgent'], ['Dana Lee']]);
+  assert.equal((await patch(b.id, { labels: 'x' })).statusCode, 400);
+  assert.equal((await patch(b.id, { labels: Array.from({ length: 21 }, (_, index) => `l${index}`) })).statusCode, 400);
+  const blocked = (await patch(b.id, { blocked_by: [a.id] })).json();
+  assert.deepEqual(blocked.blocked_by, [{ id: a.external_id, title: 'A' }]);
+  assert.equal((await patch(b.id, { blocked_by: [b.id] })).statusCode, 409);
+  await patch(a.id, { status: 'done' });
+  assert.deepEqual((await call('GET', `/tasks/${b.id}`)).json().blocked_by, []);
+});

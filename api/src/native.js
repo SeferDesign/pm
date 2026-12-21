@@ -88,3 +88,30 @@ export async function actorNameOf(store, userId) {
   if (!user) return null;
   return [user.first_name, user.last_name].map((part) => String(part || '').trim()).filter(Boolean).join(' ') || String(user.email || '').split('@')[0] || null;
 }
+
+const clean = (values, { max, length, name }) => {
+  if (!Array.isArray(values) || values.some((value) => typeof value !== 'string')) throw Object.assign(new Error(`${name} must be a list of text`), { status: 400 });
+  const found = [];
+  for (const value of values.map((item) => item.replace(/\s+/g, ' ').trim()).filter(Boolean)) {
+    if (value.length > length) throw Object.assign(new Error(`Keep each of ${name} under ${length} characters`), { status: 400 });
+    if (!found.some((known) => known.toLowerCase() === value.toLowerCase())) found.push(value);
+  }
+  if (found.length > max) throw Object.assign(new Error(`A task can have at most ${max} of ${name}`), { status: 400 });
+  return found;
+};
+
+/** What a request says about a task made in pm's labels (`labels`) and who has it (`assignees`, names): the lists to keep. Nothing for what it does not say. */
+export function nativeListsInput(body) {
+  return {
+    ...(body.labels !== undefined && { labels: clean(body.labels, { max: 20, length: 50, name: 'labels' }) }),
+    ...(body.assignees !== undefined && { assignees: clean(body.assignees, { max: 10, length: 100, name: 'assignees' }) })
+  };
+}
+
+/** Tasks that wait on this one no longer do once it is finished or dropped: it leaves their `blocked_by`. */
+export async function releaseBlocked(store, task) {
+  for (const dependent of await store.listDependents(task)) {
+    const remaining = (dependent.blocked_by || []).filter((blocker) => blocker.id !== task.external_id);
+    await store.updateTask(dependent.id, { blocked_by: remaining });
+  }
+}

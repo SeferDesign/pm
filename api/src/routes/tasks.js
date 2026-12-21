@@ -14,7 +14,8 @@ import { dueFilters, isDay, priorityFilters, taskSorts } from '../task-filters.j
 import { taskForLink } from '../task-links.js';
 import { wrapUpOnClose } from '../wrap-up.js';
 import { refreshOf, taskSources } from '../sync.js';
-import { actorNameOf } from '../native.js';
+import { actorNameOf, nativeListsInput, releaseBlocked } from '../native.js';
+import { editNativeComment, removeNativeComment } from '../native-comments.js';
 import { presentRun, statistics } from '../agent-runs.js';
 import { fail, snoozeMoment, text } from './inputs.js';
 import { staleDaysSetting } from './settings.js';
@@ -106,6 +107,11 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
   });
   // Who open tasks are assigned to, with how many each has: what the assignee filter offers.
   v1.get('/tasks/assignees', async (req, res) => res.json(await store.listAssignees()));
+  // The people a task made in pm can be given to: the names of pm's users (`me` marks the one asking), for the assignee picker.
+  v1.get('/people', async (req, res) => {
+    const users = await Promise.all((await store.listUsers()).map(async (user) => ({ id: user.id, name: await actorNameOf(store, user.id) })));
+    res.json(users.filter((user) => user.name).map((user) => ({ name: user.name, me: Number(user.id) === Number(req.authUserId) })));
+  });
   // The Waiting-on sweep's Nudge: the AI (run by `pm agent`, like the notes' summaries) drafts a chaser to whoever a waiting task waits on.
   // POST starts it (202 `{ id, status }`; poll GET /tasks/nudges/:launch). When the AI cannot run (no agent, or AI switched off in the planning
   // settings) the answer is at once, with a plain template: 200 `{ status: 'done', fallback: true, message, note }`. pm sends nothing.
@@ -152,7 +158,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
   v1.get('/tasks/:id/comments', async (req, res) => {
     const task = await findTask(req.params.id);
     const read = commentReaders[task.source] || fail(409, `pm can't read the comments of ${providerLabels[task.source] || task.source} tasks`);
-    res.json((await writeAtSource(task, (token) => read(task, { token, fetch }))).map(withAi));
+    res.json((await writeAtSource(task, (token) => read(task, { token, fetch, store }))).map(withAi));
   });
   // Adds a comment ({ body }, Markdown, pictures as ![image](address)) at the task's source, as the account that reads its project.
   v1.post('/tasks/:id/comments', async (req, res) => {
@@ -161,10 +167,31 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     if (!text) fail(400, 'A comment needs some text');
     if (text.length > commentLimit) fail(400, `Keep the comment under ${commentLimit.toLocaleString('en-US')} characters`);
     const add = commentWriters[task.source] || fail(409, `pm can't add comments to ${providerLabels[task.source] || task.source} tasks`);
-    const comment = await writeAtSource(task, (token) => add(task, text, { token, fetch }));
+    const actor = await actorNameOf(store, req.authUserId);
+    const comment = await writeAtSource(task, (token) => add(task, text, { token, fetch, store, actor, userId: req.authUserId ?? null }));
     // A comment that starts with /ai (or @ai) is a reply to the AI: it is answered in a comment of its own.
     const asked = await afterComment?.(task, comment, text);
     res.status(201).json({ ...withAi(comment), message: asked ? `Commented on ${task.external_id}. The AI is looking into it` : `Commented on ${task.external_id}` });
+  });
+
+  // A comment on a task made in pm can be edited and deleted (it is pm's own; the other sources keep theirs at the source). Anyone who can sign in may.
+  const nativeComment = async (req) => {
+    const task = await findTask(req.params.id);
+    if (task.source !== 'pm') fail(409, `Comments on ${providerLabels[task.source] || task.source} tasks are changed there, not in pm`);
+    const comment = await store.getTaskComment(task.id, Number(req.params.comment)) || fail(404, 'Comment not found');
+    return { task, comment };
+  };
+  v1.patch('/tasks/:id/comments/:comment', async (req, res) => {
+    const { task, comment } = await nativeComment(req);
+    const text = typeof req.body?.body === 'string' ? req.body.body.replace(/\r\n/g, '\n').trim() : fail(400, 'body must be the comment as text');
+    if (!text) fail(400, 'A comment needs some text');
+    if (text.length > commentLimit) fail(400, `Keep the comment under ${commentLimit.toLocaleString('en-US')} characters`);
+    res.json({ ...withAi(await editNativeComment(task, comment.id, text, { store })), message: `Changed the comment on ${task.external_id}` });
+  });
+  v1.delete('/tasks/:id/comments/:comment', async (req, res) => {
+    const { task, comment } = await nativeComment(req);
+    await removeNativeComment(task, comment.id, { store });
+    res.json({ id: String(comment.id), deleted: true, message: `Deleted the comment on ${task.external_id}` });
   });
 
   // How agents did over the last `days` (90 by default, 365 at most): runs by app, by model and by kind (a fresh start, a new thread,
@@ -324,6 +351,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
         // Starting a task that lives in pm assigns it to whoever starts it, as starting one at a source does.
         const assigned = task.source === 'pm' && body.status === 'in_progress' && actor && !(task.assignees || []).includes(actor) ? { assignees: [...(task.assignees || []), actor] } : {};
         await store.updateTask(task.id, { status: keptStatus(body.status, result.status), state: stateForStatus[body.status], ...clearedHold, ...assigned });
+        if (task.source === 'pm' && ['done', 'dropped'].includes(body.status)) await releaseBlocked(store, task);
         // Closing a task by hand counts as wrapping it up (Merged, to wrap up).
         if (body.status === 'done') await wrapUpOnClose(store, task);
       }
@@ -420,6 +448,24 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
       await store.moveTask(task.id, { client_id: target.client_id, project_id: target.id, scope: `${task.source}:project:${target.id}`, ...result });
       message = `Moved ${result.external_id} to ${target.name}`;
       sync(refreshOf(task, target.id)).catch(() => {});
+    }
+    // The labels, who has it and what blocks it are kept by pm for a task made in pm; the other sources keep their own.
+    if (body.labels !== undefined || body.assignees !== undefined || body.blocked_by !== undefined) {
+      if (task.source !== 'pm') fail(409, `pm can't change the labels, assignees or blockers of ${providerLabels[task.source] || task.source} tasks`);
+      const lists = nativeListsInput(body);
+      if (body.blocked_by !== undefined) {
+        if (!Array.isArray(body.blocked_by) || body.blocked_by.length > 20) fail(400, 'blocked_by must be a list of at most 20 task ids');
+        const blockers = [];
+        for (const id of new Set(body.blocked_by)) {
+          const blocker = await findTask(id);
+          if (blocker.id === task.id) fail(409, 'A task cannot be blocked by itself');
+          if (blocker.source !== 'pm') fail(409, `${blocker.external_id} is not a task made in pm, so it cannot block this one`);
+          if (blocker.state !== 'done') blockers.push({ id: blocker.external_id, title: blocker.title });
+        }
+        lists.blocked_by = blockers;
+      }
+      await store.updateTask(task.id, lists);
+      message = message || `Changed ${task.external_id}`;
     }
     // What changed a task made in pm is when it was last touched, as a source's own update time says it for the others.
     if (task.source === 'pm' && ['status', 'due_date', 'priority', 'title', 'body', 'parent_id', 'project', 'project_id', 'labels', 'assignees', 'blocked_by'].some((field) => body[field] !== undefined)) {

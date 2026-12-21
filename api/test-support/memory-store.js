@@ -295,6 +295,35 @@ export class MemoryStore {
     Object.assign(this.tasks.find((item) => item.id === id), { parent_external_id: parent.external_id, parent_title: parent.title });
     return this.getTask(id);
   }
+  async listTaskComments(taskId) {
+    return (this.taskComments ?? []).filter((comment) => comment.task_id === Number(taskId)).sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id).map((comment) => ({ ...comment }));
+  }
+  async getTaskComment(taskId, id) {
+    const found = (this.taskComments ?? []).find((comment) => comment.task_id === Number(taskId) && comment.id === Number(id));
+    return found ? { ...found } : null;
+  }
+  async addTaskComment(taskId, { body, author = null, user_id = null, at = new Date() }) {
+    this.taskComments ??= [];
+    const stamp = new Date(at).toISOString();
+    const comment = { id: this.taskComments.length + 1, task_id: Number(taskId), user_id, author, body, created_at: stamp, updated_at: stamp, edited_at: null };
+    this.taskComments.push(comment);
+    return { ...comment };
+  }
+  async updateTaskComment(taskId, id, { body }) {
+    const found = (this.taskComments ?? []).find((comment) => comment.task_id === Number(taskId) && comment.id === Number(id));
+    Object.assign(found, { body, updated_at: this.clock(), edited_at: this.clock() });
+    return { ...found };
+  }
+  async deleteTaskComment(taskId, id) {
+    const before = (this.taskComments ?? []).length;
+    this.taskComments = (this.taskComments ?? []).filter((comment) => !(comment.task_id === Number(taskId) && comment.id === Number(id)));
+    return this.taskComments.length < before;
+  }
+  async refreshCommentActivity(taskId) {
+    const comments = await this.listTaskComments(taskId);
+    const last = comments.at(-1);
+    Object.assign(this.tasks.find((task) => task.id === Number(taskId)), { comment_count: comments.length, last_comment_at: last?.created_at ?? null, last_comment_by: last?.author ?? null, last_comment_mine: last ? true : null });
+  }
   async nextTaskNumber(taskKey, { atLeast = 0 } = {}) {
     this.taskCounters ??= new Map();
     const next = Math.max(this.taskCounters.get(taskKey) ?? 0, atLeast) + 1;
@@ -308,6 +337,7 @@ export class MemoryStore {
   async deleteTask(id) {
     const before = this.tasks.length;
     this.tasks = this.tasks.filter((item) => item.id !== Number(id));
+    this.taskComments = (this.taskComments ?? []).filter((comment) => comment.task_id !== Number(id));
     // Notes tied to it stay, untied (as the database does).
     for (const note of this.pmNotes ?? []) if (Number(note.task_id) === Number(id)) note.task_id = null;
     return this.tasks.length < before;
