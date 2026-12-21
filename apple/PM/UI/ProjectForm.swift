@@ -75,7 +75,7 @@ struct ProjectFormView: View {
                         if cleaned != key { draft.taskKey = cleaned }
                     }
                 LabeledContent("Status") {
-                    RichMenuPicker(selection: $draft.status, options: ProjectDraft.statuses.map { .init($0, $0.capitalized, mark: .color($0 == "active" ? Theme.success : $0 == "paused" ? .orange : Theme.tertiary)) })
+                    RichMenuPicker(selection: $draft.status, options: ProjectDraft.statuses.map { .init($0, $0.capitalized, mark: .color(Brand.status($0))) })
                 }
             } header: { Text("General") }
 
