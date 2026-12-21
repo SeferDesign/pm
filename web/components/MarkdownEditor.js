@@ -46,6 +46,7 @@ const theme = EditorView.theme({
   '.cm-task-box-done': { color: 'var(--success)' },
   '.cm-task-done': { color: 'var(--muted-foreground)' },
   // The "/" and "@" menus.
+  // eslint-disable-next-line brand/no-color-literals -- a shadow: the brand has no shadow role yet
   '.cm-tooltip.cm-tooltip-autocomplete': { fontFamily: 'var(--font-sans, inherit)', backgroundColor: 'var(--popover, var(--card))', color: 'var(--popover-foreground, var(--foreground))', border: '1px solid var(--border)', borderRadius: '10px', padding: '4px', boxShadow: '0 8px 24px rgb(0 0 0 / 0.25)' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-sans, inherit)', maxHeight: '18em', maxWidth: '32em' },
   '.cm-tooltip-autocomplete > ul > li': { display: 'flex', alignItems: 'center', gap: '8px', padding: '5px 8px', borderRadius: '6px', lineHeight: '1.3' },

@@ -192,6 +192,7 @@ export function sourceUrl(task, links) {
 export const linkTarget = (url) => (/^https?:/.test(url || '') ? { target: '_blank', rel: 'noreferrer' } : {});
 
 // A steady color per client when none is set, so the same client always looks the same.
+// eslint-disable-next-line brand/no-color-literals -- the colors a client without one is given (data, not the app's look)
 const palette = ['#d18b58', '#419f95', '#547fa8', '#c4a044', '#aa76ac', '#479b68', '#c95d61', '#397b7a'];
 export function clientColor(client) {
   if (client?.color || client?.client_color) return client.color || client.client_color;

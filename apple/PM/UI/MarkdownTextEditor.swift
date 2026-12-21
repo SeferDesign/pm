@@ -497,7 +497,7 @@ private struct Representable: NSViewRepresentable {
             guard let action = parent.selectionAction, view.selectedRange().length > 0 else { return menu }
             let item = NSMenuItem(title: action.title, action: #selector(runAction), keyEquivalent: "")
             item.target = self
-            item.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+            item.image = Lucide.menuImage("sparkles")
             menu.insertItem(item, at: 0)
             menu.insertItem(.separator(), at: 1)
             return menu
