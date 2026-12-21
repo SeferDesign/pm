@@ -1,13 +1,13 @@
 import { cookies } from 'next/headers';
-import ThemeSwitch from '../../../../components/ThemeSwitch.js';
+import { themeCookie, themeOf } from '@seferdesign/brand';
+import { ThemeSwitch } from '@seferdesign/ui';
 import TaskSample from '../../../../components/TaskSample.js';
 import { TaskPreviewSettings } from '../../../../components/TaskPreview.js';
-import { themeCookie, themeOf } from '../../../../lib/theme.js';
 
 export const metadata = { title: 'Appearance' };
 
 export default async function AppearanceSettingsPage() {
-  const theme = themeOf((await cookies()).get(themeCookie)?.value);
+  const theme = themeOf((await cookies()).get(themeCookie('pm'))?.value);
   return (
     <section className="grid max-w-3xl gap-4">
       <div className="grid gap-1">
@@ -16,7 +16,7 @@ export default async function AppearanceSettingsPage() {
       </div>
       <div className="grid gap-2">
         <span id="theme-label" className="text-sm font-medium">Theme</span>
-        <ThemeSwitch initial={theme} />
+        <ThemeSwitch app="pm" initial={theme} />
         <p className="text-sm text-muted-foreground">System follows your device&apos;s light or dark setting.</p>
       </div>
       <div className="grid gap-1 border-t border-border pt-4">

@@ -1,8 +1,8 @@
 import { cookies } from 'next/headers';
+import { themeAttribute, themeCookie, themeOf } from '@seferdesign/brand';
 import { getApiData, requestLocale, sessionToken } from '../lib/api.js';
 import { readShellData } from '../lib/shell-data.js';
 import { today } from '../lib/format.js';
-import { themeCookie, themeOf } from '../lib/theme.js';
 import { LocaleProvider } from '../components/LocaleProvider.js';
 import AppShell from '../components/AppShell.js';
 import { TaskPreviewProvider } from '../components/TaskPreview.js';
@@ -30,9 +30,9 @@ export default async function RootLayout({ children }) {
   // The session and the preferences are asked for together (lib/shell-data.js); the sidebar simply opens unfolded if they cannot be
   // read. The page's own fetches do not wait for this: Next.js renders a page alongside its layout.
   const { session, locale, preferences, attentionCount } = await readShellData({ get: getApiData, token: sessionToken, locale: requestLocale, today: today() });
-  const theme = themeOf((await cookies()).get(themeCookie)?.value);
+  const theme = themeOf((await cookies()).get(themeCookie('pm'))?.value);
   return (
-    <html lang="en" data-theme={theme === 'system' ? undefined : theme}>
+    <html lang="en" data-theme={themeAttribute(theme)}>
       <body>
         <LocaleProvider locale={locale}>
           <TaskPreviewProvider preview={preferences.data?.task_preview}>
