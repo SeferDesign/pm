@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 #if os(macOS)
 /// The top of the menu bar menu: the task you are on or should start next, what needs you, agents waiting for you, then what is in

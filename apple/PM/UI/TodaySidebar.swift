@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// Today's calendar events and plan, read together for the Today page's sidebar.
 nonisolated struct TodayAgenda: Sendable {

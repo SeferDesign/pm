@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// One step of a Workflow, as the stepper lists it.
 struct WorkflowStep: Identifiable, Hashable {

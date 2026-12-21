@@ -1,5 +1,6 @@
 #if !os(macOS)
 import SwiftUI
+import SeferBrand
 
 /// The iPhone layout: a tab bar for what you open most (Today, Needs Me, Plan) and More for the rest, with New task as a separate round
 /// button after it (a tab that opens a sheet) and the Launcher (search and the day's agenda) behind the search item in each page's
@@ -38,7 +39,6 @@ struct PhoneRoot: View {
             // push the tab bar into iOS's own More tab, which is why the Launcher is a toolbar item rather than a tab.
             Tab("New task", image: Lucide.asset("plus-bold"), value: PhoneTab.newTask, role: .prominent) { Color.clear }
         }
-        .tint(Theme.accent)
         .repoChooser()
         .updateSwitchAlert()
         .threadReplyViewer()

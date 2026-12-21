@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 extension View {
     /// New task as a toolbar item on the iPad, where the page has no tab bar (a round Liquid Glass button at the top trailing corner,

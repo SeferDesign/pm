@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// Connects an agent thread that already exists in T3 Code to a task: paste its id or its link. pm then follows it as one it started
 /// (what it is doing, its pull request, its screenshots, a notification when it needs you).

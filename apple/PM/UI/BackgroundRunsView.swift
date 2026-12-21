@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// The AI's research and design runs on a task, rows of its Agents section (SDC-286). They run in the background on the Mac and say nothing until they comment,
 /// so each row says where the run is (waiting for pm agent, running, done, failed) and, while it runs, what it is doing now: the tools it calls, which pm agent sends

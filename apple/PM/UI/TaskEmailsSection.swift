@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// The Gmail conversations connected to a task (SDC-255). pm keeps the subject and the sender, never the text: each opens at Gmail.
 struct TaskEmailsSection: View {

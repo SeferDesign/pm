@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import SeferBrand
 import SwiftUI
 
 /// The New task form in a window of its own that floats above other apps, with no title bar or buttons, like the launcher: opened by its global shortcut (or from the launcher) so a
@@ -90,7 +91,7 @@ final class NewTaskPanel: NSPanel {
         }
         // A fresh form each time, not what was left in it.
         contentView = NSHostingView(rootView: NewTaskView(clientSlug: clientSlug, projectId: projectId, projectRef: projectRef, prefill: details, prefillTitle: title, writeTitle: writeTitle, onClose: { [weak self] in self?.close() })
-            .environment(Shared.session).environment(Shared.router).softFocus())
+            .environment(Shared.session).environment(Shared.router).brandTheme(.pm).softFocus())
         setContentSize(NSSize(width: 620, height: 340))
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let frame = screen?.visibleFrame {

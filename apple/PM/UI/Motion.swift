@@ -1,19 +1,20 @@
 import SwiftUI
+import SeferBrand
 
-/// The app's few, quiet movements (SDC-253): things fade and drift a few points into place instead of appearing, and a press gives a
+/// The app's few, quiet movements (SDC-253; their values are the brand's, `BrandMotion`): things fade and drift a few points into place instead of appearing, and a press gives a
 /// little. Each is short (under a third of a second), eases out, and is gone with Reduce Motion, which is checked here rather than
 /// at each use. The web app's counterparts are the `motion-*` classes in `web/app/globals.css`; keep the two in step.
 enum Motion {
     /// A lane, a row or a page arriving.
-    static let reveal = Animation.easeOut(duration: 0.3)
+    static let reveal = BrandMotion.reveal
     /// A lane folding or opening.
-    static let fold = Animation.easeInOut(duration: 0.2)
+    static let fold = BrandMotion.fold
     /// A pressed button letting go: a spring that overshoots a hair.
-    static let release = Animation.spring(response: 0.28, dampingFraction: 0.55)
+    static let release = BrandMotion.release
     /// How far a lane or a row rises while it fades in.
-    static let rise: CGFloat = 8
+    static let rise = BrandMotion.rise
     /// The pause between one lane starting and the next, so a page settles top to bottom rather than all at once.
-    static let stagger = 0.05
+    static let stagger = BrandMotion.stagger
     /// Rows beyond the first screenful just appear: nobody sees them arrive, and a long page should not take a second to finish.
     static let staggered = 10
 

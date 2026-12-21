@@ -1,5 +1,6 @@
 #if !os(macOS)
 import SwiftUI
+import SeferBrand
 
 /// Settings → About on an iPhone or iPad: the build your Mac is serving over Tailscale (`make send-iphone`, docs/apple.md), and a way
 /// to install it. The address comes from the server (the Mac told it) or the push that said a build was ready; it can be changed.

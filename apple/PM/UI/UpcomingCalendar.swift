@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// A month of scheduled tasks and calendar events (what the filter lets through), a day to a cell (the day it is planned for, else its due date), weeks starting on Sunday. A wide
 /// window lists the first tasks in each cell; a narrow one (the iPhone) shows a dot for each. The chosen day's tasks are listed

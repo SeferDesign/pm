@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// The checkbox of a row in select mode.
 struct SelectionBox: View {

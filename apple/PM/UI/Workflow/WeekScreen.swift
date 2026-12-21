@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// Week (SDC-281), the old Start of Week and Weekly Review in one page, by where the week is: a past week shows its review (what was done, what
 /// was planned in it and is still open), the current week the look ahead with a "So far" step of its review, and a future week only the look

@@ -12,6 +12,7 @@
 		AA0000000000000000000037 /* PMShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000034 /* PMShare.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AA0000000000000000000056 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000055 /* WidgetSnapshot.swift */; };
 		AA0000000000000000000057 /* PMWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000054 /* PMWidget.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AA0000000000000000000070 /* SeferBrand in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000071 /* SeferBrand */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -128,6 +129,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA0000000000000000000070 /* SeferBrand in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -214,6 +216,7 @@
 			);
 			name = PM;
 			packageProductDependencies = (
+				AA0000000000000000000071 /* SeferBrand */,
 			);
 			productName = PM;
 			productReference = AA000000000000000000000B /* PM.app */;
@@ -320,6 +323,9 @@
 			);
 			mainGroup = AA0000000000000000000002;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				AA0000000000000000000072 /* XCRemoteSwiftPackageReference "brand" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = AA0000000000000000000003 /* Products */;
 			projectDirPath = "";
@@ -885,6 +891,24 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		AA0000000000000000000072 /* XCRemoteSwiftPackageReference "brand" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/SeferDesign/brand.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.1.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		AA0000000000000000000071 /* SeferBrand */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000072 /* XCRemoteSwiftPackageReference "brand" */;
+			productName = SeferBrand;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = AA0000000000000000000001 /* Project object */;
 }

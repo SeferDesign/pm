@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// A run as a row: who ran, what kind, how it ended (colored), the thread and pull request, and when.
 struct AgentRunRow: View {

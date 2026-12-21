@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 extension CalendarEvent {
     var colorValue: Color { Color(hex: color) ?? Theme.tertiary }

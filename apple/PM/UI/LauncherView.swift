@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// One line in the launcher.
 struct LauncherItem: Identifiable, Hashable {

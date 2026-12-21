@@ -1,4 +1,5 @@
 import AuthenticationServices
+import SeferBrand
 import SwiftUI
 
 /// Shown in place of the window when the server says you are signed out.

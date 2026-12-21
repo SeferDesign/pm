@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// One note: its Markdown source (saved a second after you stop typing) or a preview. Highlight text and "Make tasks with
 /// AI" turns it into tasks you review before they are made.

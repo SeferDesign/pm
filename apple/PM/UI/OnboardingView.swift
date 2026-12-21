@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// Setting up a new client or project: the same page as the web app's. A client: name it and optionally start a first project, in pm
 /// (no source behind it yet; its task key comes from its name). A project: pick any client that is not done and name it. Either can also

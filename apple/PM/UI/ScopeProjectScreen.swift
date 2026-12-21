@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// Scope a Project, the same page as the web app's: paste a brief, an email or a call transcript (or choose a note), and AI (through pm agent)
 /// proposes a project with its milestones and tasks. You edit the proposal, and only when you confirm does pm make the project (or add to one

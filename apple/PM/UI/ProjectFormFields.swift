@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 #if os(macOS)
 import AppKit
 import UniformTypeIdentifiers

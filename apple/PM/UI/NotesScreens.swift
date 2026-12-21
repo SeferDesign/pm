@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 // Notes written in pm: the Notes page and the notes on a client's or project's page, and the new-note form. The editor is in
 // NoteEditorScreen.swift and turning highlighted text into tasks with AI in NoteTasksView.swift. `pm agent` keeps them in step with `~/.pm/notes/`.

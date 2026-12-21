@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// Hand off or pause a client, the same as the web app's page: who and when, a decision for every open task (leave, set aside until a day, hand
 /// over, drop), a status note and an away message AI can draft, then one step that applies it all. Nothing is written before that step. A client

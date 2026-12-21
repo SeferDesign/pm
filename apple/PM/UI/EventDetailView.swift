@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// What a calendar event holds, opened from its row: beside the page (the same inspector a task opens in) on the Mac and iPad, a sheet on
 /// the iPhone. pm only reads events from your calendar, so this shows them and changes nothing.

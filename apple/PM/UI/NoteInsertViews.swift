@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// What the note editor's "Insert" menu and the lists a typed `/` or `@` open are made of: the blocks to put in, and the places to link to.
 

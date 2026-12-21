@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import SeferBrand
 import AppKit
 
 /// One two-finger swipe, as the trackpad reports it: whether it is a swipe to go back (mostly sideways, towards the right), and how
