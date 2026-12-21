@@ -8,7 +8,7 @@ import { matchSkills } from '../lib/skills.js';
 import { cn } from '../lib/utils.js';
 import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@seferdesign/ui';
 import { Input } from './ui/input.js';
 
 /**

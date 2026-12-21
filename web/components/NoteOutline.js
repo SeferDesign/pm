@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 import { formatDate, today } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
-import { ColorDot } from './RichSelect.js';
+import { ColorDot } from '@seferdesign/ui';
 import NewTaskDialog from './NewTaskDialog.js';
 
 function TaskRow({ task, current }) {

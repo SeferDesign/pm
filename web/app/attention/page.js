@@ -16,7 +16,7 @@ import Notice from '../../components/Notice.js';
 import Mentions from '../../components/Mentions.js';
 import NewTaskDialog from '../../components/NewTaskDialog.js';
 import PageHeading from '../../components/PageHeading.js';
-import { ColorDot } from '../../components/RichSelect.js';
+import { ColorDot } from '@seferdesign/ui';
 import ReviewRequests from '../../components/ReviewRequests.js';
 import TaskList from '../../components/TaskList.js';
 import WrapUpList from '../../components/WrapUpList.js';

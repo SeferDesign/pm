@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import RichSelect from './RichSelect.js';
+import { RichSelect } from '@seferdesign/ui';
 
 /** A RichSelect for a plain GET filter form: keeps its choice in a hidden field named `name`, so the form submits it as a select would. */
 export default function FilterSelect({ name, defaultValue = '', options, 'aria-label': ariaLabel, className, compactValue }) {

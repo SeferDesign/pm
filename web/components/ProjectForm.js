@@ -8,7 +8,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { formatDate, sourceLabels } from '../lib/format.js';
 import { agentAppOptions, researchAppOptions } from './agentApps.js';
 import ProjectMilestones from './ProjectMilestones.js';
-import RichSelect, { ColorDot } from './RichSelect.js';
+import { ColorDot, RichSelect } from '@seferdesign/ui';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';

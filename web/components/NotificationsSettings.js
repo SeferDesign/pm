@@ -8,7 +8,7 @@ import { clientColor } from '../lib/format.js';
 import {
   ago, applyProjectSkips, browserChangeEvent, browserStorageKey, channelLabels, newestId, readBrowserSetting, sectionCount, setupProblem, testLines, toggleSkip, wantsPush
 } from '../lib/notifications.js';
-import RichSelect, { ColorDot } from './RichSelect.js';
+import { ColorDot, RichSelect } from '@seferdesign/ui';
 import { Alert, AlertDescription } from './ui/alert.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';

@@ -11,7 +11,7 @@ import { cn } from '../lib/utils.js';
 import BrandIcon from './BrandIcon.js';
 import Markdown from './Markdown.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
-import RichSelect, { ColorDot } from './RichSelect.js';
+import { ColorDot, RichSelect } from '@seferdesign/ui';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Spinner } from './ui/spinner.js';

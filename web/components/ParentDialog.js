@@ -5,7 +5,7 @@ import { CornerDownRight } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { sourceLabels } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
-import RichSelect from './RichSelect.js';
+import { RichSelect } from '@seferdesign/ui';
 import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 

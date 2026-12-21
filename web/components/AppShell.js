@@ -24,7 +24,7 @@ import {
 } from './ui/sidebar.js';
 import { apiFetch } from '../lib/client-api.js';
 import { isDevelopmentBuild, releaseCheckResult } from '../lib/release.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@seferdesign/ui';
 import { BrandLockup, BrandProvider } from './Brand.js';
 import SearchPalette from './SearchPalette.js';
 import BrowserNotifications from './BrowserNotifications.js';

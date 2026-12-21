@@ -2,7 +2,7 @@
 
 import { Moon, Sun, Sunrise } from 'lucide-react';
 import { cn } from '../lib/utils.js';
-import RichSelect from './RichSelect.js';
+import { RichSelect } from '@seferdesign/ui';
 
 // Monday first, as the week is laid out in pm. The numbers are the API's weekdays (0 is Sunday).
 const weekdays = [[1, 'Mon', 'Monday'], [2, 'Tue', 'Tuesday'], [3, 'Wed', 'Wednesday'], [4, 'Thu', 'Thursday'], [5, 'Fri', 'Friday'], [6, 'Sat', 'Saturday'], [0, 'Sun', 'Sunday']];

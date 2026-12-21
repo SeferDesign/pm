@@ -8,7 +8,7 @@ import FilterSelect from '../../components/FilterSelect.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
 import PmNotesList from '../../components/PmNotesList.js';
-import { ColorDot } from '../../components/RichSelect.js';
+import { ColorDot } from '@seferdesign/ui';
 import { Button } from '../../components/ui/button.js';
 
 export const metadata = { title: 'Notes' };

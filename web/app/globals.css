@@ -3,6 +3,9 @@
    Tailwind's colors and `dark:` from its Tailwind file. Light, dark or the system's: `data-theme` on <html> (Settings → Account → Appearance). */
 @import "@seferdesign/brand/css/pm";
 @import "@seferdesign/brand/tailwind";
+/* The shared controls' motion (`motion-arrive` on a page's content when the site first opens, `motion-fade` on a lane that opens), and the classes they use. */
+@import "@seferdesign/ui/css";
+@source "../../node_modules/@seferdesign/ui/src";
 /* Build output is not source: in the dev container no .gitignore is in sight, and the source maps in these hold class names with the quotes escaped, which Tailwind turns into broken CSS. */
 @source not "../.next";
 @source not "../.next-e2e";
@@ -319,25 +322,6 @@
   --info-border: var(--info);
   --info-text: var(--info);
 }
-
-/* Subtle motion (SDC-253; the Mac app's `Motion.swift` does the same): when the site first opens, a page's parts (its heading, then its lanes) fade in and rise a few
-   pixels, one after another (not on every page after, which would feel slow), and a lane that is opened fades in. Buttons give under a press (see `ui/button.js`). All of it is short and
-   eases out, and the rule below turns it into a cut for people who ask for less motion. */
-@keyframes motion-rise {
-  from { opacity: 0; transform: translateY(var(--motion-rise)); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes motion-fade {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-#content.motion-arrive > * { animation: motion-rise var(--motion-reveal) ease-out both; }
-#content.motion-arrive > :nth-child(2) { animation-delay: calc(var(--motion-stagger) * 1); }
-#content.motion-arrive > :nth-child(3) { animation-delay: calc(var(--motion-stagger) * 2); }
-#content.motion-arrive > :nth-child(4) { animation-delay: calc(var(--motion-stagger) * 3); }
-#content.motion-arrive > :nth-child(5) { animation-delay: calc(var(--motion-stagger) * 4); }
-#content.motion-arrive > :nth-child(n + 6) { animation-delay: calc(var(--motion-stagger) * 5); }
-.motion-fade { animation: motion-fade var(--motion-fade) ease-out both; }
 
 /* People who ask their system for less motion get none: no slides, fades or spinners that move. */
 @media (prefers-reduced-motion: reduce) {

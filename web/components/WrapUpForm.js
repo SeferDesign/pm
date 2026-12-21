@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { CircleAlert, CircleCheck, ExternalLink, GitMerge, PackageCheck, Sparkles } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { linkTarget, mayHaveArtifacts, plural, pullRequestLabel, sourceLabels, timeAgo, today } from '../lib/format.js';
-import { ColorDot } from './RichSelect.js';
+import { ColorDot } from '@seferdesign/ui';
 import LazyMarkdown from './LazyMarkdown.js';
 import MarkdownField from './MarkdownField.js';
 import { PictureStrip, TaskArtifactsProvider } from './TaskArtifacts.js';

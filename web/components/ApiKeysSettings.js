@@ -9,7 +9,7 @@ import { useLocale } from './LocaleProvider.js';
 const businessTimeZone = process.env.NEXT_PUBLIC_TIMEZONE;
 import { Alert, AlertDescription } from './ui/alert.js';
 import { Badge } from './ui/badge.js';
-import RichSelect from './RichSelect.js';
+import { RichSelect } from '@seferdesign/ui';
 import { Button } from './ui/button.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.js';
 import { Input } from './ui/input.js';

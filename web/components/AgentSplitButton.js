@@ -2,7 +2,7 @@
 
 import { ChevronDown } from 'lucide-react';
 import { Button } from './ui/button.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuTrigger } from '@seferdesign/ui';
 
 /**
  * One button, as Gmail's Send: the main action (`label`, `icon`, `onClick`, or a form's submit) with an arrow at its end that drops down the

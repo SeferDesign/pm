@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { CalendarDays, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import RichSelect, { ColorDot } from './RichSelect.js';
+import { ColorDot, RichSelect } from '@seferdesign/ui';
 import { Button } from './ui/button.js';
 
 const readOnly = (calendar) => calendar.access_role === 'reader' || calendar.access_role === 'freeBusyReader';

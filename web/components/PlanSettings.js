@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import CalendarPicker from './CalendarPicker.js';
 import { FolderKanban, ListTodo } from 'lucide-react';
-import RichSelect from './RichSelect.js';
+import { RichSelect } from '@seferdesign/ui';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';

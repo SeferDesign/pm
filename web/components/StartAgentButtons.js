@@ -7,7 +7,7 @@ import { canDesign, canResearch, design, launch, research } from '../lib/launch.
 import { suggestedAgentType } from '../lib/agent-types.js';
 import AgentSplitButton from './AgentSplitButton.js';
 import { ConnectDialog } from './ConnectThread.js';
-import { DropdownMenuItem } from './ui/dropdown-menu.js';
+import { DropdownMenuItem } from '@seferdesign/ui';
 
 /** Whether pm can reopen a thread for the task: it follows threads in T3 only, so another app has nothing to reopen. */
 export const taskHasThread = (task) => Boolean(task.threads?.length) && task.agent_app === 't3';

@@ -7,7 +7,7 @@ import { addDays, nextMonday } from '../lib/schedule.js';
 import { inputOfMoment, momentNote, momentOfInput, morningHour, snoozeChoices, snoozeUntil } from '../lib/snooze.js';
 import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@seferdesign/ui';
 
 const choiceIcons = { hour: Clock, later: Timer, evening: Sunset, tomorrow: Sunrise, weekend: Armchair, week: CalendarDays };
 
