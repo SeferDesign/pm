@@ -6,8 +6,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/SeferDesign/brand.git",
       "state" : {
-        "revision" : "5ca46eb381c17253c91535ab5b86533bc604a8ce",
-        "version" : "0.2.1"
+        "revision" : "4bbd314e6fd14ae2fe4729cca42ee9d5cf1baf40"
       }
     }
   ],

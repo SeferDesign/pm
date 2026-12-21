@@ -899,8 +899,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/SeferDesign/brand.git";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.2.1;
+				kind = revision;
+				revision = 4bbd314e6fd14ae2fe4729cca42ee9d5cf1baf40;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
