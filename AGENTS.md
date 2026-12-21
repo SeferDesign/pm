@@ -51,7 +51,7 @@
 - Any color field uses `ColorPicker` (`web/components/ColorPicker.js`): swatches, none, any color and a hex field. Never a bare text box for a color.
 
 ## Filter bars
-- A page's filters are one `FilterBar` (web `web/components/FilterBar.js`, a GET form that keeps its choices in the address; Apple `PM/UI/FilterBar.swift`): Select at the left, then the search box and the filters, each only its icon until something is chosen (`FilterSelect`, `RichMenuPicker` with `collapsedAt`), then Filter and Clear. Don't build a page's own row of filters; a control that acts at once (Needs Me's email menu) goes in the bar's `end` slot.
+- A page's filters are one `FilterBar` (web `web/components/FilterBar.js`, a GET form that keeps its choices in the address; Apple `FilterBar` from `SeferUI`): Select at the left, then the search box and the filters, each only its icon until something is chosen (`FilterSelect`, `RichMenuPicker` with `collapsedAt`), then Filter and Clear. Don't build a page's own row of filters; a control that acts at once (Needs Me's email menu) goes in the bar's `end` slot.
 
 ## Accessibility
 - `npm run lint` checks the web markup with `jsx-a11y`: every control has a name (icon-only buttons need `aria-label`), every input a label (wrap it in a `<label>`, or add a `controlComponents` entry in `eslint.config.js` for a new field component), and anything clickable can be reached and used with the keyboard. Fix a finding rather than disabling it.

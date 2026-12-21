@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import SeferUI
 import SwiftUI
 
 /// Settings' control for one global shortcut: shows it, records a new one from the next key combination, and can turn it off or put

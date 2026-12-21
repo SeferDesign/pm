@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// Setting up a new client or project: the same page as the web app's. A client: name it and optionally start a first project, in pm

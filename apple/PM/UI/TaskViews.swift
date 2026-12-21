@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// What you can do to a task from a list: change it at its source, focus it, plan it, start an agent on it.
@@ -419,7 +420,7 @@ struct TaskDetailBody: View {
             }
         }
         // Mark done swaps the buttons for the badge: the badge pops in rather than the bar jumping.
-        .animation(Motion.reveal, value: task.isDone)
+        .animation(BrandMotion.reveal, value: task.isDone)
     }
 
     /// Where it stands and who it is for, as one line under the title (without the sidebar).

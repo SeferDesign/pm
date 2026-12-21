@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 
 /// The apps an agent can start in, as the API lists them (`agent_apps`). T3 Code is the default, and the only one pm follows afterwards.
 enum AgentApp {

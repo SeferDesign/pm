@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 
 /// Editing a client: its name, the color that marks its tasks and projects across pm, the weekdays its work is planned on and its retainer. The rest of a client (notes, its tie to a ClickUp
 /// workspace, instructions) is edited on the web.

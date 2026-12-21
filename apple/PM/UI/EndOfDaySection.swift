@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// End of day (SDC-281: it was a page of its own, End of Day): at the bottom of Today, folded until you want it. What got done today, and what is

@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 import Testing
 @testable import PM
@@ -14,6 +15,7 @@ struct SnapshotTests {
             .environment(\.colorScheme, dark ? .dark : .light)
             .environment(Shared.session)
             .environment(Shared.router)
+            .brandTheme(.pm)
         let renderer = ImageRenderer(content: framed)
         renderer.scale = 2
         renderer.isOpaque = true
@@ -32,7 +34,7 @@ struct SnapshotTests {
     private func renderInWindow<V: View>(_ view: V, name: String, dark: Bool, size: CGSize, session: AppSession = Shared.session) async {
         guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
         let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height).background(Theme.canvas)
-            .environment(session).environment(Shared.router))
+            .environment(session).environment(Shared.router).brandTheme(.pm))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.contentView = hosting
@@ -51,7 +53,7 @@ struct SnapshotTests {
     @MainActor
     private func renderToolbarWindow<V: View>(_ view: V, name: String, dark: Bool, size: CGSize) async {
         guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
-        let controller = NSHostingController(rootView: view.background(Theme.canvas).environment(Shared.session).environment(Shared.router))
+        let controller = NSHostingController(rootView: view.background(Theme.canvas).environment(Shared.session).environment(Shared.router).brandTheme(.pm))
         let window = NSWindow(contentViewController: controller)
         window.styleMask = [.titled, .fullSizeContentView]
         window.titleVisibility = .hidden
@@ -105,7 +107,7 @@ struct SnapshotTests {
     @MainActor
     private func renderFloating<V: View>(_ view: V, name: String, dark: Bool, size: CGSize) async {
         guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
-        let hosting = NSHostingView(rootView: view.environment(Shared.session).environment(Shared.router))
+        let hosting = NSHostingView(rootView: view.environment(Shared.session).environment(Shared.router).brandTheme(.pm))
         let window = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
         window.isOpaque = false
         window.backgroundColor = .clear

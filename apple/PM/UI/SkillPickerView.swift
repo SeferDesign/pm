@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 
 /// Every skill on the Mac, searched as you type (by name, then description). Choosing one runs it in the thread; Return runs the first.
 struct SkillPickerView: View {

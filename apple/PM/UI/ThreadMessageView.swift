@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// Writes to an agent thread that is already open. Type whatever you like; a `/` starts the name of a skill, suggested from the ones on

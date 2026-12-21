@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// The main window: a sidebar, the page, and the open task beside it.

@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// A small icon for a task's row: what it is, its colour, and its name (the tooltip and what VoiceOver says).

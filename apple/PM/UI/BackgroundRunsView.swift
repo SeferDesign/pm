@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// The AI's research and design runs on a task, rows of its Agents section (SDC-286). They run in the background on the Mac and say nothing until they comment,

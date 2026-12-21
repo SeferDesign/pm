@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 @main
@@ -92,6 +93,7 @@ struct PMApp: App {
                 Button("Quit pm", icon: "power") { NSApp.terminate(nil) }.keyboardShortcut("q")
             }
             .menuIcons()
+            .brandTheme(.pm)
         } label: {
             MenuBarLabel().environment(session)
         }

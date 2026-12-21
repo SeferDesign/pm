@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 
 /// On a project's page: which kinds of notification you skip for this project (the same choice as Settings → Notifications → Skip for a
 /// project; it is yours alone, not the project's). Folded until opened; hidden when the server has no such setting or you have no
