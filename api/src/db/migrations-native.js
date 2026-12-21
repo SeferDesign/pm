@@ -37,5 +37,13 @@ export const nativeMigrations = [
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     undone_at DATETIME NULL,
     INDEX task_conversions_project_idx (project_id, id)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // A client is no longer tied to a Linear initiative (Linear is a source like the others). A color that came from the initiative becomes the client's own first,
+  // so no client changes color, and then the tie goes.
+  [114, `UPDATE clients SET color = LOWER(JSON_UNQUOTE(JSON_EXTRACT(linear_initiative, '$.color')))
+    WHERE color IS NULL AND linear_initiative IS NOT NULL AND JSON_UNQUOTE(JSON_EXTRACT(linear_initiative, '$.color')) REGEXP '^#[0-9a-fA-F]{6}$'`],
+  [115, 'ALTER TABLE clients DROP COLUMN linear_initiative'],
+  // The projects' Linear tasks have all been moved to pm, and the tool that moved them (and could undo it) is gone, so its record goes too. The tasks keep
+  // `legacy_url`, the address each had in Linear.
+  [116, 'DROP TABLE IF EXISTS task_conversions']
 ];

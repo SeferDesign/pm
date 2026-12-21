@@ -8,7 +8,7 @@ pub(crate) struct ListArgs {
     pub(crate) client: Option<String>,
     #[arg(long)]
     pub(crate) project: Option<String>,
-    /// github, clickup, linear, jira or bitbucket.
+    /// pm, github, clickup, linear, jira or bitbucket.
     #[arg(long)]
     pub(crate) source: Option<String>,
     /// open (default), active, waiting, in_review, done (closed either way), completed, not_planned (closed without doing it) or all.
@@ -40,7 +40,7 @@ pub(crate) struct NewArgs {
     /// Leave it unassigned (the default is to assign it to you).
     #[arg(long)]
     pub(crate) unassigned: bool,
-    /// A due date: today, tomorrow, monday, +N or YYYY-MM-DD. ClickUp and Linear only: GitHub issues have none.
+    /// A due date: today, tomorrow, monday, +N or YYYY-MM-DD. Not for GitHub: its issues have none.
     #[arg(long, value_name = "DATE")]
     pub(crate) due: Option<String>,
     /// List where this project's tasks can be made instead of making one.

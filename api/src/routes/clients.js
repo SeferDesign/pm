@@ -1,12 +1,11 @@
-import { createInLinear, linearProjectInInitiative, managements, onboardingKinds } from '../onboarding.js';
-import { listLinearInitiatives } from '../directory.js';
-import { readWithCredentials } from '../accounts.js';
 import { dayOf } from '../planning/time.js';
 import { loadPlanning, planningZone } from '../planning/settings.js';
 import { readRetainer, readRetainers } from '../retainers.js';
 import { clientSummary } from '../summary.js';
 import { clientStatuses } from '../db/store.js';
 import { clientInput, fail, projectInput, text } from './inputs.js';
+
+const onboardingKinds = ['client', 'project'];
 
 export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 }) {
   // --------------------------------------------------------------------------------------------------------- clients
@@ -16,17 +15,8 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
     const status = req.query.status === undefined || req.query.status === '' ? undefined : req.query.status === 'all' || clientStatuses.includes(req.query.status) ? req.query.status : fail(400, `Status must be one of ${clientStatuses.join(', ')}, or all`);
     res.json(await store.listClients({ status }));
   });
-  /** A Linear initiative picked without its color (the CLI, the Mac and iPhone apps) gets Linear's, so the client can follow it. Best effort. */
-  async function withInitiativeColor(input) {
-    const tie = input.linear_initiative;
-    if (!tie || tie.color) return input;
-    const credentials = await credentialsNow().catch(() => null);
-    const { initiatives } = credentials?.linear.length ? await listLinearInitiatives(credentials.linear, { fetch }).catch(() => ({ initiatives: [] })) : { initiatives: [] };
-    const color = initiatives.find((initiative) => initiative.id === tie.id)?.color;
-    return color ? { ...input, linear_initiative: { ...tie, color } } : input;
-  }
   v1.post('/clients', async (req, res) => {
-    const input = await withInitiativeColor(clientInput(req.body || {}, { creating: true }));
+    const input = clientInput(req.body || {}, { creating: true });
     if (await store.getClient(input.slug)) fail(409, `A client called ${input.slug} already exists`);
     res.status(201).json(await store.createClient(input));
   });
@@ -69,7 +59,7 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
   });
   v1.patch('/clients/:ref', async (req, res) => {
     const client = await findClient(req.params.ref);
-    const input = await withInitiativeColor(clientInput(req.body || {}, { creating: false }));
+    const input = clientInput(req.body || {}, { creating: false });
     if (input.slug && input.slug !== client.slug && await store.getClient(input.slug)) fail(409, `A client called ${input.slug} already exists`);
     if (input.biz_client_id) {
       const other = await store.getClientByBizId(input.biz_client_id);
@@ -82,89 +72,42 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
    * with (`account`, an id or login, picks one; otherwise each connected account is tried). Returns what makeRepo needs.
    */
   /** Makes the repository `prepareRepo` checked. Returns { full_name, url, private, ..., accountId }. */
-  async function onboardProject(body, res) {
-    const client = await findClient(body.client ?? body.client_id ?? fail(400, 'Choose the client the project is for'));
-    const initiative = client.linear_initiative?.id ? client.linear_initiative : fail(409, `${client.name} is not tied to a Linear initiative. Tie it on the client's page, or onboard the project as part of a client`);
-    const projectName = text(body.project_name ?? body.name) || fail(400, 'A project needs a name');
-    const projectFields = projectInput({ name: projectName }, { creating: true });
-    if (await store.findProject(client.id, projectFields.slug)) fail(409, `${client.name} already has a project called ${projectFields.slug}`);
-    const teamKey = text(body.linear_team) || fail(400, 'Choose the Linear team the project belongs to');
-    const repoPlan = body.new_github_repo ? await prepareRepo(body.new_github_repo, { fallbackName: projectFields.slug }) : null;
-    // The initiative lives in one account: make the project there, not in another one the team key might also fit.
-    const linear = await linearProjectInInitiative({ initiative, projectName, teamKey, account: body.linear_account ?? body.linear_account_id }, { credentialsNow, fetch, store });
-    const linearMade = `the Linear project ${linear.project.url || linear.project.name} was made`;
-    const repo = repoPlan ? await makeRepo(repoPlan).catch((error) => fail(error.status, `${error.message} (${linearMade}; run this again to use it)`)) : null;
-    let project;
-    try {
-      project = await store.createProject({
-        ...projectFields, client_id: client.id,
-        linear_targets: [{ kind: 'project', id: linear.project.slugId, name: linear.project.name, url: linear.project.url }], linear_account_id: linear.accountId,
-        ...(repo && { github_repos: [repo.full_name], ...(repo.accountId && { github_account_id: repo.accountId }) })
-      });
-    } catch (error) {
-      fail(500, `${error.message} (${linearMade}${repo ? ` and so was ${repo.url}` : ''}; run this again to use ${repo ? 'the project, and add the repository in its settings' : 'it'})`);
-    }
-    await sync({ sources: repo ? ['linear', 'github'] : ['linear'] }).catch(() => {});
-    res.status(201).json({
-      client, project, linear: { initiative: linear.initiative, project: linear.project, reused: linear.reused }, github: repo && { repo },
-      message: `Added ${project.name} to ${client.name}; at Linear ${linear.reused.includes('project') ? 'found' : 'made'} project ${linear.project.name} in ${linear.initiative.name}${repo ? `; at GitHub made ${repoLabel(repo)}` : ''}`
-    });
-  }
-  // Onboards a client or a project in one go, by `kind`.
-  // 'client' (the default): { name, management: 'internal' | 'external', project_name?, linear_team?, linear_account? }.
-  // Internal work is managed in Linear, so the client's initiative (and the project, in the team linear_team, inside it) is
-  // made there first and the pm client and project are tied to them. External work only makes the pm client and project.
-  // 'project': { client, project_name, linear_team, linear_account? }. The client has to be tied to a Linear initiative; the
-  // project is made in Linear, in the team linear_team and inside that initiative, and the pm project follows it.
+  // Onboards a client or a project in one go, by `kind`. Everything is made in pm; no source is written to except GitHub, for the repository.
+  // 'client' (the default): { name, project_name?, new_github_repo? }: the client, and when project_name is given its first project (it keeps
+  // its tasks in pm until a source is added in its settings).
+  // 'project': { client, project_name, new_github_repo? }: a project for a client that already exists.
   // Either kind can also take `new_github_repo` { name?, owner?, private?, description?, account? }: an empty GitHub repository (private
   // unless private is false; named like the project when name is left out) made for the project, which then follows it.
   v1.post('/onboarding', async (req, res) => {
     const body = req.body || {};
     const kind = body.kind === undefined ? 'client' : onboardingKinds.includes(body.kind) ? body.kind : fail(400, `Kind must be one of ${onboardingKinds.join(', ')}`);
-    if (kind === 'project') return onboardProject(body, res);
-    const management = managements.includes(body.management) ? body.management : fail(400, `Management must be one of ${managements.join(', ')}`);
-    const clientFields = clientInput({ name: body.name }, { creating: true });
-    const projectName = text(body.project_name);
-    const projectFields = projectName ? projectInput({ name: projectName }, { creating: true }) : null;
-    if (await store.getClient(clientFields.slug)) fail(409, `A client called ${clientFields.slug} already exists`);
+    const existing = kind === 'project' ? await findClient(body.client ?? body.client_id ?? fail(400, 'Choose the client the project is for')) : null;
+    const clientFields = existing ? null : clientInput({ name: body.name }, { creating: true });
+    const projectName = text(kind === 'project' ? body.project_name ?? body.name : body.project_name);
+    const projectFields = projectName ? projectInput({ name: projectName }, { creating: true }) : kind === 'project' ? fail(400, 'A project needs a name') : null;
+    if (clientFields && await store.getClient(clientFields.slug)) fail(409, `A client called ${clientFields.slug} already exists`);
+    if (existing && await store.findProject(existing.id, projectFields.slug)) fail(409, `${existing.name} already has a project called ${projectFields.slug}`);
     if (body.new_github_repo && !projectFields) fail(400, 'A repository is made for the first project: give the project a name too');
     const repoPlan = body.new_github_repo ? await prepareRepo(body.new_github_repo, { fallbackName: projectFields.slug }) : null;
-    let linear = null;
-    let account = null;
-    if (management === 'internal') {
-      const teamKey = projectName ? text(body.linear_team) || fail(400, 'Choose the Linear team the project belongs to') : null;
-      const wanted = body.linear_account ?? body.linear_account_id;
-      if (wanted !== undefined && wanted !== null && wanted !== '') account = await store.findAccount('linear', wanted) || fail(400, `No connected Linear account ${wanted}`);
-      const candidates = (await credentialsNow()).linear.filter((credential) => !account || credential.accountId === account.id);
-      if (!candidates.length) fail(409, 'Connect a Linear account under Accounts first: internal work is managed in Linear');
-      linear = await readWithCredentials(candidates, async (token, credential) => ({ ...await createInLinear({ name: clientFields.name, projectName, teamKey }, { token, fetch }), accountId: credential.accountId }),
-        { what: 'Linear' }).catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
-    }
-    // Whatever was made at Linear or GitHub already exists if a later step fails, so say where, rather than leave it unmentioned.
-    const madeSoFar = (repo) => [linear && `the Linear initiative ${linear.initiative.url || linear.initiative.name}`, repo && repo.url].filter(Boolean).join(' and ');
-    const repo = repoPlan ? await makeRepo(repoPlan).catch((error) => fail(error.status, linear ? `${error.message} (${madeSoFar(null)} was made; run this again to use it)` : error.message)) : null;
-    let client;
+    const repo = repoPlan ? await makeRepo(repoPlan) : null;
+    let client = existing;
     let project = null;
     try {
-      client = await store.createClient({ ...clientFields, ...(linear && { linear_initiative: linear.initiative }) });
+      client = existing || await store.createClient(clientFields);
       if (projectFields) {
         project = await store.createProject({
           ...projectFields, client_id: client.id,
-          ...(linear?.project && { linear_targets: [{ kind: 'project', id: linear.project.slugId, name: linear.project.name, url: linear.project.url }], linear_account_id: linear.accountId }),
           ...(repo && { github_repos: [repo.full_name], ...(repo.accountId && { github_account_id: repo.accountId }) })
         });
       }
     } catch (error) {
-      if (!linear && !repo) throw error;
-      fail(500, `${error.message} (${madeSoFar(repo)} ${linear && repo ? 'were' : 'was'} made${repo ? '; add the repository to the project in its settings' : '; run this again to use it'})`);
+      if (!repo) throw error;
+      fail(500, `${error.message} (${repo.url} was made; add the repository to the project in its settings)`);
     }
-    const synced = [project?.linear_targets?.length && 'linear', repo && 'github'].filter(Boolean);
-    if (synced.length) await sync({ sources: synced }).catch(() => {});
-    const made = (reused, name, kind) => `${reused.includes(kind) ? 'found' : 'made'} ${kind} ${name}`;
-    const parts = linear ? [made(linear.reused, linear.initiative.name, 'initiative'), ...(linear.project ? [made(linear.reused, linear.project.name, 'project')] : [])] : [];
+    if (repo) await sync({ sources: ['github'] }).catch(() => {});
     res.status(201).json({
-      client, project, linear: linear && { initiative: linear.initiative, project: linear.project, reused: linear.reused }, github: repo && { repo },
-      message: `Added ${client.name}${project ? ` with ${project.name}` : ''}${parts.length ? `; at Linear ${parts.join(' and ')}` : ''}${repo ? `; at GitHub made ${repoLabel(repo)}` : ''}`
+      client, project, github: repo && { repo },
+      message: `Added ${existing ? `${project.name} to ${client.name}` : `${client.name}${project ? ` with ${project.name}` : ''}`}${repo ? `; at GitHub made ${repoLabel(repo)}` : ''}`
     });
   });
 }

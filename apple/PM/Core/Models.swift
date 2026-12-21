@@ -57,7 +57,7 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var parentId: Int?
     var parentTitle: String?
     var recurring: Bool?
-    /// The open tasks it waits on (a Linear issue's "blocked by").
+    /// The open tasks it waits on (a pm task's or a Linear issue's "blocked by").
     var blockedBy: [Blocker]?
     var prStatus: PRStatus?
     var recurringLabel: String?
@@ -213,23 +213,23 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var scheduledDay: String? { isWaiting ? followUpOn : plannedFor ?? dueDate }
     /// pm can start, finish, reopen and close a task at its source everywhere but Bitbucket, which it only reads.
     var canChangeStatus: Bool { source != "bitbucket" }
-    /// pm can change the due date at its source for ClickUp, Linear and Jira (and on tasks made in pm); GitHub issues have none of their own.
+    /// pm can change the due date at its source for pm itself, ClickUp, Linear and Jira; GitHub issues have none of their own.
     var canChangeDueDate: Bool { ["clickup", "linear", "jira", "pm"].contains(source) }
-    /// pm can change the priority at its source for ClickUp, Linear and Jira; GitHub has none, and Bitbucket is read only.
+    /// pm can change the priority at its source for pm itself, ClickUp, Linear and Jira; GitHub has none, and Bitbucket is read only.
     var canChangePriority: Bool { ["clickup", "linear", "jira", "pm"].contains(source) && kind != "pr" }
-    /// pm can change the description at GitHub, ClickUp and Linear (Jira keeps its own document format).
+    /// pm can change the description at pm itself, GitHub, ClickUp and Linear (Jira keeps its own document format).
     var canEditBody: Bool { ["github", "clickup", "linear", "pm"].contains(source) }
-    /// pm can read a task's comments and add one at its source: GitHub, ClickUp and Linear (Jira keeps its own document format).
+    /// pm can read a task's comments and add one at its source: pm itself, GitHub, ClickUp and Linear (Jira keeps its own document format).
     var canComment: Bool { ["github", "clickup", "linear", "pm"].contains(source) }
     /// pm can move a Linear issue or a task made in pm to another project; every other source stays where it was made.
     var canMoveProject: Bool { ["linear", "pm"].contains(source) && kind != "pr" }
-    /// pm can make a subtask under a GitHub issue (a sub-issue), a ClickUp task or a Linear issue, and make such a task a subtask of another. Jira keeps subtasks as an issue type of their own.
+    /// pm can make a subtask under a pm task, a GitHub issue (a sub-issue), a ClickUp task or a Linear issue, and make such a task a subtask of another. Jira keeps subtasks as an issue type of their own.
     var canHaveSubtasks: Bool { ["github", "clickup", "linear", "pm"].contains(source) && kind != "pr" && projectId != nil }
-    /// The AI can research an open task that is not a pull request, and report back as a comment, at GitHub, ClickUp and Linear (the sources pm comments on).
+    /// The AI can research an open task that is not a pull request, and report back as a comment, at pm itself, GitHub, ClickUp and Linear (the sources pm comments on).
     var canResearch: Bool { !isDone && ["github", "clickup", "linear", "pm"].contains(source) && kind != "pr" }
     /// The AI can do design work on a task it could research, while a design tool (Doop, Figma…) is connected in Settings.
     var canDesign: Bool { canResearch && !(designTools ?? []).isEmpty }
-    /// pm can delete a task at Linear, ClickUp and Jira, and close a GitHub issue as not planned (GitHub cannot delete issues). Not pull requests.
+    /// pm can delete a task in pm itself or at Linear, ClickUp and Jira, and close a GitHub issue as not planned (GitHub cannot delete issues). Not pull requests.
     var canDelete: Bool { ["github", "clickup", "linear", "jira", "pm"].contains(source) && kind != "pr" }
     /// What deleting says before it happens: where the task goes, and that it cannot be undone.
     var deleteWarning: String {
@@ -393,7 +393,7 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     /// How far along it is: tasks done of tasks done and open.
     var progress: ProjectProgress?
 
-    /// Whether a task can be moved here: the project follows a Linear project or team.
+    /// Whether a Linear task can be moved here: the project follows a Linear project or team (a task made in pm can go to any project).
     var followsLinear: Bool { !(linearTargets ?? []).isEmpty }
 }
 
@@ -452,8 +452,6 @@ nonisolated struct Client: Codable, Hashable, Identifiable, Sendable {
     var projectCount: Int?
     var openCount: Int?
     var activeCount: Int?
-    /// The Linear initiative it is tied to (set on the web app).
-    var linearInitiative: SourceTarget?
     /// The ClickUp workspace it is tied to.
     var clickupWorkspace: SourceTarget?
     /// The weekdays (and halves of the day) its work is planned on; none means any day.
@@ -737,7 +735,7 @@ nonisolated struct AccountCheck: Decodable, Sendable {
     var working: Bool?
 }
 
-/// Somewhere a project's new tasks can be made: its repository, a ClickUp list, a Linear team or project.
+/// Somewhere a project's new tasks can be made: pm itself (listed first, and the default), its repository, a ClickUp list, a Linear team or project.
 nonisolated struct TaskDestination: Codable, Hashable, Identifiable, Sendable {
     var source: String
     var kind: String
@@ -752,7 +750,7 @@ nonisolated struct TaskDestination: Codable, Hashable, Identifiable, Sendable {
         if text.hasSuffix(" (team)") { text.removeLast(7) }
         return text
     }
-    /// What the closed "Create in" field says: "in Linear · Eng".
+    /// What the closed "Create in" field says: "in pm", "in Linear · Eng".
     var closedTitle: String {
         var text = label
         if text.hasSuffix(" (team)") { text.removeLast(7) }
@@ -775,7 +773,7 @@ nonisolated struct TaskDestination: Codable, Hashable, Identifiable, Sendable {
 nonisolated struct TaskDestinations: Decodable, Sendable {
     var destinations: [TaskDestination]
     var problems: [String]?
-    /// Who "me" is at each source (github, clickup, linear): the login of the account that makes the task.
+    /// Who "me" is at each source (github, clickup, linear; pm's own tasks need none): the login of the account that makes the task.
     var assignees: [String: String]?
 }
 
@@ -796,7 +794,7 @@ nonisolated struct NewTaskBody: Encodable, Sendable {
     var parentId: Int?
     /// How long it is expected to take, in minutes (a size); left out, it has no estimate. Kept in pm only.
     var estimateMinutes: Int?
-    /// urgent, high, medium or low, set at the source after the task is made (ClickUp and Linear); left out for none.
+    /// urgent, high, medium or low, set in pm itself or at the source after the task is made (ClickUp and Linear); left out for none.
     var priority: String?
 }
 
@@ -806,11 +804,6 @@ nonisolated struct CreatedTask: Decodable, Sendable {
 }
 
 extension Project {
-    /// Whether tasks can be made for it: it follows a repository, a ClickUp location or a Linear one.
-    var canCreateTasks: Bool {
-        !(githubRepo ?? "").isEmpty || !(githubRepos ?? []).isEmpty || !(clickupTargets ?? []).isEmpty || !(linearTargets ?? []).isEmpty
-    }
-
     /// Whether an agent opens a pull request for its tasks: the project's own choice, else its client's.
     var opensPullRequests: Bool { autoPr ?? clientAutoPr ?? false }
 }

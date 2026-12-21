@@ -102,7 +102,7 @@ export default function BulkBar({ tasks, everyone, onToggleAll, onFinish, onCanc
     const skipped = count - targets.length;
     // Done writes at each task's source, so it asks first (a move asks in its dialog); the rest only change what pm keeps.
     const leftAlone = skipped ? `\n\n${plural(skipped, 'selected task')} cannot be changed that way and will be left alone.` : '';
-    if (action === 'done' && !window.confirm(`Mark ${plural(targets.length, 'task')} done? Each one is closed at its source (GitHub, ClickUp, Linear or Jira), where others will see it.${leftAlone}`)) return false;
+    if (action === 'done' && !window.confirm(`Mark ${plural(targets.length, 'task')} done? Each one is closed in pm, or at its source (GitHub, ClickUp, Linear or Jira), where others will see it.${leftAlone}`)) return false;
     if (ask && !window.confirm(`${ask(plural(targets.length, 'task'))} It is changed at each task's source, where others will see it.${leftAlone}`)) return false;
     setBusy(true);
     try {

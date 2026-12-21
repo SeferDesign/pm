@@ -22,7 +22,7 @@ each sync of the scope that reported them and replace what it said before; a sco
 
 ## Progress
 
-Done tasks are purged 30 days after they were last seen (`retireStaleTasks`), so finished work is counted from `task_events`: done is the tasks
+Done tasks of a source are purged 30 days after they were last seen (`retireStaleTasks`); tasks made in pm are never purged. So finished work is counted from `task_events`: done is the tasks
 done now plus the `finished` and `cleared` events whose task is gone (their rows keep no task id, since the task row is deleted). Those two kinds
 are no longer pruned after 60 days like the rest (`pruneEvents`), or progress would shrink as the history aged.  `progress` is `{ done, open, total, percent }` (`percent` is null with no tasks).
 

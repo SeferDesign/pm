@@ -16,10 +16,9 @@ import { Textarea } from './ui/textarea.js';
 /** Creates a client, or edits one when `client` is given. */
 export default function ClientForm({ client, initial = {} }) {
   const router = useRouter();
-  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.own_color || '', linear_initiative: client?.linear_initiative || initial.linear_initiative || null, clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', rhythm: client?.rhythm || [], retainer_hours: client?.retainer_hours ?? '', retainer_period: client?.retainer_period || 'monthly', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), status: client?.status || 'active' });
+  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.color || '', clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', rhythm: client?.rhythm || [], retainer_hours: client?.retainer_hours ?? '', retainer_period: client?.retainer_period || 'monthly', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), status: client?.status || 'active' });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const linearColor = values.linear_initiative?.color || null;
   const set = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value }));
 
   async function submit(event) {
@@ -58,16 +57,9 @@ export default function ClientForm({ client, initial = {} }) {
       </div>
       <div className="form-field form-field-wide">
         <span className="form-label" id="client-color-label">Color</span>
-        <ColorPicker aria-label="Client color" value={values.color} fallback={linearColor} onChange={(color) => setValues((previous) => ({ ...previous, color }))} />
-        <span className="form-help">
-          Marks the client&apos;s tasks and projects across pm.
-          {linearColor ? ` ${values.color ? "Yours, instead of the color of its Linear initiative. Choose No color to follow Linear again." : "No color: it follows the color of its Linear initiative. Pick one to use your own."}` : ''}
-        </span>
+        <ColorPicker aria-label="Client color" value={values.color} onChange={(color) => setValues((previous) => ({ ...previous, color }))} />
+        <span className="form-help">Marks the client&apos;s tasks and projects across pm.</span>
       </div>
-      <TieField label="Linear initiative" placeholder="Search your Linear initiatives" endpoint="/accounts/linear/initiatives" listKey="initiatives"
-        value={values.linear_initiative} onChange={(tie) => setValues((previous) => ({ ...previous, linear_initiative: tie }))}
-        describe={(item) => [item.status, `${item.project_ids.length} ${item.project_ids.length === 1 ? 'project' : 'projects'}`].filter(Boolean).join(' · ')}
-        help="Ties this client to a Linear initiative. Its projects are then offered first when you pick Linear projects for one of this client's projects. pm only reads initiatives." />
       <TieField label="ClickUp workspace" placeholder="Search your ClickUp workspaces" endpoint="/accounts/clickup/workspaces" listKey="workspaces"
         value={values.clickup_workspace} onChange={(tie) => setValues((previous) => ({ ...previous, clickup_workspace: tie }))}
         help="Ties this client to a ClickUp workspace. Its spaces, folders and lists are then offered first when you pick ClickUp lists for one of this client's projects." />

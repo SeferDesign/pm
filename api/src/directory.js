@@ -3,7 +3,7 @@
 // few dozen requests.
 import { clickupAuthorization } from './sources/clickup.js';
 import { githubHeaders } from './github-headers.js';
-import { linearColor, linearQuery } from './sources/linear.js';
+import { linearQuery } from './sources/linear.js';
 import { jiraRequest, parseJiraToken } from './sources/jira.js';
 import { bitbucketRequest } from './sources/bitbucket.js';
 
@@ -228,98 +228,6 @@ export async function listLinearLocations(credentials, { fetch = globalThis.fetc
   };
   const { items, problems } = await gather(credentials, 'linear', refresh, load, (location) => `${location.kind}:${location.id}`);
   return { locations: items, problems };
-}
-
-/** Linear initiatives (not completed ones first), each with its Linear color and the short ids of its projects. Plans without initiatives answer with a problem. */
-export async function listLinearInitiatives(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
-  const load = async (token) => {
-    const data = await linearQuery(`{
-        initiatives(first: 50) { nodes { id name url status color projects(first: 100) { nodes { slugId } } } }
-      }`, {}, { token, fetch, what: 'Linear initiatives' });
-    return data.initiatives.nodes.map((initiative) => ({
-      id: initiative.id, name: initiative.name, url: initiative.url || null, status: initiative.status || null, color: linearColor(initiative.color),
-      project_ids: initiative.projects.nodes.map((project) => project.slugId)
-    }));
-  };
-  const { items, problems } = await gather(credentials, 'linear-initiatives', refresh, load, (initiative) => initiative.id);
-  const finished = (initiative) => Number(initiative.status === 'Completed');
-  items.sort((left, right) => finished(left) - finished(right) || left.name.localeCompare(right.name));
-  return { initiatives: items, problems };
-}
-
-/**
- * Every Linear project each account's workspace has, finished ones too, with the teams it belongs to and the initiatives
- * it is in. For the screen that shows which Linear projects pm follows.
- */
-export async function listLinearProjects(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
-  const load = async (token) => {
-    const found = [];
-    let workspace = 'Linear';
-    for (let after = null, page = 0; page < 10; page += 1) {
-      const data = await linearQuery(`query($after: String) {
-          viewer { organization { name } }
-          projects(first: 100, after: $after) {
-            pageInfo { hasNextPage endCursor }
-            nodes { id slugId name url status { name type } teams(first: 10) { nodes { key name } } initiatives(first: 10) { nodes { id name } } }
-          }
-        }`, { after }, { token, fetch, what: 'Linear projects' });
-      workspace = data.viewer?.organization?.name || workspace;
-      found.push(...data.projects.nodes);
-      if (!data.projects.pageInfo?.hasNextPage) break;
-      after = data.projects.pageInfo.endCursor;
-    }
-    return found.map((project) => ({
-      id: project.id, slug_id: project.slugId, name: project.name, url: project.url || null,
-      status: project.status?.name || null, status_type: project.status?.type || null, workspace,
-      teams: project.teams.nodes.map((team) => ({ key: team.key, name: team.name })),
-      initiatives: (project.initiatives?.nodes || []).map((initiative) => ({ id: initiative.id, name: initiative.name }))
-    }));
-  };
-  const { items, problems } = await gather(credentials, 'linear-projects', refresh, load, (project) => project.slug_id);
-  const finished = (project) => Number(['completed', 'canceled'].includes(project.status_type));
-  items.sort((left, right) => finished(left) - finished(right) || left.name.localeCompare(right.name));
-  return { projects: items, problems };
-}
-
-/** Linear's Free plan holds 250 issues (archived ones do not count). Linear's API does not report it, so it is written here. */
-export const linearFreeIssueLimit = 250;
-
-/**
- * What each connected Linear workspace allows: its plan, how many issues are open in it against the plan's limit, and
- * Linear's own resource quotas (labels, views, ...). Only the Free plan limits issues, and Linear's API does not say so:
- * a workspace with no subscription and no trial gets `linearFreeIssueLimit`. The quotas are read separately, so a token
- * that cannot read them still shows the plan.
- */
-export async function listLinearLimits(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
-  const load = async (token) => {
-    const data = await linearQuery(`{
-        viewer { organization { id name urlKey createdIssueCount userCount trialEndsAt subscription { type seats } } }
-        teams(first: 100) { nodes { issueCount } }
-      }`, {}, { token, fetch, what: 'Linear workspace' });
-    const organization = data.viewer.organization;
-    const trial = Boolean(organization.trialEndsAt) && new Date(organization.trialEndsAt) > new Date();
-    const plan = organization.subscription?.type || (trial ? 'trial' : 'free');
-    let quotas = [];
-    let note = null;
-    try {
-      const found = await linearQuery('{ quotas(first: 100) { nodes { key name description limit scope } } }', {}, { token, fetch, what: 'Linear limits' });
-      quotas = found.quotas.nodes.map((quota) => ({ key: quota.key, name: quota.name, description: quota.description || null, limit: quota.limit, scope: quota.scope }));
-    } catch (error) {
-      note = error.message;
-    }
-    return [{
-      id: organization.id, workspace: organization.name, url_key: organization.urlKey || null,
-      plan, seats: organization.subscription?.seats ?? null, trial_ends_at: trial ? organization.trialEndsAt : null,
-      users: organization.userCount ?? null,
-      issue_count: data.teams.nodes.reduce((sum, team) => sum + (team.issueCount || 0), 0),
-      issue_limit: plan === 'free' ? linearFreeIssueLimit : null,
-      issues_created: organization.createdIssueCount ?? null,
-      quotas, note
-    }];
-  };
-  const { items, problems } = await gather(credentials, 'linear-limits', refresh, load, (workspace) => workspace.id);
-  items.sort((left, right) => left.workspace.localeCompare(right.workspace));
-  return { limits: items, problems };
 }
 
 /** Test hook: forget everything cached. */

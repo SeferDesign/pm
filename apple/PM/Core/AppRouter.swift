@@ -7,7 +7,7 @@ nonisolated enum AppLink {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, attention, inProgress, week, clientPause, plan, upcoming, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, prWrapUp, scope, waitingSweep, sources, accounts, linear
+    case today, attention, inProgress, week, clientPause, plan, upcoming, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, prWrapUp, scope, waitingSweep, sources, accounts
 
     var id: String { rawValue }
 
@@ -43,7 +43,6 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .waitingSweep: "Sweep Follow-ups"
         case .sources: "Sources"
         case .accounts: "Accounts"
-        case .linear: "Linear"
         }
     }
 
@@ -69,12 +68,11 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .waitingSweep: "hourglass"
         case .sources: "plug"
         case .accounts: "key-round"
-        case .linear: "link-2"
         }
     }
 
     /// The sidebar item that stays selected on a page the sidebar does not list: Onboard Client belongs to Clients, New Meeting to Notes,
-    /// Wrap Up and Sweep Follow-ups to Needs Me and Linear to Sources.
+    /// and Wrap Up and Sweep Follow-ups to Needs Me.
     var sidebarItem: Route {
         switch self {
         case .onboarding, .clientPause: .clients
@@ -82,7 +80,6 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .prWrapUp: .attention
         case .scope: .projects
         case .waitingSweep: .attention
-        case .linear: .sources
         default: self
         }
     }
@@ -315,7 +312,7 @@ final class AppRouter {
         return true
     }
 
-    /// seferpm://new-task?text=… (the Share extension's), seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme, seferpm://note/4, seferpm://sources, seferpm://accounts, seferpm://linear.
+    /// seferpm://new-task?text=… (the Share extension's), seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme, seferpm://note/4, seferpm://sources, seferpm://accounts.
     func handle(_ url: URL) {
         guard url.scheme == AppLink.scheme else { return }
         if let text = NewTaskLink.text(in: url) {

@@ -675,33 +675,28 @@ struct ModelTests {
         #expect(Project(id: 1, slug: "a", name: "A", autoPr: nil, clientAutoPr: true).opensPullRequests)
         #expect(!Project(id: 1, slug: "a", name: "A", autoPr: false, clientAutoPr: true).opensPullRequests)
         #expect(!Project(id: 1, slug: "a", name: "A").opensPullRequests)
-        #expect(Project(id: 1, slug: "a", name: "A", githubRepo: "acme/a").canCreateTasks)
-        #expect(!Project(id: 2, slug: "b", name: "B").canCreateTasks)
     }
 
-    @Test func onboardingDecodesTeamsAndEncodesSnakeCase() throws {
-        let json = #"{"locations":[{"kind":"team","id":"WEB","name":"Web","account_id":4,"account":"rob"},{"kind":"project","id":"abc123","name":"Site","account_id":null,"account":"rob"}],"problems":[]}"#
-        let found = try decoder.decode(LinearLocations.self, from: Data(json.utf8))
-        #expect(found.locations.first?.key == "4:WEB")
-        #expect(found.locations.filter { $0.kind == "team" }.count == 1)
+    @Test func onboardingEncodesSnakeCaseAndDecodesWhatWasMade() throws {
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
-        let body = OnboardingBody(name: "Acme", management: "internal", projectName: "Website", linearTeam: "WEB", linearAccount: 4)
-        let text = String(decoding: try encoder.encode(body), as: UTF8.self)
-        #expect(text.contains("\"project_name\":\"Website\"") && text.contains("\"linear_team\":\"WEB\"") && text.contains("\"linear_account\":4"))
-        let project = String(decoding: try encoder.encode(OnboardingBody(kind: "project", client: "acme", projectName: "Portal", linearTeam: "WEB", linearAccount: 4)), as: UTF8.self)
-        #expect(project.contains("\"kind\":\"project\"") && project.contains("\"client\":\"acme\"") && !project.contains("management"))
-        let made = try decoder.decode(Onboarded.self, from: Data(#"{"client":{"id":1,"slug":"acme","name":"Acme"},"project":null,"linear":null,"message":"Added Acme"}"#.utf8))
-        #expect(made.client.slug == "acme" && made.project == nil && made.message == "Added Acme")
+        let text = String(decoding: try encoder.encode(OnboardingBody(name: "Acme", projectName: "Website")), as: UTF8.self)
+        #expect(text.contains("\"project_name\":\"Website\"") && !text.contains("linear") && !text.contains("management"))
+        let project = String(decoding: try encoder.encode(OnboardingBody(kind: "project", client: "acme", projectName: "Portal")), as: UTF8.self)
+        #expect(project.contains("\"kind\":\"project\"") && project.contains("\"client\":\"acme\"") && !project.contains("linear"))
+        let made = try decoder.decode(Onboarded.self, from: Data(#"{"client":{"id":1,"slug":"acme","name":"Acme"},"project":null,"github":null,"message":"Added Acme"}"#.utf8))
+        #expect(made.client.slug == "acme" && made.project == nil && made.github == nil && made.message == "Added Acme")
+        let withRepo = try decoder.decode(Onboarded.self, from: Data(#"{"client":{"id":1,"slug":"acme","name":"Acme"},"project":null,"github":{"repo":{"full_name":"acme/site","url":"https://github.com/acme/site"}},"message":"Added Acme"}"#.utf8))
+        #expect(withRepo.github?.repo?.fullName == "acme/site")
     }
 
     @Test func aNewGithubRepositoryIsPrivateAndNamedLikeTheProject() throws {
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
-        let body = OnboardingBody(kind: "project", client: "acme", projectName: "Portal", linearTeam: "WEB", newGithubRepo: NewGithubRepo(name: "portal", owner: "acme", private: true, account: 4))
+        let body = OnboardingBody(kind: "project", client: "acme", projectName: "Portal", newGithubRepo: NewGithubRepo(name: "portal", owner: "acme", private: true, account: 4))
         let text = String(decoding: try encoder.encode(body), as: UTF8.self)
         #expect(text.contains("\"new_github_repo\":{") && text.contains("\"private\":true") && text.contains("\"owner\":\"acme\"") && text.contains("\"account\":4"))
-        #expect(!String(decoding: try encoder.encode(OnboardingBody(name: "Acme", management: "external")), as: UTF8.self).contains("new_github_repo"))
+        #expect(!String(decoding: try encoder.encode(OnboardingBody(name: "Acme")), as: UTF8.self).contains("new_github_repo"))
         let found = try decoder.decode(GithubOwners.self, from: Data(#"{"owners":[{"login":"octo","kind":"user","avatar_url":"https://a/o","account_id":4,"account":"octo"},{"login":"acme","kind":"org","avatar_url":null,"account_id":null,"account":"GITHUB_TOKEN"}],"problems":[]}"#.utf8))
         #expect(found.owners.map(\.key) == ["4:octo", ":acme"])
         #expect(found.owners[0].avatarUrl == "https://a/o")
@@ -719,55 +714,6 @@ struct ModelTests {
         #expect(draft.request(for: "Portal") == NewGithubRepo(name: "portal-site", owner: "acme", private: false, account: nil))
         draft.typedName = "no good"
         #expect(draft.request(for: "Portal") == nil)
-    }
-
-    @Test func theLinearOverviewDecodesWhatPmFollowsAndWhatItDoesNot() throws {
-        let json = #"""
-        {"connected":true,"problems":[],
-         "projects":[
-          {"id":"u1","slug_id":"aaa111","name":"Website","url":"https://linear.app/x/project/website-aaa111","status":"In Progress","status_type":"started","account_id":4,"account":"rob","workspace":"Sefer",
-           "teams":[{"key":"WEB","name":"Web"}],"initiatives":[{"id":"i1","name":"Acme 2026"}],
-           "pm_projects":[{"id":9,"slug":"site","name":"Site","status":"active","client_slug":"acme","client_name":"Acme"}],"via_team":[],"suggested_client":null},
-          {"id":"u2","slug_id":"bbb222","name":"Mobile","url":null,"status":"Completed","status_type":"completed","account_id":null,"account":null,
-           "teams":[],"initiatives":[],"pm_projects":[],"via_team":[{"id":10,"slug":"web-team","name":"Web team","client_slug":"acme","client_name":"Acme"}],
-           "suggested_client":{"id":3,"slug":"acme","name":"Acme","color":null}}],
-         "initiatives":[{"id":"i1","name":"Acme 2026","url":"u","status":"Active","project_count":2,"account_id":4,"account":"rob","client":{"id":3,"slug":"acme","name":"Acme","color":"#019eff"}},
-                        {"id":"i2","name":"Globex","url":null,"status":"Planned","project_count":0,"account_id":null,"account":null,"client":null}]}
-        """#
-        let found = try decoder.decode(LinearOverview.self, from: Data(json.utf8))
-        #expect(found.connected)
-        let (website, mobile) = (found.projects[0], found.projects[1])
-        #expect(website.pmProjects.map(\.ref) == ["acme/site"] && !website.finished)
-        #expect(mobile.pmProjects.isEmpty && mobile.finished && mobile.viaTeam.map(\.name) == ["Web team"])
-        #expect(mobile.suggestedClient?.id == 3)
-        #expect(found.initiatives.map { $0.client?.slug } == ["acme", nil])
-        #expect(found.limits == nil)
-        let encoder = JSONEncoder()
-        encoder.keyEncodingStrategy = .convertToSnakeCase
-        let body = LinearClientBody(name: "Globex", linearInitiative: .init(id: "i2", name: "Globex", url: nil))
-        let text = String(decoding: try encoder.encode(body), as: UTF8.self)
-        #expect(text.contains("\"linear_initiative\":{") && text.contains("\"id\":\"i2\""))
-    }
-
-    @Test func aFreeLinearWorkspaceSaysHowFullItsIssueLimitIs() throws {
-        let json = #"""
-        {"connected":true,"projects":[],"initiatives":[],"problems":[],
-         "limits":[
-          {"id":"o1","workspace":"Sefer","account_id":4,"account":"rob","url_key":"sefer","plan":"free","seats":null,"trial_ends_at":null,"users":1,
-           "issue_count":202,"issue_limit":250,"issues_created":251,
-           "quotas":[{"key":"max-teams","name":"Teams","description":"Maximum number of active teams in the workspace.","limit":1000,"scope":"workspace"}],"note":null},
-          {"id":"o2","workspace":"Globex","plan":"business","issue_count":600,"issue_limit":null,"issues_created":900,"quotas":[],"note":"quotas: not allowed"}]}
-        """#
-        let found = try decoder.decode(LinearOverview.self, from: Data(json.utf8))
-        let (free, paid) = (try #require(found.limits?[0]), try #require(found.limits?[1]))
-        #expect(free.planName == "Free" && free.left == 48 && free.level == .ok)
-        #expect(free.quotas.first?.scopeLabel == "whole workspace")
-        #expect(paid.issueLimit == nil && paid.fraction == nil && paid.level == .ok && paid.planName == "Business")
-        var full = free
-        full.issueCount = 225
-        #expect(full.level == .near)
-        full.issueCount = 251
-        #expect(full.level == .full && full.left == 0 && full.fraction == 1)
     }
 
     /// Reads the running stack's real answers, so a change to the API shows up here. `PM_LIVE_API=1 make test`.

@@ -57,7 +57,7 @@ export default function WrapUpList({ items }) {
 
   /** Every task in `targets`, in batches (each marks its task done at its source, which rations writes), then one message for the lot. */
   async function sendAll(skip) {
-    if (!skip && !window.confirm(`Wrap up ${everyone ? 'all ' : ''}${plural(targets.length, 'task')}? Each one that is not done is marked done at its source (GitHub, ClickUp, Linear or Jira), where others will see it. Nothing is said about what shipped.`)) return;
+    if (!skip && !window.confirm(`Wrap up ${everyone ? 'all ' : ''}${plural(targets.length, 'task')}? Each one that is not done is marked done in pm, or at its source (GitHub, ClickUp, Linear or Jira), where others will see it. Nothing is said about what shipped.`)) return;
     setBulk(true);
     setProgress({ done: 0, total: targets.length, skip });
     const finished = [];

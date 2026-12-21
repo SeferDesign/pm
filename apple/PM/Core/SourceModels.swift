@@ -36,50 +36,27 @@ nonisolated struct SourceLocations: Decodable, Sendable {
     var problems: [String]?
 }
 
-/// A Linear team (or project) one of the connected accounts can see, from GET /accounts/linear/locations.
-nonisolated struct LinearLocation: Decodable, Hashable, Sendable {
-    var kind: String
-    /// The team's key (ENG).
-    var id: String
-    var name: String
-    var accountId: Int?
-    var account: String?
-    /// Unique across accounts: two Linear workspaces can have a team with the same key.
-    var key: String { "\(accountId ?? 0):\(id)" }
-}
-
-nonisolated struct LinearLocations: Decodable, Sendable {
-    var locations: [LinearLocation]
-    var problems: [String]?
-}
-
 /// Which sources have an account (or token) connected, from GET /session.
 nonisolated struct SessionSources: Decodable, Sendable {
     nonisolated struct Sources: Decodable, Sendable { var linear: Bool; var github: Bool? }
     var sources: Sources
 }
 
-/// What POST /onboarding takes. A client: its name and management, with Linear's team and account only for internal work with a
-/// first project. A project (`kind` "project"): the client's slug, the project's name, and the Linear team and account.
+/// What POST /onboarding takes. A client (the default): its name and optionally a first project. A project (`kind` "project"): the
+/// client's slug and the project's name. Either can ask for an empty GitHub repository. Nothing is made in Linear or ClickUp.
 nonisolated struct OnboardingBody: Encodable, Sendable {
     var kind: String?
     var client: String?
     var name: String?
-    var management: String?
     var projectName: String?
-    var linearTeam: String?
-    var linearAccount: Int?
     /// A GitHub repository to make for the project, which the project then follows.
     var newGithubRepo: NewGithubRepo?
 
-    init(kind: String? = nil, client: String? = nil, name: String? = nil, management: String? = nil, projectName: String? = nil, linearTeam: String? = nil, linearAccount: Int? = nil, newGithubRepo: NewGithubRepo? = nil) {
+    init(kind: String? = nil, client: String? = nil, name: String? = nil, projectName: String? = nil, newGithubRepo: NewGithubRepo? = nil) {
         self.kind = kind
         self.client = client
         self.name = name
-        self.management = management
         self.projectName = projectName
-        self.linearTeam = linearTeam
-        self.linearAccount = linearAccount
         self.newGithubRepo = newGithubRepo
     }
 }
@@ -119,14 +96,10 @@ nonisolated struct MadeRepo: Decodable, Sendable {
     var message: String?
 }
 
-/// Which Linear account each initiative is in, from GET /accounts/linear/initiatives.
-nonisolated struct LinearInitiativeAccounts: Decodable, Sendable {
-    nonisolated struct Item: Decodable, Sendable { var id: String; var accountId: Int? }
-    var initiatives: [Item]
-}
-
 nonisolated struct Onboarded: Decodable, Sendable {
+    nonisolated struct Github: Decodable, Sendable { var repo: MadeRepo.Repo? }
     var client: Client
     var project: Project?
+    var github: Github?
     var message: String?
 }

@@ -61,7 +61,7 @@ export default async function OverviewPage() {
         <TaskList tasks={focus} links={links} empty="No focus tasks. Focus the ones you want in front of you." />
       </CollapsibleSection>
 
-      <CollapsibleSection id="in-progress.active" title="In progress" note="Open pull requests, and ClickUp, Linear and Jira tasks in a working status.">
+      <CollapsibleSection id="in-progress.active" title="In progress" note="Open pull requests, and tasks in pm, ClickUp, Linear and Jira in a working status.">
         <TaskList tasks={active.filter((task) => !task.focus)} links={links} empty="Nothing in progress." />
       </CollapsibleSection>
 

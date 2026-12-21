@@ -1,17 +1,14 @@
 import ClientForm from '../../../components/ClientForm.js';
 import PageHeading from '../../../components/PageHeading.js';
-import { clientSeed } from '../../../lib/linear.js';
 
 export const metadata = { title: 'Add Client' };
 
 export default async function NewClientPage({ searchParams }) {
-  const query = await searchParams;
-  const { name } = query;
-  const initiative = clientSeed(query);
+  const { name } = await searchParams;
   return (
     <>
-      <PageHeading title="Add Client" description={initiative ? `It will be tied to the Linear initiative ${initiative.name || initiative.id}.` : undefined} />
-      <ClientForm initial={{ name, linear_initiative: initiative }} />
+      <PageHeading title="Add Client" />
+      <ClientForm initial={{ name }} />
     </>
   );
 }

@@ -123,7 +123,7 @@ enum IntentError: Error, CustomLocalizedStringResourceConvertible {
 /// Makes a task in a project, at the project's own source (the same as the New Task window).
 struct AddTaskIntent: AppIntent {
     static let title: LocalizedStringResource = "Add a task"
-    static let description = IntentDescription("Makes a task in a project, at the project's GitHub, ClickUp or Linear.")
+    static let description = IntentDescription("Makes a task in a project, in pm or at the project's GitHub, ClickUp or Linear.")
 
     @Parameter(title: "Project") var project: ProjectEntity
     @Parameter(title: "Title") var taskTitle: String

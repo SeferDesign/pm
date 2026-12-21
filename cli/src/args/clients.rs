@@ -21,7 +21,7 @@ pub(crate) enum ClientSub {
         client: String,
         #[arg(long)]
         name: Option<String>,
-        /// A "#rrggbb" color of your own. A client tied to a Linear initiative follows its color until you set one; "" goes back to following it.
+        /// A "#rrggbb" color of your own; "" clears it.
         #[arg(long)]
         color: Option<String>,
         /// Standing instructions for agents working for this client, added to every prompt ("" clears them).

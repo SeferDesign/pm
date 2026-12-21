@@ -337,10 +337,10 @@ struct TasksScreen: View {
 
     private var sourcePicker: some View {
         RichMenuPicker(selection: $filters.source, collapsedAt: "all", label: "Source", options: [
-            .init("all", "Every source", mark: .symbol("layers")), .init("github", "GitHub", mark: .source("github")),
-            .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear")),
-            .init("jira", "Jira", mark: .source("jira")), .init("bitbucket", "Bitbucket", mark: .source("bitbucket")),
-            .init("pm", "pm", mark: .source("pm"))
+            .init("all", "Every source", mark: .symbol("layers")), .init("pm", "pm", mark: .source("pm")),
+            .init("github", "GitHub", mark: .source("github")), .init("clickup", "ClickUp", mark: .source("clickup")),
+            .init("linear", "Linear", mark: .source("linear")), .init("jira", "Jira", mark: .source("jira")),
+            .init("bitbucket", "Bitbucket", mark: .source("bitbucket"))
         ]).fixedSize()
     }
 

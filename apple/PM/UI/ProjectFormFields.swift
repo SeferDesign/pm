@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 // Each shows what is picked as chips and adds to it from what the connected accounts can see, the way the web form does, rather
 // than asking for lines of text.
 
-/// One thing in a picker: a repository, or a ClickUp, Linear or Jira place.
+/// One thing in a picker: a repository, or a ClickUp, Linear or Jira place (the places a project reads from; pm itself needs none).
 nonisolated struct PlaceChoice: Identifiable, Hashable, Sendable {
     /// What the project stores for it.
     var reference: String

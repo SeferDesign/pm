@@ -1,12 +1,11 @@
 import { destinationsFor } from '../create.js';
-import { linearProjectInInitiative } from '../onboarding.js';
 import { dayOf as dayIn } from '../planning/time.js';
 import { loadPlanning, planningZone } from '../planning/settings.js';
 import { scopeLimit, scopeRequest, readScope } from '../scope.js';
 import { milestoneInput } from '../timeline.js';
-import { fail, projectInput, text } from './inputs.js';
+import { fail, projectInput } from './inputs.js';
 
-const placeKinds = ['linear', 'github', 'same_as'];
+const placeKinds = ['pm', 'github', 'same_as'];
 
 // Workflows that start from text and end in new work. (The Meeting workflow is with the notes, in routes/notes.js.)
 export function scopeRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, makeRepo, prepareRepo, repoLabel, store, sync, v1 }) {
@@ -64,9 +63,8 @@ export function scopeRoutes({ agentStatus, credentialsNow, fetch, findClient, fi
 
   // Makes (or finds) the project, then its milestones. Body: { client, project } to add to an existing project, or { client, new: { name,
   // description?, target_date?, place } } for a new one, with the milestones as [{ name, date }]. `place` says where the new project's tasks
-  // live: { kind: 'linear', team, account? } (a project made in the client's Linear initiative), { kind: 'github', repo?: { name?, owner?,
-  // private?, description?, account? } } (a new repository, private unless said otherwise) or { kind: 'same_as', project } (what another of
-  // the client's projects follows). Repeating it after a failure picks up where it stopped: a project with that name is used rather than a second
+  // live: { kind: 'pm' } (in pm itself, no source), { kind: 'github', repo?: { name?, owner?, private?, description?, account? } } (a new
+  // repository, private unless said otherwise) or { kind: 'same_as', project } (what another of the client's projects follows). Repeating it after a failure picks up where it stopped: a project with that name is used rather than a second
   // one made (nor a second repository), and a milestone already there is skipped. Returns { project, destinations, problems, milestones, message }.
   v1.post('/workflows/scope/project', async (req, res) => {
     const body = req.body || {};
@@ -91,22 +89,16 @@ export function scopeRoutes({ agentStatus, credentialsNow, fetch, findClient, fi
         // What is checked here fails before anything is made at a source.
         const sibling = place.kind === 'same_as' ? await findProject(place.project ?? fail(400, 'Choose the project whose place to use')) : null;
         if (sibling && sibling.client_id !== client.id) fail(400, `${sibling.name} is not one of ${client.name}'s projects`);
-        if (sibling && !sibling.github_repos?.length && !sibling.clickup_targets?.length && !sibling.linear_targets?.length) fail(409, `${sibling.name} has no GitHub repository, ClickUp list or Linear team to make tasks in`);
-        const initiative = place.kind === 'linear' ? client.linear_initiative?.id ? client.linear_initiative : fail(409, `${client.name} is not tied to a Linear initiative. Tie it on the client's page, or choose another place`) : null;
-        const teamKey = place.kind === 'linear' ? text(place.team) || fail(400, 'Choose the Linear team the project belongs to') : null;
         const repoPlan = place.kind === 'github' ? await prepareRepo(place.repo || {}, { fallbackName: fields.slug }) : null;
-        const linear = initiative ? await linearProjectInInitiative({ initiative, projectName: fields.name, teamKey, account: place.account ?? place.linear_account }, { credentialsNow, fetch, store }) : null;
-        const linearMade = linear && `the Linear project ${linear.project.url || linear.project.name} was made`;
         const repo = repoPlan ? await makeRepo(repoPlan) : null;
         try {
           project = await store.createProject({
             ...fields, client_id: client.id,
             ...(sibling && sharedPlace(sibling)),
-            ...(linear && { linear_targets: [{ kind: 'project', id: linear.project.slugId, name: linear.project.name, url: linear.project.url }], linear_account_id: linear.accountId }),
             ...(repo && { github_repos: [repo.full_name], ...(repo.accountId && { github_account_id: repo.accountId }) })
           });
         } catch (error) {
-          const where = linearMade || (repo && `${repoLabel(repo)} was made`);
+          const where = repo && `${repoLabel(repo)} was made`;
           fail(500, `${error.message}${where ? ` (${where}; run this again to use it)` : ''}`);
         }
         const sources = [project.linear_targets?.length && 'linear', project.github_repos?.length && 'github', project.clickup_targets?.length && 'clickup'].filter(Boolean);

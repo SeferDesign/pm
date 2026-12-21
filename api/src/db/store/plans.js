@@ -1,4 +1,4 @@
-import { json, reposOf, sqlTime, isoTime, threadIdOf, externalKey, clientColorSql, presentListedTask, presentPlan, pick } from './shared.js';
+import { json, reposOf, sqlTime, isoTime, threadIdOf, externalKey, presentListedTask, presentPlan, pick } from './shared.js';
 
 // Plans: part of the flat MySqlStore API (see ../store.js).
 export const plansMethods = {
@@ -143,7 +143,7 @@ export const plansMethods = {
 
   /** The newest events first; `since` (an ISO time) keeps only later ones. */
   async listEvents({ since, limit = 200 } = {}) {
-    const rows = await this.query(`SELECT e.*, c.slug AS client_slug, c.name AS client_name, ${clientColorSql('c')} AS client_color, p.name AS project_name
+    const rows = await this.query(`SELECT e.*, c.slug AS client_slug, c.name AS client_name, c.color AS client_color, p.name AS project_name
       FROM task_events e LEFT JOIN clients c ON c.id = e.client_id LEFT JOIN projects p ON p.id = e.project_id
       ${since ? 'WHERE e.created_at > ?' : ''} ORDER BY e.id DESC LIMIT ?`, [...(since ? [sqlTime(new Date(since))] : []), Math.min(Number(limit) || 200, 1000)]);
     return rows.map((row) => ({ ...row, created_at: isoTime(row.created_at) }));
@@ -156,6 +156,7 @@ export const plansMethods = {
   },
 
   async deleteStaleScopes(source, liveScopes) {
+    if (source === 'pm') return 0;
     // What a scope that is no longer read reported (milestones, target dates) goes with it.
     await this.pool.query(liveScopes.length ? 'DELETE FROM project_milestones WHERE source = ? AND scope IS NOT NULL AND scope NOT IN (?)' : 'DELETE FROM project_milestones WHERE source = ? AND scope IS NOT NULL', [source, liveScopes]);
     if (!liveScopes.length) return (await this.pool.query('DELETE FROM tasks WHERE source = ?', [source]))[0].affectedRows;
@@ -165,12 +166,12 @@ export const plansMethods = {
 
   /**
    * The next number for a task key (the 12 of SDC-12): one more than the last handed out, taken in one step so two tasks made at once never
-   * share it. `atLeast` raises the counter first, when numbers up to there are already taken (a conversion from another system).
+   * share it.
    */
-  async nextTaskNumber(taskKey, { atLeast = 0 } = {}) {
+  async nextTaskNumber(taskKey) {
     const connection = await this.pool.getConnection();
     try {
-      await connection.query('INSERT INTO task_counters (task_key, last_number) VALUES (?, ?) ON DUPLICATE KEY UPDATE last_number = GREATEST(last_number, ?)', [taskKey, atLeast, atLeast]);
+      await connection.query('INSERT IGNORE INTO task_counters (task_key, last_number) VALUES (?, 0)', [taskKey]);
       await connection.query('UPDATE task_counters SET last_number = LAST_INSERT_ID(last_number + 1) WHERE task_key = ?', [taskKey]);
       const [[row]] = await connection.query('SELECT LAST_INSERT_ID() AS number');
       return Number(row.number);

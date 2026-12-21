@@ -26,7 +26,7 @@ export const defaultResearchApp = 'claude';
 export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor', 'message', 'read-thread', 'research', 'design'];
 /** The type of agent a launch action is: what "last used" remembers, for the button a task or a new task offers first. */
 export const agentTypeOfAction = { t3: 'coding', claude: 'coding', codex: 'coding', research: 'research', design: 'design' };
-export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'status'];
+export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'status'];
 export const projectFields = ['client_id', 'slug', 'task_key', 'name', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
 
@@ -47,27 +47,11 @@ export function threadIdOf(link) {
 
 export const externalKey = (source, externalId) => createHash('sha256').update(`${source}:${externalId}`).digest('hex');
 
-/**
- * The color a client shows: its own when one was picked, else the color of the Linear initiative it is tied to (kept in
- * the tie, and re-read on every sync). `color` is what to draw; `own_color` is the override (what an edit form shows),
- * and `linear_color` is what Linear says.
- */
-export function clientColors(row) {
-  const tie = row.linear_initiative ? json(row.linear_initiative) : null;
-  const own = row.color || null;
-  const linear = tie?.color || null;
-  return { color: own ?? linear, own_color: own, linear_color: linear };
-}
-/** The same choice in SQL, for the `client_color` that tasks, projects and events carry. */
-export const clientColorSql = (alias) => `COALESCE(${alias}.color, NULLIF(JSON_UNQUOTE(JSON_EXTRACT(${alias}.linear_initiative, '$.color')), 'null'))`;
-
 export function presentClient(row) {
   if (!row) return null;
   return {
     ...row,
-    ...('linear_initiative' in row && clientColors(row)),
     ...('auto_pr' in row && { auto_pr: Boolean(row.auto_pr) }),
-    ...('linear_initiative' in row && { linear_initiative: row.linear_initiative ? json(row.linear_initiative) : null }),
     ...('clickup_workspace' in row && { clickup_workspace: row.clickup_workspace ? json(row.clickup_workspace) : null }),
     ...('rhythm' in row && { rhythm: row.rhythm ? json(row.rhythm) : null }),
     ...('retainer_hours' in row && { retainer_hours: row.retainer_hours === null || row.retainer_hours === undefined ? null : Number(row.retainer_hours) }),
@@ -209,7 +193,7 @@ export function presentListedTask(row) {
 
 export function clientRow(input) {
   const fields = pick(input, clientFields);
-  for (const field of ['linear_initiative', 'clickup_workspace', 'rhythm']) {
+  for (const field of ['clickup_workspace', 'rhythm']) {
     if (fields[field] !== undefined) fields[field] = fields[field]?.length !== 0 && fields[field] ? JSON.stringify(fields[field]) : null;
   }
   return fields;
@@ -268,7 +252,7 @@ export function pick(input, fields) {
 }
 
 // With the parent task (when pm has it) and how many of the task's own subtasks are still open.
-export const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, ${clientColorSql('c')} AS client_color,
+export const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, c.color AS client_color,
   p.slug AS project_slug, p.name AS project_name, p.repos AS project_repos, p.assigned_only AS project_assigned_only,
   COALESCE(t.open_pr_override, p.auto_pr, c.auto_pr, FALSE) AS open_pr, COALESCE(t.auto_merge_override, p.auto_merge, FALSE) AS auto_merge,
   c.instructions AS client_instructions, p.instructions AS project_instructions,

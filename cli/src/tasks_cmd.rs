@@ -18,7 +18,7 @@ pub(crate) fn new_task(api: &Api, args: NewArgs, out: &Out) -> Result<()> {
     let found = api.get(&format!("/projects/{}/destinations", encode(&args.project)))?;
     let destinations = found["destinations"].as_array().cloned().unwrap_or_default();
     if args.destinations {
-        let text = if destinations.is_empty() { "This project has nowhere to make tasks yet: connect it to GitHub, ClickUp or Linear. (pm reads and changes Jira issues but cannot make them.)".to_string() } else { destinations.iter().map(|item| str_of(item, "label").to_string()).collect::<Vec<_>>().join("\n") };
+        let text = if destinations.is_empty() { "This project has nowhere to make tasks yet. (pm reads and changes Jira issues but cannot make them.)".to_string() } else { destinations.iter().map(|item| str_of(item, "label").to_string()).collect::<Vec<_>>().join("\n") };
         out.done(text, json!({ "destinations": destinations, "problems": found["problems"] }));
         return Ok(());
     }

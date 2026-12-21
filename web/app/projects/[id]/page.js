@@ -14,7 +14,6 @@ import ProjectProgress from '../../../components/ProjectProgress.js';
 import ProjectTimeline from '../../../components/ProjectTimeline.js';
 import PageHeading from '../../../components/PageHeading.js';
 import ProjectForm from '../../../components/ProjectForm.js';
-import MoveToPmPanel from '../../../components/MoveToPmPanel.js';
 import ProjectNotifications from '../../../components/ProjectNotifications.js';
 import ProjectLaunchButtons from '../../../components/ProjectLaunchButtons.js';
 import TaskList from '../../../components/TaskList.js';
@@ -43,7 +42,7 @@ function Timeline({ project }) {
 export default async function ProjectPage({ params, searchParams }) {
   const { id } = await params;
   const { state = 'open', tab = 'tasks' } = await searchParams;
-  const [{ data: project, error }, links, accountData, pmNotes, notificationChoices, conversion] = await Promise.all([getApiData(`/projects/${id}?state=${state}`), getLinks(), getApiData('/accounts'), getApiData(`/notes/pm?project=${id}`), getApiData('/notifications/settings'), getApiData(`/projects/${id}/conversion`)]);
+  const [{ data: project, error }, links, accountData, pmNotes, notificationChoices] = await Promise.all([getApiData(`/projects/${id}?state=${state}`), getLinks(), getApiData('/accounts'), getApiData(`/notes/pm?project=${id}`), getApiData('/notifications/settings')]);
   if (error) return <Notice>{error}</Notice>;
   const accounts = accountData.data?.accounts || [];
 
@@ -86,8 +85,7 @@ export default async function ProjectPage({ params, searchParams }) {
         </TabsContent>
         <TabsContent value="settings" className="pt-2">
           {notificationChoices.data?.project_event_types?.length ? <ProjectNotifications project={project} initial={notificationChoices.data} /> : null}
-          <MoveToPmPanel project={project} conversion={conversion.data} />
-          <ProjectForm key={`${conversion.data?.id}:${conversion.data?.status}`} project={project} accounts={accounts} />
+          <ProjectForm project={project} accounts={accounts} />
         </TabsContent>
       </Tabs>
     </>

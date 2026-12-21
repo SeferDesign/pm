@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { Circle, CircleCheck, Flag, NotebookPen, Plus, Ruler, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
@@ -14,7 +13,6 @@ import BrandIcon from './BrandIcon.js';
 import { EstimateField } from './EstimateField.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
 import { NewRepoFields, useNewRepo } from './NewGithubRepo.js';
-import { TeamSelect, useInitiativeTeams } from './OnboardingForm.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
@@ -42,10 +40,10 @@ function Card({ title, children, className }) {
 /**
  * The Scope a Project workflow. Paste a brief, an email or a call transcript (or choose a note), and AI (through pm agent) proposes a project: its
  * milestones and tasks. You edit the proposal, and only when you confirm does pm make the project (or add to one that exists), its milestones and
- * the tasks, where the project keeps its work (Linear, ClickUp or GitHub). `initial` presets the form from the address: `client`, `project`, `note`,
+ * the tasks, where the project keeps its work (pm, GitHub, ClickUp or Linear). `initial` presets the form from the address: `client`, `project`, `note`,
  * and `launch` to come back to an answer after a reload.
  */
-export default function ScopeForm({ clients, projects, notes, linearConnected, githubConnected, initial = {} }) {
+export default function ScopeForm({ clients, projects, notes, githubConnected, initial = {} }) {
   const router = useRouter();
   const noteFirst = initial.note ? notes.find((item) => String(item.id) === initial.note) : null;
   const [phase, setPhase] = useState(initial.launch ? 'asking' : 'brief');
@@ -125,15 +123,14 @@ export default function ScopeForm({ clients, projects, notes, linearConnected, g
     }
   }
 
-  // Where the work goes. An existing project, or a new project's same-as sibling, has places to choose from; a new Linear project or GitHub
-  // repository has just the one it makes.
+  // Where the work goes. pm itself is the first choice; an existing project, or a new project's same-as sibling, has places to choose from; a new
+  // GitHub repository has just the one it makes.
   const placeOptions = useMemo(() => {
-    const list = [];
-    if (client?.linear_initiative?.id && linearConnected) list.push({ value: 'linear', label: 'A new Linear project', description: client.linear_initiative.name || undefined, icon: <BrandIcon source="linear" title="Linear" /> });
+    const list = [{ value: 'pm', label: 'In pm', description: 'No source: the tasks live in pm', icon: <BrandIcon source="pm" title="pm" /> }];
     for (const item of siblings) list.push({ value: `same:${item.id}`, label: `Same place as ${item.name}`, icon: <BrandIcon source={firstSource(item)} title={firstSource(item)} /> });
     if (githubConnected) list.push({ value: 'github', label: 'A new GitHub repository', icon: <BrandIcon source="github" title="GitHub" /> });
     return list;
-  }, [client, siblings, linearConnected, githubConnected]);
+  }, [siblings, githubConnected]);
   useEffect(() => {
     if (!reviewing || existing || made) return;
     if (!placeOptions.some((option) => option.value === place)) setPlace(placeOptions[0]?.value || '');
@@ -154,19 +151,17 @@ export default function ScopeForm({ clients, projects, notes, linearConnected, g
     return () => { live = false; };
   }, [reviewing, placeProject]);
 
-  const wantsLinear = reviewing && !existing && !made && place === 'linear';
   const wantsRepo = reviewing && !existing && !made && place === 'github';
-  const linear = useInitiativeTeams(client, wantsLinear, setProblem);
   const repo = useNewRepo(drafts?.name || '', wantsRepo);
   const chosenPlace = destinations?.find((item) => keyOf(item) === destination) || null;
   // GitHub issues have no due date.
-  const placeSource = placeProject ? chosenPlace?.source : place === 'linear' ? 'linear' : place === 'github' ? 'github' : null;
+  const placeSource = placeProject ? chosenPlace?.source : place === 'pm' ? 'pm' : place === 'github' ? 'github' : null;
   const dueAllowed = !placeSource || supportsDueDate({ source: placeSource });
 
   const marks = drafts ? keptMilestones(drafts.milestones) : [];
   const tasks = drafts ? keptTasks(drafts.tasks) : [];
   const groups = drafts ? groupTasks(drafts.tasks, drafts.milestones) : [];
-  const placeReady = made || existing ? Boolean(chosenPlace) : place === 'linear' ? Boolean(linear.chosen) : place === 'github' ? Boolean(repo.payload) : place.startsWith('same:') ? destinations === null ? false : Boolean(destinations.length) : false;
+  const placeReady = made || existing ? Boolean(chosenPlace) : place === 'pm' ? true : place === 'github' ? Boolean(repo.payload) : place.startsWith('same:') ? destinations === null ? false : Boolean(destinations.length) : false;
   const canCreate = phase === 'review' && Boolean(drafts) && (made || existing || drafts.name.trim()) && placeReady && (tasks.length > 0 || marks.length > 0 || !existing);
   const target = existing?.name || made?.name || drafts?.name?.trim() || 'the project';
   const createLabel = phase === 'creating' ? 'Creating…'
@@ -179,14 +174,13 @@ export default function ScopeForm({ clients, projects, notes, linearConnected, g
     let project = made;
     if (!project) {
       try {
-        const placeBody = place === 'linear' ? { kind: 'linear', team: linear.chosen?.id, ...(linear.chosen?.account_id && { account: linear.chosen.account_id }) }
-          : place === 'github' ? { kind: 'github', repo: repo.payload } : { kind: 'same_as', project: Number(place.slice(5)) };
+        const placeBody = place === 'pm' ? { kind: 'pm' } : place === 'github' ? { kind: 'github', repo: repo.payload } : { kind: 'same_as', project: Number(place.slice(5)) };
         const result = await apiFetch('/workflows/scope/project', { method: 'POST', body: {
           client: clientSlug, milestones: marks.map((mark) => ({ name: mark.name.trim(), date: mark.date })),
           ...(existing ? { project: existing.id } : { new: { name: drafts.name.trim(), description: drafts.description.trim(), ...(drafts.targetDate && { target_date: drafts.targetDate }), place: placeBody } })
         } });
         project = { id: result.project.id, name: result.project.name, destinations: result.destinations };
-        if (!project.destinations.length) throw new Error(result.problems?.[0] || `${project.name} has nowhere to make tasks yet. Connect GitHub, ClickUp or Linear in its settings`);
+        if (!project.destinations.length) throw new Error(result.problems?.[0] || `${project.name} has nowhere to make tasks yet`);
         setMade(project);
       } catch (failure) {
         setProblem(failure.message);
@@ -283,11 +277,11 @@ export default function ScopeForm({ clients, projects, notes, linearConnected, g
       {made ? (
         <Card title="Project">
           <p className="text-sm">{made.name} was made. Fix what went wrong, and add the rest of its tasks.</p>
-          <PlaceFields {...{ destinations, destination, setDestination, projectId: placeProject, existing: true }} />
+          <PlaceFields {...{ destinations, destination, setDestination }} />
         </Card>
       ) : existing ? (
         <Card title={`Adding to ${existing.name}`}>
-          <PlaceFields {...{ destinations, destination, setDestination, projectId: placeProject, existing: true }} />
+          <PlaceFields {...{ destinations, destination, setDestination }} />
         </Card>
       ) : (
         <Card title="New project">
@@ -305,14 +299,9 @@ export default function ScopeForm({ clients, projects, notes, linearConnected, g
           </label>
           <div className="grid gap-1 text-sm">
             <span className="form-label">Where its tasks live</span>
-            {placeOptions.length ? (
-              <RichSelect aria-label="Where its tasks live" value={place} onValueChange={setPlace} options={placeOptions} disabled={busy} />
-            ) : (
-              <p className="text-sm text-danger">There is nowhere to make tasks yet: connect Linear or GitHub under <Link href="/connections/accounts" className="underline underline-offset-4">Connections</Link>, or add a project for {client?.name} that has a repository or task list.</p>
-            )}
-            {place === 'linear' ? <TeamSelect teams={linear.teams} team={linear.team} setTeam={linear.setTeam} help="The Linear team the new project belongs to. It is made in the client’s initiative." /> : null}
+            <RichSelect aria-label="Where its tasks live" value={place} onValueChange={setPlace} options={placeOptions} disabled={busy} />
             {place === 'github' ? <div className="mt-1 rounded-md border border-border p-3"><NewRepoFields repo={repo} /></div> : null}
-            {place.startsWith('same:') ? <PlaceFields {...{ destinations, destination, setDestination, projectId: placeProject, existing: false }} /> : null}
+            {place.startsWith('same:') ? <PlaceFields {...{ destinations, destination, setDestination }} /> : null}
           </div>
         </Card>
       )}
@@ -363,10 +352,10 @@ export default function ScopeForm({ clients, projects, notes, linearConnected, g
 }
 
 /** "Create tasks in": the project's places, one line when there is one. */
-function PlaceFields({ destinations, destination, setDestination, existing }) {
+function PlaceFields({ destinations, destination, setDestination }) {
   if (destinations === null) return <p className="flex items-center gap-2 text-xs text-muted-foreground"><Spinner /> Loading where its tasks go…</p>;
   if (!destinations.length) {
-    return <p className="text-sm text-danger">{existing ? 'This project has no GitHub repository, ClickUp list or Linear team to make tasks in yet. Connect one in its settings.' : 'That project has nowhere to make tasks.'}</p>;
+    return <p className="text-sm text-danger">That project has nowhere to make tasks.</p>;
   }
   if (destinations.length === 1) {
     const { text } = destinationParts(destinations[0]);

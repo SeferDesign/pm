@@ -7,7 +7,7 @@ export const taskPreviewItems = [
   ['pull_request', 'Pull request', 'An icon when the task has a pull request, red when its checks or review need attention.'],
   ['client', 'Client', 'The client the task is for.'],
   ['project', 'Project', 'The project the task belongs to.'],
-  ['source', 'Source', 'Where the task comes from: GitHub, ClickUp, Linear or Jira.'],
+  ['source', 'Source', 'Where the task comes from: pm, GitHub, ClickUp, Linear, Jira or Bitbucket.'],
   ['source_logo', 'Source logos', "Show each source's own logo. Off, a plain icon."],
   ['assigned', 'Assigned to you', 'Who put the task on your list.'],
   ['dates', 'Dates', 'The day it is planned for, when it is due, and how long it has sat idle.']

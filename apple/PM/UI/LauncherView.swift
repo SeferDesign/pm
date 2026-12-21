@@ -252,10 +252,10 @@ final class LauncherModel {
         let session = Shared.session
         let planned = todaysPlan.map { !$0.isDrafting } ?? false
         var list: [LauncherItem] = []
-        list.append(line("new-task", "Create", "New Task", "In pm, or at GitHub, ClickUp or Linear", icon: "circle-plus", tint: Theme.accent, trailing: newTaskShortcut, keywords: "add create issue", .newTask))
+        list.append(line("new-task", "Create", "New Task", "In pm (or at GitHub, ClickUp or Linear)", icon: "circle-plus", tint: Theme.accent, trailing: newTaskShortcut, keywords: "add create issue", .newTask))
         list.append(line("new-meeting", "Create", "New Meeting", "A note for the meeting, tied to the client or project", icon: "handshake", keywords: "add create note agenda call", .goTo(.meeting)))
         list.append(line("scope-project", "Create", "Scope a Project", "AI proposes tasks and milestones from a brief", icon: "ruler", keywords: "brief email transcript call estimate milestones proposal plan project tasks", .goTo(.scope)))
-        list.append(line("onboard-client", "Create", "Onboard Client", "Set up a new client or project, in Linear too", icon: "rocket", keywords: "add create new project onboarding", .goTo(.onboarding)))
+        list.append(line("onboard-client", "Create", "Onboard Client", "Set up a new client or project, and a GitHub repository for it", icon: "rocket", keywords: "add create new project onboarding", .goTo(.onboarding)))
         list.append(line("wrap-up", "Create", "Wrap Up a Merged PR", "Mark the task done, record the outcome, tell the client", icon: "package-check",
                             keywords: "add create wrap up merged release shipped outcome client update done close", .goTo(.prWrapUp)))
         // A workflow like the two above: the follow-ups that are due, one at a time. Its line says how many, from the waiting tasks the session holds.
@@ -314,7 +314,7 @@ final class LauncherModel {
     /// The pages of the app, for typing a name and going there. Not listed until you type.
     private var pages: [LauncherItem] {
         // New Meeting, Onboard Client and Sweep Follow-ups are Create commands above, and Retainers is one of the Commands.
-        (Route.sidebarOrder + [.linear]).map { route in
+        Route.sidebarOrder.map { route in
             LauncherItem(id: "page-\(route.rawValue)", section: "Go to", title: route.title, subtitle: "Open the page", icon: route.icon, kind: .command(.goTo(route)))
         }
     }

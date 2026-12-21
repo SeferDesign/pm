@@ -1,6 +1,6 @@
 # Decoupling from Linear: tasks that live in pm (SDC-288)
 
-This began as a feasibility study and the tickets below (T1 to T11) have been built. [What was built](#what-was-built) lists where the
+This began as a feasibility study and the tickets below (T1 to T11) were built; the tooling that converted the Linear tasks (T7 to T10) was removed once every project had moved. [What was built](#what-was-built) lists where the
 build differs from the study. The question: keep Linear as a source, but move most tasks into pm itself.
 How hard is that, and how hard is it to convert the Linear tasks pm already holds?
 
@@ -188,32 +188,22 @@ comment and picture copy, and tests against a Linear fixture. The tasks table up
 All eleven tickets, on the branch of SDC-288. The study above is kept as it was written; these are the places the build chose
 differently or added something.
 
-- **Default destination: pm stays last.** The ticket for step 4 of the order asked for pm to be the first place a new task is made.
-  That would silently move every project that follows a source (and 12 existing tests assume Linear, ClickUp, GitHub, then pm).
-  So `sourceOrder` in `api/src/create.js` is `linear, clickup, github, pm`: a project that follows a source keeps making tasks
-  there, and a project that follows none (a converted one, or a new one) makes them in pm. A request can always name `destination: "pm"`.
-  Making pm first is the one-line change to `sourceOrder`, to be taken as its own decision.
-- **Closed Linear issues are not moved to the *Moved to pm* state** unless the request says `closed: true`, so a finished issue
-  keeps the state it was finished in. The state is created once per team when it is missing (type *canceled*, which needs a Linear
-  workspace admin); each issue's earlier state is kept, so **Undo** puts it back. A line of comment on the issue is off by default.
-- **A Linear failure never blocks or undoes the move.** Comments, pictures and the write-back run after the tasks are converted, a
-  few at a time (`limit` up to 50, an `after` cursor, `retry`), and every task keeps its own result in `task_conversions.follow_up`
-  (comments copied, pictures, problems, the Linear state before and after, the error). The page asks again until nothing is left;
-  **Finish what is left** and **Try again** use the same calls. A retry only repeats the Linear step once it has run;
-  a move made without it offers **Move the Linear issues…** instead, so nothing changes in Linear that was not asked for. The project form
-  takes up the changed Linear places and task key after a move or an undo, so saving it never sends the old ones back.
-- **Undo** puts back the Linear states first, removes the comments it copied, then reverses the rows (source, scope, key, address) and
-  the project's Linear targets, from the record kept in `task_conversions`. Pictures that were copied stay stored.
-- **Where it is:** the project's Settings on the web (*Move to pm*), the project's edit form on the Mac, iPhone and iPad, and the
-  `/v1/projects/:id/convert-linear` endpoints (`GET` is the dry run). The launcher and the command line get nothing new: the
-  launcher's *New Task* already makes a task in pm, and the CLI is thin on purpose (planning, sources and conversions live in the
-  apps).
-- **Limits worth knowing.** Linear comments are read 100 per issue (the first 100); a picture over 5 MB is listed as not copied; only
-  tasks pm already holds are converted (the project's Linear scope and its *assigned to me only* setting decide which); a sync that
-  was already running when the move started is waited for, but a run started by something else at the same moment is not.
-- **What was tested.** The conversion, undo, content copy and write-back against a stand-in for Linear (never the real one), on
-  an in-memory store and on a real MySQL; the web and Apple screens in the demo stack. It has not run against a real Linear
-  workspace: read the dry run before the first real move.
+- **Default destination: pm is first.** `sourceOrder` in `api/src/create.js` is `pm, linear, clickup, github`. It was last while the move was
+  new, so a project that followed a source kept making tasks there; it is first now that pm is a source of its own. A project that
+  follows Linear, ClickUp or GitHub still offers them in New Task's *Create in* menu (the pm entry is just "pm", since the project is
+  already in context), and a caller can name one: `destination: { source, kind, id }`, or `source` alone (the project's first place there).
+- **Linear is a source like the others (follow-up).** Nothing in the app treats Linear as its home any more. A client is no longer tied to a
+  Linear initiative (`clients.linear_initiative` is gone; an initiative's color became the client's own first, so no client changed color),
+  Onboard Client and Scope Work make things in pm and GitHub only, and the Linear page lists projects, not initiatives. The ClickUp
+  workspace tie stays. Tasks in pm are never retired or purged: the 30-day purge is for what a source stopped reporting.
+- **The move tooling is gone.** Once every project had been moved, the one-off tooling was removed (SDC-288 follow-up): the dry run, the
+  move and its undo (`/v1/projects/:id/convert-linear…`, the *Move to pm* panel on the web and in the Apple project form), the copying
+  of comments and pictures, the *Moved to pm* state written back to Linear, the `task_conversions` record (migration 116 drops it) and
+  `waitForSync`. A task that was moved keeps its id, number and `legacy_url` (the address it had in Linear, shown as a link back, and
+  an old link to it still finds the task). The sections above on converting describe how it worked and are kept as history.
+- **No Linear page.** The page that listed every Linear project with its pm projects, made a pm project from one, and showed each
+  workspace's plan and issue limit is gone with `/v1/linear/overview` and the `get_linear_ties` MCP tool. A project follows Linear the
+  way it follows any source: teams and projects in its own settings.
 
 ## Tickets
 

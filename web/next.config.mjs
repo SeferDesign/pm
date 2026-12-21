@@ -19,12 +19,11 @@ const nextConfig = {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
   reactStrictMode: true,
-  // Sources, Accounts and Linear became the tabs and a page of Connections; the old addresses (bookmarks, notifications, sign-in returns) keep working.
+  // Sources and Accounts became pages of Connections; the old addresses (bookmarks, notifications, sign-in returns) keep working.
   async redirects() {
     return [
       { source: '/sources', destination: '/connections/sources', permanent: true },
       { source: '/accounts', destination: '/connections/accounts', permanent: true },
-      { source: '/linear', destination: '/connections/linear', permanent: true },
       { source: '/workflows', destination: '/clients', permanent: false }
     ];
   },

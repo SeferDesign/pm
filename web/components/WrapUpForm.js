@@ -217,7 +217,7 @@ export default function WrapUpForm({ data }) {
         <div className="section-heading"><h2>{task.state === 'done' ? 'Unblocked' : 'Unblocked once it is done'}</h2></div>
         {data.unblocked.length ? (
           <ul className="task-list">{data.unblocked.map((item) => <li key={item.id} className="task-row"><Link href={`/tasks/${item.id}`} className="task-title hover:underline">{item.title}</Link><span className="task-meta">{item.external_id}</span></li>)}</ul>
-        ) : <p className="text-sm text-muted-foreground">Nothing was waiting on this task. pm reads what blocks a task from Linear only.</p>}
+        ) : <p className="text-sm text-muted-foreground">Nothing was waiting on this task. pm reads what blocks a task from Linear and from tasks in pm.</p>}
         {data.still_blocked.length ? <p className="text-sm text-muted-foreground">{plural(data.still_blocked.length, 'more task')} also {data.still_blocked.length === 1 ? 'waits' : 'wait'} on something else: {data.still_blocked.map((item) => item.title).join(', ')}.</p> : null}
       </section>
 

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The main window: a Linear-style sidebar, the page, and the open task beside it.
+/// The main window: a sidebar, the page, and the open task beside it.
 struct RootView: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
@@ -170,7 +170,6 @@ private struct Detail: View {
         case .waitingSweep: WaitingSweepScreen()
         case .sources: SourcesScreen()
         case .accounts: AccountsScreen()
-        case .linear: LinearScreen()
         case .projects, .clients: EmptyView()
         }
     }
@@ -659,7 +658,6 @@ struct RoutePage: View {
         case .prWrapUp: PRWrapUpScreen()
         case .scope: ScopeProjectScreen()
         case .waitingSweep: WaitingSweepScreen()
-        case .linear: LinearScreen()
         default: EmptyView()
         }
     }

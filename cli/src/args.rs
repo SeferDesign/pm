@@ -47,13 +47,13 @@ pub(crate) enum Cmd {
         #[arg(long)]
         copy: bool,
     },
-    /// Change a task's due date at its source (ClickUp, Linear or Jira; GitHub issues have none): today, tomorrow, monday, a date, or none.
+    /// Change a task's due date in pm or at its source (ClickUp, Linear or Jira; GitHub issues have none): today, tomorrow, monday, a date, or none.
     Due {
         id: u64,
         /// today, tomorrow, monday (the next one), +N (days from now), YYYY-MM-DD, or none to remove the due date.
         when: String,
     },
-    /// Change a task's description at its source (GitHub, ClickUp or Linear), as Markdown: from TEXT, from --file (- for stdin), or --clear.
+    /// Change a task's description in pm or at its source (GitHub, ClickUp or Linear), as Markdown: from TEXT, from --file (- for stdin), or --clear.
     Describe {
         id: u64,
         /// The new description.
@@ -66,17 +66,17 @@ pub(crate) enum Cmd {
         #[arg(long)]
         clear: bool,
     },
-    /// Make a task at GitHub, ClickUp or Linear, in the project's repository, list or team, assigned to you (not Jira: pm cannot make Jira issues).
+    /// Make a task in pm (the default), or at GitHub, ClickUp or Linear, in the project's repository, list or team, assigned to you (not Jira: pm cannot make Jira issues).
     New(NewArgs),
-    /// Start a task: in GitHub, ClickUp, Linear or Jira, assign it to you (and move it to a working status).
+    /// Start a task: in pm, GitHub, ClickUp, Linear or Jira, assign it to you (and move it to a working status).
     Start { id: u64 },
     /// Mark a task as in review: in ClickUp, Linear or Jira it moves to a matching review status if there is one; otherwise only pm remembers.
     InReview { id: u64 },
-    /// Finish a task: close it in GitHub, or move it to its done status in ClickUp, Linear or Jira.
+    /// Finish a task: close it in pm or GitHub, or move it to its done status in ClickUp, Linear or Jira.
     Done { id: u64 },
-    /// Open a task again: reopen it in GitHub, or move it back to its open status in ClickUp, Linear or Jira.
+    /// Open a task again: reopen it in pm or GitHub, or move it back to its open status in ClickUp, Linear or Jira.
     Reopen { id: u64 },
-    /// Close a task as not planned: close it as not planned in GitHub, or cancel it in ClickUp, Linear or Jira.
+    /// Close a task as not planned: close it as not planned in pm or GitHub, or cancel it in ClickUp, Linear or Jira.
     Drop { id: u64 },
     /// Delete a task at its source (Linear, ClickUp or Jira; GitHub cannot delete issues, so it closes it as not planned). Asks first.
     Delete {

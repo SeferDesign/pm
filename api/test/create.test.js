@@ -19,8 +19,15 @@ async function setup(project, settings, answer) {
     calls.push({ url, method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : null });
     return answer(url, options);
   } });
-  const post = (payload) => inject(app, { method: 'POST', url: '/v1/tasks', headers: auth, payload: { project: 1, ...payload } });
-  return { store, calls, synced, app, post };
+  const raw = (payload) => inject(app, { method: 'POST', url: '/v1/tasks', headers: auth, payload: { project: 1, ...payload } });
+  // New tasks go to pm unless a destination is named, so these tests, which are about making tasks at a source, name the project's first source.
+  const post = async (payload) => {
+    if (payload.destination || payload.parent) return raw(payload);
+    const listed = await inject(app, { method: 'GET', url: `/v1/projects/${payload.project ?? 1}/destinations`, headers: auth });
+    const place = listed.json().destinations?.find((item) => item.source !== 'pm');
+    return raw(place ? { ...payload, destination: { source: place.source, kind: place.kind, id: place.id } } : payload);
+  };
+  return { store, calls, synced, app, post, raw };
 }
 
 test('GitHub: a new issue is assigned to you and added to pm at once', async () => {
@@ -49,7 +56,7 @@ test('ClickUp: a followed space is opened into its lists, and the task goes into
     return ok({});
   });
   const listed = await inject(app, { method: 'GET', url: '/v1/projects/1/destinations', headers: auth });
-  assert.deepEqual(listed.json().destinations.map((item) => [item.id, item.label]), [['101', 'ClickUp · Web › Backlog'], ['102', 'ClickUp · Web › Inbox'], ['1', 'pm · App']]);
+  assert.deepEqual(listed.json().destinations.map((item) => [item.id, item.label]), [['1', 'pm'], ['101', 'ClickUp · Web › Backlog'], ['102', 'ClickUp · Web › Inbox']]);
   const made = await inject(app, { method: 'POST', url: '/v1/tasks', headers: auth, payload: { project: 1, title: 'Copy', destination: { source: 'clickup', kind: 'list', id: '102' } } });
   assert.equal(made.statusCode, 201);
   assert.deepEqual(calls.at(-1), { url: 'https://api.clickup.com/api/v2/list/102/task', method: 'POST', body: { name: 'Copy', assignees: [77] } });
@@ -107,15 +114,32 @@ async function answerEverywhere(url, options = {}) {
   return ok({ number: 12, title: 'Copy', state: 'open', html_url: 'https://github.com/acme/app/issues/12', assignees: [], labels: [] }, 201);
 }
 
-test('a project that follows several places lists Linear, then ClickUp, then GitHub, and the first is the default', async () => {
-  const { calls, app, post } = await setup(everywhere, allTokens, answerEverywhere);
+test('a project that follows several places lists pm, Linear, ClickUp, then GitHub, and pm is the default', async () => {
+  const { calls, app, raw, post } = await setup(everywhere, allTokens, answerEverywhere);
   const listed = await inject(app, { method: 'GET', url: '/v1/projects/1/destinations', headers: auth });
-  assert.deepEqual(listed.json().destinations.map((item) => item.source), ['linear', 'clickup', 'github', 'pm']);
+  assert.deepEqual(listed.json().destinations.map((item) => item.source), ['pm', 'linear', 'clickup', 'github']);
   assert.deepEqual(listed.json().assignees, { linear: 'rob-linear', clickup: 'rob', github: 'rob' });
+  const inPm = await raw({ title: 'Copy' });
+  assert.equal(inPm.statusCode, 201);
+  assert.equal(inPm.json().source, 'pm');
+  assert.ok(!calls.some((call) => /issueCreate|\/task|\/issues/.test(`${call.url} ${JSON.stringify(call.body)}`)), 'the default makes nothing at a source');
+  // Another place is one choice away, and the first of the sources is Linear.
   const made = await post({ title: 'Copy' });
   assert.equal(made.statusCode, 201);
   assert.equal(calls.at(-1).url, 'https://api.linear.app/graphql');
   assert.equal(made.json().external_id, 'ENG-6');
+});
+
+test('a source named on its own is the project\'s first place there, and one it does not follow is refused', async () => {
+  const { calls, raw } = await setup(everywhere, allTokens, answerEverywhere);
+  const clickup = await raw({ title: 'Copy', source: 'clickup' });
+  assert.equal(clickup.statusCode, 201, clickup.body);
+  assert.equal(clickup.json().source, 'clickup');
+  assert.match(calls.at(-1).url, /clickup\.com\/api\/v2\/list\/101\/task/);
+  const inPm = await raw({ title: 'Copy', source: 'pm' });
+  assert.equal(inPm.json().source, 'pm');
+  const bare = await setup({ github_repos: ['acme/app'] }, { githubToken: 'gh' }, async () => ok({}));
+  assert.equal((await bare.raw({ title: 'Copy', source: 'linear' })).statusCode, 400);
 });
 
 test('a due date goes to Linear as a day and to ClickUp as noon that day, and GitHub has none', async () => {
@@ -136,10 +160,11 @@ test('a due date goes to Linear as a day and to ClickUp as noon that day, and Gi
 });
 
 test('a due date has to be a real day, and none is fine', async () => {
-  const { calls, post } = await setup(everywhere, allTokens, answerEverywhere);
-  for (const due_date of ['31/12/2026', '2026-02-30', 'soon']) assert.equal((await post({ title: 'Copy', due_date })).statusCode, 400);
+  const { calls, raw } = await setup(everywhere, allTokens, answerEverywhere);
+  const destination = { source: 'linear', kind: 'team', id: 'ENG' };
+  for (const due_date of ['31/12/2026', '2026-02-30', 'soon']) assert.equal((await raw({ title: 'Copy', due_date, destination })).statusCode, 400);
   assert.equal(calls.length, 0);
-  assert.equal((await post({ title: 'Copy', due_date: '' })).statusCode, 201);
+  assert.equal((await raw({ title: 'Copy', due_date: '', destination })).statusCode, 201);
   assert.equal(JSON.parse(JSON.stringify(calls.at(-1).body)).variables.input.dueDate, undefined);
 });
 

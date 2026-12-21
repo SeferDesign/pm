@@ -26,7 +26,6 @@ import { clearDraft, readDraft, saveDraft } from '../lib/task-draft.js';
 const remembered = 'pm.newTask';
 // A small field for the row of options: the dialog is as compact as Linear's.
 const chip = 'h-7 w-auto max-w-56 gap-1.5 px-2 text-xs [&_svg]:size-3.5';
-const connected = (project) => Boolean(project.github_repo || project.clickup_targets?.length || project.linear_targets?.length);
 
 const dayLabel = (day) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
@@ -73,7 +72,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   const [dueDate, setDueDate] = useState('');
   // The size (XS to XL) as minutes: none unless chosen, and then the task has no estimate.
   const [estimate, setEstimate] = useState(null);
-  // urgent, high, medium, low or 'none': set at the source once the task is made (ClickUp and Linear).
+  // urgent, high, medium, low or 'none': set once the task is made, in pm or at the source (ClickUp and Linear).
   const [priority, setPriority] = useState('none');
   // What happens when an agent finishes this task: they start as the project's settings and can be changed for this one.
   const [openPr, setOpenPr] = useState(false);
@@ -128,7 +127,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     let live = true;
     Promise.all([apiFetch('/clients'), apiFetch('/projects')]).then(([clientList, projectList]) => {
       if (!live) return;
-      const usable = projectList.filter(connected);
+      const usable = projectList;
       setClients(clientList.filter((item) => usable.some((candidate) => candidate.client_slug === item.slug)));
       setProjects(projectList);
       // From a client's or project's page, that is where it starts; elsewhere, where the abandoned form was, else the last pair used.
@@ -153,7 +152,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   const chosenDestination = destinations?.find((item) => keyOf(item) === destination) || null;
   // Who "me" is where the task will be made: the account pm uses there.
   const meName = chosenDestination ? assignees[chosenDestination.source] : null;
-  // ClickUp and Linear tasks have a priority pm can set; GitHub's have none (and pm cannot make Jira's).
+  // Tasks in pm, ClickUp and Linear have a priority pm can set; GitHub's have none (and pm cannot make Jira's).
   const priorityAllowed = ['clickup', 'linear', 'pm'].includes(parent ? parent.source : chosenDestination?.source);
   const dueDateAllowed = parent ? parent.source !== 'github' : destinations === null ? true : supportsDueDate(chosenDestination);
 
@@ -187,7 +186,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   }, [open, parent]);
   const mainType = parent ? null : suggestedAgentType({ last: lastType, canCode: canStartAgent, canResearch: lastType === 'research' || lastType === 'design', canDesign: designReady });
 
-  const projectOptions = useMemo(() => projects.filter((item) => item.client_slug === clientSlug && connected(item)), [projects, clientSlug]);
+  const projectOptions = useMemo(() => projects.filter((item) => item.client_slug === clientSlug), [projects, clientSlug]);
 
   useEffect(() => {
     setDestinations(null);
@@ -238,7 +237,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
 
   function chooseClient(slug) {
     setClientSlug(slug);
-    const options = projects.filter((item) => item.client_slug === slug && connected(item));
+    const options = projects.filter((item) => item.client_slug === slug);
     setProjectId(options.length === 1 ? String(options[0].id) : '');
   }
 
@@ -310,7 +309,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       <Dialog open={open} onOpenChange={changeOpen}>
         <DialogContent draggable className="max-w-2xl gap-0 p-0">
           <DialogTitle className="sr-only">{parent ? 'New Subtask' : 'New Task'}</DialogTitle>
-          <DialogDescription className="sr-only">{parent ? 'Created at the same source as the task, next to it, as its subtask.' : 'Created at GitHub, ClickUp or Linear, wherever the project follows its tasks.'}</DialogDescription>
+          <DialogDescription className="sr-only">{parent ? 'Created at the same source as the task, next to it, as its subtask.' : 'Created in pm, or at GitHub, ClickUp or Linear, wherever you choose.'}</DialogDescription>
           <form ref={formRef} className={cn('grid', !ready && 'pointer-events-none opacity-0')} onSubmit={(event) => create(event, mainType)}>
             <div className="grid gap-3 px-4 pb-3 pt-4">
               <div className="flex flex-wrap items-center gap-1.5 pr-6">
@@ -352,7 +351,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                 <MarkdownField key={bodyKey} value={body} onChange={setBody} ariaLabel="Description" placeholder="Add a description…" minHeight="min(12rem, 35vh)" compact preview={previewing} />
               </div>
               {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
-              {open && !parent && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.</p> : null}
+              {open && !parent && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Add a client with a project first, and it will be listed here.</p> : null}
               <div className="flex flex-wrap items-center gap-1.5">
                 <RichSelect aria-label="Assign to" compactValue="me" value={assignToMe ? 'me' : 'nobody'} onValueChange={(next) => setAssignToMe(next === 'me')} className={chip}
                   options={[{ value: 'me', label: meName ? `Me (${meName})` : 'Me', triggerLabel: 'Me', icon: <UserRound /> }, { value: 'nobody', label: 'Nobody', icon: <UserRoundX /> }]} />

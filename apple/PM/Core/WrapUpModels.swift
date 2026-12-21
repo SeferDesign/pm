@@ -30,7 +30,7 @@ nonisolated struct WrapUpDetails: Decodable, Sendable {
     var task: PMTask
     var pulls: [WrapUpPull]
     var wrapUp: WrapUpRecord?
-    /// The tasks that waited only on this one, and the ones that also wait on others (Linear says what blocks a task; nothing else does).
+    /// The tasks that waited only on this one, and the ones that also wait on others (pm and Linear say what blocks a task; the other sources do not).
     var unblocked: [PMTask]
     var stillBlocked: [PMTask]
     var client: WrapUpClient?

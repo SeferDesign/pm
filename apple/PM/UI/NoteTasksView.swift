@@ -58,7 +58,7 @@ struct NoteTasksView: View {
         _project = State(initialValue: projectId ?? 0)
     }
 
-    private var usable: [Project] { projects.filter(\.canCreateTasks) }
+    private var usable: [Project] { projects }
     private var chosen: TaskDestination? { destinations?.first { $0.key == destination } }
     private func place(_ draft: Draft) -> Place {
         guard draft.custom else { return Place(project: project, list: destinations, chosen: chosen) }
@@ -137,7 +137,7 @@ struct NoteTasksView: View {
             do {
                 projects = try await session.get("/projects") as [Project]
                 if !usable.contains(where: { $0.id == project }) { project = usable.count == 1 ? usable[0].id : 0 }
-                if usable.isEmpty { error = "Connect a project to GitHub, ClickUp or Linear first." }
+                if usable.isEmpty { error = "Add a project first." }
             } catch {
                 self.error = error.localizedDescription
             }

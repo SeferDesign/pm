@@ -3,11 +3,12 @@ const kinds = { team: 'Team', project: 'Project', list: 'List', repo: 'Repositor
 
 export const destinationKey = (destination) => `${destination.source}:${destination.kind}:${destination.id}`;
 
-/** { text, kind } for a destination as the API lists it ({ source, kind, label: "Linear · Eng (team)" }). */
+/** { text, kind } for a destination as the API lists it ({ source, kind, label: "Linear · Eng (team)", or just "pm" }). */
 export function destinationParts(destination) {
   return {
     text: destination.label.replace(/^[^·]+· /, '').replace(/ \(team\)$/, ''),
-    kind: kinds[destination.kind] || destination.kind
+    // pm is just "pm": the project is already in context, and there is no list or repository to say.
+    kind: destination.source === 'pm' ? null : kinds[destination.kind] || destination.kind
   };
 }
 

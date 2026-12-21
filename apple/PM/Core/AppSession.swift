@@ -395,7 +395,7 @@ final class AppSession {
     // MARK: Changing tasks
 
     /// `status`, `dueDate` (a day, or `.some(nil)` to remove it), `priority` (urgent, high, medium, low or none), `body` (the description as Markdown, or `.some(nil)` to clear it) and
-    /// `project` (an id: moves a Linear task there) and `parent` (an id: makes it a subtask of that task) change a task at its source. `focus` and `plannedFor` are pm's own.
+    /// `project` (an id: moves a pm or Linear task there) and `parent` (an id: makes it a subtask of that task) change a task at its source. `focus` and `plannedFor` are pm's own.
     @discardableResult
     /// Deletes the task at its source (a GitHub issue is closed as not planned instead) and says what happened. Whether it went through.
     func delete(_ task: PMTask) async -> Bool {
