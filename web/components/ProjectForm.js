@@ -118,9 +118,9 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
           <span className="form-label">Status</span>
           <RichSelect aria-label="Status" value={values.status} onValueChange={pick('status')}
             options={[
-              { value: 'active', label: 'Active', icon: <ColorDot color="#22c55e" /> },
-              { value: 'paused', label: 'Paused', icon: <ColorDot color="#f59e0b" /> },
-              { value: 'done', label: 'Done', icon: <ColorDot color="#94a3b8" /> }
+              { value: 'active', label: 'Active', icon: <ColorDot color="var(--status-active)" /> },
+              { value: 'paused', label: 'Paused', icon: <ColorDot color="var(--status-paused)" /> },
+              { value: 'done', label: 'Done', icon: <ColorDot color="var(--status-done)" /> }
             ]} />
         </div>
         <label className="form-field form-field-wide">
