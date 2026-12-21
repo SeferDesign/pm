@@ -15,8 +15,20 @@
       "layers": [
         {
           "glass": false,
-          "image-name": "pm-dark.svg",
-          "name": "PM dark",
+          "image-name": "dot.svg",
+          "name": "Dot",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "glass": false,
+          "image-name": "glyph-dark.svg",
+          "name": "pm glyph dark",
           "position": {
             "scale": 1,
             "translation-in-points": [
@@ -33,8 +45,8 @@
         },
         {
           "glass": false,
-          "image-name": "pm-light.svg",
-          "name": "PM light",
+          "image-name": "glyph-light.svg",
+          "name": "pm glyph light",
           "position": {
             "scale": 1,
             "translation-in-points": [
@@ -48,6 +60,18 @@
               "value": true
             }
           ]
+        },
+        {
+          "glass": false,
+          "image-name": "bar.svg",
+          "name": "Accent bar",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
         }
       ],
       "shadow": {
