@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// Birthdays (`CalendarEvent.isBirthday`) as a small quiet strip above a list, not rows in it: a cake and the name. Pointing at one on the
 /// Mac shows **Message**, which opens Messages with "Happy birthday, Jane!" filled in (on the iPhone and iPad it is always there; the

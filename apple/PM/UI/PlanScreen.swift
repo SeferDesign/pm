@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 nonisolated struct PlanCreate: Encodable, Sendable {
     var kind: String

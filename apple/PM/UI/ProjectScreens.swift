@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 // The pages of the web app for projects and clients.
 

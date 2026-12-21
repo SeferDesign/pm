@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// Linear's status icons: an open circle, a half-filled one for in progress, a check for done, a cross for dropped.
 struct StatusIcon: View {

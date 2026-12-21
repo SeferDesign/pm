@@ -2,7 +2,7 @@
 """Builds the Lucide icons the Apple app uses into its asset catalog (PM/Assets.xcassets/Lucide).
 
 The web app draws its icons with lucide-react; the Apple app draws the same ones from SVGs, so both look alike. Each icon is an
-image set called "lucide-<name>", drawn by `Icon("<name>")` (PM/UI/Icon.swift). To use another icon, add its name to ICONS and run
+image set called "lucide-<name>", drawn by `Lucide("<name>")` (SeferBrand). To use another icon, add its name to ICONS and run
 `python3 scripts/lucide.py` from apple/. It downloads lucide-static (the same version as web/package.json's lucide-react) with npm.
 
 An entry "name-filled" is that icon filled in, for the places a solid mark is wanted. An entry "plus-bold" is the "plus" icon drawn

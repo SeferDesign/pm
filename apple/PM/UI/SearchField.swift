@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// A search box for the top of a list: a magnifier and a plain text field on a soft background.
 struct SearchField: View {

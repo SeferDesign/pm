@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// New Meeting, the same page as the web app's: choose a client and (optionally) one of its projects, and pm starts a note for
 /// the meeting, tied to them, with room for an agenda, the notes and action items, and opens it. On the Mac the meeting can also be

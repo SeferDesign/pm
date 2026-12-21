@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import SeferBrand
 import SwiftUI
 
 /// The launcher's window: a borderless panel that floats above other apps, takes the keyboard, and goes away when you click
@@ -23,7 +24,7 @@ final class LauncherPanel: NSPanel {
         hidesOnDeactivate = false
         isMovableByWindowBackground = false
         contentView = NSHostingView(rootView: LauncherView(model: model, close: { [weak self] in self?.close() })
-            .environment(Shared.session).environment(Shared.router).softFocus())
+            .environment(Shared.session).environment(Shared.router).brandTheme(.pm).softFocus())
     }
 
     override var canBecomeKey: Bool { true }

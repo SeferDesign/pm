@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// Who an email is from, who it went to, who was copied and when (SDC-255): a conversation row or one message of it.
 struct EmailHeaderView: View {

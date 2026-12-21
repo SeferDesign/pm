@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// One day laid out by the clock: calendar events in grey, planned work in colour; anything that overlaps sits side by side.
 /// Events marked Free are a dashed outline over the plan: they are not booked time, so work goes over them.

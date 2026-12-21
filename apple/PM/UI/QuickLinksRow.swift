@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// A project's or client's places at their sources, each with its source's logo and a link: a repository opens at GitHub, a ClickUp
 /// or Linear place in that app when it is installed (as a task's "Open in" does). Wraps onto new lines on a narrow screen.

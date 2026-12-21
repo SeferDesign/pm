@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// A week's review, the Week page's past week and the current week's "So far" step (SDC-281): the totals and each client's lists. A past week
 /// has only what was done and what was planned in it and is still open (called "Not finished": pm does not keep what was under way then), the

@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// Wrap Up, the same workflow as the web app's: after a task's pull request merges, close the loop on it. The page lists the merged work
 /// that is not wrapped up yet; opening one marks the task done, records what shipped (the AI drafts it, you edit it), writes a line for the

@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// Where pm's own repository is on the Mac (`pm_repo` in `PATCH /settings`, shared with the web app). With it set, "Update available" checks out
 /// main, pulls and installs from it through pm agent (`make install-mac`, or `make install-iphone` from an iPhone or iPad), asking first when the

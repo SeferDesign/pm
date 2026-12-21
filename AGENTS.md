@@ -32,6 +32,12 @@
 - Anything that reads from this Mac (repos, T3, the `~/.pm/notes` copies of your notes) goes through `pm agent`, never the server. Notes live in pm; the agent syncs them (`api/src/pm-notes.js`, `cli/src/pm_notes.rs`).
 - Production needs a secret for anything new that is not in `cdk/host/deploy.sh`'s list (and `docs/operations.md`).
 
+## Brand and style
+- pm's look is Sefer Design Co.'s, taken from the brand package, never copied: `SeferBrand` on Apple (`Theme` in `apple/PM/UI/Theme.swift` only names `BrandTheme.pm`, `BrandFont` and `BrandLayout`). The web app is moving to `@seferdesign/brand` once it is on npmjs.org.
+- Follow the guidelines at https://github.com/SeferDesign/brand/tree/main/guidelines. Take colors, type, radius and motion from the package (roles such as `Theme.secondary`), never a literal value, and icons from Lucide.
+- A value the package lacks (a role, a size, a motion) is added to the tokens in the brand repo and released, not to pm. Raise it in the PR.
+- Where this file and the guidelines disagree, this file wins for pm; say so in the PR so the guideline can change.
+
 ## Wording
 - In anything the user reads (web, CLI, Mac app, docs, API messages), say "AI", not "Claude". Name Claude only where the specific system matters: connecting or setting it up (the Claude subscription, `claude -p`, Claude Code on PATH), model names, and T3 provider names. Code identifiers and API fields (`use_claude`, `source: 'claude'`) keep their names.
 

@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import SeferBrand
 import SwiftUI
 
 /// A list that drops down from a control, drawn by the app instead of the system's popover so its corners can match the rows in it:
@@ -52,6 +53,7 @@ private struct DropdownAnchor: NSViewRepresentable {
             Self.open = self
             let host = NSHostingView(rootView: AnyView(
                 content
+                    .brandTheme(.pm)
                     .background(Theme.raised)
                     .clipShape(RoundedRectangle(cornerRadius: DropdownShape.panelRadius, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: DropdownShape.panelRadius, style: .continuous).strokeBorder(Theme.divider, lineWidth: 1))

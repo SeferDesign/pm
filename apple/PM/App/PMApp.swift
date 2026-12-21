@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 @main
 struct PMApp: App {

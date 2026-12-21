@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// Beside a note: its client's projects that are not finished, each with its open tasks (just the project's when the note is tied to
 /// one). A task opens where Settings says. "New task" makes one for that client or project without leaving the note, and the list

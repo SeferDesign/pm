@@ -1,4 +1,5 @@
 import Foundation
+import SeferBrand
 import Observation
 
 /// The app's own address scheme: for links into it, and the sign-in page's way back (`seferpm://oauth/callback`).

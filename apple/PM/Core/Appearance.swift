@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 #if os(macOS)
 import AppKit
 #endif
@@ -44,13 +45,14 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     #endif
 }
 
-/// Draws a view in the chosen appearance, and keeps it in step when the choice changes.
+/// Draws a view in the chosen appearance (and in pm's brand theme, which tints its controls), and keeps it in step when the choice changes.
 private struct AppliesAppearance: ViewModifier {
     @AppStorage(AppearanceMode.key) private var raw = AppearanceMode.system.rawValue
 
     func body(content: Content) -> some View {
         let mode = AppearanceMode.stored(raw)
         content
+            .brandTheme(.pm)
             .preferredColorScheme(mode.colorScheme)
             #if os(macOS)
             .onChange(of: raw, initial: true) { mode.apply() }

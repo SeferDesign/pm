@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// A small option of a form: a hairline chip that is lit in the accent color when it is on. With no title it is an icon alone.
 struct OptionChip: View {

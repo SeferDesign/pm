@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// One line in the launcher.
 struct LauncherItem: Identifiable, Hashable {
@@ -43,8 +44,7 @@ struct LauncherItem: Identifiable, Hashable {
         case wrapUp(PMTask)
     }
 
-    var id: String
-    var section: String
+    var id: String, section: String
     var title: String
     var subtitle: String?
     /// Shown at the right of the line, dimmed: a shortcut.

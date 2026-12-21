@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import SeferBrand
 import UserNotifications
 
 /// Settings → Call Transcription: a numbered checklist that installs what recording needs (downloaded, never bundled), then a

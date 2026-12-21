@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// The description as Markdown. Where pm can change it at the source it has an Edit (pencil) button: nothing is editable until it
 /// is pressed, and Save writes the text back.

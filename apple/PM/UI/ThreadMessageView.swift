@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// Writes to an agent thread that is already open. Type whatever you like; a `/` starts the name of a skill, suggested from the ones on
 /// the Mac as in Claude Code, and the Skills menu lists them all. The text goes to the thread as typed, a busy agent takes it as its next

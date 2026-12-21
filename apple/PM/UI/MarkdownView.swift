@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 
 /// One block of a Markdown text.
 nonisolated enum MarkdownBlock: Equatable, Sendable {
