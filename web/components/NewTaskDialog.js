@@ -154,7 +154,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   // Who "me" is where the task will be made: the account pm uses there.
   const meName = chosenDestination ? assignees[chosenDestination.source] : null;
   // ClickUp and Linear tasks have a priority pm can set; GitHub's have none (and pm cannot make Jira's).
-  const priorityAllowed = ['clickup', 'linear'].includes(parent ? parent.source : chosenDestination?.source);
+  const priorityAllowed = ['clickup', 'linear', 'pm'].includes(parent ? parent.source : chosenDestination?.source);
   const dueDateAllowed = parent ? parent.source !== 'github' : destinations === null ? true : supportsDueDate(chosenDestination);
 
   // The boxes follow the chosen project's settings (a project's own pull request choice, else its client's).

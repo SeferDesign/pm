@@ -3,11 +3,11 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck, Tags } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { taskWorkLeft } from '../lib/agent-runs.js';
-import { appLink, assignedLabel, canChangeDueDate, canChangePriority, canChangeStatus, canDeleteTask, canEditTitle, canHaveSubtasks, canMoveProject, asleep, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
+import { appLink, assignedLabel, canChangeDueDate, canChangePriority, canChangeStatus, canDeleteTask, canEditDetails, canEditTitle, canHaveSubtasks, canMoveProject, asleep, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { canResearch, copyBranch, copyPrompt, copyTaskUrl, launch, research } from '../lib/launch.js';
 import { importance, urgencyOf } from '../lib/agenda.js';
 import { standing } from '../lib/pullrequest.js';
@@ -31,6 +31,7 @@ import ReplyOutcomes from './ReplyOutcomes.js';
 import SnoozeMenu, { snoozedUntilBrief } from './SnoozeMenu.js';
 import WaitingDialog from './WaitingDialog.js';
 import EditTitleDialog from './EditTitleDialog.js';
+import TaskDetailsDialog from './TaskDetailsDialog.js';
 import { agentMarkOf } from './agentMark.js';
 import WorkLeftBadge from './WorkLeftBadge.js';
 import { Badge } from './ui/badge.js';
@@ -511,7 +512,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   const reason = urgency === 'important' ? importance(current) : null;
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [renaming, setRenaming] = useState(false);
+  const [renaming, setRenaming] = useState(false); const [detailing, setDetailing] = useState(false);
   const [parenting, setParenting] = useState(false); const [subtasking, setSubtasking] = useState(false);
   const [waiting, setWaiting] = useState(false); const [noting, setNoting] = useState(false);
   const canLaunch = Boolean(current.project_repos?.length);
@@ -557,6 +558,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
                 <DropdownMenuSubContent><PriorityItems task={current} onChange={(priority) => change({ priority })} /></DropdownMenuSubContent>
               </DropdownMenuSub>
             ) : null,
+            canEditDetails(current) ? <DropdownMenuItem key="details" onSelect={() => setDetailing(true)}><Tags /> Labels, assignees and blockers…</DropdownMenuItem> : null,
             canMoveProject(current) ? <DropdownMenuItem key="move" onSelect={() => setMoving(true)}><FolderInput /> Move to another project…</DropdownMenuItem> : null,
             canHaveSubtasks(current) ? <DropdownMenuItem key="subtask" onSelect={() => setSubtasking(true)}><ListPlus /> Add subtask…</DropdownMenuItem> : null,
             canHaveSubtasks(current) ? <DropdownMenuItem key="parent" onSelect={() => setParenting(true)}><CornerDownRight /> Make a subtask of…</DropdownMenuItem> : null,
@@ -576,6 +578,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
       {subtasking ? <NewTaskDialog parent={current} open={subtasking} onOpenChange={setSubtasking} /> : null}
       {parenting ? <ParentDialog task={current} open={parenting} onOpenChange={setParenting} onChoose={(parent) => change({ parent_id: parent })} /> : null}
       {noting ? <NewNoteDialog task={current.id} open={noting} onOpenChange={setNoting} /> : null}
+      {detailing ? <TaskDetailsDialog task={current} open={detailing} onOpenChange={setDetailing} onSave={(fields) => change(fields, { undoable: false })} /> : null}
       {renaming ? <EditTitleDialog task={current} open={renaming} onOpenChange={setRenaming} onSave={(title) => change({ title })} /> : null}
       {moving ? <MoveDialog task={current} open={moving} onOpenChange={setMoving} onMove={(project) => change({ project })} /> : null}
     </>

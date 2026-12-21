@@ -60,7 +60,7 @@ export default async function TasksPage({ searchParams }) {
 
   return (
     <TaskSelection tasks={tasks.data}>
-      <PageHeading title="Tasks" description={`${plural(tasks.data.length, 'task')} from GitHub, ClickUp, Linear, Jira and Bitbucket.`}>
+      <PageHeading title="Tasks" description={`${plural(tasks.data.length, 'task')} from GitHub, ClickUp, Linear, Jira, Bitbucket and pm.`}>
         {picked === 'waiting' ? <Button asChild size="sm" variant="outline"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Sweep follow-ups</Link></Button> : null}
         <NewTaskDialog />
       </PageHeading>

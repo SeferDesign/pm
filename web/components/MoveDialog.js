@@ -27,7 +27,7 @@ export default function MoveDialog({ task, open, onOpenChange, onMove, count = 0
   }, [open]);
 
   const options = (projects || [])
-    .filter((project) => project.id !== task.project_id && project.linear_targets?.length)
+    .filter((project) => project.id !== task.project_id && (task.source === 'pm' || project.linear_targets?.length))
     .map((project) => ({
       value: String(project.id),
       label: project.name,
@@ -47,11 +47,12 @@ export default function MoveDialog({ task, open, onOpenChange, onMove, count = 0
       <DialogContent>
         <DialogTitle>{count ? `Move ${plural(count, 'task')} to another project` : 'Move to another project'}</DialogTitle>
         <DialogDescription>
-          {count ? `${plural(count, 'task')} ${count === 1 ? 'moves' : 'move'} in Linear itself` : `${task.external_id} moves in Linear too`}, into the project's Linear project or team. Only projects that follow Linear are listed.
+          {task.source === 'pm' ? `${count ? plural(count, 'task') : task.external_id} ${count > 1 ? 'move' : 'moves'} to the project you choose, and keep ${count > 1 ? 'their identifiers' : 'its identifier'}.`
+            : `${count ? `${plural(count, 'task')} ${count === 1 ? 'moves' : 'move'} in Linear itself` : `${task.external_id} moves in Linear too`}, into the project's Linear project or team. Only projects that follow Linear are listed.`}
         </DialogDescription>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <RichSelect aria-label="Project" value={chosen} onValueChange={setChosen} options={options}
-          placeholder={projects ? (options.length ? 'Choose a project' : 'No other project follows Linear') : 'Loading…'} />
+          placeholder={projects ? (options.length ? 'Choose a project' : task.source === 'pm' ? 'No other project' : 'No other project follows Linear') : 'Loading…'} />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button type="button" disabled={!chosen || saving} onClick={move}><FolderInput aria-hidden="true" /> {saving ? 'Moving…' : count ? `Move ${plural(count, 'task')}` : 'Move'}</Button>
