@@ -129,9 +129,19 @@ What needs doing around the update:
      the cut-over, those links stop loading for everyone not signed in to Linear.
    - *Finished history*: tasks finished within the last 30 days are in pm; older ones are not. Importing them is optional; an archive link
      back to Linear is enough for most.
-6. **Linear's side.** Leave the issues in Linear (archived or left in a "Moved to pm" state) so old links still land somewhere. Whether
-   pm writes that state is a choice: pm's Linear writes already exist (`writers.linear`), but writing to a workspace other people use
-   is the kind of change to make deliberately.
+6. **Linear's side (decided): pm moves each converted issue to a "Moved to pm" state.** Old links still land on the issue, it leaves
+   every open list, and Linear shows where the work went. How:
+   - The state is looked up by name in the issue's team. If the team has none, pm makes it once (`workflowStateCreate`, type *canceled*,
+     so Linear's own open views and pm's read filter, which skips completed and canceled, both leave it alone). That needs a workspace
+     admin; pm's Linear connection already asks for the `admin` scope for its webhook. If the account cannot, the conversion says so and
+     the owner makes the state in Linear by hand, once per team.
+   - It happens **after** the conversion is saved and the project has stopped following Linear, never before: a failure writing to Linear
+     is reported per task and retried, and never undoes or blocks the conversion.
+   - The issue's previous state is kept with the conversion record, so **undo** puts it back, and puts the project's Linear follow back.
+   - Optionally a one-line comment on the issue ("Moved to pm as ABC-123"); the state alone is enough, so the comment is a setting that
+     starts off.
+   - The write uses the same account that read the project (`writers.linear`'s account choice), and honors the read-only mode
+     (`SOURCES_READ_ONLY`), so demo data and tests never write to Linear.
 
 Do it **per project**, with a **dry run** that lists what would change (counts, the highest Linear number, tasks with comments or
 pictures, children and pull requests whose keys change) and a one-click undo while the Linear project is still intact: put the old
@@ -168,8 +178,70 @@ comment and picture copy, and tests against a Linear fixture. The tasks table up
 1. **A native source, create and edit** (counter, writers, creators, labels, assignees; web and Apple "New task in pm"; demo data). The first
    point where a project can live entirely in pm. Without comments, so only for projects that do not need them yet.
 2. **Comments** (`task_comments`, endpoints, both clients, mentions as notifications).
-3. **Conversion** per project (dry run, re-source, comment and picture copy, undo), web and Apple.
+3. **Conversion** per project (dry run, re-source, comment and picture copy, the "Moved to pm" write-back, undo), web and Apple.
 4. **Make pm the first destination** for new tasks (`sourceOrder`), keeping Linear one choice among the others.
-5. Later, as asked: recurring tasks, importing older history, a "moved to pm" write-back to Linear.
+5. Later, as asked: recurring tasks and importing older history.
 
-Each ticket also needs the clients in step, the launcher considered, and a decision on the CLI (default: skipped), as in `AGENTS.md`.
+## Tickets
+
+Written to be copied into whatever tracks the work. They are not created in Linear (SDC-288 says not to touch Linear), and each follows
+`AGENTS.md`: web and Apple in step (or say why not), the launcher considered, the CLI skipped unless said, docs changed with it, and a
+screenshot from the demo stack for anything visible. Sizes are the study's estimates (S under a day, M two to three days, L about a week).
+
+**T1. Native `pm` source: identifiers and storage** (M). Add the `pm` source name and its scope (`pm:project:<id>`). A project gets a
+short key (unique per client, kept when the project is renamed) and a counter table that hands out `<KEY>-<n>` inside a transaction;
+the MySQL store and `memory-store.js` both get it. `sourceNames` does not list `pm`, so syncs, retirement and the 30-day purge never
+touch these tasks. Done when: a task can be inserted with `source = 'pm'`, two concurrent creations never share a number, and a test
+shows a sync leaves native tasks alone. Depends on nothing.
+
+**T2. Native writers and creator** (M). Add `pm` to `writers`, `dueWriters`, `priorityWriters`, `bodyWriters`, `titleWriters`,
+`parentWriters`, `deleters` and `creators` (each is an update to the row pm already holds), and let a project with no external source
+take tasks (`destinationsFor`, the project form's "has a source" checks). Starting a task assigns it to the signed-in user. Done when
+`PATCH` and `POST /v1/tasks` work for a native task, merge-to-review and finish-on-merge work for it, and the existing route tests run
+against a `pm` task. `sourceOrder` stays as it is until T11. Depends on T1.
+
+**T3. Labels, assignees and blocked-by for native tasks** (M). Labels get an editor (no source has one today), "assign to me" and
+assignee choice map a pm user to the name pm stores, `assigned_only` is defined for native projects, and `blocked_by` is editable.
+Depends on T2.
+
+**T4. Task comments in pm** (L). A `task_comments` table (author, Markdown body, edited time, task id), list/add/edit/delete endpoints,
+and `comments.js` reading and writing it for `pm` tasks. @-mentions of pm users become notifications through the existing service
+(settings, push, digest). Comment activity fields (`comment_count`, `last_comment_*`) are kept for native tasks, so *Waiting*, Needs
+Me and "new reply" work. Done when the Waiting follow-up behaves for a native task with a reply. Depends on T1.
+
+**T5. Web: native tasks** (M). `pm` as a source with its icon, capability flags, a "New task in pm" destination, the label and
+assignee editors, and comments on the task page (`TaskComments`). Source filter and source labels include it. Depends on T2 to T4.
+
+**T6. Apple: native tasks** (M). The same on Mac, iPhone and iPad: the `canChangeDueDate`, `canEditBody`, `canComment` and related flags in
+`Models.swift`, `SourceLogo`, the New Task source choice, comments (`TaskCommentsView`), and the launcher's new-task command offering pm.
+Ships with T5. Depends on T2 to T4.
+
+**T7. Conversion: dry run and in-place re-source** (L). `POST` a dry run for a project that lists tasks to convert, the highest number
+Linear used per team (one query) so the counter starts above it, tasks with comments or pictures, and the children and pull requests
+whose keys change. The convert step runs in one transaction: set `source`, `scope`, `external_key` and `url` on each row (keeping `id` and
+`external_id`), recompute `parent_key` and `closes_key`, clear the project's `linear_targets` (the converted team), keep the Linear URL on
+the task, and write a conversion record (old values) that **undo** replays. `links.js` and `task-links.js` learn that `pm` ids resolve
+like Linear's, and an old `linear.app/.../issue/<id>` link finds the converted task. Done when a Linear fixture project converts and
+undoes with no duplicate after a sync in between. Depends on T1 and T2.
+
+**T8. Conversion: copy comments and pictures** (M). Read each task's Linear comments once (`comments.js`) into `task_comments`
+(author, time, Markdown), and fetch each `uploads.linear.app` picture in a description or comment with the account's token
+(`linear-images.js`), store it through `images.js`, and rewrite its address. Failures are listed per task and the conversion can be
+re-run for them. Depends on T4 and T7.
+
+**T9. Conversion: write "Moved to pm" back to Linear** (M). After a conversion is saved and its project no longer follows Linear, move
+each converted issue to a state named "Moved to pm" in its team; make it once per team if missing (type *canceled*, needs a workspace admin),
+and say clearly when the account cannot. Keep each issue's previous state in the conversion record so **undo** restores it. Retry what
+failed without touching what worked; never block or undo the conversion on a Linear error. An off-by-default setting adds a one-line
+comment naming the new identifier. Respects `SOURCES_READ_ONLY` and the demo data. Depends on T7. This ticket is the one that
+changes Linear, so test it only against a stub of Linear's API, and have a person look at the dry run before the first real run.
+
+**T10. Conversion in the apps** (M). A web page and an Apple screen (a Sources or project action: *Move to pm…*) that shows the dry run,
+asks to confirm, runs the conversion with progress and per-task failures, and offers undo. Not a CLI command (thin CLI). Depends on T7
+to T9.
+
+**T11. pm first, and the docs** (S). Put `pm` first in `sourceOrder` so new tasks go to pm unless another destination is chosen; update
+README, `docs/accounts.md`, `docs/source-data.md`, the MCP `create_task` and the launcher text. Depends on T5 and T6.
+
+**Later, only if wanted.** Recurring native tasks (the next one made when one finishes); importing Linear history older than 30 days; a
+Linear cycle or SLA equivalent. Not needed to stop using Linear.
