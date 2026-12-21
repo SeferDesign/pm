@@ -314,7 +314,7 @@ final class LauncherModel {
     /// The pages of the app, for typing a name and going there. Not listed until you type.
     private var pages: [LauncherItem] {
         // New Meeting, Onboard Client and Sweep Follow-ups are Create commands above, and Retainers is one of the Commands.
-        (Route.sidebarOrder + [.linear]).map { route in
+        Route.sidebarOrder.map { route in
             LauncherItem(id: "page-\(route.rawValue)", section: "Go to", title: route.title, subtitle: "Open the page", icon: route.icon, kind: .command(.goTo(route)))
         }
     }

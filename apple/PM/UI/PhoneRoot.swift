@@ -233,7 +233,6 @@ struct PhoneRoot: View {
         case .waitingSweep: WaitingSweepScreen()
         case .sources: SourcesScreen()
         case .accounts: AccountsScreen()
-        case .linear: LinearScreen()
         default: EmptyView()
         }
     }

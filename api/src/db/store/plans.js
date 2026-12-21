@@ -166,12 +166,12 @@ export const plansMethods = {
 
   /**
    * The next number for a task key (the 12 of SDC-12): one more than the last handed out, taken in one step so two tasks made at once never
-   * share it. `atLeast` raises the counter first, when numbers up to there are already taken (a conversion from another system).
+   * share it.
    */
-  async nextTaskNumber(taskKey, { atLeast = 0 } = {}) {
+  async nextTaskNumber(taskKey) {
     const connection = await this.pool.getConnection();
     try {
-      await connection.query('INSERT INTO task_counters (task_key, last_number) VALUES (?, ?) ON DUPLICATE KEY UPDATE last_number = GREATEST(last_number, ?)', [taskKey, atLeast, atLeast]);
+      await connection.query('INSERT IGNORE INTO task_counters (task_key, last_number) VALUES (?, 0)', [taskKey]);
       await connection.query('UPDATE task_counters SET last_number = LAST_INSERT_ID(last_number + 1) WHERE task_key = ?', [taskKey]);
       const [[row]] = await connection.query('SELECT LAST_INSERT_ID() AS number');
       return Number(row.number);

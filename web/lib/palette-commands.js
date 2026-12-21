@@ -8,7 +8,7 @@ import { workflowItems } from './workflows.js';
 export const pages = [
   ['Today', '/'], ['Needs Me', '/attention'], ['In Progress', '/in-progress'], ['Upcoming', '/upcoming'], ['Plan', '/plan'], ['Week', '/week'], ['Tasks', '/tasks'], ['Projects', '/projects'],
   ['Clients', '/clients'], ['Notes', '/notes'], ['Agent Runs', '/agents'], ['Usage', '/usage'],
-  ['Sources', '/connections/sources'], ['Accounts', '/connections/accounts'], ['Sources: Linear', '/connections/linear']
+  ['Sources', '/connections/sources'], ['Accounts', '/connections/accounts']
 ];
 
 // Commands are found by what they do as well as by name (`calendar` finds Plan my day), as in the launcher.

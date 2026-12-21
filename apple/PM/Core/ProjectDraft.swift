@@ -127,13 +127,6 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         researchApp = project.researchApp ?? ""
     }
 
-    /// A new project that follows a Linear project: named like it, read by the account that sees it. The client is chosen in the form.
-    init(following project: LinearProject) {
-        name = project.name
-        linear = [ProjectPlace(reference: "project:\(project.slugId)", title: project.name, kind: "project")]
-        linearAccountId = project.accountId
-    }
-
     /// A project needs a name, and a new one needs a client.
     func isValid(creating: Bool) -> Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (!creating || clientId != nil)

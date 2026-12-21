@@ -117,7 +117,6 @@ struct ProjectFormView: View {
             } header: { Text("Task sources") } footer: {
                 Text(shown.isEmpty ? "Where this project reads its tasks from." : "Where this project reads its tasks from, below. The setting applies to all of them.")
             }
-            if let editing { MoveToPmSection(project: editing) { await takeUpMove(of: editing) } }
             if shown.contains("github") {
                 Section {
                     GithubReposField(repos: $draft.githubRepos, projectName: draft.name)
@@ -183,15 +182,6 @@ struct ProjectFormView: View {
 
     private func sourceHeader(_ source: String, _ name: String) -> some View {
         HStack(spacing: 6) { SourceLogo(source: source, size: 13); Text(name) }
-    }
-
-    /// After a project is moved to pm (or the move is undone) its Linear places and task key change at the server. The form takes them up, so a later Save does not send the old ones back (and the project follow Linear again while its tasks are pm's).
-    private func takeUpMove(of project: Project) async {
-        guard let fresh: ProjectDetail = try? await session.get("/projects/\(project.id)") else { return }
-        let current = ProjectDraft(fresh.project)
-        draft.linear = current.linear
-        draft.linearAccountId = current.linearAccountId
-        draft.taskKey = current.taskKey
     }
 
     private func save() async {

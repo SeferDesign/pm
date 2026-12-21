@@ -325,64 +325,15 @@ export class MemoryStore {
     const last = comments.at(-1);
     Object.assign(this.tasks.find((task) => task.id === Number(taskId)), { comment_count: comments.length, last_comment_at: last?.created_at ?? null, last_comment_by: last?.author ?? null, last_comment_mine: last ? mine : null });
   }
-  async nextTaskNumber(taskKey, { atLeast = 0 } = {}) {
+  async nextTaskNumber(taskKey) {
     this.taskCounters ??= new Map();
-    const next = Math.max(this.taskCounters.get(taskKey) ?? 0, atLeast) + 1;
+    const next = (this.taskCounters.get(taskKey) ?? 0) + 1;
     this.taskCounters.set(taskKey, next);
     return next;
   }
   async raiseTaskCounter(taskKey, number) {
     this.taskCounters ??= new Map();
     this.taskCounters.set(taskKey, Math.max(this.taskCounters.get(taskKey) ?? 0, number));
-  }
-  // Moving a project's Linear tasks into pm (the same as MySqlStore's conversions.js, on rows that have no stored keys).
-  async heldExternalIds(source, externalIds) {
-    return new Set(this.tasks.filter((task) => task.source === source && externalIds.includes(task.external_id)).map((task) => task.external_id));
-  }
-  async taskLinksTo(keys) {
-    const wanted = new Set(keys);
-    const found = this.tasks.filter((task) => wanted.has(task.closes_key) || (task.parent_external_id && wanted.has(externalKey(task.source, task.parent_external_id))))
-      .map((task) => ({ id: task.id, parent_key: task.parent_external_id && wanted.has(externalKey(task.source, task.parent_external_id)) ? externalKey(task.source, task.parent_external_id) : null, closes_key: wanted.has(task.closes_key) ? task.closes_key : null }));
-    return found;
-  }
-  async convertProjectToPm(projectId, { fromScope, toScope, taskKey, counters = {}, previous, summary = {} }) {
-    const items = this.tasks.filter((task) => task.scope === fromScope && task.source === 'linear')
-      .map((task) => ({ task_id: task.id, external_id: task.external_id, scope: task.scope, external_key: externalKey('linear', task.external_id), url: task.url ?? null, key: externalKey('pm', task.external_id) }));
-    const renamed = new Map(items.map((item) => [item.external_key, item.key]));
-    const relinks = [];
-    for (const task of this.tasks) {
-      if (renamed.has(task.closes_key)) {
-        relinks.push({ task_id: task.id, column: 'closes_key', old: task.closes_key, new: renamed.get(task.closes_key) });
-        task.closes_key = renamed.get(task.closes_key);
-      }
-    }
-    for (const item of items) Object.assign(this.tasks.find((task) => task.id === item.task_id), { source: 'pm', scope: toScope, url: null, legacy_url: item.url });
-    for (const [key, number] of Object.entries(counters)) await this.raiseTaskCounter(key, number);
-    Object.assign(this.projects.find((project) => project.id === projectId), { linear_targets: [], task_key: taskKey });
-    this.conversions ??= [];
-    const conversion = { id: this.conversions.length + 1, project_id: projectId, status: 'converted', previous: previous ?? {}, summary, items, relinks, follow_up: {}, created_at: this.clock(), undone_at: null };
-    this.conversions.push(conversion);
-    return structuredClone(conversion);
-  }
-  async undoConversion(id) {
-    const conversion = (this.conversions ?? []).find((item) => item.id === id);
-    if (!conversion || conversion.status !== 'converted') return null;
-    for (const item of conversion.items) Object.assign(this.tasks.find((task) => task.id === item.task_id), { source: 'linear', scope: item.scope, url: item.url, legacy_url: null });
-    for (const link of conversion.relinks) this.tasks.find((task) => task.id === link.task_id)[link.column] = link.old;
-    Object.assign(this.projects.find((project) => project.id === conversion.project_id), { linear_targets: conversion.previous.linear_targets ?? [], task_key: conversion.previous.task_key ?? null });
-    Object.assign(conversion, { status: 'undone', undone_at: this.clock() });
-    return structuredClone(conversion);
-  }
-  async getConversion(id) {
-    const found = (this.conversions ?? []).find((item) => item.id === id);
-    return found ? structuredClone(found) : null;
-  }
-  async latestConversion(projectId) {
-    const found = (this.conversions ?? []).filter((item) => item.project_id === projectId).at(-1);
-    return found ? structuredClone(found) : null;
-  }
-  async saveConversionFollowUp(id, followUp) {
-    this.conversions.find((item) => item.id === id).follow_up = followUp;
   }
   async deleteTask(id) {
     const before = this.tasks.length;

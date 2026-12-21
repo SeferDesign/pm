@@ -7,7 +7,6 @@ import SwiftUI
 
 struct SourcesScreen: View {
     @Environment(AppSession.self) private var session
-    @Environment(AppRouter.self) private var router
 
     var body: some View {
         VStack(spacing: 0) {
@@ -46,10 +45,6 @@ struct SourcesScreen: View {
                             }
                             if let allowance = run.allowanceText {
                                 Text("API allowance: \(allowance)").font(Theme.small).foregroundStyle(Theme.secondary)
-                            }
-                            // Linear's projects, and whether pm follows them, are a page of their own.
-                            if run.source == "linear" {
-                                Button { router.push(.linear) } label: { Label("Projects", icon: "link-2") }.buttonStyle(.quiet)
                             }
                         }
                         .padding(14)

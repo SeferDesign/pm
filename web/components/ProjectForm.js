@@ -18,8 +18,8 @@ const fields = ['name', 'task_key', 'status', 'description', 'target_date', 'rep
 
 
 
-/** Creates a project (starting with `initial`'s values, if any), or edits one when `project` is given. */
-export default function ProjectForm({ project, clients, defaultClient, accounts = [], initial = null }) {
+/** Creates a project, or edits one when `project` is given. */
+export default function ProjectForm({ project, clients, defaultClient, accounts = [] }) {
   const router = useRouter();
   const [values, setValues] = useState(() => ({
     client: project?.client_id ? String(project.client_id) : defaultClient || '',
@@ -38,8 +38,6 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     review_on_merge: project?.review_on_merge ?? false,
     finish_on_merge: project?.finish_on_merge ?? false,
     assigned_only: project?.assigned_only ?? true,
-    // A new project can start with values (the Linear project it follows, from the Linear page).
-    ...(!project && initial)
   }));
   // What "the client's setting" means right now, for the Pull requests choice.
   const clientAutoPr = project ? Boolean(project.client_auto_pr) : Boolean(clients?.find((client) => client.slug === values.client)?.auto_pr);

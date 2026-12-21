@@ -60,7 +60,6 @@ import Testing
         #expect(Route.routine == [.plan, .week])
         #expect(Route.week.sidebarItem == .week)
         #expect(Route.system == [.sources, .accounts, .agentRuns, .usage])
-        #expect(Route.linear.sidebarItem == .sources)
     }
 
     @Test @MainActor func oldLinksLandOnThePagesThatHoldThemNow() {

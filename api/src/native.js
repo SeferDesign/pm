@@ -54,7 +54,7 @@ export async function taskKeyOf(store, project) {
 export async function createNativeTask(store, project, { title, body = null, assignToMe = true, dueDate = null, parent = null }, { actor = null } = {}) {
   const key = await taskKeyOf(store, project);
   let identifier = null;
-  // The counter never repeats a number, but a number that was taken by hand (a conversion, an import) is skipped rather than overwritten.
+  // The counter never repeats a number, but a number that was taken by hand is skipped rather than overwritten.
   for (let attempt = 0; attempt < 20 && !identifier; attempt += 1) {
     const candidate = `${key}-${await store.nextTaskNumber(key)}`;
     if (!await store.getTaskByExternalId(nativeSource, candidate)) identifier = candidate;

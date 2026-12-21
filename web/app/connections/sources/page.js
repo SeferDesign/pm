@@ -1,7 +1,6 @@
 import { getApiData } from '../../../lib/api.js';
 import { rateLimitLow, rateLimitText, sourceLabels, timeAgo } from '../../../lib/format.js';
-import Link from 'next/link';
-import { Globe, Link2 } from 'lucide-react';
+import { Globe } from 'lucide-react';
 import BrandIcon from '../../../components/BrandIcon.js';
 import Notice from '../../../components/Notice.js';
 import PageHeading from '../../../components/PageHeading.js';
@@ -10,7 +9,6 @@ import DesignTools from '../../../components/DesignTools.js';
 import RepoPathSetting from '../../../components/RepoPathSetting.js';
 import SettingSelect from '../../../components/SettingSelect.js';
 import SyncButton from '../../../components/SyncButton.js';
-import { Button } from '../../../components/ui/button.js';
 import WebhookHelp from '../../../components/WebhookHelp.js';
 import WebhookSetup from '../../../components/WebhookSetup.js';
 import { Badge } from '../../../components/ui/badge.js';
@@ -77,7 +75,6 @@ export default async function SourcesPage() {
                 {hooks[source] ? <WebhookSetup source={source} label={label} info={hooks[source]} intervalMinutes={webhookData.data.interval_minutes} fallbackMinutes={webhookData.data.fallback_minutes} /> : null}
                 <div className="flex flex-wrap gap-2">
                   <SyncButton source={source} label={`Sync ${label}`} />
-                  {source === 'linear' && configured ? <Button asChild size="sm" variant="outline"><Link href="/connections/linear"><Link2 aria-hidden="true" /> Projects</Link></Button> : null}
                 </div>
               </CardContent>
             </Card>

@@ -43,7 +43,7 @@ test('a task made in pm gets the next identifier of its project key, is saved in
   // Another project with the same key carries on the count.
   const second = await call('POST', '/tasks', { project: 'blog', title: 'Second', destination: { source: 'pm', kind: 'project', id: '2' } });
   assert.equal(second.json().external_id, 'SITE-2');
-  // A number that is taken (a conversion put it there) is skipped, not overwritten.
+  // A number that is taken (put there by hand) is skipped, not overwritten.
   await store.raiseTaskCounter('SITE', 40);
   assert.equal((await call('POST', '/tasks', { project: 'site', title: 'Third', destination: { source: 'pm', kind: 'project', id: '1' } })).json().external_id, 'SITE-41');
   // A full sync reads nothing for them and retires nothing.

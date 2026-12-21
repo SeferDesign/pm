@@ -8,7 +8,7 @@ An internal hub for client work. It pulls every in-progress project and task int
 - **Linear**: open issues of the teams and projects you attach to projects.
 - **Jira**: open issues of the Jira projects you attach to projects.
 - **Bitbucket**: open pull requests and issues of the Bitbucket repositories you attach to projects (read only).
-- **pm**: tasks made in pm itself, with no other system behind them (SDC-288): an identifier like `SDC-12` from the project's **Task key**, comments, labels, assignees and blockers of their own, and everything else a task does. A project that follows no source makes its tasks here; a project that follows Linear can **move to pm** (Settings of the project): its tasks keep their identifiers, threads, plans and notes, their comments and pictures are copied, each Linear issue is moved to a "Moved to pm" state, and it can be undone. See [docs/decoupling-linear.md](docs/decoupling-linear.md).
+- **pm**: tasks made in pm itself, with no other system behind them (SDC-288): an identifier like `SDC-12` from the project's **Task key**, comments, labels, assignees and blockers of their own, and everything else a task does. A project that follows no source makes its tasks here, and a project that follows another source can make tasks here too (**Create in**). Tasks that were moved here from Linear keep a link back to the Linear issue. See [docs/decoupling-linear.md](docs/decoupling-linear.md).
 
 Connect as many GitHub, ClickUp, Linear, Jira and Bitbucket accounts as you work in (the **Accounts** page). Each project
 reads with the account you pin it to, or with whichever connected account can see it. See [docs/accounts.md](docs/accounts.md).
@@ -231,7 +231,7 @@ run `npm run test:apple` so a model the app cannot decode is caught.
 
 - [docs/cli.md](docs/cli.md): the `pm` command and the agent.
 - [docs/source-data.md](docs/source-data.md): what each source offers that pm does not use yet, ranked by usefulness.
-- [docs/decoupling-linear.md](docs/decoupling-linear.md): feasibility of keeping most tasks in pm itself with Linear as one source among others, and of converting the Linear tasks pm holds (SDC-288).
+- [docs/decoupling-linear.md](docs/decoupling-linear.md): the study and the build of tasks that live in pm itself, with Linear as one source among others (SDC-288).
 - [docs/workflows.md](docs/workflows.md): the Workflows (Onboard Client, New Meeting, Meeting Follow-up, Hand Off or Pause a Client, Sweep Follow-ups, Scope a Project, and the Week page).
 - [docs/timeline.md](docs/timeline.md): a project's target date, milestones (pm's, GitHub's, Linear's) and progress, and the timeline drawn from them.
 - [docs/usage.md](docs/usage.md): what agents used and cost, on a task, a client and for the account, and Claude's limits.

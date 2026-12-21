@@ -716,45 +716,6 @@ struct ModelTests {
         #expect(draft.request(for: "Portal") == nil)
     }
 
-    @Test func theLinearOverviewDecodesWhatPmFollowsAndWhatItDoesNot() throws {
-        let json = #"""
-        {"connected":true,"problems":[],
-         "projects":[
-          {"id":"u1","slug_id":"aaa111","name":"Website","url":"https://linear.app/x/project/website-aaa111","status":"In Progress","status_type":"started","account_id":4,"account":"rob","workspace":"Sefer",
-           "teams":[{"key":"WEB","name":"Web"}],
-           "pm_projects":[{"id":9,"slug":"site","name":"Site","status":"active","client_slug":"acme","client_name":"Acme"}],"via_team":[]},
-          {"id":"u2","slug_id":"bbb222","name":"Mobile","url":null,"status":"Completed","status_type":"completed","account_id":null,"account":null,
-           "teams":[],"pm_projects":[],"via_team":[{"id":10,"slug":"web-team","name":"Web team","client_slug":"acme","client_name":"Acme"}]}]}
-        """#
-        let found = try decoder.decode(LinearOverview.self, from: Data(json.utf8))
-        #expect(found.connected)
-        let (website, mobile) = (found.projects[0], found.projects[1])
-        #expect(website.pmProjects.map(\.ref) == ["acme/site"] && !website.finished)
-        #expect(mobile.pmProjects.isEmpty && mobile.finished && mobile.viaTeam.map(\.name) == ["Web team"])
-        #expect(found.limits == nil)
-    }
-
-    @Test func aFreeLinearWorkspaceSaysHowFullItsIssueLimitIs() throws {
-        let json = #"""
-        {"connected":true,"projects":[],"problems":[],
-         "limits":[
-          {"id":"o1","workspace":"Sefer","account_id":4,"account":"rob","url_key":"sefer","plan":"free","seats":null,"trial_ends_at":null,"users":1,
-           "issue_count":202,"issue_limit":250,"issues_created":251,
-           "quotas":[{"key":"max-teams","name":"Teams","description":"Maximum number of active teams in the workspace.","limit":1000,"scope":"workspace"}],"note":null},
-          {"id":"o2","workspace":"Globex","plan":"business","issue_count":600,"issue_limit":null,"issues_created":900,"quotas":[],"note":"quotas: not allowed"}]}
-        """#
-        let found = try decoder.decode(LinearOverview.self, from: Data(json.utf8))
-        let (free, paid) = (try #require(found.limits?[0]), try #require(found.limits?[1]))
-        #expect(free.planName == "Free" && free.left == 48 && free.level == .ok)
-        #expect(free.quotas.first?.scopeLabel == "whole workspace")
-        #expect(paid.issueLimit == nil && paid.fraction == nil && paid.level == .ok && paid.planName == "Business")
-        var full = free
-        full.issueCount = 225
-        #expect(full.level == .near)
-        full.issueCount = 251
-        #expect(full.level == .full && full.left == 0 && full.fraction == 1)
-    }
-
     /// Reads the running stack's real answers, so a change to the API shows up here. `PM_LIVE_API=1 make test`.
     @Test func liveAPIDecodes() async throws {
         guard ProcessInfo.processInfo.environment["PM_LIVE_API"] == "1" else { return }

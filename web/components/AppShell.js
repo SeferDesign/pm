@@ -56,7 +56,7 @@ const library = [
 
 // Connect: where tasks come from (Sources), who pm reads them as (Accounts), and what the agents did and cost. Linear's page is part of Sources.
 const system = [
-  { href: '/connections/sources', label: 'Sources', icon: Plug, iconColor: 'text-muted-foreground', also: ['/connections/linear'] },
+  { href: '/connections/sources', label: 'Sources', icon: Plug, iconColor: 'text-muted-foreground' },
   { href: '/connections/accounts', label: 'Accounts', icon: KeyRound, iconColor: 'text-muted-foreground' },
   { href: '/agents', label: 'Agent Runs', icon: Bot, iconColor: 'text-muted-foreground' },
   { href: '/usage', label: 'Usage', icon: Gauge, iconColor: 'text-muted-foreground' }

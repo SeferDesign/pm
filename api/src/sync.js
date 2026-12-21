@@ -107,9 +107,6 @@ async function syncRemote(store, source, { projects, read, scopeOf, now, partial
 
 let running = null;
 
-/** Resolves when no refresh is in progress (a conversion to pm waits for it, so a refresh that has already read Linear cannot bring a task back). */
-export const waitForSync = () => (running ? running.catch(() => {}) : Promise.resolve());
-
 /** Refreshes the named sources (all by default). Concurrent calls share one run. */
 export function runSync(store, options = {}) {
   // Tasks that live in pm (native.js) have nothing to read: a refresh that names only them has nothing to do.
