@@ -265,8 +265,29 @@ reload_caddy() {
 	docker exec pm-caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
 }
 
+# The stack's user data makes a 1 GiB swapfile and is kept stable on purpose (changing it would replace the host), so room for a rollout is
+# added here instead: a second 1 GiB swapfile, once, when there is disk to spare. Rollouts start the new container beside the old one and
+# only touch swap for pages that are already cold, so this is headroom, not something the services run on.
+ensure_swap() {
+	local swap_total_kb root_free_mb
+	swap_total_kb="$(awk '$1 == "SwapTotal:" { print $2 }' /proc/meminfo)"
+	if (( swap_total_kb >= 1572864 )); then return 0; fi
+	root_free_mb="$(df -Pm / | awk 'NR == 2 { print $4 }')"
+	if (( root_free_mb < 4096 )); then
+		echo "Not adding swap: under 4 GiB free on the root volume." >&2
+		return 0
+	fi
+	if [[ ! -f /swapfile2 ]]; then
+		fallocate -l 1G /swapfile2 && chmod 600 /swapfile2 && mkswap /swapfile2 >/dev/null || { rm -f /swapfile2; return 0; }
+	fi
+	grep -q '^/swapfile2 ' /etc/fstab || echo "/swapfile2 none swap sw 0 0" >>/etc/fstab
+	grep -qx /swapfile2 < <(swapon --show=NAME --noheadings) || swapon /swapfile2 || true
+	echo "Added /swapfile2 (1 GiB) for rollouts"
+}
+
 check_rollout_capacity() {
 	local available_kb swap_free_kb
+	ensure_swap
 	available_kb="$(awk '$1 == "MemAvailable:" { print $2 }' /proc/meminfo)"
 	swap_free_kb="$(awk '$1 == "SwapFree:" { print $2 }' /proc/meminfo)"
 	if (( available_kb + swap_free_kb < 786432 )); then

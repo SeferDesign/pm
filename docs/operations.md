@@ -148,6 +148,12 @@ npm run cloud -- db:tunnel            # forward localhost:13306 to MySQL
 
 ## Staying up
 
+**Memory on the host.** The host is a `t4g.micro` (1 GiB). A rollout starts the new container beside the old one, and
+`cdk/host/deploy.sh` refuses to start one unless available memory plus free swap is at least 768 MB (two container caps), leaving the running
+containers as they are. The stack's user data makes a 1 GiB swapfile and is never changed (that would replace the host), so the deploy script adds a
+second 1 GiB `/swapfile2` once, when the root volume has 4 GiB to spare. When "Not enough available memory and swap" still appears, look at `free -m`
+and `ps aux --sort=-rss` on the host (`npm run cloud -- sh`) before changing the guard; the next size up is `t4g.small` (set `INSTANCE_TYPE`, back up first).
+
 The API is built to survive a bad moment rather than drop work (`api/src/server-lifecycle.js`):
 
 - **Stopping.** On `SIGTERM` or `SIGINT` (a deploy, `docker stop`, `npm run restart`) it stops taking new connections, lets requests
