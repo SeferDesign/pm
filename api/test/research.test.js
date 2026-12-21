@@ -154,6 +154,9 @@ test('a comment starts a reply to the AI with /ai or @ai, or the aliases agent, 
 
 test('every comment the AI posts says how to reply, and a reply says it is one', () => {
   assert.match(researchComment('Findings'), /Start a reply with `\/ai` to ask the AI more\._$/);
+  // A task in pm names the AI with @ai (no person's address is at stake there); both are the AI's own comments.
+  assert.match(researchComment('Findings', { source: 'pm' }), /Start a reply with `@ai` to ask the AI more\._$/);
+  assert.equal(isAiComment(researchComment('Findings', { source: 'pm' })), true);
   assert.match(researchComment('Findings', { reply: true }), /^The AI replied:/);
   assert.ok(researchComment('x'.repeat(70_000)).length <= 65_000);
   assert.equal(isAiComment(researchComment('Findings')), true);
@@ -184,6 +187,38 @@ test('commenting /ai from pm posts the comment and queues the AI with the conver
   assert.match(done.json().message, /^Posted the reply on acme\/app#7/);
   const posted = calls.filter((call) => call.method === 'POST' && call.url.endsWith('/issues/7/comments')).at(-1);
   assert.match(posted.body.body, /^@rob\n\nThe AI replied:[\s\S]*Odoo is heavier\.[\s\S]*Start a reply with `\/ai`/);
+});
+
+test('on a task in pm, @ai starts the conversation, the answer is posted as a reply that names who asked and says to reply with @ai', async () => {
+  const { calls, post, store, app } = await setup('pm', { external_id: 'SR-1', kind: 'issue' }, {}, () => { throw new Error('a task in pm must not call out'); });
+  const sam = { id: 2, email: 'sam@example.com', first_name: 'Sam', last_name: 'Fox' };
+  store.listUsers = async () => [sam];
+  store.getUserProfile = async (id) => (id === 2 ? sam : null);
+  const made = await post('/tasks/1/comments', { body: '@ai Which CRM is lighter?' });
+  assert.equal(made.statusCode, 201, made.body);
+  assert.match(made.json().message, /The AI is looking into it/);
+  assert.equal(made.json().by_ai, false);
+  const [launch] = store.launches;
+  assert.deepEqual([launch.action, launch.options.reply_to], ['research', '1']);
+  assert.match(launch.options.prompt, /## The message to answer now\n\nWhich CRM is lighter\?/);
+  // @agent works the same, and a plain comment (or an @ that is not the first word) starts nothing.
+  await post('/tasks/1/comments', { body: 'thanks, @ai is great' });
+  assert.equal(store.launches.length, 1);
+  // The AI finishes: the comment names the person who asked (so they are told), says to reply with @ai, and is the AI's.
+  launch.options.reply_by = 2;
+  const done = await post(`/launches/${launch.id}/finish`, { ok: true, output: { reply: 'Twenty is lighter.' } });
+  assert.match(done.json().message, /^Posted the reply on SR-1/);
+  const listed = (await inject(app, { method: 'GET', url: '/v1/tasks/1/comments', headers: auth })).json();
+  const answer = listed.at(-1);
+  assert.match(answer.body, /^@Sam Fox\n\nThe AI replied:[\s\S]*Twenty is lighter\.[\s\S]*Start a reply with `@ai` to ask the AI more\._$/);
+  assert.equal(answer.by_ai, true);
+  assert.deepEqual(store.notifications.map((item) => [item.kind, item.user_id]), [['mention', 2]]);
+  assert.equal(calls.length, 0);
+  // The conversation goes on: @agent answers the AI's answer.
+  const again = await post('/tasks/1/comments', { body: '@agent and the cost?' });
+  assert.equal(store.launches.length, 2);
+  assert.match(store.launches[1].options.prompt, /### You \(the AI\)[\s\S]*Twenty is lighter\.[\s\S]*and the cost\?/);
+  assert.equal(again.statusCode, 201);
 });
 
 test('a webhook for a comment of yours starting with an alias queues the AI, once, and nobody else can', async () => {
