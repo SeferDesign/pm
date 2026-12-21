@@ -33,7 +33,7 @@
 - Production needs a secret for anything new that is not in `cdk/host/deploy.sh`'s list (and `docs/operations.md`).
 
 ## Brand and style
-- pm's look is Sefer Design Co.'s, taken from the brand package, never copied: `@seferdesign/brand` on the web (`web/app/globals.css` imports `css/pm` and `tailwind`) and `SeferBrand` on Apple (`Theme` in `apple/PM/UI/Theme.swift` only names `BrandTheme.pm`, `BrandFont` and `BrandLayout`).
+- pm's look is Sefer Design Co.'s, taken from the brand package, never copied: `@seferdesign/brand` on the web (`web/app/globals.css` imports `css/pm`, `tailwind` and the page shell, `@seferdesign/ui/shell`: `page-heading`, `record-form`, `task-row` and the rest; add pm-only classes beside it, never a copy of a shared one) and `SeferBrand` on Apple (`Theme` in `apple/PM/UI/Theme.swift` only names `BrandTheme.pm`, `BrandFont` and `BrandLayout`).
 - Follow the guidelines in `node_modules/@seferdesign/brand/guidelines/` (or https://github.com/SeferDesign/brand/tree/main/guidelines). Take colors, type, radius and motion from the package (roles such as `bg-muted`, `var(--primary)`, `Theme.secondary`), never a literal value, and icons from Lucide.
 - A value the package lacks (a role, a size, a motion) is added to the tokens in the brand repo and released, not to pm. Raise it in the PR.
 - Where this file and the guidelines disagree, this file wins for pm; say so in the PR so the guideline can change.
@@ -54,7 +54,7 @@
 - A page's filters are one `FilterBar` (web `web/components/FilterBar.js`, `@seferdesign/ui`'s with Next's `Link`, a GET form that keeps its choices in the address; Apple `FilterBar` from `SeferUI`): Select at the left, then the search box and the filters, each only its icon until something is chosen (`FilterSelect`, `RichMenuPicker` with `collapsedAt`), then Filter and Clear. Don't build a page's own row of filters; a control that acts at once (Needs Me's email menu) goes in the bar's `end` slot.
 
 ## Accessibility
-- `npm run lint` checks the web markup with `jsx-a11y`: every control has a name (icon-only buttons need `aria-label`), every input a label (wrap it in a `<label>`, or add a `controlComponents` entry in `eslint.config.js` for a new field component), and anything clickable can be reached and used with the keyboard. Fix a finding rather than disabling it.
+- `npm run lint` checks the web markup with `jsx-a11y`: every control has a name (icon-only buttons need `aria-label`), every input a label (wrap it in a `<label>`, or add a `controlComponents` entry to the `a11y()` call in `eslint.config.js` for a new field component; the rules are the shared block of `@seferdesign/ui/eslint`), and anything clickable can be reached and used with the keyboard. Fix a finding rather than disabling it.
 - Motion respects `prefers-reduced-motion` (`web/app/globals.css`); don't add animation that needs to move to be understood. The Apple app gets the same from SwiftUI: give icon-only buttons an `.accessibilityLabel`.
 
 ## The launcher

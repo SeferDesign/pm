@@ -3,171 +3,17 @@
    Tailwind's colors and `dark:` from its Tailwind file. Light, dark or the system's: `data-theme` on <html> (Settings → Account → Appearance). */
 @import "@seferdesign/brand/css/pm";
 @import "@seferdesign/brand/tailwind";
-/* The shared controls' motion (`motion-arrive` on a page's content when the site first opens, `motion-fade` on a lane that opens), and the classes they use. */
+/* The shared controls' motion (`motion-arrive` on a page's content when the site first opens, `motion-fade` on a lane that opens) and the classes they use (it tells Tailwind to scan the package). */
 @import "@seferdesign/ui/css";
-@source "../../node_modules/@seferdesign/ui/src";
+/* The page shell's base rules and classes: page and section headings, forms, task lists and rows (`page-heading`, `record-form`, `task-row`...). pm's own classes below add to them. */
+@import "@seferdesign/ui/shell";
 /* Build output is not source: in the dev container no .gitignore is in sight, and the source maps in these hold class names with the quotes escaped, which Tailwind turns into broken CSS. */
 @source not "../.next";
 @source not "../.next-e2e";
 
-@media (width < 48rem) {
-  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
-  textarea,
-  select,
-  [data-slot="select-trigger"] {
-    font-size: 1rem;
-  }
-}
-
-@layer base {
-  /* Keep the page from shifting sideways when a short page gains a scrollbar. */
-  html {
-    scrollbar-gutter: stable;
-  }
-
-  * {
-    @apply border-border outline-ring/50;
-  }
-
-  body {
-    @apply bg-background text-foreground;
-  }
-}
-
 @layer components {
-  .page-heading {
-    @apply flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between;
-  }
-
-  .page-heading h1 {
-    @apply text-[1.75rem] font-semibold leading-tight tracking-tight;
-  }
-
-  .page-description {
-    @apply max-w-2xl text-sm text-muted-foreground;
-  }
-
-  .heading-actions {
-    @apply flex shrink-0 flex-wrap items-center gap-2;
-  }
-
-  .section-heading {
-    @apply flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between;
-  }
-
-  .section-heading h2 {
-    @apply text-sm font-medium;
-  }
-
-  .section-note {
-    @apply text-sm text-muted-foreground;
-  }
-
   .filter-row {
     @apply flex flex-wrap items-center gap-x-4 gap-y-3;
-  }
-
-  .record-form {
-    @apply grid w-full max-w-3xl grid-cols-1 items-start gap-6 sm:grid-cols-2;
-  }
-
-  .form-field {
-    @apply grid min-w-0 content-start gap-2;
-  }
-
-  .form-field-wide,
-  .form-error {
-    @apply col-span-full;
-  }
-
-  .form-label {
-    @apply text-sm font-medium leading-none;
-  }
-
-  .form-help {
-    @apply text-sm text-muted-foreground;
-  }
-
-  .form-section {
-    @apply col-span-full mt-2 border-t border-border pt-4 text-sm font-semibold;
-  }
-
-  .form-actions {
-    @apply col-span-full flex flex-wrap items-center gap-2;
-  }
-
-  .form-select {
-    @apply h-9 w-full min-w-0 rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50;
-  }
-
-  /* A task row: what it is on the left, where it came from and what you can do with it on the right. */
-  .task-list {
-    @apply divide-y divide-border overflow-hidden rounded-lg border border-border bg-card;
-  }
-
-  .task-row {
-    --row-bg: var(--card);
-    @apply relative flex min-w-0 flex-col gap-2 px-5 py-2.5 sm:min-h-10 sm:flex-row sm:items-center sm:gap-4;
-  }
-
-  .task-row:hover {
-    --row-bg: color-mix(in srgb, var(--accent) 70%, var(--card));
-    background-color: var(--row-bg);
-  }
-
-  /* A task's buttons wait until the row is pointed at or has the keyboard (a touch screen always shows them), and sit over the row's
-     right edge, so the title and what the task is about have the whole line. */
-  @media (hover: hover) and (min-width: 48rem) {
-    .task-actions.hover-actions {
-      @apply absolute right-3 top-1/2 -translate-y-1/2 pl-10 opacity-0 transition-opacity;
-      background: linear-gradient(to right, transparent, var(--row-bg) 2rem);
-    }
-    .task-row:hover > .task-actions.hover-actions,
-    .task-row:focus-within > .task-actions.hover-actions,
-    .task-actions.hover-actions:has([aria-expanded='true']) {
-      @apply opacity-100;
-    }
-  }
-
-  /* A row the person just acted on that the list no longer holds folds away: it fades and shrinks to nothing (its height is set by `useFold`)
-     so the rows below slide up instead of jumping. Reduced motion turns the transition into a cut (see the end of this file). */
-  .task-row[data-leaving],
-  [data-leaving].grid {
-    overflow: hidden;
-    pointer-events: none;
-    opacity: 0;
-    padding-block: 0;
-    border-bottom-width: 0 !important;
-    transition: height 240ms ease, opacity 160ms ease, padding 240ms ease;
-  }
-
-  /* A row says its priority with a faint wash, not an icon: urgent in red, high in amber (the others stay plain). The late or important marks below take over. */
-  .task-row[data-priority='urgent'] {
-    --row-bg: color-mix(in srgb, var(--danger-soft) 35%, var(--card));
-    background-color: var(--row-bg);
-  }
-
-  .task-row[data-priority='high'] {
-    --row-bg: color-mix(in srgb, var(--warning-soft) 35%, var(--card));
-    background-color: var(--row-bg);
-  }
-
-  .task-row[data-priority]:not([data-urgency]):hover {
-    --row-bg: color-mix(in srgb, var(--accent) 70%, var(--card));
-    background-color: var(--row-bg);
-  }
-
-  /* On Today, a task that is late has a red edge and tint; an important one (focus, urgent, high priority) an amber one. */
-  .task-row[data-urgency='overdue'] {
-    --row-bg: color-mix(in srgb, var(--danger-soft) 60%, var(--card));
-    background-color: var(--row-bg);
-    @apply shadow-[inset_3px_0_0_var(--danger)];
-  }
-
-  .task-row[data-urgency='important'] {
-    --row-bg: color-mix(in srgb, var(--warning-soft) 60%, var(--card));
-    background-color: var(--row-bg);
-    @apply shadow-[inset_3px_0_0_var(--warning)];
   }
 
   /* An event is taller than a task and marked by its calendar's color: a faint wash and an edge. Its icon, title and trailing parts sit where a task's do. */
@@ -181,24 +27,6 @@
   .task-row.event-row[data-ended] {
     background-color: color-mix(in srgb, var(--event-color) 3%, transparent);
     box-shadow: inset 3px 0 0 color-mix(in srgb, var(--event-color) 25%, transparent);
-  }
-
-  .task-title {
-    @apply min-w-0 text-sm font-medium leading-snug;
-    overflow-wrap: anywhere;
-  }
-
-  .task-meta {
-    @apply mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground md:mt-0;
-  }
-
-  /* A snoozed task stays in the list, dimmed: what it says, not its buttons. */
-  .task-row[data-snoozed] > :first-child {
-    @apply opacity-55;
-  }
-
-  .task-actions {
-    @apply flex shrink-0 items-center gap-1 sm:ml-auto;
   }
 
   /* Decision mode's actions: each is numbered in the order it is listed ("⌘1"), the same order ⌘1 to ⌘9 press them in (DecisionMode.js). */
@@ -321,16 +149,4 @@
   --info-bg: var(--info-soft);
   --info-border: var(--info);
   --info-text: var(--info);
-}
-
-/* People who ask their system for less motion get none: no slides, fades or spinners that move. */
-@media (prefers-reduced-motion: reduce) {
-  *, ::before, ::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
-  /* A spinner still turns, slowly: standing still it would look like a hang. */
-  .animate-spin { animation-duration: 2s !important; animation-iteration-count: infinite !important; }
 }
