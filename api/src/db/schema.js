@@ -691,7 +691,9 @@ export const migrations = [
   // without it (made before this, or for a whole day) comes back when its day starts.
   [106, 'ALTER TABLE tasks ADD COLUMN snoozed_until DATETIME NULL AFTER snoozed'],
   // What a run of the AI's research or design work has done so far, line by line ([{ at, text }], the latest 40), which `pm agent` sends while it runs (SDC-286).
-  [107, 'ALTER TABLE launches ADD COLUMN progress JSON NULL AFTER output']
+  [107, 'ALTER TABLE launches ADD COLUMN progress JSON NULL AFTER output'],
+  // Links to other sites an agent gave in a thread's last reply, [{ url, title }]: artifacts of the task, beside its screenshots (SDC-287).
+  [108, 'ALTER TABLE task_threads ADD COLUMN links JSON NULL AFTER images']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

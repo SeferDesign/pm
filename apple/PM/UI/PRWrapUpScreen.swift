@@ -202,7 +202,7 @@ private struct WrapUpFlow: View {
 
     @State private var details: WrapUpDetails?
     @State private var loadFailure: String?
-    @State private var pictures = TaskPicturesLoader()
+    @State private var pictures = TaskArtifactsLoader()
     @State private var outcome = ""
     @State private var update = ""
     @State private var markDone = false
@@ -252,7 +252,7 @@ private struct WrapUpFlow: View {
                     Text("pm has no merged pull request for this task. You can still record how it ended.").font(Theme.small).foregroundStyle(Theme.secondary)
                 }
                 ForEach(details.pulls) { pull in PullView(pull: pull, pictures: pictures) }
-                if let note = TaskPicturesNote.text(pictures) { Text(note).font(Theme.small).foregroundStyle(Theme.secondary) }
+                if let note = TaskArtifactsNote.text(pictures) { Text(note).font(Theme.small).foregroundStyle(Theme.secondary) }
             } header: { Text("Merged") }
 
             Section {
@@ -406,7 +406,7 @@ private struct WrapUpFlow: View {
 /// A merged pull request: its title and where it is, how big it was, its description and its screenshots.
 private struct PullView: View {
     var pull: WrapUpPull
-    var pictures: TaskPicturesLoader
+    var pictures: TaskArtifactsLoader
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

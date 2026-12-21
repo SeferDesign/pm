@@ -407,7 +407,7 @@ struct SnapshotTests {
         """##.utf8))
         let page = ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                TaskPullRequestsSection(task: task, pulls: detail.pulls, pictures: TaskPicturesLoader())
+                TaskPullRequestsSection(task: task, pulls: detail.pulls)
                 Divider().overlay(Theme.divider)
                 TaskThreadsSection(task: task, threads: threads)
                 Divider().overlay(Theme.divider)
@@ -458,17 +458,17 @@ struct SnapshotTests {
         PictureLoader.remember(picture(1440, 900, hue: 0.58), for: "https://example.invalid/1.png")
         PictureLoader.remember(picture(390, 844, hue: 0.38), for: "https://example.invalid/2.png")
         PictureLoader.remember(picture(800, 800, hue: 0.08), for: "https://example.invalid/3.png")
-        let pictures = TaskPicturesLoader()
-        pictures.found = try decoder.decode(TaskPictures.self, from: Data(##"""
-        {"pictures":[{"url":"https://example.invalid/1.png","alt":"Desktop","from":"pull_request","link":"https://github.com/globex/shop/pull/412"},{"url":"https://example.invalid/2.png","alt":"Phone","from":"pull_request","link":"https://github.com/globex/shop/pull/412"},{"url":"https://example.invalid/3.png","alt":"Square","from":"pull_request","link":"https://github.com/globex/shop/pull/412"}]}
+        let pictures = TaskArtifactsLoader()
+        pictures.found = try decoder.decode(TaskArtifacts.self, from: Data(##"""
+        {"artifacts":[{"kind":"image","url":"https://example.invalid/1.png","alt":"Desktop","from":"pull_request","link":"https://github.com/globex/shop/pull/412"},{"kind":"image","url":"https://example.invalid/2.png","alt":"Phone","from":"pull_request","link":"https://github.com/globex/shop/pull/412"},{"kind":"image","url":"https://example.invalid/3.png","alt":"Square","from":"pull_request","link":"https://github.com/globex/shop/pull/412"},{"kind":"link","url":"https://figma.example.invalid/design/checkout","title":"Checkout redirect designs","from":"thread","link":"https://app.t3.codes/threads/e/t1"},{"kind":"link","url":"https://preview.example.invalid/checkout","title":"","from":"thread","link":"https://app.t3.codes/threads/e/t1"}]}
         """##.utf8))
         // A source where pm can change the due date shows it as a menu: its icon and text are the size of the rows around it.
         let linear = try decoder.decode(TaskDetail.self, from: Data(json.replacingOccurrences(of: "\"source\":\"github\"", with: "\"source\":\"linear\"").utf8))
-        await renderInWindow(TaskDetailBody(detail: linear, pictures: pictures), name: "task-page-linear-wide", dark: false, size: CGSize(width: 1040, height: 420))
+        await renderInWindow(TaskDetailBody(detail: linear, artifacts: pictures), name: "task-page-linear-wide", dark: false, size: CGSize(width: 1040, height: 420))
         for dark in [false, true] {
-            await renderInWindow(TaskDetailBody(detail: detail, pictures: pictures), name: "task-page-wide", dark: dark, size: CGSize(width: 1040, height: 760))
-            await renderInWindow(TaskDetailBody(detail: detail, pictures: pictures), name: "task-page-pane", dark: dark, size: CGSize(width: 440, height: 1100))
-            await renderInWindow(TaskDetailBody(detail: detail, pictures: pictures), name: "task-page-narrow", dark: dark, size: CGSize(width: 360, height: 1100))
+            await renderInWindow(TaskDetailBody(detail: detail, artifacts: pictures), name: "task-page-wide", dark: dark, size: CGSize(width: 1040, height: 760))
+            await renderInWindow(TaskDetailBody(detail: detail, artifacts: pictures), name: "task-page-pane", dark: dark, size: CGSize(width: 440, height: 1100))
+            await renderInWindow(TaskDetailBody(detail: detail, artifacts: pictures), name: "task-page-narrow", dark: dark, size: CGSize(width: 360, height: 1100))
         }
     }
 

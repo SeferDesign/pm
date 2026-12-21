@@ -1,0 +1,19 @@
+{
+  "artifacts": [
+    {
+      "kind": "image",
+      "url": "https://cdn.example.com/images/a.png",
+      "alt": "Desktop",
+      "from": "thread",
+      "link": "https://t3.example.com/thread/def"
+    },
+    {
+      "kind": "link",
+      "url": "https://figma.example.com/design/abc",
+      "title": "Design",
+      "from": "thread",
+      "link": "https://t3.example.com/thread/def"
+    }
+  ],
+  "problem": null
+}

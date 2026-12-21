@@ -344,7 +344,7 @@ export class MemoryStore {
     if (this.threads.some((thread) => thread.task_id === taskId && thread.thread_id === threadId)) return null;
     const thread = { id: this.threads.length + 1, task_id: taskId, thread_id: threadId, link, title, status: 'idle', pending_requests: 0, manual: true, adopted };
     this.threads.push(thread);
-    return { ...thread, images: [] };
+    return { ...thread, images: [], links: [] };
   }
   async removeThread(taskId, id) {
     const at = this.threads.findIndex((thread) => thread.id === id && thread.task_id === taskId && thread.manual);
@@ -375,7 +375,7 @@ export class MemoryStore {
       const looked = report.status === 'working' || Boolean(work);
       const kept = existing ? { work_dirty: existing.work_dirty ?? null, work_unpushed: existing.work_unpushed ?? null } : {};
       const seen = looked ? { work_dirty: report.status === 'working' ? null : work.dirty, work_unpushed: report.status === 'working' ? null : work.unpushed } : kept;
-      if (existing) Object.assign(existing, rest, seen, { images: report.images?.length ? report.images : existing.images || [], pulls: report.pulls?.length ? report.pulls : existing.pulls || [], parent_thread_id: report.parent_thread_id ?? existing.parent_thread_id ?? null, merged_at: existing.merged_at ?? report.merged_at ?? null });
+      if (existing) Object.assign(existing, rest, seen, { images: report.images?.length ? report.images : existing.images || [], links: report.links?.length ? report.links : existing.links || [], pulls: report.pulls?.length ? report.pulls : existing.pulls || [], parent_thread_id: report.parent_thread_id ?? existing.parent_thread_id ?? null, merged_at: existing.merged_at ?? report.merged_at ?? null });
       else this.threads.push({ id: this.threads.length + 1, ...rest, ...seen });
     }
   }
@@ -391,7 +391,7 @@ export class MemoryStore {
       .reverse();
   }
   async listThreads(taskId) {
-    return this.threads.filter((thread) => thread.task_id === taskId).map((thread) => ({ ...thread, manual: Boolean(thread.manual), parent_thread_id: thread.parent_thread_id ?? null, images: thread.images || [], pulls: thread.pulls || [] }));
+    return this.threads.filter((thread) => thread.task_id === taskId).map((thread) => ({ ...thread, manual: Boolean(thread.manual), parent_thread_id: thread.parent_thread_id ?? null, images: thread.images || [], links: thread.links || [], pulls: thread.pulls || [] }));
   }
   async listWrapUpCandidates({ days = 30, doneDays = 7, limit = 100 } = {}) {
     const since = Date.parse(this.clock()) - days * 86_400_000;

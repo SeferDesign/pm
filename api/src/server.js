@@ -12,7 +12,8 @@ import { createLatestRelease } from './release.js';
 import { closePool, getPool } from './db/pool.js';
 import { seedUser } from './db/seed-user.js';
 import { installProcessGuards, serveWithShutdown } from './server-lifecycle.js';
-import { seedDemo } from './demo-data.js';
+import { demoLinkPreviews, seedDemo } from './demo-data.js';
+import { createLinkPreviews } from './link-previews.js';
 import { demoData } from './read-only.js';
 
 // A failure to start is printed, so it shows in the container log (and CloudWatch) instead of exiting silently. Once the API is
@@ -37,7 +38,7 @@ if (demo) {
 const stopSync = demo ? () => {} : startSyncWorker(store);
 const notifier = createNotifier({ store, pulse, appUrl: process.env.PUBLIC_APP_URL });
 const stopNotifications = startNotificationWorker(notifier);
-const app = createApp({ store, notifier, latestRelease: createLatestRelease(), ...(demo && { sync: async () => ({}) }) });
+const app = createApp({ store, notifier, latestRelease: createLatestRelease(), ...(demo && { sync: async () => ({}), linkPreviews: demoLinkPreviews(createLinkPreviews()) }) });
 const stopAutoPlan = startAutoPlanWorker(app.autoPlanner);
 const PORT = process.env.PORT || 3000;
 

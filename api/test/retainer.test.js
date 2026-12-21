@@ -158,11 +158,11 @@ test('GET /retainers reads each client with a retainer from Biz together and put
 });
 
 test('a retainer heading for an overrun is told once for the period, and what was already so the first time is not', async () => {
-  const today = dayOf(Date.now(), 'UTC');
-  const monday = periodOf('weekly', today).start;
+  // A fixed Wednesday: with the real clock the test crossed into the next week (and so a new period) when it ran in the last hour of a Sunday.
+  const clock = { now: new Date('2026-12-09T12:00:00Z') };
+  const monday = periodOf('weekly', dayOf(clock.now, 'UTC')).start;
   const entries = [];
   const { store, biz } = await setup({ entries });
-  const clock = { now: new Date() };
   const notifier = createNotifier({ store, fetch: biz.fetch, settings: { tokenKey: key }, oauth, now: () => clock.now, log: { log() {}, error() {}, warn() {}, info() {} } });
   assert.equal((await notifier.tick()).recorded, 0);
   entries.push({ client_id: 7, date: monday, minutes: 25 * 60, billable: true });

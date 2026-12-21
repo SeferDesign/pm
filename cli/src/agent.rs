@@ -286,6 +286,11 @@ fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, f
         if !images.is_empty() {
             report["images"] = json!(images);
         }
+        // Links to other sites the agent gave (a design, a preview): pm shows them as cards beside the screenshots and decides which sites count.
+        let links: Vec<Value> = launch::message_links(&messages).into_iter().map(|(url, title)| json!({ "url": url, "title": title })).collect();
+        if !links.is_empty() {
+            report["links"] = json!(links);
+        }
         if report["status"] == "idle" && launch::ends_on_question(&messages) {
             report["reason"] = json!("question");
         }

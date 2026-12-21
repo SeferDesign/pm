@@ -71,6 +71,16 @@ enum PictureLoader {
         }
     }
 
+    /// The picture of a link's card (its Open Graph image). pm reads it from the site and remembers it for a few hours (GET /link-images), so the
+    /// app never asks the site, and nothing is kept in pm's database. A failure draws nothing.
+    static func linkPicture(_ address: String) async -> Image? {
+        let key = "link:\(address)" as NSString
+        if let hit = cache.object(forKey: key) { return image(hit) }
+        guard let data = try? await Shared.session.client().bytes("/link-images", query: ["url": address]), let loaded = PlatformImage(data: data) else { return nil }
+        cache.setObject(loaded, forKey: key)
+        return image(loaded)
+    }
+
     private static func image(_ loaded: PlatformImage) -> Image {
         #if os(macOS)
         Image(nsImage: loaded)
@@ -92,5 +102,20 @@ struct RemotePicture<Content: View>: View {
                 phase = .loading
                 if let loaded = await PictureLoader.load(address) { phase = .loaded(loaded.image, size: loaded.size) } else { phase = .failed }
             }
+    }
+}
+
+/// The picture of a link's card at `address` (its own site's), read through pm (see `PictureLoader.linkPicture`), filling its frame.
+struct LinkPicture: View {
+    var address: String
+    @State private var loaded: Image?
+
+    var body: some View {
+        ZStack {
+            Theme.raised
+            if let loaded { loaded.resizable().aspectRatio(contentMode: .fill) }
+        }
+        .task(id: address) { loaded = await PictureLoader.linkPicture(address) }
+        .accessibilityHidden(true)
     }
 }

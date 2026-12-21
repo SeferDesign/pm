@@ -3,6 +3,7 @@
 // rendering of the description (`body_html`), which signs their addresses for a few minutes, so they are read when a page opens.
 
 import { githubHeaders } from './github-headers.js';
+import { linksIn } from './artifact-links.js';
 
 const entities = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
 const decode = (text) => String(text).replace(/&(amp|lt|gt|quot|#39);/g, (match) => entities[match]);
@@ -25,13 +26,13 @@ export function picturesIn({ body_html: html, body }) {
   return found.filter((picture) => /^https?:\/\//i.test(picture.url) && !seen.has(picture.url) && seen.add(picture.url)).slice(0, 12);
 }
 
-/** A pull request's description's pictures, read from GitHub: [{ url, alt }]. */
-export async function readPullPictures(repo, number, { token, fetch = globalThis.fetch }) {
+/** A pull request's description's pictures and links, read from GitHub: { pictures: [{ url, alt }], links: [{ url, title }] }. */
+export async function readPullArtifacts(repo, number, { token, fetch = globalThis.fetch, own = [] }) {
   const response = await fetch(`https://api.github.com/repos/${repo}/pulls/${number}`, {
     headers: githubHeaders(token, 'application/vnd.github.full+json'),
     signal: AbortSignal.timeout(20_000)
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) throw Object.assign(new Error(`GitHub ${repo}#${number}: ${data?.message || `HTTP ${response.status}`}`), { status: response.status });
-  return picturesIn(data || {});
+  return { pictures: picturesIn(data || {}), links: linksIn(data?.body || '', { own }) };
 }

@@ -331,15 +331,15 @@ struct TaskDetailBody: View {
     var detail: TaskDetail
     /// On a page of its own the text stays a readable width, centered.
     var asPage = false
-    @State private var pictures: TaskPicturesLoader
+    @State private var artifacts: TaskArtifactsLoader
     /// Screenshots handed in (a snapshot test draws them without asking the server); otherwise they load when the task opens.
-    private let picturesGiven: Bool
+    private let artifactsGiven: Bool
 
-    init(detail: TaskDetail, asPage: Bool = false, pictures given: TaskPicturesLoader? = nil) {
+    init(detail: TaskDetail, asPage: Bool = false, artifacts given: TaskArtifactsLoader? = nil) {
         self.detail = detail
         self.asPage = asPage
-        _pictures = State(initialValue: given ?? TaskPicturesLoader())
-        picturesGiven = given != nil
+        _artifacts = State(initialValue: given ?? TaskArtifactsLoader())
+        artifactsGiven = given != nil
     }
     private var task: PMTask { detail.task }
 
@@ -474,10 +474,12 @@ struct TaskDetailBody: View {
                 Button { session.subtaskParent = task } label: { Label("Add subtask", icon: "list-plus") }.buttonStyle(.quiet)
             }
 
-            // Its pull requests first, then its agents.
-            if !detail.pulls.isEmpty { TaskPullRequestsSection(task: task, pulls: detail.pulls, pictures: pictures) }
-            if !(task.isDone && detail.threadStates.isEmpty && detail.backgroundRuns.isEmpty) { TaskThreadsSection(task: task, threads: detail.threadStates, runs: detail.backgroundRuns, pictures: pictures) }
-            TaskPicturesNote(loader: pictures)
+            // Its pull requests first, then its agents, then what they left (artifacts).
+            if !detail.pulls.isEmpty { TaskPullRequestsSection(task: task, pulls: detail.pulls) }
+            if !(task.isDone && detail.threadStates.isEmpty && detail.backgroundRuns.isEmpty) { TaskThreadsSection(task: task, threads: detail.threadStates, runs: detail.backgroundRuns) }
+            // What the work left to look at (screenshots, links to other sites), all in one place.
+            TaskArtifactsSection(loader: artifacts)
+            TaskArtifactsNote(loader: artifacts)
 
             if !detail.emails.isEmpty { TaskEmailsSection(emails: detail.emails) }
 
@@ -511,7 +513,7 @@ struct TaskDetailBody: View {
             .frame(maxWidth: .infinity)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .task(id: task.id) { if !picturesGiven { await pictures.load(task.id, session: session) } }
+        .task(id: task.id) { if !artifactsGiven { await artifacts.load(task.id, session: session) } }
     }
 }
 
