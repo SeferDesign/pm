@@ -423,6 +423,8 @@ the sign-in in UserDefaults instead, because the Keychain would ask for your log
 the device's own setting, the default. The choice is kept on the device (the web app's, in the browser, as a cookie so the page is drawn right from the first
 paint), so each can differ.
 
+**App icon** (below the theme): **System** (the default) shows the light icon when the device is light and the dark one when it is dark; **Light** or **Dark** keeps one always. Kept on the device. On the iPhone and iPad this is an alternate app icon (`IconLight.icon` and `IconDark.icon`, named in `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`; iOS asks you to confirm the change, and the main `Icon.icon` is the System one). The Mac has no alternate icons, so a fixed icon is the Dock's picture while pm is open (set at launch and when the choice changes); Finder, and the Dock when pm is closed, keep the System one. The icons are the brand's (SeferDesign/brand, `images/icons/pm-light.svg`, `pm-dark.svg`). The web app has no such choice: its sidebar mark follows its theme. The launcher has no command for it: it is a set-once preference.
+
 Under the theme control, a small **Light** and **Dark** sample window shows what each looks like, outlined when it is the one in use (both for System).
 
 Below the theme, a **Tasks** section with a **Preview** list chooses what a task shows in a list: **Agent status**, **Pull request**, **Client**, **Project**, **Source**,

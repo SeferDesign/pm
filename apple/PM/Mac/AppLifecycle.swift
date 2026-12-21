@@ -13,6 +13,7 @@ final class PMAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCe
         routeTerminationSignalsThroughQuit()
         // With the window closed (menu bar only) the launcher and panels still follow the chosen appearance.
         AppearanceMode.applyStored()
+        AppIconChoice.applyStored()
         DiagnosticsCollector.shared.start()
         // Notifications pm tells you about (docs/notifications.md): shown by this app while it runs, also while it is in front, and a click opens them.
         UNUserNotificationCenter.current().delegate = self
