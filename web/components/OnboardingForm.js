@@ -4,10 +4,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { ColorDot, RichSelect } from '@seferdesign/ui';
-import { Button } from './ui/button.js';
+import { ColorDot, RichSelect, Button, Input } from '@seferdesign/ui';
 import { NewRepoSection, useNewRepo } from './NewGithubRepo.js';
-import { Input } from './ui/input.js';
 import { Ruler } from 'lucide-react';
 
 const kinds = [

@@ -2,7 +2,7 @@
 
 import { MessageSquareText } from 'lucide-react';
 import { readLastMessage } from '../lib/launch.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 /**
  * A button that shows the last thing the agent said in a thread. pm agent reads it from T3 Code on your Mac when you press it, and nothing

@@ -6,7 +6,7 @@ import { RefreshCw } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { syncSources } from '../lib/client-sync.js';
 import { plural, sourceLabels, timeAgo } from '../lib/format.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 import { SidebarMenuButton } from './ui/sidebar.js';
 
 /** Refreshes every source (or one), then reloads the page's data. `sidebar` renders it as a sidebar menu item. */

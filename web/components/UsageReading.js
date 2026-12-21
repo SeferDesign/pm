@@ -1,5 +1,5 @@
 import { TriangleAlert } from 'lucide-react';
-import { Alert, AlertDescription } from './ui/alert.js';
+import { Alert, AlertDescription } from '@seferdesign/ui';
 
 /** How the last read of the logs on the Mac went, with a warning for anything that makes the numbers on this page too low or too old. */
 export default function UsageReading({ reading }) {

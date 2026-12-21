@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { FolderKanban, Users } from 'lucide-react';
 import { clientColor } from '../lib/format.js';
-import { badgeVariants } from './ui/badge.js';
+import { badgeVariants } from '@seferdesign/ui';
 
 const pill = `${badgeVariants({ variant: 'outline' })} px-1.5 py-0 text-[11px] font-normal text-muted-foreground hover:text-foreground`;
 

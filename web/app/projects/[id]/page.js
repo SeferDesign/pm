@@ -17,8 +17,7 @@ import ProjectForm from '../../../components/ProjectForm.js';
 import ProjectNotifications from '../../../components/ProjectNotifications.js';
 import ProjectLaunchButtons from '../../../components/ProjectLaunchButtons.js';
 import TaskList from '../../../components/TaskList.js';
-import { Button } from '../../../components/ui/button.js';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../components/ui/tabs.js';
+import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@seferdesign/ui';
 
 export const metadata = { title: 'Project' };
 

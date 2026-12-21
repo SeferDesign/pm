@@ -1,6 +1,6 @@
 import { durationText } from '../lib/format.js';
 import { periodNames } from '../lib/retainer.js';
-import { Badge } from './ui/badge.js';
+import { Badge } from '@seferdesign/ui';
 import RetainerBar, { paceBadges } from './RetainerBar.js';
 
 /** The pace as a badge: over the retainer, or ahead of, on or behind pace. */

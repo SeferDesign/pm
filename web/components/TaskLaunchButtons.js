@@ -2,7 +2,7 @@
 
 import { Clipboard, Code, Rows3, SquareTerminal } from 'lucide-react';
 import { chooseRepo, copyPrompt, launch } from '../lib/launch.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 /** The other ways to start work on one task, for its detail page (Start Agent itself is in the Agents section). */
 export default function TaskLaunchButtons({ task }) {

@@ -2,7 +2,7 @@
 
 import { Clipboard, Copy } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 /** Copies `text`. With `iconOnly` it is just the copy icon (labelled for screen readers), to sit beside the thing it copies. */
 export default function CopyButton({ text, label = 'Copy', iconOnly = false }) {

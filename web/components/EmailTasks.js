@@ -7,10 +7,8 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { plural, timeAgo } from '../lib/format.js';
 import NewTaskDialog from './NewTaskDialog.js';
-import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger } from '@seferdesign/ui';
-import { Input } from './ui/input.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger, Button, Input } from '@seferdesign/ui';
 
 /** Connect a conversation to a task that is already there. Returns whether it worked. */
 export async function linkTask(email, taskId) {

@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { changedLines } from '../lib/line-diff.js';
 import { cn } from '../lib/utils.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 /**
  * A conflict copy: this note changed on your Mac and in pm at the same time, so pm kept its version and the Mac's text was saved beside

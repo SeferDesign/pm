@@ -1,9 +1,7 @@
 import Brand from '../../../components/Brand.js';
 import DeviceConsent from '../../../components/DeviceConsent.js';
 import Notice from '../../../components/Notice.js';
-import { Button } from '../../../components/ui/button.js';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../components/ui/card.js';
-import { Input } from '../../../components/ui/input.js';
+import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input } from '@seferdesign/ui';
 import { getApiData } from '../../../lib/api.js';
 
 export const metadata = { title: 'Connect a Device' };

@@ -5,9 +5,8 @@ import { useRouter } from 'next/navigation';
 import { Link2, Unlink } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { Button } from './ui/button.js';
+import { Button, Input } from '@seferdesign/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { Input } from './ui/input.js';
 
 /**
  * Connects an agent thread that already exists in T3 Code to the task: paste its id or its link. pm then follows it as it does the ones it

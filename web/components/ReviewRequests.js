@@ -1,5 +1,5 @@
 import { ExternalLink, GitPullRequest } from 'lucide-react';
-import { Badge } from './ui/badge.js';
+import { Badge } from '@seferdesign/ui';
 
 /** Pull requests you were asked to review, as GitHub says: not tasks of pm's, so each row opens the pull request at GitHub. */
 export default function ReviewRequests({ requests }) {

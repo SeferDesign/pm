@@ -4,7 +4,7 @@ import { targetSummary } from '../lib/timeline.js';
 import ProjectProgress from './ProjectProgress.js';
 import { quickLinks } from '../lib/quicklinks.js';
 import QuickLinks from './QuickLinks.js';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.js';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@seferdesign/ui';
 
 export default function ProjectCard({ project, links }) {
   const shortcuts = quickLinks([project], links);

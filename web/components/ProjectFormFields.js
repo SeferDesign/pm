@@ -10,10 +10,8 @@ import { pickPath } from '../lib/pick.js';
 import BrandIcon from './BrandIcon.js';
 import Combobox from './Combobox.js';
 import NewRepoDialog from './NewGithubRepo.js';
-import { RichSelect } from '@seferdesign/ui';
-import { Button } from './ui/button.js';
+import { RichSelect, Button, Input } from '@seferdesign/ui';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@seferdesign/ui';
-import { Input } from './ui/input.js';
 
 export const kindLabels = { list: 'List', folder: 'Folder', space: 'Space', team: 'Team', project: 'Project' };
 

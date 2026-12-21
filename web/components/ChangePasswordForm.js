@@ -3,11 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { Alert, AlertDescription } from './ui/alert.js';
-import { Button } from './ui/button.js';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.js';
-import { Input } from './ui/input.js';
-import { Spinner } from './ui/spinner.js';
+import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Spinner } from '@seferdesign/ui';
 
 export default function ChangePasswordForm() {
   const [error, setError] = useState('');

@@ -8,7 +8,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { notesSyncLine } from '../lib/notes-sync.js';
 import { progressToast } from '../lib/progress.js';
 import { cn } from '../lib/utils.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 const dot = { ok: 'bg-success', warn: 'bg-warning', bad: 'bg-danger', idle: 'bg-muted-foreground' };
 

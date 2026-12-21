@@ -2,7 +2,7 @@
 
 import { Check } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
-import { Button } from '../ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 /**
  * The shell of a step-by-step Workflow: the steps in a row (the one you are on, and the ones you have done), the step's own content, and

@@ -5,9 +5,8 @@ import { useRouter } from 'next/navigation';
 import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { Button } from './ui/button.js';
+import { Button, Input } from '@seferdesign/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { Input } from './ui/input.js';
 
 /** The question before a note is started (tied to the task, project or client given, else standalone): its title. It opens the note. */
 export function NewNoteDialog({ client = null, project = null, task = null, open, onOpenChange }) {

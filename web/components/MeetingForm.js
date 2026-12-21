@@ -4,9 +4,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiFetch } from '../lib/client-api.js';
 import { today } from '../lib/format.js';
-import { ColorDot, RichSelect } from '@seferdesign/ui';
-import { Button } from './ui/button.js';
-import { Input } from './ui/input.js';
+import { ColorDot, RichSelect, Button, Input } from '@seferdesign/ui';
 
 const wholeClient = 'client';
 

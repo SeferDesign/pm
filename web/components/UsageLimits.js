@@ -1,5 +1,5 @@
 import { timeAgo } from '../lib/format.js';
-import { Badge } from './ui/badge.js';
+import { Badge } from '@seferdesign/ui';
 
 const paceBadges = { ahead: ['warning', 'Ahead of pace'], on_track: ['success', 'On track'], behind: ['info', 'Behind pace'] };
 

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { PackageCheck } from 'lucide-react';
 import { timeAgo } from '../lib/format.js';
 import { pullRequestsOf } from '../lib/pullrequest.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 import Markdown from './Markdown.js';
 
 /**

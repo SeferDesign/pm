@@ -1,4 +1,4 @@
-import { Skeleton } from '../components/ui/skeleton.js';
+import { Skeleton } from '@seferdesign/ui';
 
 // Shown at once while a page fetches its data, so a click answers before the server has, instead of the old page sitting there.
 export default function Loading() {

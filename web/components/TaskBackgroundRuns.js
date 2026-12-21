@@ -7,7 +7,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { runStartedEvent } from '../lib/launch.js';
 import { timeAgo } from '../lib/format.js';
 import { backgroundKinds, backgroundRunOpen, backgroundRunStatus, runDuration, runNow } from '../lib/agent-runs.js';
-import { Badge } from './ui/badge.js';
+import { Badge } from '@seferdesign/ui';
 
 const kindIcons = { research: Search, design: Palette };
 

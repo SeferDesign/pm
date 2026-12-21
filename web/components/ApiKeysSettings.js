@@ -7,14 +7,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { useLocale } from './LocaleProvider.js';
 
 const businessTimeZone = process.env.NEXT_PUBLIC_TIMEZONE;
-import { Alert, AlertDescription } from './ui/alert.js';
-import { Badge } from './ui/badge.js';
-import { RichSelect } from '@seferdesign/ui';
-import { Button } from './ui/button.js';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.js';
-import { Input } from './ui/input.js';
-import { Spinner } from './ui/spinner.js';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table.js';
+import { RichSelect, Alert, AlertDescription, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@seferdesign/ui';
 
 function formatDateTime(value, locale) {
   if (!value) return 'Never';

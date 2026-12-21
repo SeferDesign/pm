@@ -9,8 +9,7 @@ import { apiFetch } from '../lib/client-api.js';
 import BrandIcon from './BrandIcon.js';
 import JiraConnectForm from './JiraConnectForm.js';
 import TokenConnectForm from './TokenConnectForm.js';
-import { Badge } from './ui/badge.js';
-import { Button } from './ui/button.js';
+import { Badge, Button } from '@seferdesign/ui';
 
 const labels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', bitbucket: 'Bitbucket', google: 'Google', biz: 'Biz' };
 

@@ -10,8 +10,7 @@ import Link from 'next/link';
 import BrandIcon from '../../../components/BrandIcon.js';
 import Notice from '../../../components/Notice.js';
 import PageHeading from '../../../components/PageHeading.js';
-import { Badge } from '../../../components/ui/badge.js';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../components/ui/card.js';
+import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@seferdesign/ui';
 
 export const metadata = { title: 'Accounts' };
 

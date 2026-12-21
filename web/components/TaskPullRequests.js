@@ -1,7 +1,7 @@
 import { ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed } from 'lucide-react';
 import { linkTarget, pullRequestLabel, timeAgo } from '../lib/format.js';
 import { pullRequestsOf } from '../lib/pullrequest.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 import PullRequestActions from './PullRequestActions.js';
 import PullRequestLink from './PullRequestLink.js';
 import PullRequestStanding from './PullRequestStanding.js';

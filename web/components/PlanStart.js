@@ -5,9 +5,7 @@ import { useRouter } from 'next/navigation';
 import { FolderKanban, ListTodo, Sparkles, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { RichSelect } from '@seferdesign/ui';
-import { Button } from './ui/button.js';
-import { Input } from './ui/input.js';
+import { RichSelect, Button, Input } from '@seferdesign/ui';
 
 /** Makes the first plan for a day or week. A rule-based plan appears at once; the AI's follows when it is ready. */
 export default function PlanStart({ kind, date, claudeEnabled, defaultBy = 'project', past = false }) {

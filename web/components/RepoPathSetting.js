@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { pickPath } from '../lib/pick.js';
 import { PathField } from './ProjectFormFields.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 /**
  * Where pm's own repository is on your Mac (`pm_repo`, shared with the Apple apps). With it set, "Update available" in the Mac and iPhone

@@ -6,8 +6,7 @@ import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import { NoteSyncBadge } from './NoteSyncBadge.js';
 import RestoreNoteButton from './RestoreNoteButton.js';
-import { Badge } from './ui/badge.js';
-import { badgeVariants } from './ui/badge.js';
+import { Badge, badgeVariants } from '@seferdesign/ui';
 
 const pill = `${badgeVariants({ variant: 'outline' })} px-1.5 py-0 text-[11px] font-normal text-muted-foreground hover:text-foreground`;
 

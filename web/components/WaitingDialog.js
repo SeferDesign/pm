@@ -4,9 +4,8 @@ import { useState } from 'react';
 import { Hourglass } from 'lucide-react';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import { plural, today } from '../lib/format.js';
-import { Button } from './ui/button.js';
+import { Button, Input } from '@seferdesign/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { Input } from './ui/input.js';
 
 /**
  * Mark a task as waiting: on whom (optional) and the day to follow up (optional). It leaves your schedule until that day.

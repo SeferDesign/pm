@@ -2,10 +2,7 @@
 
 import { Sparkles } from 'lucide-react';
 import CopyButton from '../CopyButton.js';
-import { Button } from '../ui/button.js';
-import { Input } from '../ui/input.js';
-import { Spinner } from '../ui/spinner.js';
-import { Textarea } from '../ui/textarea.js';
+import { Button, Input, Spinner, Textarea } from '@seferdesign/ui';
 import { useDraft } from './useDraft.js';
 
 /**

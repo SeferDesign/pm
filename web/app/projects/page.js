@@ -5,9 +5,8 @@ import FilterBar from '../../components/FilterBar.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
 import FilterSelect from '../../components/FilterSelect.js';
-import { Button } from '../../components/ui/button.js';
 import ProjectCard from '../../components/ProjectCard.js';
-import { ColorDot } from '@seferdesign/ui';
+import { ColorDot, Button } from '@seferdesign/ui';
 
 export const metadata = { title: 'Projects' };
 

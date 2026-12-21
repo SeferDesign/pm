@@ -5,9 +5,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { addDays } from '../lib/schedule.js';
-import { Button } from './ui/button.js';
-import { Input } from './ui/input.js';
-import { ColorDot } from '@seferdesign/ui';
+import { ColorDot, Button, Input } from '@seferdesign/ui';
 
 /**
  * Tasks with a plan, or that are under way, and no due date: each takes one here, set at its source through the same batch call the

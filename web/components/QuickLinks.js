@@ -1,5 +1,5 @@
 import BrandIcon from './BrandIcon.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 /** One-click ways to get to a project's or client's things. `compact` shows just the logos (the label is the tooltip). */
 export default function QuickLinks({ items, compact = false }) {

@@ -8,7 +8,7 @@ import EmailSnoozeMenu from './EmailSnoozeMenu.js';
 import { snoozedUntilText } from './SnoozeMenu.js';
 import EmailTaskMenu from './EmailTasks.js';
 import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThread.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 
 /** Where the conversation lives and who it is from, as the line under its subject. A snooze that has ended says so. */

@@ -7,13 +7,10 @@ import { toast } from 'sonner';
 import { CircleAlert, CircleCheck, ExternalLink, GitMerge, PackageCheck, Sparkles } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { linkTarget, mayHaveArtifacts, plural, pullRequestLabel, sourceLabels, timeAgo, today } from '../lib/format.js';
-import { ColorDot } from '@seferdesign/ui';
+import { ColorDot, Button, Input, Spinner } from '@seferdesign/ui';
 import LazyMarkdown from './LazyMarkdown.js';
 import MarkdownField from './MarkdownField.js';
 import { PictureStrip, TaskArtifactsProvider } from './TaskArtifacts.js';
-import { Button } from './ui/button.js';
-import { Input } from './ui/input.js';
-import { Spinner } from './ui/spinner.js';
 
 const pollEvery = 2000;
 const giveUpAfter = 4 * 60 * 1000;

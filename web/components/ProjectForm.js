@@ -8,10 +8,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { formatDate, sourceLabels } from '../lib/format.js';
 import { agentAppOptions, researchAppOptions } from './agentApps.js';
 import ProjectMilestones from './ProjectMilestones.js';
-import { ColorDot, RichSelect } from '@seferdesign/ui';
-import { Button } from './ui/button.js';
-import { Input } from './ui/input.js';
-import { Textarea } from './ui/textarea.js';
+import { ColorDot, RichSelect, Button, Input, Textarea } from '@seferdesign/ui';
 import { TargetsField, GithubReposField, AccountSelect, ReposField, FormSection, taskSources, SourceGroup, AddSource } from './ProjectFormFields.js';
 
 const fields = ['name', 'task_key', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];

@@ -6,8 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Check, Mail, MailX, Settings } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { Button } from './ui/button.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@seferdesign/ui';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, Button } from '@seferdesign/ui';
 
 /**
  * Needs Me's email filter (SDC-246): a menu of your Google accounts, each with its email on or off. It reads "Email Included"

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Check, UserRoundPlus } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { timeAgo } from '../lib/format.js';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 
 /** On a task someone else put on your list, until you say you have seen it: who assigned it, when, and a button to say so. */
 export default function AssignedToYou({ task }) {

@@ -5,7 +5,7 @@ import { ExternalLink, Link2 } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { linkTarget } from '../lib/format.js';
 import { hostOf, linkImageSrc } from '../lib/images.js';
-import { Skeleton } from './ui/skeleton.js';
+import { Skeleton } from '@seferdesign/ui';
 import ImageThumb from './ImageThumb.js';
 
 const Artifacts = createContext(null);

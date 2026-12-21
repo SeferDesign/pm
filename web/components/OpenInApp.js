@@ -3,8 +3,7 @@
 import { useEffect } from 'react';
 import { AppWindow, Globe } from 'lucide-react';
 import Brand from './Brand.js';
-import { Button } from './ui/button.js';
-import { Card } from './ui/card.js';
+import { Button, Card } from '@seferdesign/ui';
 
 // Tries the app at once. If nothing took the page away a moment later (the app is not installed, or this is a browser on a computer
 // without it), the web page opens instead. Both are also buttons, for a browser that asks before opening an app.

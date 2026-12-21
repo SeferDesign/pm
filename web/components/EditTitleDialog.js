@@ -3,9 +3,8 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { cleanTitle } from '../lib/format.js';
-import { Button } from './ui/button.js';
+import { Button, Input } from '@seferdesign/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { Input } from './ui/input.js';
 
 /**
  * Change a task's title at its source. Save is only offered for a title that is different and not empty; `onSave(title)` makes

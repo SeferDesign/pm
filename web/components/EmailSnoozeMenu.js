@@ -1,7 +1,7 @@
 'use client';
 
 import { Moon } from 'lucide-react';
-import { Button } from './ui/button.js';
+import { Button } from '@seferdesign/ui';
 import { SnoozeDropdown, snoozedUntilText } from './SnoozeMenu.js';
 
 /**

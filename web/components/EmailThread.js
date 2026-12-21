@@ -8,10 +8,7 @@ import { addressNames, emailTimes, participants } from '../lib/email.js';
 import { formatDate, formatMoment, plural, timeAgo } from '../lib/format.js';
 import EmailHeaders from './EmailHeaders.js';
 import { EmailTaskChips } from './EmailTasks.js';
-import { Button } from './ui/button.js';
-import { Kbd } from './ui/kbd.js';
-import { Spinner } from './ui/spinner.js';
-import { Textarea } from './ui/textarea.js';
+import { Button, Kbd, Spinner, Textarea } from '@seferdesign/ui';
 
 /** Archive a conversation at Gmail (it stays in All Mail). Returns whether it worked. */
 export async function archiveEmail(email) {

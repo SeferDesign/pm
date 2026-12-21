@@ -4,8 +4,7 @@ import { useEffect, useState } from 'react';
 import { FolderInput } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { clientColor, plural } from '../lib/format.js';
-import { ColorDot, RichSelect } from '@seferdesign/ui';
-import { Button } from './ui/button.js';
+import { ColorDot, RichSelect, Button } from '@seferdesign/ui';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 
 /**

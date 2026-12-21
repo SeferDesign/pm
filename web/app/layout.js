@@ -8,7 +8,7 @@ import AppShell from '../components/AppShell.js';
 import { TaskPreviewProvider } from '../components/TaskPreview.js';
 import RepoChooser from '../components/RepoChooser.js';
 import ThreadReplyViewer from '../components/ThreadReplyViewer.js';
-import { Toaster } from '../components/ui/sonner.js';
+import { Toaster } from '@seferdesign/ui';
 import './globals.css';
 
 // Whose pm this is: BRAND_NAME and BRAND_LOGO (a path under web/public) in .env. Both are optional.

@@ -1,8 +1,6 @@
 import Link from 'next/link';
 import { Compass } from 'lucide-react';
-import { Button } from '../components/ui/button.js';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../components/ui/empty.js';
-import { Kbd } from '../components/ui/kbd.js';
+import { Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle, Kbd } from '@seferdesign/ui';
 
 export const metadata = { title: 'Page Not Found' };
 
