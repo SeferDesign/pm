@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// Scope a Project, the same page as the web app's: paste a brief, an email or a call transcript (or choose a note), and AI (through pm agent)

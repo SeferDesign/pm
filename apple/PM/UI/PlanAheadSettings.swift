@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 
 /// Settings → Planning → Plan ahead: pm makes the plan for the next working day, and for next week, on a schedule. The server does it (so it
 /// happens with every device closed); this only holds the choices. See docs/planning.md.

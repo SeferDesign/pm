@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import SeferUI
 import SeferBrand
 import UserNotifications
 

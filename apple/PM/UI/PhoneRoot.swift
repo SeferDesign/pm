@@ -1,5 +1,6 @@
 #if !os(macOS)
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// The iPhone layout: a tab bar for what you open most (Today, Needs Me, Plan) and More for the rest, with New task as a separate round

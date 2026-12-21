@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// Beside a note: its client's projects that are not finished, each with its open tasks (just the project's when the note is tied to

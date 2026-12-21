@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// Linear's status icons: an open circle, a half-filled one for in progress, a check for done, a cross for dropped.
@@ -86,55 +87,6 @@ struct ProjectChip: View {
     var body: some View { Chip(name, icon: "folder-kanban") }
 }
 
-struct Chip: View {
-    var text: String
-    var icon: String?
-    var color: Color?
-    var tint: Color = Theme.secondary
-    var iconTint: Color?
-
-    init(_ text: String, icon: String? = nil, color: Color? = nil, tint: Color = Theme.secondary, iconTint: Color? = nil) {
-        self.text = text
-        self.icon = icon
-        self.color = color
-        self.tint = tint
-        self.iconTint = iconTint
-    }
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if let color { Circle().fill(color).frame(width: 8, height: 8) }
-            if let icon { Lucide(icon, size: 12).foregroundStyle(iconTint ?? tint) }
-            // Never cut off: a chip longer than the line wraps its text instead.
-            Text(text).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(Theme.small.weight(.medium))
-        .foregroundStyle(tint)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 2.5)
-        .overlay(Capsule().strokeBorder(Theme.divider, lineWidth: 1))
-    }
-}
-
-/// A source's own logo: GitHub's mark follows the text color, ClickUp's, Linear's, Jira's and Bitbucket's keep their brand colors. Falls back to a
-/// plain icon for anything else (notes).
-struct SourceLogo: View {
-    var source: String
-    var size: CGFloat = 14
-
-    var body: some View {
-        switch source {
-        case "github": Image("LogoGitHub").resizable().scaledToFit().frame(width: size, height: size).foregroundStyle(Theme.primary).accessibilityLabel("GitHub")
-        case "clickup": Image("LogoClickUp").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("ClickUp")
-        case "linear": Image("LogoLinear").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("Linear")
-        case "jira": Image("LogoJira").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("Jira")
-        case "bitbucket": Image("LogoBitbucket").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("Bitbucket")
-        case "pm": Lucide("list-todo", size: size - 1).foregroundStyle(Theme.secondary).accessibilityLabel("pm")
-        default: Lucide("file-text", size: size - 2).foregroundStyle(Theme.secondary)
-        }
-    }
-}
-
 /// A task's source in a list row: its own logo, or a plain icon when the person turned source logos off.
 struct SourceMark: View {
     var task: PMTask
@@ -147,25 +99,6 @@ struct SourceMark: View {
         } else {
             SourceLogo(source: task.source, size: size)
         }
-    }
-}
-
-extension Label where Title == Text, Icon == Image {
-    /// "Open in GitHub" and the like in a menu: the source's own logo (GitHub's follows the text color, the others keep their brand
-    /// colors), or a plain icon for a source without one. A menu draws an image at its own size, so the logo is drawn at 16 pt first.
-    init(_ title: String, source: String) {
-        let asset = ["github": "LogoGitHub", "clickup": "LogoClickUp", "linear": "LogoLinear", "jira": "LogoJira", "bitbucket": "LogoBitbucket"][source]
-        guard let asset else { self.init(title, menuIcon: source == "pm" ? "list-todo" : "file-text"); return }
-        let side: CGFloat = 16
-        #if os(macOS)
-        let image = (NSImage(named: asset)?.copy() as? NSImage) ?? NSImage()
-        image.size = NSSize(width: side, height: side)
-        self.init { Text(title) } icon: { Image(nsImage: image) }
-        #else
-        let source = UIImage(named: asset) ?? UIImage()
-        let drawn = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in source.draw(in: CGRect(x: 0, y: 0, width: side, height: side)) }
-        self.init { Text(title) } icon: { Image(uiImage: asset == "LogoGitHub" ? drawn.withRenderingMode(.alwaysTemplate) : drawn.withRenderingMode(.alwaysOriginal)) }
-        #endif
     }
 }
 
@@ -496,7 +429,7 @@ struct GroupHeader: View {
 
     var body: some View {
         if let collapsed {
-            Button { withAnimation(Motion.fold) { collapsed.wrappedValue.toggle() } } label: { row(folded: collapsed.wrappedValue) }
+            Button { withAnimation(BrandMotion.fold) { collapsed.wrappedValue.toggle() } } label: { row(folded: collapsed.wrappedValue) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(title)
                 .accessibilityValue(collapsed.wrappedValue ? "Collapsed" : "Expanded")
@@ -531,13 +464,6 @@ extension View {
         formStyle(.grouped)
         #endif
     }
-}
-
-/// A hairline between two parts of a page. It takes the axis of its stack (a line across a `VStack`, a line down an `HStack`) like
-/// `Divider`, but draws only `Theme.divider`: a `Divider` paints the system's separator colour as well, which on the Mac makes it
-/// about twice as dark as the borders drawn around cards and chips.
-struct Hairline: View {
-    var body: some View { Divider().opacity(0).overlay(Theme.divider) }
 }
 
 /// The page title row.
@@ -655,47 +581,6 @@ struct Loaded<Value: Sendable, Content: View>: View {
     }
 }
 
-/// Wraps its children onto new lines, left to right (chips, tags).
-struct FlowLayout: Layout {
-    var spacing: CGFloat = 6
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        // Takes the whole width it is offered (not just its widest row), so it is placed at the width it was measured at and wraps
-        // into the same rows both times.
-        let size = arrange(proposal.width ?? .infinity, subviews).size
-        return CGSize(width: proposal.width ?? size.width, height: size.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let result = arrange(bounds.width, subviews)
-        for (index, origin) in result.origins.enumerated() {
-            subviews[index].place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: ProposedViewSize(width: bounds.width, height: nil))
-        }
-    }
-
-    private func arrange(_ width: CGFloat, _ subviews: Subviews) -> (size: CGSize, origins: [CGPoint]) {
-        var origins: [CGPoint] = []
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var rowHeight: CGFloat = 0
-        var maxX: CGFloat = 0
-        for subview in subviews {
-            // Offered at most the line's width: a long one wraps its own text rather than running past the edge.
-            let size = subview.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
-            if x > 0, x + size.width > width {
-                x = 0
-                y += rowHeight + spacing
-                rowHeight = 0
-            }
-            origins.append(CGPoint(x: x, y: y))
-            x += size.width + spacing
-            rowHeight = max(rowHeight, size.height)
-            maxX = max(maxX, x - spacing)
-        }
-        return (CGSize(width: maxX, height: y + rowHeight), origins)
-    }
-}
-
 /// Days and weeks that hold more planned work than the working day does ("Thursday has 9h planned in a 6h day, and 3 tasks are due that
 /// week."), each with one button that pushes the lowest-ranked work to the next day with room.
 struct CapacityBanner: View {
@@ -766,18 +651,6 @@ struct StatusText: View {
             Text(text)
         }
         .font(Theme.small).foregroundStyle(color)
-    }
-}
-
-extension View {
-    /// No system focus ring on the Mac (a square teal outline that sits badly with the rounded fills): the app's own buttons, fields and
-    /// rows light up with a soft rounded fill when the keyboard reaches them instead. Applied at the root of each window.
-    func softFocus() -> some View {
-        #if os(macOS)
-        focusEffectDisabled()
-        #else
-        self
-        #endif
     }
 }
 

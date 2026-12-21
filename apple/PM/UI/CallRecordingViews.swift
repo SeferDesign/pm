@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// "Record meeting" on the Notes page and on client, project and task pages (prefilled with that page). Disabled, with a pointer

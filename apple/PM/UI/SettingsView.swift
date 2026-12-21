@@ -1,4 +1,5 @@
 import AuthenticationServices
+import SeferUI
 import SeferBrand
 import SwiftUI
 #if os(macOS)

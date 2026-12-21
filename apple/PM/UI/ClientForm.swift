@@ -1,4 +1,6 @@
 import SwiftUI
+import SeferUI
+import SeferBrand
 
 /// Editing a client: its name, the color that marks its tasks and projects across pm, the weekdays its work is planned on and its retainer. The rest of a client (notes, its tie to a ClickUp
 /// workspace, instructions) is edited on the web.
@@ -53,7 +55,7 @@ struct ClientFormView: View {
             Section {
                 TextField("Name", text: $draft.name)
                 LabeledContent("Status") {
-                    RichMenuPicker(selection: $draft.status, options: ClientDraft.statuses.map { .init($0, $0.capitalized, mark: .color($0 == "active" ? Theme.success : $0 == "paused" ? .orange : Theme.tertiary)) })
+                    RichMenuPicker(selection: $draft.status, options: ClientDraft.statuses.map { .init($0, $0.capitalized, mark: .color(Brand.status($0))) })
                 }
                 LabeledContent("Color") { ColorField(hex: $draft.color) }
             } footer: {

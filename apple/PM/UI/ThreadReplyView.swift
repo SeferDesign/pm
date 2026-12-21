@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// What an agent said: its reply to a message that waited for it, or the last message it sent in a thread (read on demand). Shown as Markdown.

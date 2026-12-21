@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import SeferBrand
 import os
 
 /// A message shown over every app, for what pm did while another app was in front: the New task shortcut closes its window and
@@ -48,7 +49,7 @@ final class ToastPanel: NSPanel {
             .onHover { [weak self] inside in
                 if inside { self?.timer?.cancel() } else { self?.arm(after: 3) }
             }
-            .environment(Shared.session).environment(Shared.router)
+            .environment(Shared.session).environment(Shared.router).brandTheme(.pm)
         let hosting = ToastHostingView(rootView: card)
         contentView = hosting
         setContentSize(hosting.fittingSize)

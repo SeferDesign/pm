@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// What a calendar event holds, opened from its row: beside the page (the same inspector a task opens in) on the Mac and iPad, a sheet on

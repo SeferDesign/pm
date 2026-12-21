@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// Birthdays (`CalendarEvent.isBirthday`) as a small quiet strip above a list, not rows in it: a cake and the name. Pointing at one on the

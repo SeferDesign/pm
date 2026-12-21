@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// Where pm's own repository is on the Mac (`pm_repo` in `PATCH /settings`, shared with the web app). With it set, "Update available" checks out

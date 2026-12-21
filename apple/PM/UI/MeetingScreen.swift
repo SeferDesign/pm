@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// New Meeting, the same page as the web app's: choose a client and (optionally) one of its projects, and pm starts a note for

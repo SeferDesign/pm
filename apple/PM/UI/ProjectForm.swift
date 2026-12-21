@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// Creating and editing a project: its client, where its code is, which tasks it reads, and how work on it starts. The same form
@@ -74,7 +75,7 @@ struct ProjectFormView: View {
                         if cleaned != key { draft.taskKey = cleaned }
                     }
                 LabeledContent("Status") {
-                    RichMenuPicker(selection: $draft.status, options: ProjectDraft.statuses.map { .init($0, $0.capitalized, mark: .color($0 == "active" ? Theme.success : $0 == "paused" ? .orange : Theme.tertiary)) })
+                    RichMenuPicker(selection: $draft.status, options: ProjectDraft.statuses.map { .init($0, $0.capitalized, mark: .color(Brand.status($0))) })
                 }
             } header: { Text("General") }
 

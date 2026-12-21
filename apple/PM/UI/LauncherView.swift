@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 /// One line in the launcher.
@@ -45,8 +46,7 @@ struct LauncherItem: Identifiable, Hashable {
     }
 
     var id: String, section: String
-    var title: String
-    var subtitle: String?
+    var title: String, subtitle: String?
     /// Shown at the right of the line, dimmed: a shortcut.
     var trailing: String?
     var icon: String
