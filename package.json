@@ -15,7 +15,7 @@
     "local": "bash ./scripts/local.sh",
     "cloud": "bash ./scripts/cloud.sh",
     "cdk": "npm --prefix cdk run",
-    "lint": "eslint . --cache --cache-strategy content --cache-location .cache/eslint/",
+    "lint": "eslint . --cache --cache-strategy content --cache-location .cache/eslint/ && brand literals web --kind web && brand literals apple --kind apple",
     "test": "npm run test:workspaces && npm run test:scripts && npm run test:cdk",
     "test:cli": "cargo test --manifest-path cli/Cargo.toml",
     "test:apple": "make -C apple test",

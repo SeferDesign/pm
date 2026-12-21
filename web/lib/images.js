@@ -94,6 +94,7 @@ export async function shrinkImage(file) {
     if (blob?.type !== 'image/webp') {
       // No WebP here (Safari): JPEG has no transparency, so what was clear goes white.
       context.globalCompositeOperation = 'destination-over';
+      // eslint-disable-next-line brand/no-color-literals -- the pixels of an image file: transparency becomes white in a JPEG, whatever the theme
       context.fillStyle = '#fff';
       context.fillRect(0, 0, width, height);
       blob = await encode(canvas, 'image/jpeg');

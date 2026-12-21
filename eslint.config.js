@@ -2,6 +2,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
+import { brandLiterals } from '@seferdesign/brand/eslint';
 import { a11y } from '@seferdesign/ui/eslint';
 
 export default [
@@ -40,5 +41,7 @@ export default [
     }
   },
   // The accessibility rules every Sefer Design Co. web app runs (jsx-a11y: names for controls, labels for inputs, keyboard access). These are pm's own form components, which a label may wrap.
-  a11y({ files: ['web/**/*.{js,mjs,jsx}'], controlComponents: ['FilterSelect', 'SettingSelect', 'Combobox', 'AccessSelect'] })
+  a11y({ files: ['web/**/*.{js,mjs,jsx}'], controlComponents: ['FilterSelect', 'SettingSelect', 'Combobox', 'AccessSelect'] }),
+  // No color written as a value in the web's code: a color is a role (var(--primary), bg-muted). Data colors say so on their line (`brand literals web --kind web` in the lint script counts the same).
+  brandLiterals({ files: ['web/**/*.{js,jsx,mjs}'] })
 ];

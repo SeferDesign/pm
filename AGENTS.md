@@ -35,6 +35,7 @@
 ## Brand and style
 - pm's look is Sefer Design Co.'s, taken from the brand package, never copied: `@seferdesign/brand` on the web (`web/app/globals.css` imports `css/pm`, `tailwind` and the page shell, `@seferdesign/ui/shell`: `page-heading`, `record-form`, `task-row` and the rest; add pm-only classes beside it, never a copy of a shared one) and `SeferBrand` on Apple (`Theme` in `apple/PM/UI/Theme.swift` only names `BrandTheme.pm`, `BrandFont` and `BrandLayout`).
 - Follow the guidelines in `node_modules/@seferdesign/brand/guidelines/` (or https://github.com/SeferDesign/brand/tree/main/guidelines). Take colors, type, radius and motion from the package (roles such as `bg-muted`, `var(--primary)`, `Theme.secondary`), never a literal value, and icons from Lucide.
+- `npm run lint` enforces it: the `brandLiterals` ESLint block (no color value in web code) and `brand literals web|apple` (counts color values and non-Lucide icons; `apple/.brand-literals.json` is a baseline that only goes down, never raise it). A color that is data (a client's color) says so on its line: `// eslint-disable-next-line brand/no-color-literals -- why` on the web, `brand-allow` in a comment on Apple.
 - A value the package lacks (a role, a size, a motion) is added to the tokens in the brand repo and released, not to pm. Raise it in the PR.
 - Where this file and the guidelines disagree, this file wins for pm; say so in the PR so the guideline can change.
 
