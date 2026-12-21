@@ -289,7 +289,56 @@ struct AppearanceSection: View {
             .accessibilityHidden(true)
             Text("System follows your \(Self.device)'s light or dark setting. This is kept on this \(Self.device); the web app keeps its own in the browser.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
+            AppIconPicker()
         }
+    }
+}
+
+/// The app icon: System (light or dark with the device, the default), or Light or Dark always.
+private struct AppIconPicker: View {
+    @AppStorage(AppIconChoice.key) private var raw = AppIconChoice.system.rawValue
+
+    private var choice: AppIconChoice { AppIconChoice.stored(raw) }
+
+    var body: some View {
+        if AppIconChoice.canChange {
+            VStack(alignment: .leading, spacing: 10) {
+                Picker("App icon", selection: $raw) {
+                    ForEach(AppIconChoice.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                HStack(spacing: 12) {
+                    ForEach([AppIconChoice.light, .dark]) { option in
+                        let chosen = choice == .system || choice == option
+                        VStack(spacing: 4) {
+                            Image(option.assetName ?? "")
+                                .resizable().frame(width: 56, height: 56)
+                                .clipShape(RoundedRectangle(cornerRadius: 56 * 0.2237, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 56 * 0.2237, style: .continuous).stroke(chosen ? Theme.accent : Theme.divider, lineWidth: chosen ? 2 : 1))
+                            Text(option.title).font(Theme.small).foregroundStyle(Theme.secondary)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .accessibilityHidden(true)
+                Text(Self.note).font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+            .onChange(of: raw, initial: true) {
+                #if os(macOS)
+                choice.apply()
+                #else
+                Task { await choice.apply() }
+                #endif
+            }
+        }
+    }
+
+    private static var note: String {
+        #if os(macOS)
+        "System follows your Mac's light or dark setting. A fixed icon shows in the Dock while pm is open; Finder, and the Dock when pm is closed, keep the System one."
+        #else
+        "System follows your device's light or dark setting. iOS asks you to confirm a change of icon."
+        #endif
     }
 }
 
