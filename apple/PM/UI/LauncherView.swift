@@ -777,13 +777,13 @@ struct LauncherView: View {
                 if let message = model.message {
                     Text(message).font(Theme.small).foregroundStyle(Theme.secondary)
                 } else {
-                    Hint(keys: "↩", text: hintForReturn(selected))
-                    Hint(keys: "⌘↩", text: "Open in pm")
-                    Hint(keys: "⇥", text: "Next")
-                    if case .task = selected?.kind { Hint(keys: "⌘P", text: "Copy prompt") }
+                    LauncherHint(keys: "↩", text: hintForReturn(selected))
+                    LauncherHint(keys: "⌘↩", text: "Open in pm")
+                    LauncherHint(keys: "⇥", text: "Next")
+                    if case .task = selected?.kind { LauncherHint(keys: "⌘P", text: "Copy prompt") }
                 }
                 Spacer()
-                Hint(keys: "esc", text: "Close")
+                LauncherHint(keys: "esc", text: "Close")
             }
             .padding(.horizontal, 16).frame(height: 34)
             .background(Theme.sidebar)
@@ -888,17 +888,5 @@ struct LauncherRow: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-private struct Hint: View {
-    var keys: String
-    var text: String
-    var body: some View {
-        HStack(spacing: 5) {
-            Text(keys).font(Theme.tiny.weight(.medium)).padding(.horizontal, 5).padding(.vertical, 1).background(Theme.hover, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-            Text(text).font(Theme.tiny)
-        }
-        .foregroundStyle(Theme.secondary)
     }
 }
