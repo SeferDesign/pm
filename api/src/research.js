@@ -67,6 +67,21 @@ export function researchComment(report, { reply = false, design = false, source 
 }
 
 /**
+ * Whether the AI's answer on a task still waits for you: the run ended well and the task is still in the review it put it in (pm's
+ * own mark, which goes when the task is changed any other way). `run` is the task's latest research or design run that is queued,
+ * running or done, so an answer you have replied to, whose next one is on its way, does not wait.
+ */
+export const awaitsYou = (task, run) => Boolean(run?.status === 'done' && task.state !== 'done' && task.hold === 'in_review' && task.hold_since
+  && Date.parse(task.hold_since) >= Date.parse(run.created_at));
+
+/** The AI's answer as a task's page and Decide show it, or null when none waits: what it said, what you asked (a reply), and its comment. */
+export function agentResponse(task, run) {
+  const text = run?.output?.reply;
+  if (!text || !awaitsYou(task, run)) return null;
+  return { action: run.action, reply: Boolean(run.options?.reply_to), asked: run.options?.question ?? null, text, url: run.result_url ?? null, finished_at: run.finished_at };
+}
+
+/**
  * What to record when the agent reports a finished research: the answer is posted on the task (mentioning the account that reads it) and
  * the task moves to In Review. Returns what to store for the launch: `{ ok, message, url, output }`. The answer is kept either way,
  * so a comment that could not be posted still leaves it readable with the launch.

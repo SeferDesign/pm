@@ -7,7 +7,7 @@ import SeferBrand
 struct AttentionScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
-    private static let icons = ["agents": "sparkles", "work_left": "triangle-alert", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "email": "mail", "replies": "message-square", "assigned": "user-round-plus", "wrap_up": "git-merge", "woke": "moon", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
+    private static let icons = ["agents": "sparkles", "responses": "bot", "work_left": "triangle-alert", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "email": "mail", "replies": "message-square", "assigned": "user-round-plus", "wrap_up": "git-merge", "woke": "moon", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
     private static let urgent: Set<String> = ["agents", "pull_requests", "overdue"]
     /// What the filters (SDC-281) narrow the page to: why it is there, its client, its project, its source. Kept while you are on the page.
     @State private var filter = AttentionFilter()

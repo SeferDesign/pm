@@ -425,7 +425,7 @@ final class LauncherModel {
             func unique(_ tasks: [PMTask]) -> [PMTask] { tasks.filter { seen.insert($0.id).inserted } }
             let overview = session.overview
             // Agents waiting on you: a question or approval pending, or idle until you reply (the same as Needs Me's first section).
-            list += unique(session.attention.tasks(in: "agents")).map { taskItem($0, section: "Needs you") }
+            for (key, name) in [("agents", "Needs you"), ("responses", "Agent responded")] { list += unique(session.attention.tasks(in: key)).map { taskItem($0, section: name) } }
             list += LauncherItem.toWrapUp(unique(session.attention.tasks(in: "wrap_up")))
             list += unique(overview?.assigned ?? []).map { taskItem($0, section: "Assigned to you") }
             list += unique(session.pullRequests.filter(PullRequestList.needsAttention)).prefix(5).map { taskItem($0, section: "Pull requests to fix") }

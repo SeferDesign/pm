@@ -54,6 +54,22 @@ export const launchesMethods = {
     return rows.map(presentRun);
   },
 
+  /**
+   * Each task's latest research or design run that is queued, running or done (one that failed leaves the answer before it standing),
+   * as a Map of task id to launch: what Needs Me reads to say the AI has answered (research.js, `awaitsYou`).
+   */
+  async latestAgentRuns() {
+    const rows = await this.query(`SELECT l.id, l.task_id, l.action, l.status, l.created_at FROM launches l
+      JOIN (SELECT MAX(id) AS id FROM launches WHERE task_id IS NOT NULL AND action IN ('research', 'design') AND status IN ('queued', 'running', 'done') GROUP BY task_id) latest ON latest.id = l.id`);
+    return new Map(rows.map((row) => [Number(row.task_id), { ...row, created_at: isoTime(row.created_at) }]));
+  },
+
+  /** The same for one task, with everything about the run (its answer too). */
+  async latestAgentRun(taskId) {
+    const [row] = await this.query("SELECT * FROM launches WHERE task_id = ? AND action IN ('research', 'design') AND status IN ('queued', 'running', 'done') ORDER BY id DESC LIMIT 1", [Number(taskId)]);
+    return presentLaunch(row);
+  },
+
   /** Adds lines to what a running research or design has done (only while it runs); keeps the latest few. Returns the launch. */
   async addLaunchProgress(id, lines) {
     const launch = await this.getLaunch(id);

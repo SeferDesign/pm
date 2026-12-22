@@ -13,6 +13,7 @@ import { standing } from '../lib/pullrequest.js';
 import { addDays } from '../lib/schedule.js';
 import { PriorityMark } from './PriorityMenu.js';
 import { priorityLevel } from '../lib/task-facts.js';
+import AgentResponse from './AgentResponse.js';
 import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import { emailMeta } from './EmailList.js';
@@ -56,23 +57,32 @@ export function Excerpt({ id }) {
   );
 }
 
-/** What the card shows of the task: every question its agents are waiting on (answering the last one decides it), else a little of the description. */
+/**
+ * What the card shows of the task: every question its agents are waiting on (answering the last one decides it) and the AI's answer that
+ * waits to be read, else a little of the description.
+ */
 function Asked({ id, onAnswered }) {
-  const [threads, setThreads] = useState(null);
+  const [task, setTask] = useState(null);
   const answered = useRef(new Set());
   useEffect(() => {
     let alive = true;
-    apiFetch(`/tasks/${id}`).then((task) => { if (alive) setThreads(task.thread_states || []); }).catch(() => { if (alive) setThreads([]); });
+    apiFetch(`/tasks/${id}`).then((found) => { if (alive) setTask(found); }).catch(() => { if (alive) setTask({}); });
     return () => { alive = false; };
   }, [id]);
-  if (!threads) return null;
-  const asking = threads.filter(openQuestion);
-  if (!asking.length) return <Excerpt id={id} />;
+  if (!task) return null;
+  const asking = (task.thread_states || []).filter(openQuestion);
+  const response = task.agent_response;
+  if (!asking.length && !response) return <Excerpt id={id} />;
   const answer = (thread) => {
     answered.current.add(thread.id);
     if (answered.current.size >= asking.length) onAnswered();
   };
-  return asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} onAnswered={() => answer(thread)} />);
+  return (
+    <>
+      {asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} onAnswered={() => answer(thread)} />)}
+      {response ? <AgentResponse response={response} body={String(task.body || '').trim()} source={task.source} /> : null}
+    </>
+  );
 }
 
 /** A task that needs you: its facts, and what you can decide about it. `onDecided` takes it out of the loop. */
@@ -84,7 +94,7 @@ function TaskCard({ item, onDecided }) {
   const agent = item.section === 'agents' ? null : agentMarkOf(current);
   const workLeft = taskWorkLeft(current);
   const dates = taskDates(current).map((date) => (item.section === 'overdue' && date.kind === 'overdue' ? { ...date, text: date.text.replace(/^Overdue/, 'Due') } : date));
-  const showsHold = !['woke', 'in_review'].includes(item.section);
+  const showsHold = !['woke', 'in_review', 'responses'].includes(item.section);
   const { all: standings } = standing(current.pr_status);
   const closed = current.state === 'done';
   const canLaunch = Boolean(current.project_repos?.length);

@@ -30,5 +30,7 @@ test('its days count from today, and it reaches the screens that matter', async 
   const sleeping = (await get('/v1/overview')).active.filter((task) => task.snoozed);
   assert.equal(sleeping.length, 3, 'a few tasks in progress are snoozed, for the In Progress page\'s Sleeping group');
   const needsMe = await get('/v1/attention?today=2026-12-18');
+  const answered = needsMe.sections.find((section) => section.key === 'responses');
+  assert.deepEqual(answered?.items.map((item) => item.task.external_id), ['INT-1'], 'an answer from the AI waits to be read');
   assert.ok(JSON.stringify(needsMe).includes('Checkout fails when a discount code has a space'), 'a task assigned to you shows under Needs Me');
 });

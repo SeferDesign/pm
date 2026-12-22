@@ -338,12 +338,12 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     return startResearch(task, { prompt: text(body.prompt)?.slice(0, 60_000) || researchPrompt(await taskForLaunch(task)), app: text(body.app) });
   }
   // `replyTo`: the comment this answers, when you replied to the AI in the task's comments (research-replies.js).
-  async function startResearch(task, { prompt, app = null, replyTo = null, askedBy = null }) {
+  async function startResearch(task, { prompt, app = null, replyTo = null, askedBy = null, question = null }) {
     // The app is the one asked for, else the project's research app, else the account's choice in Settings.
     const project = task.project_id ? await store.getProject(task.project_id) : null;
     const chosen = app || project?.research_app || (await store.getSetting('research_app')) || defaultResearchApp;
     if (!researchApps.includes(chosen)) fail(400, `app must be one of ${researchApps.join(', ')}`);
-    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'research', title: task.title, options: { prompt, app: chosen, ...(replyTo && { reply_to: replyTo }), ...(replyTo && askedBy && { reply_by: askedBy }) } });
+    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'research', title: task.title, options: { prompt, app: chosen, ...(replyTo && { reply_to: replyTo }), ...(replyTo && askedBy && { reply_by: askedBy }), ...(question && { question }) } });
     const started = task.state === 'open' ? await startAtSource(task) : null;
     return { launch, agent: await agentStatus(), ...(started && { message: started }) };
   }

@@ -9,6 +9,7 @@ import { initializeSchema } from '../src/db/schema.js';
 import { MySqlStore } from '../src/db/store.js';
 import { createNativeTask } from '../src/native.js';
 import { addNativeComment, removeNativeComment } from '../src/native-comments.js';
+import { agentResponse, awaitsYou } from '../src/research.js';
 
 const serverUrl = process.env.TEST_DATABASE_URL;
 
@@ -120,4 +121,26 @@ test('the record of moving a project\'s Linear tasks to pm is dropped, and the t
   assert.equal(tables.length, 0);
   const [columns] = await pool.query("SHOW COLUMNS FROM tasks LIKE 'legacy_url'");
   assert.equal(columns.length, 1);
+});
+
+test('an answer from the AI is found by the latest run that stands, and waits from the moment its task goes to review', { skip }, async (t) => {
+  const store = await database(t);
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site Rebuild' });
+  const made = await createNativeTask(store, project, { title: 'Compare vendors' }, { actor: 'Dana Lee' });
+  const task = await store.upsertTask({ ...made, client_id: client.id, project_id: project.id, source: 'pm', scope: `pm:project:${project.id}`, seen_at: '2026-12-20 10:00:00' }, { quiet: true });
+  const run = async (ok, reply) => {
+    const launch = await store.createLaunch({ taskId: task.id, projectId: project.id, action: 'research', title: task.title, options: { question: 'Which?' } });
+    await store.claimLaunch();
+    await store.finishLaunch(launch.id, { ok, output: reply ? { reply } : null });
+    return launch;
+  };
+  const answered = await run(true, 'Vendor A.');
+  await store.updateTask(task.id, { hold: 'in_review', hold_status: task.status, hold_since: new Date().toISOString() });
+  await run(false);
+  assert.equal((await store.latestAgentRuns()).get(task.id).id, answered.id, 'a failed run leaves the answer before it');
+  const found = await store.latestAgentRun(task.id);
+  assert.deepEqual(agentResponse(await store.getTask(task.id), found)?.text, 'Vendor A.');
+  const [listed] = await store.listTasks({ attention: '2026-12-22', state: 'open' });
+  assert.ok(awaitsYou(listed, (await store.latestAgentRuns()).get(task.id)));
 });

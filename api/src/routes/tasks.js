@@ -4,7 +4,7 @@ import { providerLabels } from '../accounts.js';
 import { readPullArtifacts } from '../pull-pictures.js';
 import { isArtifactLink } from '../artifact-links.js';
 import { commentLimit, commentReaders, commentWriters } from '../comments.js';
-import { postedByAi } from '../research.js';
+import { agentResponse, postedByAi } from '../research.js';
 import { githubPullRequest, pullRequestDetails, rerunFailedChecks } from '../pulls.js';
 import { sqlTime, threadIdOf } from '../db/store.js';
 import { keptStatus } from '../outcome.js';
@@ -214,7 +214,9 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
   v1.get('/tasks/:id', async (req, res) => {
     const task = await findTask(req.params.id);
     // Also the pull requests that name this task, what the agent last saw of its threads, and how it was wrapped up once its pull request merged.
-    res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), background_runs: await store.listBackgroundRuns(task.id), wrap_up: await store.getWrapUp(task.id), emails: await emailsOf(task) });
+    // `agent_response` is there only while the AI's answer to a research or design waits to be read: Decide shows it in full.
+    const response = agentResponse(task, await store.latestAgentRun(task.id));
+    res.json({ ...await taskForLaunch(task), ...(response && { agent_response: response }), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), background_runs: await store.listBackgroundRuns(task.id), wrap_up: await store.getWrapUp(task.id), emails: await emailsOf(task) });
   });
   // The AI's research and design runs on the task alone (the page reads it every few seconds while one is open, to show its progress).
   v1.get('/tasks/:id/background-runs', async (req, res) => res.json(await store.listBackgroundRuns((await findTask(req.params.id)).id)));
