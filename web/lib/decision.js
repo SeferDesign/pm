@@ -17,5 +17,5 @@ export const skipped = (queue) => (queue.length > 1 ? [...queue.slice(1), queue[
 /** Back: the one at the back comes to the front (undoes a skip). */
 export const wentBack = (queue) => (queue.length > 1 ? [queue[queue.length - 1], ...queue.slice(0, -1)] : queue);
 
-/** Decided: the one in front leaves the loop. */
-export const decided = (queue) => queue.slice(1);
+/** Decided: that item leaves the loop, wherever it is by now (an answer takes a moment to send, and you may have skipped on). */
+export const decided = (queue, key) => queue && queue.filter((item) => item.key !== key);

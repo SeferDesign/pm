@@ -44,7 +44,7 @@ nonisolated enum MarkdownParser {
         var levels: [Int] = []
 
         func flush() {
-            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: " "))); paragraph = [] }
+            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: " ").replacingOccurrences(of: "\n ", with: "\n").trimmingCharacters(in: .newlines))); paragraph = [] }
             if !quote.isEmpty { blocks.append(alert(in: quote) ?? .quote(quote.joined(separator: "\n"))); quote = [] }
             if let head = header { blocks.append(.table(header: head, aligns: aligns, rows: rows)); header = nil; rows = [] }
         }
@@ -95,7 +95,8 @@ nonisolated enum MarkdownParser {
                 blocks.append(.image(alt: picture.alt, url: picture.url))
             } else {
                 if !quote.isEmpty || header != nil { flush() }
-                paragraph.append(trimmed)
+                // Two spaces at a line's end are a line break (the headers of a task made from an email); other lines run on.
+                paragraph.append(line.hasSuffix("  ") ? trimmed + "\n" : trimmed)
             }
         }
         if let open = code { blocks.append(.code(open.joined(separator: "\n"), language: language)) }
@@ -740,6 +741,7 @@ struct MarkdownView: View {
 
     private func inline(_ text: String) -> AttributedString {
         let text = taskChips && loader.webURLs != nil ? TaskLink.opening(in: text, webURLs: loader.webURLs ?? [], infos: loader.tasks, except: loader.missing) : text
-        return (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnly))) ?? AttributedString(text)
+        // Only a text with a line break in it keeps its whitespace.
+        return (try? AttributedString(markdown: text, options: .init(interpretedSyntax: text.contains("\n") ? .inlineOnlyPreservingWhitespace : .inlineOnly))) ?? AttributedString(text)
     }
 }

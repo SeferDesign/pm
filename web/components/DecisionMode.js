@@ -215,13 +215,23 @@ function EmailCard({ item, onDecided }) {
   const { email } = item;
   const [replying, setReplying] = useState(false);
   const [busy, setBusy] = useState(false);
+  // What the newest message says (without quotes or signature), read when the card shows; Gmail's snippet until then.
+  const [latest, setLatest] = useState('');
+  useEffect(() => {
+    let alive = true;
+    apiFetch(`/email/${email.account_id}/${email.id}`).then((thread) => { if (alive) setLatest(thread.latest_text || ''); }).catch(() => {});
+    return () => { alive = false; };
+  }, [email.account_id, email.id]);
   return (
     <div className="grid gap-4">
       <div className="grid gap-2">
         <Reason><Mail className="size-3" aria-hidden="true" />{item.reason}</Reason>
         <p className="text-xl font-semibold leading-snug">{email.subject}</p>
         <EmailHeaders message={email} />
-        {email.snippet && !replying ? <p className="line-clamp-4 text-sm text-muted-foreground">{email.snippet}</p> : null}
+        {replying ? null : latest ? (
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls, so the keyboard must be able to reach it
+          <div tabIndex={0} role="region" aria-label="Latest message" className="max-h-[40vh] overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">{latest}</div>
+        ) : email.snippet ? <p className="line-clamp-4 text-sm text-muted-foreground">{email.snippet}</p> : null}
         <div className="task-meta">{emailMeta(email).map((part) => <span key={part}>{part}</span>)}</div>
       </div>
       {replying ? <EmailThread email={email} autoFocus onSent={onDecided} /> : null}
@@ -291,7 +301,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
     <>
       <Button type="button" size="sm" onClick={start}><Layers aria-hidden="true" /> Decide</Button>
       <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
-        <DialogContent className="max-w-xl" onKeyDown={keys}>
+        <DialogContent className="max-w-4xl" onKeyDown={keys}>
           <div className="grid gap-1 pr-6">
             <DialogTitle>Decide</DialogTitle>
             <DialogDescription>
@@ -303,7 +313,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
           </div>
           {front ? (
             <>
-              <div key={front.key} className="decision-card min-w-0" aria-live="polite"><Card item={front} onDecided={() => setQueue(decided)} /></div>
+              <div key={front.key} className="decision-card min-w-0" aria-live="polite"><Card item={front} onDecided={() => setQueue((now) => decided(now, front.key))} /></div>
               <div className="flex items-center justify-between border-t border-border pt-3">
                 <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(wentBack)} aria-label="Previous item" title="Previous item (⌘←)"><ChevronLeft aria-hidden="true" /> Back <Kbd>⌘←</Kbd></Button>
                 <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(skipped)} aria-label="Skip to the next item" title="Skip: it comes back at the end (⌘→)"><Kbd>⌘→</Kbd> Skip<ChevronRight aria-hidden="true" /></Button>

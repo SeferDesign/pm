@@ -107,3 +107,16 @@ test('the last message of a thread is read on demand, of any thread pm follows, 
   const finished = (await inject(app, { url: `/v1/launches/${claim.launch.id}`, headers: auth })).json();
   assert.deepEqual([finished.status, finished.output.status, finished.output.reply], ['done', 'read', 'Shipped it.']);
 });
+
+test('a delivered message answers what the thread asked at once, and a failed one leaves the question', async () => {
+  const { app, store } = await setup();
+  const question = { title: 'Which?', body: '', options: [], images: [] };
+  const ask = () => store.saveThreads([{ task_id: 1, thread_id: 'live', link: 'l', status: 'idle', reason: 'question', question }]);
+  const finish = (id, ok) => inject(app, { method: 'POST', url: `/v1/launches/${id}/finish`, headers: auth, payload: { ok } });
+  const thread = async () => (await store.listThreads(1)).find((row) => row.thread_id === 'live');
+  await ask();
+  await finish((await send(app, { thread_id: 'live', text: '1. A' })).json().launch.id, false);
+  assert.deepEqual([(await thread()).status, (await thread()).question], ['idle', question]);
+  await finish((await send(app, { thread_id: 'live', text: '1. A' })).json().launch.id, true);
+  assert.deepEqual([(await thread()).status, (await thread()).question, (await thread()).reason], ['working', null, null]);
+});

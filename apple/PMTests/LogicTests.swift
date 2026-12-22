@@ -355,6 +355,10 @@ struct LogicTests {
 }
 
 @Suite struct MarkdownTests {
+    @Test func twoSpacesAtALinesEndBreakTheLine() {
+        #expect(MarkdownParser.blocks("**From:** Dana  \n**To:** me  \n**Subject:** Hi\nand on") == [.paragraph("**From:** Dana\n**To:** me\n**Subject:** Hi and on")])
+    }
+
     @Test func blocks() {
         let blocks = MarkdownParser.blocks("""
         # Title

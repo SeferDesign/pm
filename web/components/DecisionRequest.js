@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
-import { MessageCircleQuestion, Send } from 'lucide-react';
-import { Badge, Button, Textarea } from '@seferdesign/ui';
+import { useState, useSyncExternalStore } from 'react';
+import { CircleCheck, Clock, MessageCircleQuestion, Send } from 'lucide-react';
+import { Badge, Button, Spinner, Textarea } from '@seferdesign/ui';
 import { sendThreadMessage } from '../lib/launch.js';
 import CaptionedPictures from './CaptionedPictures.js';
 import LazyMarkdown from './LazyMarkdown.js';
@@ -10,28 +10,60 @@ import LazyMarkdown from './LazyMarkdown.js';
 /** The question a thread is waiting on, if it is: one that is working or done asks nothing. */
 export const openQuestion = (thread) => (thread.question && thread.thread_id && !['working', 'settled'].includes(thread.status) ? thread.question : null);
 
+// The answers sent from here, by thread: { asked, text, state: 'sending' | 'sent' | 'queued' }. Kept outside the cards so one that is
+// closed or skipped while its answer is on the way does not come back asking again (SDC-306).
+const answers = new Map();
+const listeners = new Set();
+const subscribe = (listener) => { listeners.add(listener); return () => listeners.delete(listener); };
+function remember(id, value) {
+  if (value) answers.set(id, value);
+  else answers.delete(id);
+  listeners.forEach((listener) => listener());
+}
+
+/** How long "Answer sent" stays on a card before Decide moves on. */
+const confirmMs = 1200;
+
+const states = {
+  sending: { Icon: Spinner, text: 'Sending your answer…' },
+  sent: { Icon: CircleCheck, text: 'Answer sent. The agent is working on it.', color: 'text-success' },
+  queued: { Icon: Clock, text: 'Answer queued. It goes when pm agent on your Mac picks it up.' }
+};
+
+/** What the card shows instead of the question once you have answered it: what you said, and where it is. */
+function Answered({ answer }) {
+  const { Icon, text, color = 'text-muted-foreground' } = states[answer.state];
+  return (
+    <section className="grid min-w-0 gap-2 rounded-lg border border-border bg-card p-3 text-card-foreground" aria-label="Your answer" data-testid="decision-answered">
+      <p className="flex items-center gap-2 text-sm font-medium" role="status"><Icon className={`size-4 shrink-0 ${color}`} aria-hidden="true" />{text}</p>
+      <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm text-muted-foreground">{answer.text}</p>
+    </section>
+  );
+}
+
 /**
  * What an agent asked, as a card to decide from (SDC-303): the question, what it wrote about it, its screenshots, a button per choice it
- * offered (the recommended one filled) and a box for any other answer. The answer goes to the thread as a message.
+ * offered (the recommended one filled) and a box for any other answer. The answer goes to the thread as a message, and the card says it is
+ * on its way the moment you choose (SDC-306). `onAnswered` runs once it has gone, after a moment to see that.
  */
 export default function DecisionRequest({ taskId, thread, onAnswered, named = false }) {
   const question = openQuestion(thread);
   const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  // The question that was answered from here: it goes at once, without waiting for `pm agent` to say so.
-  const [answered, setAnswered] = useState(null);
+  const mine = useSyncExternalStore(subscribe, () => answers.get(thread.id) || null, () => null);
+  const asked = question ? JSON.stringify([question.title, question.body]) : null;
+  // A new question from the same thread is asked as usual; once pm has dropped the answered one, the note stays while the agent works.
+  if (mine && (question ? mine.asked === asked : thread.status === 'working')) return <Answered answer={mine} />;
   if (!question) return null;
-  const asked = JSON.stringify([question.title, question.body]);
-  if (answered === asked) return <p className="text-sm text-muted-foreground" role="status">Answer sent to the agent.</p>;
 
   async function answer(reply) {
-    setBusy(true);
-    const sent = await sendThreadMessage({ taskId, threadId: thread.thread_id, text: reply, label: thread.title });
-    setBusy(false);
-    if (!sent) return;
-    setAnswered(asked);
+    const entry = { asked, text: reply };
+    remember(thread.id, { ...entry, state: 'sending' });
+    const outcome = await sendThreadMessage({ taskId, threadId: thread.thread_id, text: reply, label: thread.title });
+    // Not sent: the question is back, with anything you typed still in the box.
+    if (!outcome) { remember(thread.id, null); return; }
+    remember(thread.id, { ...entry, state: outcome });
     setText('');
-    onAnswered?.();
+    if (onAnswered) setTimeout(onAnswered, confirmMs);
   }
 
   return (
@@ -41,13 +73,13 @@ export default function DecisionRequest({ taskId, thread, onAnswered, named = fa
         {named && thread.title ? <span className="text-xs text-muted-foreground">{thread.title}</span> : null}
         {question.title ? <h3 className="text-base font-semibold leading-snug">{question.title}</h3> : null}
       </div>
-      {question.body ? <div className="max-h-60 overflow-auto text-sm"><LazyMarkdown taskChips={false}>{question.body}</LazyMarkdown></div> : null}
+      {question.body ? <div className="max-h-60 overflow-auto text-sm sm:max-h-[45vh]"><LazyMarkdown taskChips={false}>{question.body}</LazyMarkdown></div> : null}
       {question.images?.length ? <div data-image-gallery=""><CaptionedPictures pictures={question.images} /></div> : null}
       {question.options?.length ? (
         <ul className="grid gap-2" aria-label="Choices">
           {question.options.map((option, index) => (
             <li key={option.label}>
-              <Button type="button" data-decision-choice="" variant={option.recommended ? 'default' : 'outline'} disabled={busy} onClick={() => answer(`${index + 1}. ${option.label}`)}
+              <Button type="button" data-decision-choice="" variant={option.recommended ? 'default' : 'outline'} onClick={() => answer(`${index + 1}. ${option.label}`)}
                 className="relative h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2 pr-10 text-left">
                 <span className="font-medium">{option.label}{option.recommended ? ' · Recommended' : ''}</span>
                 {option.detail ? <span className="text-xs font-normal opacity-80">{option.detail}</span> : null}
@@ -60,7 +92,7 @@ export default function DecisionRequest({ taskId, thread, onAnswered, named = fa
         <Textarea value={text} rows={2} className="min-h-0 min-w-0 flex-1" aria-label={question.options?.length ? 'Something else' : 'Your answer'}
           placeholder={question.options?.length ? 'Something else…' : 'Your answer…'} onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (text.trim()) answer(text.trim()); } }} />
-        <Button type="submit" variant="outline" disabled={busy || !text.trim()}><Send aria-hidden="true" /> Send</Button>
+        <Button type="submit" variant="outline" disabled={!text.trim()}><Send aria-hidden="true" /> Send</Button>
       </form>
     </section>
   );

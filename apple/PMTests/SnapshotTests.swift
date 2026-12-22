@@ -210,7 +210,7 @@ struct SnapshotTests {
         // On the Mac it is a card over the dimmed page, not a sheet, so the window stays resizable.
         Shared.session.attention = attention
         Shared.session.deciding = true
-        await renderInWindow(Color.clear.decisionSheet(), name: "decision-mode-window", dark: false, size: CGSize(width: 900, height: 660))
+        await renderInWindow(Color.clear.decisionSheet(), name: "decision-mode-window", dark: false, size: CGSize(width: 1100, height: 700))
         Shared.session.deciding = false
         #else
         for dark in [false, true] { render(DecisionView(attention: attention), name: "decision-mode-phone", dark: dark, size: CGSize(width: 390, height: 560)) }
@@ -490,6 +490,13 @@ struct SnapshotTests {
         for (name, width) in [("decision-request", CGFloat(620)), ("decision-request-phone", 390)] {
             await renderInWindow(DecisionRequestView(taskId: 1, thread: thread, firstNumber: 1).padding(14), name: name, dark: false, size: CGSize(width: width, height: 700))
         }
+        // SDC-306: once answered, the card says where the answer is instead of asking again.
+        let question = try #require(thread.openQuestion)
+        for (name, state) in [("decision-sending", SentAnswer.State.sending), ("decision-sent", .sent)] {
+            Shared.session.sentAnswers[thread.id] = SentAnswer(question: question, text: "1. Use the wide hero", state: state)
+            await renderInWindow(DecisionRequestView(taskId: 1, thread: thread).padding(14), name: name, dark: false, size: CGSize(width: 620, height: 110))
+        }
+        Shared.session.sentAnswers[thread.id] = nil
     }
 
     /// A project's page header: its client and each place it lives at its sources, as links with their logos.

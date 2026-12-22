@@ -426,6 +426,8 @@ struct EmailDecisionCard: View {
     @State private var pickingTime = false
     @State private var draft: EmailTaskDraft?
     @State private var linking = false
+    /// What the newest message says, read when the card shows; Gmail's snippet until then.
+    @State private var latest = ""
 
     private var actions: [DecisionAction] {
         if snoozing {
@@ -462,11 +464,15 @@ struct EmailDecisionCard: View {
             EmailHeaderView(from: email.fromEmail.map { EmailAddress(name: email.fromName, email: $0).full } ?? email.fromName, to: email.to, cc: email.cc, times: email.times)
             if replying {
                 EmailThreadView(email: email, onSent: decided)
+            } else if !latest.isEmpty {
+                // The whole of it: Decide's card scrolls.
+                Text(latest).font(Theme.body).foregroundStyle(Theme.primary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             } else if !email.snippet.isEmpty {
                 Text(email.snippet).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(5)
             }
             ActionGrid(actions: actions)
         }
+        .task { latest = (try? await session.emailThread(email))?.latestText ?? "" }
         .emailTaskSheets(for: email, draft: $draft, linking: $linking, changed: {})
         .sheet(isPresented: $pickingTime) {
             SnoozeTimeSheet(subject: email.subject, note: "It leaves Needs Me until then, or until someone writes in it. Only in pm: it stays in your Gmail inbox.") { choice in

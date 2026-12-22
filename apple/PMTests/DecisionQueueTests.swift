@@ -21,14 +21,14 @@ struct DecisionQueueTests {
     @Test func decidingTakesTheFirstOutAndTheLoopEndsWhenNoneAreLeft() {
         var queue = DecisionQueue(items: ["a", "b"].map(item))
         queue.skip()
-        queue.decide()
+        queue.decide(queue.front?.key ?? "")
         #expect(keys(queue) == ["a"])
         #expect(queue.decidedCount == 1 && queue.total == 2)
         queue.skip()
         #expect(keys(queue) == ["a"])
-        queue.decide()
+        queue.decide(queue.front?.key ?? "")
         #expect(queue.front == nil && queue.left == 0)
-        queue.decide()
+        queue.decide(queue.front?.key ?? "")
         #expect(queue.left == 0)
     }
 

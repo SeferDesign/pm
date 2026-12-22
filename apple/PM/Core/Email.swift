@@ -77,6 +77,8 @@ nonisolated struct Email: Decodable, Hashable, Identifiable, Sendable {
 /// A conversation opened (`GET /email/:account/:thread`): its messages as plain text, oldest first. Nothing from an email is shown as HTML.
 nonisolated struct EmailThread: Decodable, Sendable {
     var thread: [EmailMessage]
+    /// What the newest message says, without the messages it quotes or its signature (SDC-306).
+    var latestText: String?
     /// The Google account it is in (your address).
     var account: String?
     /// Who a reply goes to, and who a reply to all adds (SDC-255).

@@ -60,6 +60,8 @@ struct TaskArtifactsNote: View {
 /// Screenshots with their captions, a before beside its after (SDC-303). The lightbox steps through the gallery set around them.
 struct CaptionedPictures: View {
     var pictures: [CaptionedPicture]
+    /// A larger box for the thumbnails than the usual one.
+    var box: CGSize?
 
     var body: some View {
         FlowLayout(spacing: 12) {
@@ -83,9 +85,9 @@ struct CaptionedPictures: View {
 
     private func figure(_ picture: CaptionedPicture, width: CGFloat? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            MarkdownImageThumb(alt: picture.alt.isEmpty ? "Screenshot" : picture.alt, address: picture.url, within: width.map { CGSize(width: $0, height: 180) })
+            MarkdownImageThumb(alt: picture.alt.isEmpty ? "Screenshot" : picture.alt, address: picture.url, within: width.map { CGSize(width: $0, height: 180) } ?? box)
             if !picture.caption.isEmpty {
-                Text(picture.caption).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(3).frame(maxWidth: width ?? 240, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                Text(picture.caption).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(3).frame(maxWidth: width ?? box?.width ?? 240, alignment: .leading).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
