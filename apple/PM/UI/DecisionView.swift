@@ -233,6 +233,7 @@ private struct TaskDecisionCard: View {
                 }
             }
             if let response { AgentResponseView(response: response, task: task, context: context, opened: { host?.leftForAnotherApp() }) }
+            if replying { AgentReplyView(task: task, sent: decided) }
             // The choices above take the first numbers; the actions go on from there.
             ActionGrid(actions: actions, after: choiceCount(before: asking.count))
         }
@@ -255,6 +256,7 @@ private struct TaskDecisionCard: View {
     @State private var pickingTime = false
     @State private var asking: [TaskThread] = []
     @State private var response: AgentResponse?
+    @State private var replying = false
     @State private var context = ""
     @State private var answered: Set<Int> = []
 
@@ -281,6 +283,7 @@ private struct TaskDecisionCard: View {
             ]
         case nil:
             var list: [DecisionAction] = []
+            if response != nil { list.append(DecisionAction(title: "Reply", icon: "reply") { replying.toggle() }) }
             if statusChangeable { list.append(DecisionAction(title: "Mark done", icon: "check") { decide { await session.complete(task) } }) }
             if task.isNewlyAssigned { list.append(DecisionAction(title: "Got it", icon: "check") { decide { await session.markAssignmentSeen(task) } }) }
             if ReplyOutcomes.applies(to: task), task.canChangeStatus {

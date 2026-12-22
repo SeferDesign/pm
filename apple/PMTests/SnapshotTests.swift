@@ -255,14 +255,16 @@ struct SnapshotTests {
         let card = VStack(alignment: .leading, spacing: 16) {
             CardHeading(reason: "Agent responded", title: detail.task.title, priority: nil, openHelp: "Open the task", open: {}) { Chip("Lumen Health"); Chip("Booking app") }
             AgentResponseView(response: response, task: detail.task, context: detail.task.body ?? "")
+            AgentReplyView(task: detail.task, sent: {})
+            ActionGrid(actions: [DecisionAction(title: "Reply", icon: "reply") {}, DecisionAction(title: "Mark done", icon: "check") {}])
         }.padding(18).frame(maxHeight: .infinity, alignment: .top)
         #if os(macOS)
         for dark in [false, true] {
-            await renderInWindow(card, name: "decision-agent-response", dark: dark, size: CGSize(width: 640, height: 600))
-            await renderInWindow(card, name: "decision-agent-response-phone", dark: dark, size: CGSize(width: 390, height: 700))
+            await renderInWindow(card, name: "decision-agent-response", dark: dark, size: CGSize(width: 640, height: 720))
+            await renderInWindow(card, name: "decision-agent-response-phone", dark: dark, size: CGSize(width: 390, height: 820))
         }
         #else
-        for dark in [false, true] { render(card, name: "decision-agent-response-phone", dark: dark, size: CGSize(width: 390, height: 700)) }
+        for dark in [false, true] { render(card, name: "decision-agent-response-phone", dark: dark, size: CGSize(width: 390, height: 820)) }
         #endif
     }
 
