@@ -213,7 +213,7 @@ nonisolated enum MarkdownChecklist {
 }
 
 /// A checklist item's box: an outlined square, filled green with a check once ticked.
-private struct ChecklistBox: View {
+struct ChecklistBox: View {
     var checked: Bool
 
     var body: some View {
@@ -599,10 +599,23 @@ struct MarkdownView: View {
             if case .image(let alt, let url) = block { GalleryPicture(alt: alt, url: url) } else { nil }
         }
         VStack(alignment: .leading, spacing: 8) {
+            #if os(macOS)
+            // One text view for each stretch of text, so a selection runs through paragraphs and list items.
+            ForEach(Array(segments(blocks).enumerated()), id: \.offset) { _, segment in
+                switch segment {
+                case .text(let pieces):
+                    SelectableMarkdown(pieces: pieces, onToggle: onToggle)
+                        .padding(.top, pieces.first.map { if case .heading = $0 { 4 } else { 0 } } ?? 0)
+                case .block(let block):
+                    view(for: block).textSelection(.enabled)
+                }
+            }
+            #else
             ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 // Text can be selected, but not around a checkbox: a selectable container takes the tap that would tick it.
                 if case .task = block { view(for: block) } else { view(for: block).textSelection(.enabled) }
             }
+            #endif
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .environment(\.pictureGallery, outerGallery ?? own)
@@ -617,6 +630,41 @@ struct MarkdownView: View {
         .task(id: taskChips) { if taskChips { await loader.loadWebURL() } }
         .task(id: taskTargets) { if taskChips { await loader.load(taskTargets) } }
     }
+
+    #if os(macOS)
+    private enum Segment {
+        case text([SelectableMarkdown.Piece])
+        case block(MarkdownBlock)
+    }
+
+    /// The blocks, with those that are only text gathered into runs. Chips, code, tables, alerts, pictures and rules are views of their own.
+    private func segments(_ blocks: [MarkdownBlock]) -> [Segment] {
+        var segments: [Segment] = []
+        for block in blocks {
+            guard let piece = piece(for: block) else {
+                segments.append(.block(block))
+                continue
+            }
+            if case .text(let pieces) = segments.last {
+                segments[segments.count - 1] = .text(pieces + [piece])
+            } else {
+                segments.append(.text([piece]))
+            }
+        }
+        return segments
+    }
+
+    private func piece(for block: MarkdownBlock) -> SelectableMarkdown.Piece? {
+        switch block {
+        case .heading(let level, let text): .heading(level: level, text: inline(text))
+        case .paragraph(let text): chips(in: text) == nil ? .paragraph(inline(text)) : nil
+        case .item(let marker, let text, let indent): chips(in: text) == nil ? .item(marker: marker, text: inline(text), indent: indent) : nil
+        case .task(let checked, let text, let indent, let line): .task(checked: checked, text: inline(text), indent: indent, line: line, label: text)
+        case .quote(let text): .quote(inline(text))
+        case .alert, .code, .table, .image, .rule: nil
+        }
+    }
+    #endif
 
     /// Every task the text links to (once the web app's address is known), so they are read together as the text changes.
     private var taskTargets: [TaskLink.Target] {
