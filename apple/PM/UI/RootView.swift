@@ -238,14 +238,11 @@ private struct Sidebar: View {
             SidebarSearchField()
             #endif
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    section("work", "Focus", work, first: true)
-                    section("routine", "Plan and Review", routine)
-                    section("library", "Browse", library)
-                    section("system", "Connect", system)
-                }
-                .padding(.horizontal, 8)
+            SidebarList {
+                section("work", "Focus", work)
+                section("routine", "Plan and Review", routine)
+                section("library", "Browse", library)
+                section("system", "Connect", system)
             }
 
             #if os(macOS)
@@ -280,21 +277,10 @@ private struct Sidebar: View {
     }
 
     /// A section's name, which folds it away (and brings it back), and its pages.
-    @ViewBuilder private func section(_ id: String, _ title: String, _ routes: [Route], first: Bool = false) -> some View {
-        let isFolded = folded.contains(id)
-        Button { fold(id) } label: {
-            HStack(spacing: 4) {
-                Text(title).font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary)
-                Lucide(isFolded ? "chevron-right" : "chevron-down", size: 10 * Theme.scale).foregroundStyle(Theme.tertiary)
-                Spacer()
-            }
-            .padding(.horizontal, 18).padding(.top, first ? 8 : 18).padding(.bottom, 5)
-            .contentShape(Rectangle())
+    private func section(_ id: String, _ title: String, _ routes: [Route]) -> some View {
+        SidebarSection(title, isFolded: folded.contains(id), onToggle: { fold(id) }) {
+            ForEach(routes) { item(for: $0) }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(title), \(isFolded ? "hidden" : "shown")")
-        .accessibilityHint(isFolded ? "Shows the pages" : "Hides the pages")
-        if !isFolded { ForEach(routes) { item(for: $0) } }
     }
 
     private func fold(_ id: String) {
@@ -310,27 +296,12 @@ private struct Sidebar: View {
         }
     }
 
+    /// Needs Me is always listed; it is greyed (and still opens) while nothing needs you.
     private func item(for route: Route) -> some View {
-        let selected = router.route.sidebarItem == route
-        // Needs Me is always listed; it is greyed (and still opens) while nothing needs you.
-        let quiet = route == .attention && !session.needsAttention
-        return Button { router.show(route) } label: {
-            HStack(spacing: 10) {
-                Lucide(route.icon, size: 16 * Theme.scale).frame(width: 20).foregroundStyle(selected ? Theme.primary : quiet ? Theme.tertiary.opacity(0.6) : Theme.tertiary)
-                Text(route.title).font(.system(size: 13.5 * Theme.scale, weight: selected ? .medium : .regular)).foregroundStyle(selected ? Theme.primary : quiet ? Theme.tertiary : Theme.secondary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-                Spacer(minLength: 4)
-                if route == .attention, session.attention.count > 0 {
-                    Text("\(session.attention.count)").font(.system(size: 11 * Theme.scale, weight: .medium)).monospacedDigit().foregroundStyle(.white)
-                        .padding(.horizontal, 5).padding(.vertical, 1).background(Theme.danger, in: Capsule())
-                        .accessibilityLabel("\(session.attention.count) \(session.attention.count == 1 ? "needs" : "need") you")
-                }
-            }
-            .padding(.horizontal, 10).frame(height: Theme.touchHeight)
-            .contentShape(Rectangle())
-        }
-        // Selected is the darker fill with a darker icon; the others light up under the pointer.
-        .buttonStyle(SidebarItemStyle(selected: selected))
+        let count = route == .attention ? session.attention.count : 0
+        return SidebarRow(route.title, icon: route.icon, isSelected: router.route.sidebarItem == route,
+                          isQuiet: route == .attention && !session.needsAttention,
+                          count: count, countLabel: "\(count) \(count == 1 ? "needs" : "need") you") { router.show(route) }
     }
 }
 
@@ -549,27 +520,6 @@ struct SyncStatusButton: View {
         .buttonStyle(.hover).disabled(session.isSyncing)
         .help("Refresh every source now")
         .accessibilityLabel(session.isSyncing ? "Syncing" : "\(SyncStatus.text(session.lastSynced)). Sync all sources now")
-    }
-}
-
-/// A sidebar row: filled when it is the page open, and lit under the pointer when it is not.
-private struct SidebarItemStyle: ButtonStyle {
-    var selected: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        Lit(configuration: configuration, selected: selected)
-    }
-
-    private struct Lit: View {
-        var configuration: ButtonStyleConfiguration
-        var selected: Bool
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .background(selected || configuration.isPressed ? Theme.selected : hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6))
-                .onHover { hovering = $0 }
-        }
     }
 }
 
