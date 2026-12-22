@@ -21,6 +21,7 @@ use_test_environment() {
     PM_BUNDLE_SUFFIX=.test
     "PM_PRODUCT_NAME=PM Test"
     PM_ENVIRONMENT=test
+    PM_APP_ICON=IconTest
     "PM_DEFAULT_SERVER=$server"
   )
   echo "Test build: \"PM Test\" (com.seferdesign.pm.test), on the local stack at $server. The live app is not touched."

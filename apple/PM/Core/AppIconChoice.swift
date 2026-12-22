@@ -56,6 +56,8 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
     /// The Dock shows it while pm runs; the Mac has no alternate icons, so Finder and a Dock that holds pm while it is closed keep
     /// the main one, which follows the system. System takes the image away, which puts that one back.
     @MainActor func apply() {
+        // A test build keeps its own icon, whatever was chosen (it shares that setting with the real app).
+        guard Bundle.main.object(forInfoDictionaryKey: "CFBundleIconName") as? String != "IconTest" else { return }
         guard let name = assetName, let picture = NSImage(named: name) else {
             NSApp?.applicationIconImage = nil
             return
