@@ -7,6 +7,8 @@ struct RootView: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
     @Environment(\.scenePhase) private var scenePhase
+    /// The Mac's window can be seen (`onWindowVisibilityChange`); on an iPhone or iPad the scene's phase says it all.
+    @State private var onScreen = true
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var launcher = LauncherModel()
@@ -21,15 +23,19 @@ struct RootView: View {
         }
         // Runs when the window opens and again each time something changed.
         .task(id: session.revision) { await session.loadOverview() }
+        #if os(macOS)
+        .onWindowVisibilityChange { onScreen = $0 }
+        #else
         .task {
-            // Keep the sidebar's counts and the agent light fresh.
+            // Keep the sidebar's counts and the agent light fresh (on the Mac, `PMAppDelegate` does, window or not).
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
                 await session.loadOverview()
             }
         }
+        #endif
         // On screen, ask the server often whether anything changed (and coming back to the app asks straight away).
-        .task(id: scenePhase) { await session.watchChanges(active: scenePhase == .active) }
+        .task(id: scenePhase == .active && onScreen) { await session.watchChanges(active: scenePhase == .active && onScreen) }
         #if !os(macOS)
         // A build sent from your Mac over Tailscale (`make send-iphone`): ask it when the app comes to the front, so Settings and the launcher know.
         .task(id: scenePhase) {

@@ -100,7 +100,7 @@ export function createApp({
   app.use('/v1', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     // A write that went through is a change for every client; req.path is relative to this mount.
-    res.on('finish', () => { if (changesData(req.method, req.path, res.statusCode)) pulse.bump({ search: changesSearch(req.path) }); });
+    res.once('finish', () => { if (!res.locals.unchanged && changesData(req.method, req.path, res.statusCode)) pulse.bump({ search: changesSearch(req.path) }); });
     return next();
   });
   // A webhook is signed over its exact bytes, so the raw body is kept for those.

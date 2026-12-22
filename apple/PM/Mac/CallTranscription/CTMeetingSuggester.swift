@@ -41,7 +41,7 @@ final class MeetingSuggester: NSObject, UNUserNotificationCenterDelegate {
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.check()
-                try? await Task.sleep(for: Self.tick)
+                try? await Task.sleep(for: Self.tick, tolerance: .seconds(5))
             }
         }
     }

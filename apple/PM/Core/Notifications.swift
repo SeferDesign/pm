@@ -198,6 +198,6 @@ nonisolated struct LocalClaim: Decodable, Sendable {
 
 /// How the Mac app collects its notifications while it runs.
 nonisolated enum LocalPolling {
-    /// Seconds between asking: quickly while a window is open, gently while pm only sits in the menu bar.
-    static func interval(windowVisible: Bool) -> Int { windowVisible ? 5 : 15 }
+    /// Seconds between asking: sooner while a window is on screen, gently while pm only sits in the menu bar or is covered.
+    static func interval(windowVisible: Bool) -> Int { windowVisible ? 10 : 30 }
 }

@@ -60,6 +60,10 @@ const validTime = (value) => {
   return Number.isNaN(at) ? null : new Date(at).toISOString().slice(0, 19).replace('T', ' ');
 };
 
+// What a client shows of a task's threads, to tell a report that changed something from a repeat: not when pm last looked, and the
+// time a thread has been as it is only to the minute (the apps show no finer, and a working thread moves it all the time).
+const shownThreads = (threads) => JSON.stringify(threads.map(({ checked_at: _, status_since: since, ...thread }) => ({ ...thread, since: since && Math.floor(Date.parse(since) / 60_000) })));
+
 export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
   let agentHostWritten = null;
   let agentSeenWritten = 0;
@@ -197,6 +201,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       known.add(threadId);
       adopted.push({ task_id: task.id, thread_id: threadId, title: task.title, branch });
     }
+    res.locals.unchanged = !adopted.length;
     res.json({ adopted });
   });
   v1.post('/threads/report', async (req, res) => {
@@ -240,6 +245,9 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       before.set(`${report.task_id}:${report.thread_id}`, was ? { ...was } : null);
     }
     await store.saveThreads(reports);
+    // `pm agent` reports every open thread every few seconds: it is a change only when something pm shows of one differs.
+    let changed = false;
+    for (const [taskId, threads] of known) changed ||= shownThreads(threads) !== shownThreads(await store.listThreads(taskId));
     // A thread that finished, or is now waiting on you, is worth a notification (once: only a change from what pm last saw).
     for (const report of reports) {
       const task = tasks.get(report.task_id);
@@ -248,13 +256,16 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       // Its pull request was merged: a project can finish the task, or move it to In Review, at its source. A failure here must not fail the report.
       const project = task.project_id ? await store.getProject(task.project_id) : null;
       if (finishesOnMerge({ task, project, previous, report })) {
+        changed = true;
         const finished = await finishTask({ task, store, writeAtSource, fetch }).then(() => true, () => false);
         if (finished) sync(refreshOf(task)).catch(() => {});
       } else if (movesToReview({ task, project, previous, report })) {
+        changed = true;
         const moved = await moveToReview({ task, store, writeAtSource, fetch }).catch(() => null);
         if (moved) sync(refreshOf(task)).catch(() => {});
       }
     }
+    res.locals.unchanged = !changed;
     res.json({ saved: reports.length });
   });
   // Whether `pm agent` is running on the Mac (it checks in whenever it polls for launches).
@@ -273,7 +284,9 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       skills.push({ name, description: (text(item.description) || '').replace(/\s+/g, ' ').slice(0, 300) });
     }
     skills.sort((a, b) => a.name.localeCompare(b.name));
-    await store.setSetting('agent_skills', JSON.stringify(skills));
+    const value = JSON.stringify(skills);
+    res.locals.unchanged = value === await store.getSetting('agent_skills');
+    if (!res.locals.unchanged) await store.setSetting('agent_skills', value);
     res.json({ skills });
   });
   // `recent`: the skills you ran lately, newest first (a message that starts with `/name`, for a skill that is still listed).

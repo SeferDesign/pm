@@ -87,6 +87,14 @@ struct ImageTests {
             .item(marker: "•", text: "![in a list](https://example.com/c.png)", indent: 0)
         ])
     }
+
+    @MainActor @Test func aVeryLargePictureIsKeptSmallerButItsSizeStaysItsOwn() async throws {
+        let address = "https://example.com/very-large.png"
+        PictureLoader.remember(picture(5000, 3000), for: address)
+        let loaded = try #require(await PictureLoader.load(address))
+        // To the nearest point: the smaller copy has whole pixels, so its height can be a fraction off.
+        #expect(loaded.size.width.rounded() == 5000 && loaded.size.height.rounded() == 3000)
+    }
 }
 
 #if os(macOS)

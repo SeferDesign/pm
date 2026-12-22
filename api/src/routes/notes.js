@@ -79,12 +79,16 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
   });
   v1.post('/notes/sync/report', async (req, res) => {
     const report = readSyncReport(req.body);
+    const last = await readNotesSync();
     // A failed sync keeps what the last good one said about each file.
-    if (!report.synced) report.synced = (await readNotesSync())?.synced ?? null;
+    if (!report.synced) report.synced = last?.synced ?? null;
     let value = JSON.stringify(report);
     // The setting is a TEXT column: past its limit, keep the status but not the per-note versions.
     if (value.length > 60_000) value = JSON.stringify({ ...report, synced: null });
     await store.setSetting('notes_sync', value);
+    // The Mac repeats this every minute: only when it says something new (the time aside) is it a change.
+    const said = (from) => from && JSON.stringify({ ...from, at: undefined });
+    res.locals.unchanged = said(last) === said(JSON.parse(value));
     res.json({ ok: true });
   });
   // `q` keeps the notes whose title, text, file name, client or project has the words (case does not matter) and shows the words around

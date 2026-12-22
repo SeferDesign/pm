@@ -18,11 +18,11 @@ final class PMAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCe
         // Notifications pm tells you about (docs/notifications.md): shown by this app while it runs, also while it is in front, and a click opens them.
         UNUserNotificationCenter.current().delegate = self
         MacNotifications.start()
-        // The window keeps its own pages fresh; with it closed, the menu bar item still shows what needs you, so it is read here.
+        // The menu bar item, the sidebar's counts and the agent light, window or not. An open window hears of changes sooner (`RootView`).
         Task { @MainActor in
             while !Task.isCancelled {
-                if !Self.hasOpenWindow { await Shared.session.loadOverview() }
-                try? await Task.sleep(for: .seconds(60))
+                await Shared.session.loadOverview()
+                try? await Task.sleep(for: .seconds(60), tolerance: .seconds(10))
             }
         }
     }
@@ -39,8 +39,9 @@ final class PMAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCe
         }
     }
 
-    static var hasOpenWindow: Bool {
-        NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) }
+    /// A window of pm's (not a floating panel) that can be seen: open, and not covered, minimized or on a sleeping display.
+    static var hasWindowOnScreen: Bool {
+        NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) && $0.occlusionState.contains(.visible) }
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
