@@ -23,6 +23,7 @@ final class NewTaskPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         hidesOnDeactivate = false
+        stayOutOfHiding()
         isMovableByWindowBackground = true
         isReleasedWhenClosed = false
     }

@@ -618,10 +618,15 @@ final class LauncherModel {
             close()
             MainWindow.show()
         case .decide:
+            // Over another app the Mac shows only the Decide card, as ⌃⌥D does.
+            #if os(macOS)
+            close()
+            DecideShortcut.open()
+            #else
             router.show(.attention)
             session.deciding = true
             close()
-            MainWindow.show()
+            #endif
         case .wrapUp(let task):
             router.wrapUp(task.id)
             close()
