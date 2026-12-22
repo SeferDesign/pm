@@ -78,6 +78,12 @@ export function taskMarkdown(task) {
   return lines.join('\n');
 }
 
+// How to ask for a decision, so pm can show it as a card (decisions.js reads this shape).
+export const decisionGuide = [
+  'When you need a decision or feedback from me, end your reply with it, written like this (do not use a question tool):',
+  '`## Decision: <the question>`, then a few short lines saying what it is about, what each answer leads to and what waits on it; screenshots when there is something to see, as Markdown images with absolute file paths and a caption (start a pair with `Before:` and `After:`); then `Options:` and a numbered list, each `**Label** (recommended): what it does and why`, marking one as recommended.'
+].join(' ');
+
 const noFurtherInput = "on success, if you don't need further input from me";
 
 /** What to do when the work is done: open a pull request or not, and merge it (once its checks pass) or the branch (straight into the default branch) or not. */
@@ -125,5 +131,5 @@ export function promptFor(task, branch = branchFor(task)) {
     'If you start a command or monitor in the background and must wait for it, call the `t3_background_wait` tool with its task id before your turn ends (and again with `waiting: false` once it is over), so the thread stays Working instead of idle.',
     task.source === 'pm' ? 'Don\'t change the task in pm.' : `Don't change ${sourceNames[task.source] || task.source}.`
   ].filter(Boolean).join(' ');
-  return { branch, prompt: `> ${intro}\n\n${taskMarkdown(task)}\n` };
+  return { branch, prompt: `> ${intro}\n>\n> ${decisionGuide}\n\n${taskMarkdown(task)}\n` };
 }

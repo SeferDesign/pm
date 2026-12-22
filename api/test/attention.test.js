@@ -24,7 +24,8 @@ async function setup({ reviews = [review] } = {}) {
     asked: await add('ASKED-AGENT'),
     busy: await add('BUSY-AGENT'),
     done: await add('DONE-AGENT', { state: 'done' }),
-    settled: await add('SETTLED-AGENT')
+    settled: await add('SETTLED-AGENT'),
+    both: await add('ASKED-AND-BUSY')
   };
   await add('FOLLOW-UP', { hold: 'waiting', hold_status: 'Todo', follow_up_on: '2026-12-14', due_date: '2026-12-01' });
   await add('WAITING', { hold: 'waiting', hold_status: 'Todo', follow_up_on: '2026-12-20', due_date: '2026-12-01' });
@@ -41,7 +42,9 @@ async function setup({ reviews = [review] } = {}) {
     { task_id: ids.asked, thread_id: 't6', link: 'https://t3.example.com/thread/t6', status: 'idle', reason: 'question', status_since: '2026-12-14 08:00:00' },
     { task_id: ids.busy, thread_id: 't3', link: 'https://t3.example.com/thread/t3', status: 'working' },
     { task_id: ids.done, thread_id: 't4', link: 'https://t3.example.com/thread/t4', status: 'idle' },
-    { task_id: ids.settled, thread_id: 't5', link: 'https://t3.example.com/thread/t5', status: 'settled' }]);
+    { task_id: ids.settled, thread_id: 't5', link: 'https://t3.example.com/thread/t5', status: 'settled' },
+    { task_id: ids.both, thread_id: 't7', link: 'https://t3.example.com/thread/t7', status: 'working' },
+    { task_id: ids.both, thread_id: 't8', link: 'https://t3.example.com/thread/t8', status: 'idle', reason: 'question', question: { title: 'Keep it?', body: '', options: [], images: [] } }]);
   const notifier = { reviewRequests: async () => reviews, delivery: {} };
   const app = createApp({ store, notifier, apiAccessToken: 't', settings: {}, sync: async () => ({}) });
   return (url) => inject(app, { method: 'GET', url: `/v1${url}`, headers: auth });
@@ -53,7 +56,7 @@ test('what needs attention is grouped by why, most blocking first, each task onc
   const get = await setup();
   const found = (await get(`/attention?today=${today}`)).json();
   assert.deepEqual(found.sections.map((section) => [section.key, names(section)]), [
-    ['agents', ['AGENT', 'ASKED-AGENT', 'IDLE-AGENT']],
+    ['agents', ['AGENT', 'ASKED-AGENT', 'ASKED-AND-BUSY', 'IDLE-AGENT']],
     ['pull_requests', ['BROKEN-PR']],
     ['reviews', ['acme/site#12']],
     ['assigned', ['ASSIGNED']],
@@ -61,7 +64,7 @@ test('what needs attention is grouped by why, most blocking first, each task onc
     ['overdue', ['LATEST', 'REVIEW-AND-LATE', 'LATE', 'PLANNED-LATE']],
     ['in_review', ['REVIEW', 'MARKED']]
   ]);
-  assert.equal(found.count, 13);
+  assert.equal(found.count, 14);
   assert.equal(found.sections[0].title, 'Agents waiting on you');
   // A day later, what was due today is overdue.
   const later = (await get('/attention?today=2026-12-15')).json();
@@ -72,7 +75,7 @@ test('the count alone is what the sidebar asks for, and drafts are not asked of 
   const get = await setup({ reviews: [{ ...review, draft: true }] });
   const summary = (await get(`/attention?today=${today}&summary=true`)).json();
   assert.deepEqual(Object.keys(summary), ['count']);
-  assert.equal(summary.count, 12);
+  assert.equal(summary.count, 13);
 });
 
 test('nothing needing attention is an empty list, and the day is required', async () => {

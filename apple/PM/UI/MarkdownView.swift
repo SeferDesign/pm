@@ -324,6 +324,8 @@ struct MarkdownImageThumb: View {
     var address: String
     /// A small thumbnail, for a row (the screenshots under a pull request or an agent).
     var small = false
+    /// A tighter box than the usual one (a before and after side by side where there is little room).
+    var within: CGSize?
     /// The pictures shown together with this one (a text's own, or the ones a page gathers), which the lightbox steps through.
     @Environment(\.pictureGallery) private var gallery
     @State private var open = false
@@ -339,9 +341,10 @@ struct MarkdownImageThumb: View {
 
     /// The picture's size as a thumbnail: its own proportions, no taller than 180 (64 for a small one) and no wider than 280 (240), and never
     /// larger than the picture itself.
-    static func fit(_ size: CGSize, small: Bool) -> CGSize {
+    static func fit(_ size: CGSize, small: Bool, within: CGSize? = nil) -> CGSize {
         guard size.width > 0, size.height > 0 else { return CGSize(width: 120, height: 80) }
-        let scale = min(1, (small ? 64 : 180) / size.height, (small ? 240 : 280) / size.width)
+        let box = within ?? CGSize(width: small ? 240 : 280, height: small ? 64 : 180)
+        let scale = min(1, box.height / size.height, box.width / size.width)
         return CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
     }
 
@@ -358,7 +361,7 @@ struct MarkdownImageThumb: View {
                     switch phase {
                     case .loaded(let image, let size):
                         // As wide as the picture is at its height, so the border hugs it with no empty room beside a tall one.
-                        let fit = Self.fit(size, small: small)
+                        let fit = Self.fit(size, small: small, within: within)
                         image.resizable()
                             .frame(width: fit.width, height: fit.height)
                             .clipShape(RoundedRectangle(cornerRadius: 6))

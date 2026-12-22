@@ -146,6 +146,7 @@ export function presentTask(row) {
     thread_status: row.thread_status ?? null,
     thread_link: row.thread_link ?? null,
     thread_reason: row.thread_reason ?? null,
+    thread_asks: Boolean(row.thread_asks),
     thread_since: row.thread_since ? isoTime(row.thread_since) : null,
     // What a thread left in its own worktree (null when nothing): files not committed and commits not pushed.
     thread_dirty: Number(row.thread_dirty) || null,
@@ -267,6 +268,8 @@ export const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_n
     ORDER BY FIELD(th.status, 'needs_you', 'working', 'idle'), th.id DESC LIMIT 1) AS thread_link,
   (SELECT th.reason FROM task_threads th WHERE th.task_id = t.id AND th.status <> 'settled'
     ORDER BY FIELD(th.status, 'needs_you', 'working', 'idle'), th.id DESC LIMIT 1) AS thread_reason,
+  -- Whether any of its threads has a question open, whatever the others are doing (SDC-303).
+  EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.status IN ('idle', 'needs_you') AND (th.question IS NOT NULL OR th.reason = 'question')) AS thread_asks,
   (SELECT th.status_since FROM task_threads th WHERE th.task_id = t.id AND th.status <> 'settled'
     ORDER BY FIELD(th.status, 'needs_you', 'working', 'idle'), th.id DESC LIMIT 1) AS thread_since,
   -- What the newest thread that left anything behind left in its worktree: files not committed, commits not pushed (NULL when none did).

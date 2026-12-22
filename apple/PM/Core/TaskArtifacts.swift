@@ -13,6 +13,8 @@ nonisolated struct TaskArtifact: Decodable, Hashable, Sendable {
     var from: String
     /// The thread's or the pull request's address.
     var link: String?
+    /// Where it came from, in words: "Pull request #12", or the thread's title.
+    var group: String?
 
     var isImage: Bool { kind == "image" }
 }
@@ -44,4 +46,55 @@ nonisolated struct LinkPreview: Decodable, Hashable, Sendable {
 nonisolated extension TaskArtifact {
     /// The site the link is on, without `www.`; the whole address when it cannot be read.
     var host: String { URL(string: url)?.host()?.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression) ?? url }
+}
+
+/// Artifacts that came from one place.
+nonisolated struct ArtifactGroup: Identifiable, Sendable {
+    var id: String
+    var name: String
+    var items: [TaskArtifact]
+}
+
+nonisolated extension TaskArtifacts {
+    /// By the pull request or thread they came from, in the order they are listed (SDC-303).
+    var groups: [ArtifactGroup] {
+        var found: [ArtifactGroup] = []
+        for item in artifacts {
+            let id = "\(item.from) \(item.link ?? "")"
+            if let at = found.firstIndex(where: { $0.id == id }) { found[at].items.append(item) }
+            else { found.append(ArtifactGroup(id: id, name: item.group ?? (item.from == "pull_request" ? "Pull request" : "Agent thread"), items: [item])) }
+        }
+        return found
+    }
+}
+
+/// A screenshot and what it shows. A "Before…" and the "After…" that goes with it are shown side by side (as `web/lib/pictures.js`).
+nonisolated struct CaptionedPicture: Hashable, Sendable {
+    var url: String
+    var alt: String
+
+    /// What to write under it: not the placeholder a pasted or generated picture gets.
+    var caption: String { ["", "image", "screenshot", "picture"].contains(alt.lowercased()) ? "" : alt }
+
+    private var side: (word: String, rest: String)? {
+        let text = alt.trimmingCharacters(in: .whitespaces)
+        guard let match = text.firstMatch(of: /^(?i)(before|after)\b[\s:,.·—–-]*(.*)$/) else { return nil }
+        return (match.1.lowercased(), match.2.lowercased())
+    }
+
+    /// The pictures in order, as groups of one, or of two for a before and its after (matched by the rest of their captions, else the only ones left).
+    static func paired(_ pictures: [CaptionedPicture]) -> [[CaptionedPicture]] {
+        var taken = Set<Int>()
+        var groups: [[CaptionedPicture]] = []
+        for (index, picture) in pictures.enumerated() where !taken.contains(index) {
+            taken.insert(index)
+            guard let side = picture.side else { groups.append([picture]); continue }
+            let wanted = side.word == "before" ? "after" : "before"
+            let others = pictures.indices.filter { !taken.contains($0) && pictures[$0].side?.word == wanted }
+            guard let other = others.first(where: { pictures[$0].side?.rest == side.rest }) ?? (others.count == 1 ? others.first : nil) else { groups.append([picture]); continue }
+            taken.insert(other)
+            groups.append(side.word == "before" ? [picture, pictures[other]] : [pictures[other], picture])
+        }
+        return groups
+    }
 }

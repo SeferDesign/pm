@@ -1,0 +1,107 @@
+import SwiftUI
+import SeferUI
+import SeferBrand
+
+/// What an agent asked, as a card to decide from (SDC-303): the question, what it wrote about it, its screenshots, a button per choice it offered
+/// (the recommended one filled) and a box for any other answer. The answer goes to the thread as a message. The web app's `DecisionRequest.js`.
+struct DecisionRequestView: View {
+    @Environment(AppSession.self) private var session
+    var taskId: Int
+    var thread: TaskThread
+    /// In Decide, the choices are numbered from here and ⌘ with the number picks one; nil elsewhere (no shortcuts).
+    var firstNumber: Int?
+    /// Says which agent asks, where more than one does.
+    var named = false
+    var answered: () -> Void = {}
+    @State private var text = ""
+    @State private var sending = false
+    /// The question answered from here: it goes at once, without waiting for `pm agent` to say so.
+    @State private var sent: TaskThread.Question?
+
+    var body: some View {
+        if let question = thread.openQuestion {
+            if sent == question {
+                Text("Answer sent to the agent.").font(Theme.small).foregroundStyle(Theme.secondary)
+            } else {
+                card(question)
+            }
+        }
+    }
+
+    private func card(_ question: TaskThread.Question) -> some View {
+        let options = question.options ?? []
+        let pictures = (question.images ?? []).map { CaptionedPicture(url: $0.url, alt: $0.alt ?? "") }
+        return VStack(alignment: .leading, spacing: 10) {
+            Chip("Asked you", icon: "message-circle-question", tint: Theme.accent)
+            if named, let title = thread.title { Text(title).font(Theme.small).foregroundStyle(Theme.secondary) }
+            if let title = question.title, !title.isEmpty {
+                Text(title).font(Theme.heading).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+            }
+            if let body = question.body, !body.isEmpty { MarkdownView(source: body) }
+            if !pictures.isEmpty {
+                CaptionedPictures(pictures: pictures)
+                    .environment(\.pictureGallery, pictures.map { GalleryPicture(alt: $0.alt, url: $0.url) })
+            }
+            ForEach(Array(options.enumerated()), id: \.offset) { index, option in
+                let number = firstNumber.map { $0 + index }.flatMap { $0 <= 9 ? $0 : nil }
+                let button = Button { answer("\(index + 1). \(option.label)", question) } label: {
+                    HStack(alignment: .top, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(option.label + (option.recommended == true ? " · Recommended" : "")).font(Theme.rowTitle).foregroundStyle(Theme.primary)
+                            if let detail = option.detail, !detail.isEmpty { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary) }
+                        }
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if let number { ShortcutHint(text: "⌘\(number)") }
+                    }
+                }
+                .buttonStyle(ChoiceButtonStyle(recommended: option.recommended == true))
+                .disabled(sending)
+                if let number, let key = "\(number)".first { button.keyboardShortcut(KeyEquivalent(key), modifiers: .command) } else { button }
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField(options.isEmpty ? "Your answer…" : "Something else…", text: $text, axis: .vertical)
+                    .lineLimit(1...5)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel(options.isEmpty ? "Your answer" : "Something else")
+                Button { answer(reply, question) } label: { Label("Send", icon: "send") }
+                    .buttonStyle(.quiet)
+                    .disabled(sending || reply.isEmpty)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("The agent asks")
+    }
+
+    private var reply: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func answer(_ message: String, _ question: TaskThread.Question) {
+        guard let threadId = thread.threadId, !sending else { return }
+        sending = true
+        Task {
+            let ok = await session.sendThreadMessage(taskId: taskId, threadId: threadId, text: message, label: thread.title)
+            sending = false
+            guard ok else { return }
+            sent = question
+            text = ""
+            answered()
+        }
+    }
+}
+
+/// A choice of a card: a row as tall as its text (the package's buttons are one line), the recommended one outlined in the accent.
+private struct ChoiceButtonStyle: ButtonStyle {
+    var recommended: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(configuration.isPressed ? Theme.hover : recommended ? Theme.accent.opacity(0.1) : Theme.canvas, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(recommended ? Theme.accent : Theme.divider))
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+    }
+}

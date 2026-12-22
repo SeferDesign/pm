@@ -475,6 +475,23 @@ struct SnapshotTests {
         }
     }
 
+    /// SDC-303: the card for what an agent asked, with its before and after, wide and at a narrow phone's width.
+    @MainActor @Test func drawsAnAgentsQuestion() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let space = CGColorSpaceCreateDeviceRGB()
+        for (name, hue) in [("before", CGFloat(0.0)), ("after", 0.6)] {
+            let context = CGContext(data: nil, width: 960, height: 600, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            context.setFillColor(NSColor(hue: hue, saturation: 0.3, brightness: 0.9, alpha: 1).cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: 960, height: 600))
+            PictureLoader.remember(NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!, for: "https://example.invalid/\(name).png")
+        }
+        let thread = try decoder.decode(TaskThread.self, from: Data(##"{"id":1,"thread_id":"t1","status":"idle","reason":"question","question":{"title":"Use the wide hero for the case studies?","body":"The three featured projects now open with **one large picture**. Saying yes keeps it; the phone layout is waiting on this.","options":[{"label":"Use the wide hero","detail":"The picture is what a visitor came to see.","recommended":true},{"label":"Keep two columns","detail":"The summary stays visible without scrolling.","recommended":false}],"images":[{"url":"https://example.invalid/before.png","alt":"Before: case study page"},{"url":"https://example.invalid/after.png","alt":"After: case study page"}]}}"##.utf8))
+        for (name, width) in [("decision-request", CGFloat(620)), ("decision-request-phone", 390)] {
+            await renderInWindow(DecisionRequestView(taskId: 1, thread: thread, firstNumber: 1).padding(14), name: name, dark: false, size: CGSize(width: width, height: 700))
+        }
+    }
+
     /// A project's page header: its client and each place it lives at its sources, as links with their logos.
     @MainActor @Test func drawsAProjectsQuickLinks() throws {
         let decoder = JSONDecoder()

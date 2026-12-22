@@ -6,6 +6,8 @@ import { apiFetch } from '../lib/client-api.js';
 import { linkTarget } from '../lib/format.js';
 import { hostOf, linkImageSrc } from '../lib/images.js';
 import { Skeleton } from '@seferdesign/ui';
+import { artifactGroups } from '../lib/pictures.js';
+import CaptionedPictures from './CaptionedPictures.js';
 import ImageThumb from './ImageThumb.js';
 
 const Artifacts = createContext(null);
@@ -73,27 +75,33 @@ export function LinkCard({ url, title }) {
 }
 
 /**
- * Everything a task's work left to look at, in one place (SDC-287): the screenshots as thumbnails (one gallery to step through), then the
- * links to other sites as cards. Nothing at all for a task without any.
+ * Everything a task's work left to look at, in one place (SDC-287), by the pull request or thread it came from (SDC-303): the screenshots with
+ * their captions (one gallery to step through, a before beside its after), then the links to other sites as cards. Nothing at all for a task without any.
  */
 export function TaskArtifacts() {
   const found = useContext(Artifacts);
-  const pictures = (found?.artifacts || []).filter((item) => item.kind === 'image');
-  const links = (found?.artifacts || []).filter((item) => item.kind === 'link');
-  if (!pictures.length && !links.length && !found?.problem) return null;
+  const groups = artifactGroups(found?.artifacts || []);
+  if (!groups.length && !found?.problem) return null;
   return (
     <section className="grid gap-3" data-testid="task-artifacts">
       <div className="section-heading"><h2>Artifacts</h2></div>
-      {pictures.length ? (
-        <div className="markdown flex flex-wrap items-start gap-1.5" data-testid="task-pictures" data-image-gallery="">
-          {pictures.map((picture) => <ImageThumb key={picture.url} src={picture.url} alt={picture.alt} />)}
-        </div>
-      ) : null}
-      {links.length ? (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {links.map((link) => <li key={link.url} className="grid min-w-0"><LinkCard url={link.url} title={link.title} /></li>)}
-        </ul>
-      ) : null}
+      <div className="grid gap-4" data-image-gallery="">
+        {groups.map((group) => {
+          const pictures = group.items.filter((item) => item.kind === 'image');
+          const links = group.items.filter((item) => item.kind === 'link');
+          return (
+            <div key={group.key} className="grid gap-2" data-testid="artifact-group">
+              <h3 className="text-xs font-medium text-muted-foreground">{group.name}</h3>
+              {pictures.length ? <CaptionedPictures pictures={pictures} /> : null}
+              {links.length ? (
+                <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {links.map((link) => <li key={link.url} className="grid min-w-0"><LinkCard url={link.url} title={link.title} /></li>)}
+                </ul>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
       {found.problem ? <p className="text-xs text-muted-foreground" role="status">Could not read a pull request&apos;s artifacts: {found.problem}</p> : null}
     </section>
   );

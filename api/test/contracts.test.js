@@ -76,7 +76,7 @@ async function seeded(store) {
   await store.saveThreads([{ task_id: 1, thread_id: 'abc', link: 'https://t3.example.com/thread/abc', status: 'settled', pr_url: 'https://github.com/acme/site/pull/9', pr_state: 'merged',
     pulls: [{ url: 'https://github.com/acme/site/pull/14', state: 'open' }, { url: 'https://github.com/acme/site/pull/9', state: 'merged' }], merged_at: nowSql() }]);
   // Screenshots the agent of the Linear task sent in its thread.
-  await store.saveThreads([{ task_id: 2, thread_id: 'def', link: 'https://t3.example.com/thread/def', status: 'idle', images: [{ url: 'https://cdn.example.com/images/a.png', alt: 'Desktop' }], links: [{ url: 'https://figma.example.com/design/abc', title: 'Design' }] }]);
+  await store.saveThreads([{ task_id: 2, thread_id: 'def', link: 'https://t3.example.com/thread/def', status: 'idle', reason: 'question', question: { title: 'Keep the wide hero?', body: 'It opens with one picture.', options: [{ label: 'Keep it', detail: 'What visitors came to see.', recommended: true }], images: [{ url: 'https://cdn.example.com/images/a.png', alt: 'Desktop' }] }, images: [{ url: 'https://cdn.example.com/images/a.png', alt: 'Desktop' }], links: [{ url: 'https://figma.example.com/design/abc', title: 'Design' }] }]);
   const failed = await store.createLaunch({ taskId: 1, projectId: project.id, action: 'claude', title: 'Move DNS' });
   await store.finishLaunch(failed.id, { ok: false, message: 'pm agent could not start it' });
   await store.pruneLaunches();
@@ -119,6 +119,7 @@ const endpoints = [
   ['runs', '/v1/tasks/1/runs'],
   ['pictures', '/v1/tasks/2/pictures'],
   ['artifacts', '/v1/tasks/2/artifacts'],
+  ['task-asked', '/v1/tasks/2'],
   ['agent-runs', '/v1/agent-runs'],
   // The Wrap up workflow: the merged tasks waiting for it, and one task's wrap-up (its pull request cannot be read from here, which it says).
   ['wrap-ups', '/v1/wrap-ups'],

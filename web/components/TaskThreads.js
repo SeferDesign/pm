@@ -10,6 +10,7 @@ import ThreadLastMessage from './ThreadLastMessage.js';
 import ThreadMessage from './ThreadMessage.js';
 import ThreadSkillMenu from './ThreadSkillMenu.js';
 import TaskBackgroundRuns from './TaskBackgroundRuns.js';
+import DecisionRequest from './DecisionRequest.js';
 
 /**
  * The agents working on a task, the second section of its page. pm follows threads in T3 Code only, so that is the app of every row. Each
@@ -70,6 +71,7 @@ export default function TaskThreads({ task }) {
                     ) : null}
                   </div>
                 </div>
+                <DecisionRequest taskId={task.id} thread={thread} />
               </li>
             );
           })}

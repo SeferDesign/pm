@@ -261,7 +261,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
   const taskArtifacts = async (task) => {
     const artifacts = [];
     for (const thread of await store.listThreads(task.id)) {
-      const from = { from: 'thread', link: thread.link || null };
+      const from = { from: 'thread', link: thread.link || null, group: thread.title || 'Agent thread' };
       for (const image of thread.images || []) artifacts.push({ kind: 'image', ...image, ...from });
       for (const link of (thread.links || []).filter((item) => isArtifactLink(item.url, { own: ownHosts }))) artifacts.push({ kind: 'link', ...link, ...from });
     }
@@ -271,8 +271,9 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
       if (!found) continue;
       try {
         const read = await readPullRequest({ external_id: `${found.repo}#${found.number}`, project_id: task.project_id }, ({ repo, number, token }) => readPullArtifacts(repo, number, { token, fetch, own: ownHosts }));
-        for (const picture of read.pictures) artifacts.push({ kind: 'image', ...picture, from: 'pull_request', link: url });
-        for (const link of read.links) artifacts.push({ kind: 'link', ...link, from: 'pull_request', link: url });
+        const from = { from: 'pull_request', link: url, group: `Pull request #${found.number}` };
+        for (const picture of read.pictures) artifacts.push({ kind: 'image', ...picture, ...from });
+        for (const link of read.links) artifacts.push({ kind: 'link', ...link, ...from });
       } catch (error) {
         problem = error.message;
       }
@@ -285,7 +286,7 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
   // The screenshots alone, as the apps before artifacts read them.
   v1.get('/tasks/:id/pictures', async (req, res) => {
     const { artifacts, problem } = await taskArtifacts(await findTask(req.params.id));
-    res.json({ pictures: artifacts.filter((item) => item.kind === 'image').map(({ kind, ...picture }) => picture), problem });
+    res.json({ pictures: artifacts.filter((item) => item.kind === 'image').map(({ kind, group, ...picture }) => picture), problem });
   });
   /** The prompt that sends an agent back to the task's pull request: to fix its checks (fix_ci) or answer its review (address_review). */
   // The follow-up prompt as text, to copy.

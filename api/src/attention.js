@@ -36,7 +36,7 @@ const emailItem = (thread) => ({ kind: 'email', key: `email:${thread.account_id}
 const mentionItem = (mention) => ({ kind: 'mention', key: `mention:${mention.key}`, mention });
 
 /** How soon an agent's task wants you: a pending question or approval, then an idle thread that ended on a question, then the rest. */
-const urgency = (task) => (task.thread_status === 'needs_you' ? 2 : task.thread_reason === 'question' ? 1 : 0);
+const urgency = (task) => (task.thread_status === 'needs_you' ? 2 : task.thread_asks || task.thread_reason === 'question' ? 1 : 0);
 
 /**
  * `{ count, sections: [{ key, title, items }] }` for `today` (a day). `reviews` are the pull requests asked of the person (the notifier's
@@ -58,7 +58,8 @@ export async function readAttention({ store, reviews = [], mentions = [], email 
   const fresh = (task) => !setAside(task, today, now) && !seen.has(task.id) && seen.add(task.id);
   const lists = {
     // A question or approval waiting comes first, then a thread whose turn ended on a question, then one that is merely idle.
-    agents: agents.filter((task) => task.state !== 'done' && ['needs_you', 'idle'].includes(task.thread_status))
+    // An open question counts even while another of the task's threads is working (SDC-303).
+    agents: agents.filter((task) => task.state !== 'done' && (task.thread_asks || ['needs_you', 'idle'].includes(task.thread_status)))
       .sort((left, right) => urgency(right) - urgency(left)).filter(fresh).map(taskItem),
     // Not saved anywhere but the worktree: the newest first.
     work_left: leftBehind.filter((task) => task.state !== 'done' && fresh(task)).map(taskItem),

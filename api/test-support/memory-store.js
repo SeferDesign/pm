@@ -132,7 +132,8 @@ export class MemoryStore {
       ...task, external_key: key, parent_id: parent?.id ?? null, parent_title: parent?.title ?? task.parent_title ?? null,
       subtask_count: subtasks.filter((item) => item.state !== 'done').length, pr_count: prs.length, pr_url: prs.at(-1)?.url ?? null,
       thread_status: threads[0]?.status ?? null, thread_link: threads[0]?.link ?? null,
-      thread_reason: threads[0]?.reason ?? null, thread_since: threads[0]?.status_since ? `${String(threads[0].status_since).replace(' ', 'T')}Z` : null,
+      thread_reason: threads[0]?.reason ?? null,
+      thread_asks: threads.some((thread) => ['idle', 'needs_you'].includes(thread.status) && Boolean(thread.question || thread.reason === 'question')), thread_since: threads[0]?.status_since ? `${String(threads[0].status_since).replace(' ', 'T')}Z` : null,
       thread_dirty: leftBehind?.work_dirty || null, thread_unpushed: leftBehind?.work_unpushed || null,
       pr_status: prStatus({ ...task, pr_count: prs.length, lpr_pr_checks: prs.at(-1)?.pr_checks, lpr_pr_review: prs.at(-1)?.pr_review, lpr_pr_mergeable: prs.at(-1)?.pr_mergeable, lpr_pr_threads: prs.at(-1)?.pr_threads, lpr_pr_head_ref: prs.at(-1)?.pr_head_ref }),
       planned_for: task.planned_for ?? null, completed_at: task.completed_at ?? null, vanished: Boolean(task.vanished),
@@ -227,7 +228,7 @@ export class MemoryStore {
       && (!q || [task.title, task.external_id, task.section].some((value) => String(value || '').toLowerCase().includes(String(q).toLowerCase())))
       && (!kind || task.kind === kind)
       && (!agents || ['needs_you', 'working'].includes(task.thread_status))
-      && (!agentsWaiting || ['needs_you', 'idle'].includes(task.thread_status))
+      && (!agentsWaiting || task.thread_asks || ['needs_you', 'idle'].includes(task.thread_status))
       && (!workLeft || this.threads.some((thread) => thread.task_id === task.id && thread.status !== 'working' && (thread.work_dirty > 0 || thread.work_unpushed > 0)))
       && (!assigned || (task.assigned_at && !task.assigned_ack_at && task.state !== 'done'))
       && (!scheduled || (task.state !== 'done' && (task.planned_for || task.due_date || task.follow_up_on)))

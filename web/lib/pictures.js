@@ -1,0 +1,38 @@
+// Screenshots with their captions (SDC-303): a `Before…` and the `After…` that goes with it are shown side by side.
+const side = (picture) => /^(before|after)\b[\s:,.·—–-]*(.*)$/i.exec(String(picture.alt || '').trim());
+
+/** The pictures in order, as groups of one, or of two for a before and its after (matched by the rest of their captions, else the only ones left). */
+export function pairPictures(pictures = []) {
+  const taken = new Set();
+  const groups = [];
+  const partner = (first) => {
+    const [, word, rest] = first;
+    const wanted = word.toLowerCase() === 'before' ? 'after' : 'before';
+    const others = pictures.filter((item) => !taken.has(item) && side(item)?.[1].toLowerCase() === wanted);
+    return others.find((item) => side(item)[2].toLowerCase() === rest.toLowerCase()) || (others.length === 1 ? others[0] : null);
+  };
+  for (const picture of pictures) {
+    if (taken.has(picture)) continue;
+    taken.add(picture);
+    const found = side(picture);
+    const other = found ? partner(found) : null;
+    if (!other) { groups.push([picture]); continue; }
+    taken.add(other);
+    groups.push(found[1].toLowerCase() === 'before' ? [picture, other] : [other, picture]);
+  }
+  return groups;
+}
+
+/** A caption worth showing: not the placeholder a pasted or generated picture gets. */
+export const captionOf = (picture) => (picture.alt && !/^(image|screenshot|picture)$/i.test(picture.alt) ? picture.alt : '');
+
+/** Artifacts by where they came from, in the order they are listed: [{ key, name, items }]. */
+export function artifactGroups(artifacts = []) {
+  const groups = new Map();
+  for (const item of artifacts) {
+    const key = `${item.from} ${item.link || ''}`;
+    if (!groups.has(key)) groups.set(key, { key, name: item.group || (item.from === 'pull_request' ? 'Pull request' : 'Agent thread'), items: [] });
+    groups.get(key).items.push(item);
+  }
+  return [...groups.values()];
+}

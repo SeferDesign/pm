@@ -21,6 +21,7 @@ import { createResearchReplies } from '../research-replies.js';
 import { readPreferences } from '../preferences.js';
 import { threadImages } from '../images.js';
 import { threadLinks } from '../artifact-links.js';
+import { decisionFrom } from '../decisions.js';
 import { threadPulls } from '../thread-pulls.js';
 import { taskForBranch } from '../thread-adopt.js';
 import { databaseCheckMs, launchWaiter, maxHoldSeconds, seenWriteMs } from '../launch-wait.js';
@@ -223,6 +224,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
         links: threadLinks(item.links),
         // Every pull request the thread opened (follow-ups after the first), newest first; a report without any leaves what was kept.
         pulls: threadPulls(item.pulls),
+        // What it asked, when its turn ended on a question or a decision: its reply, made into a card. Null: it asks nothing now.
+        question: item.question === undefined ? undefined : typeof item.question === 'string' ? decisionFrom(item.question, threadImages(item.images) || []) : null,
         // Since when the thread has been as it is (T3's last update), and why: 'process' (a command it started is still running), 'watch' (it watches its pull request for checks and reviews) or 'question' (its turn ended on one).
         status_since: validTime(item.status_since), reason: ['process', 'watch', 'question'].includes(item.reason) ? item.reason : null,
         // The thread this one was spawned off (a fork, or a thread an agent started from it): `pm agent` finds those in T3 and reports them for the same task.

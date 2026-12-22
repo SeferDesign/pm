@@ -635,18 +635,18 @@ final class AppSession {
 
     /// Sends a message to an agent thread that is open on a task: pm agent hands it to T3 Code as typed. A busy thread takes it as its
     /// next turn, and one waiting on a question as the answer. With `waitForReply`, pm also waits for the agent to finish its turn and
-    /// shows what it said (`threadReply`).
-    func sendThreadMessage(taskId: Int, threadId: String, text: String, waitForReply: Bool = false, label: String? = nil) async {
+    /// shows what it said (`threadReply`). False when the message could not be queued.
+    @discardableResult func sendThreadMessage(taskId: Int, threadId: String, text: String, waitForReply: Bool = false, label: String? = nil) async -> Bool {
         show(.progress, "Sending the message…")
         do {
             let queued: LaunchResult = try await client().send("POST", "/launches", body: ThreadMessageBody(taskId: taskId, threadId: threadId, text: text, wait: waitForReply ? true : nil))
             guard queued.agent.online else {
                 show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
-                return
+                return true
             }
             if waitForReply {
                 await followReply(queued.launch.id, label: label)
-                return
+                return true
             }
             for _ in 0..<40 {
                 try await Task.sleep(for: .seconds(1))
@@ -655,14 +655,16 @@ final class AppSession {
                 case "done":
                     let thread = state.resultUrl.flatMap { $0.isEmpty ? nil : $0 }
                     show(.success, state.message ?? "Sent the message", action: thread.map { link in BannerAction(label: "Open") { AgentLinks.open(link) } })
-                    return
-                case "failed", "expired": show(.failure, state.message ?? "Could not send the message"); return
+                    return true
+                case "failed", "expired": show(.failure, state.message ?? "Could not send the message"); return false
                 default: continue
                 }
             }
             show(.progress, "Still waiting for pm agent.")
+            return true
         } catch {
             show(.failure, error.localizedDescription)
+            return false
         }
     }
 

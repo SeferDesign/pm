@@ -17,6 +17,8 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
     /// Since when the thread has been as it is (T3's last update), and what pm found behind its status ("process", "watch" or "question").
     var statusSince: String?
     var reason: String?
+    /// What the agent asked when its turn ended on a question or a decision, as a card to decide from (SDC-303).
+    var question: Question?
     /// Connected to the task by hand (an existing thread), rather than started by pm: it can be disconnected again.
     var manual: Bool?
     /// Found by `pm agent` from its branch, which names the task (it was started outside pm), rather than started or connected by a person.
@@ -32,6 +34,26 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
         var url: String
         var state: String?
     }
+
+    /// A question as a card: its title and text, the choices it offered and the screenshots it sent with it.
+    struct Question: Codable, Hashable, Sendable {
+        struct Option: Codable, Hashable, Sendable {
+            var label: String
+            var detail: String?
+            var recommended: Bool?
+        }
+        struct Picture: Codable, Hashable, Sendable {
+            var url: String
+            var alt: String?
+        }
+        var title: String?
+        var body: String?
+        var options: [Option]?
+        var images: [Picture]?
+    }
+
+    /// The question it is waiting on: a thread that is working or done asks nothing.
+    var openQuestion: Question? { threadId == nil || status == "working" || status == "settled" ? nil : question }
 
     /// "Running", "Waiting on you", "Idle", "Done": what the thread is doing, in a word.
     var statusText: String {

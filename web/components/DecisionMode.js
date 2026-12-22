@@ -21,6 +21,7 @@ import EmailSnoozeMenu from './EmailSnoozeMenu.js';
 import EmailTaskMenu from './EmailTasks.js';
 import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThread.js';
 import LazyMarkdown from './LazyMarkdown.js';
+import DecisionRequest, { openQuestion } from './DecisionRequest.js';
 import SnoozeMenu from './SnoozeMenu.js';
 import { agentMarkOf } from './agentMark.js';
 import { HoldBadge, SourceBadge, useTaskChange } from './TaskList.js';
@@ -55,6 +56,25 @@ export function Excerpt({ id }) {
   );
 }
 
+/** What the card shows of the task: every question its agents are waiting on (answering the last one decides it), else a little of the description. */
+function Asked({ id, onAnswered }) {
+  const [threads, setThreads] = useState(null);
+  const answered = useRef(new Set());
+  useEffect(() => {
+    let alive = true;
+    apiFetch(`/tasks/${id}`).then((task) => { if (alive) setThreads(task.thread_states || []); }).catch(() => { if (alive) setThreads([]); });
+    return () => { alive = false; };
+  }, [id]);
+  if (!threads) return null;
+  const asking = threads.filter(openQuestion);
+  if (!asking.length) return <Excerpt id={id} />;
+  const answer = (thread) => {
+    answered.current.add(thread.id);
+    if (answered.current.size >= asking.length) onAnswered();
+  };
+  return asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} onAnswered={() => answer(thread)} />);
+}
+
 /** A task that needs you: its facts, and what you can decide about it. `onDecided` takes it out of the loop. */
 function TaskCard({ item, onDecided }) {
   const { current, change } = useTaskChange(item.task);
@@ -78,7 +98,7 @@ function TaskCard({ item, onDecided }) {
   const statusChangeable = current.kind !== 'pr' && canChangeStatus(current) && !closed;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="grid gap-2">
         <Reason>{item.reason}</Reason>
         <div className="flex items-start gap-2">
@@ -102,7 +122,7 @@ function TaskCard({ item, onDecided }) {
       {item.section === 'assigned' && current.assigned_at ? (
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><UserRoundPlus className="size-4 text-info" aria-hidden="true" />{current.assigned_by ? `Assigned by ${current.assigned_by}` : 'Assigned to you'} {timeAgo(current.assigned_at)}</p>
       ) : null}
-      <Excerpt id={current.id} />
+      <Asked id={current.id} onAnswered={onDecided} />
       <div className={actions} role="group" aria-label="Decide">
         {statusChangeable ? (
           <Button type="button" variant="outline" className="border-success/60 text-success hover:bg-success hover:text-background" onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
@@ -248,7 +268,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
   const left = queue?.length || 0;
   const done = total.current - left;
 
-  // ⌘← and ⌘→ go through the loop, and ⌘1 to ⌘9 press the card's actions in the order they are listed (a menu opens), unless you are typing
+  // ⌘← and ⌘→ go through the loop, and ⌘1 to ⌘9 press an agent's choices and then the card's actions, in the order they are listed (a menu opens), unless you are typing
   // (a date, a field). Ctrl does the same off the Mac.
   function keys(event) {
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
@@ -256,7 +276,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
     if (event.key === 'ArrowRight') { event.preventDefault(); setQueue(skipped); return; }
     if (event.key === 'ArrowLeft') { event.preventDefault(); setQueue(wentBack); return; }
     if (!/^[1-9]$/.test(event.key)) return;
-    const action = event.currentTarget.querySelector('.decision-actions')?.children[Number(event.key) - 1];
+    const action = event.currentTarget.querySelectorAll('[data-decision-choice], .decision-actions > *')[Number(event.key) - 1];
     if (!action) return;
     event.preventDefault();
     if (action.disabled || action.getAttribute('aria-disabled') === 'true') return;
@@ -283,7 +303,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
           </div>
           {front ? (
             <>
-              <div key={front.key} aria-live="polite"><Card item={front} onDecided={() => setQueue(decided)} /></div>
+              <div key={front.key} className="decision-card min-w-0" aria-live="polite"><Card item={front} onDecided={() => setQueue(decided)} /></div>
               <div className="flex items-center justify-between border-t border-border pt-3">
                 <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(wentBack)} aria-label="Previous item" title="Previous item (⌘←)"><ChevronLeft aria-hidden="true" /> Back <Kbd>⌘←</Kbd></Button>
                 <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(skipped)} aria-label="Skip to the next item" title="Skip: it comes back at the end (⌘→)"><Kbd>⌘→</Kbd> Skip<ChevronRight aria-hidden="true" /></Button>

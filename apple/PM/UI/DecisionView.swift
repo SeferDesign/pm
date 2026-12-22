@@ -126,19 +126,22 @@ struct ShortcutHint: View {
 /// The actions of a card as a grid of equal buttons, two to a row: the label on the left, its ⌘ number (⌘1 to ⌘9) on the right.
 struct ActionGrid: View {
     var actions: [DecisionAction]
+    /// How many numbers are taken above the grid (an agent's choices).
+    var after = 0
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
             ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
+                let number = after + index + 1
                 let button = Button(action: action.run) {
                     HStack(spacing: 6) {
                         Label(action.title, icon: action.icon)
                         Spacer(minLength: 8)
-                        if index < 9 { ShortcutHint(text: "⌘\(index + 1)") }
+                        if number <= 9 { ShortcutHint(text: "⌘\(number)") }
                     }
                 }
                 .buttonStyle(.quietFill).disabled(!action.enabled).help(action.help ?? action.title)
-                if index < 9, let key = "\(index + 1)".first { button.keyboardShortcut(KeyEquivalent(key), modifiers: .command) } else { button }
+                if number <= 9, let key = "\(number)".first { button.keyboardShortcut(KeyEquivalent(key), modifiers: .command) } else { button }
             }
         }
     }
@@ -204,7 +207,19 @@ private struct TaskDecisionCard: View {
             if task.isNewlyAssigned {
                 HStack(spacing: 6) { Lucide("user-round-plus", size: 13).foregroundStyle(Theme.accent); Text(task.assignedText).font(Theme.small).foregroundStyle(Theme.secondary) }
             }
-            ActionGrid(actions: actions)
+            // The question its agent is waiting on: answering it decides the item.
+            ForEach(Array(asking.enumerated()), id: \.element.id) { index, thread in
+                DecisionRequestView(taskId: task.id, thread: thread, firstNumber: choiceCount(before: index) + 1, named: asking.count > 1) {
+                    answered.insert(thread.id)
+                    if answered.count >= asking.count { decided() }
+                }
+            }
+            // The choices above take the first numbers; the actions go on from there.
+            ActionGrid(actions: actions, after: choiceCount(before: asking.count))
+        }
+        .task(id: task.id) {
+            guard task.threadStatus != nil, let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail else { return }
+            asking = detail.threadStates.filter { $0.openQuestion != nil }
         }
         .sheet(isPresented: $pickingTime) {
             SnoozeTimeSheet(subject: task.title, note: "It leaves Today, your plans and Needs Me until then. Only in pm: nothing changes in \(task.sourceName).", current: task.snoozedUntil) { choice in
@@ -217,6 +232,13 @@ private struct TaskDecisionCard: View {
     private enum Choosing { case snooze, waiting }
     @State private var choosing: Choosing?
     @State private var pickingTime = false
+    @State private var asking: [TaskThread] = []
+    @State private var answered: Set<Int> = []
+
+    /// How many numbered choices the questions before this one offer (an answered question's are gone).
+    private func choiceCount(before index: Int) -> Int {
+        asking.prefix(index).reduce(0) { $0 + (answered.contains($1.id) ? 0 : $1.openQuestion?.options?.count ?? 0) }
+    }
 
     private var actions: [DecisionAction] {
         switch choosing {

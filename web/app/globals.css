@@ -29,18 +29,29 @@
     box-shadow: inset 3px 0 0 color-mix(in srgb, var(--event-color) 25%, transparent);
   }
 
-  /* Decision mode's actions: each is numbered in the order it is listed ("⌘1"), the same order ⌘1 to ⌘9 press them in (DecisionMode.js). */
-  .decision-actions {
+  /* Decision mode: an agent's choices and then the card's actions are numbered in the order they are listed ("⌘1"), the same order ⌘1 to ⌘9
+     press them in (DecisionMode.js). */
+  .decision-card {
     counter-reset: decision-action;
   }
 
+  .decision-card [data-decision-choice],
   .decision-actions > * {
     counter-increment: decision-action;
   }
 
+  .decision-card [data-decision-choice]::after,
   .decision-actions > *::after {
     content: '⌘' counter(decision-action);
-    @apply ml-auto text-xs font-normal text-muted-foreground;
+    @apply text-xs font-normal opacity-70;
+  }
+
+  .decision-actions > *::after {
+    @apply ml-auto;
+  }
+
+  .decision-card [data-decision-choice]::after {
+    @apply absolute right-2 top-2;
   }
 
   .stat-grid {
@@ -118,6 +129,9 @@
   .markdown .thumb img { @apply my-0 block max-h-44 w-auto max-w-full rounded-md object-cover; }
   .markdown.thumbs-small .thumb { @apply m-0; }
   .markdown.thumbs-small .thumb img { @apply max-h-16; }
+  /* Captioned screenshots (Artifacts, a decision card): larger than a row's, and two to a pair still fit a phone. */
+  .markdown.thumbs-captioned .thumb { @apply m-0; }
+  .markdown.thumbs-captioned .thumb img { @apply max-h-36 max-w-full; }
   /* A pipe table: a rounded box with hairline rows and a quiet header, scrolling sideways when it is wider than the text. */
   .markdown .md-table { @apply overflow-x-auto rounded-md border border-border; }
   .markdown table { @apply w-max min-w-full border-collapse text-[0.92em]; }
