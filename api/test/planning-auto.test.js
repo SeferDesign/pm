@@ -1,5 +1,6 @@
-// SDC-105: planning ahead on a schedule: the next working day or next week is planned at the time and on the days a person chose, an
-// existing plan is adjusted (never replaced) with what changed noted, and the person is told when it is ready.
+// SDC-105: planning ahead on a schedule: the next working day or next week is planned at the time and on the days a person chose, a plan
+// made that way before is adjusted (never replaced) with what changed noted, and the person is told when it is ready. A plan the person
+// made themselves is left alone, and its days are skipped (SDC-302).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
@@ -104,9 +105,10 @@ test('a plan for the next day is made once, as a proposal, and the person is tol
   assert.equal((await call('GET', `/plans?date=${DAY}&kind=day`)).json()[0].origin, 'auto');
 });
 
-test('an existing plan is adjusted, not replaced, and what changed is noted on it and in the notification', async () => {
+test('a plan made ahead earlier is adjusted, not replaced, and what changed is noted on it and in the notification', async () => {
   const { call, tick, told, store, meeting, base, written } = await setup();
   const made = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  store.plans[0].origin = 'auto';
   assert.equal((await call('POST', `/plans/${made.id}/lock`)).json().status, 'locked');
   const [footer, copy] = store.plans[0].blocks;
   assert.deepEqual([footer.title, copy.title], ['Fix the footer', 'Write the launch copy']);
@@ -154,6 +156,7 @@ test('planned by project, a block stays when the project\'s lead task is finishe
   await store.upsertTask({ ...base, external_id: 'A-9', title: 'Second task', state: 'open', planned_for: DAY, estimate_minutes: 30 });
   await call('PATCH', '/planning/settings', { plan_by: 'project' });
   const made = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  store.plans[0].origin = 'auto';
   const before = made.blocks.length;
   assert.ok(before >= 1 && made.blocks.every((block) => block.title === 'Acme Co - Site'));
   assert.ok(client);
@@ -205,6 +208,60 @@ test('a plan the AI never answers is settled as the rule-based one, and the pers
   assert.equal(store.plans[0].status, 'proposed');
   assert.match(store.plans[0].note, /did not answer in time/);
   assert.equal(told().length, 1);
+});
+
+test('a day you planned yourself is left alone: the run for it is skipped and says nothing', async () => {
+  for (const kind of ['day', 'week']) {
+    const { call, tick, told, store, base } = await setup();
+    await call('POST', '/plans', { kind, date: DAY, claude: false });
+    const before = structuredClone(store.plans);
+    await store.upsertTask({ ...base, external_id: 'A-3', title: 'Reply to the client', state: 'open', planned_for: DAY, estimate_minutes: 30 });
+    await tick(at('17:05', EVE));
+    assert.deepEqual(store.plans, before, `a ${kind} plan of your own`);
+    assert.equal(told().length, 0);
+    assert.equal(store.autoPlanRuns[0].outcome, 'skipped');
+  }
+});
+
+test('the weekly run skips the days you planned yourself, and the tasks on them', async () => {
+  const { call, tick, store, base } = await setup({ agent: true, ai: true });
+  await call('PATCH', '/planning/settings', { auto_day: false, auto_week: true, auto_week_day: 5, auto_week_time: '15:00', use_claude: false });
+  await store.upsertTask({ ...base, external_id: 'A-3', title: 'Reply to the client', state: 'open', planned_for: '2030-06-18', estimate_minutes: 30 });
+  const own = (await call('POST', '/plans', { kind: 'day', date: '2030-06-18', claude: false })).json(); // the Tuesday
+  const theirs = new Set(own.blocks.map((block) => block.task_id));
+  await store.upsertTask({ ...base, external_id: 'A-4', title: 'Send the invoice', state: 'open', due_date: '2030-06-18', estimate_minutes: 30 });
+  await call('PATCH', '/planning/settings', { use_claude: true });
+  await tick(at('15:00', '2030-06-14'));
+  const plan = store.plans.find((item) => item.kind === 'week');
+  assert.deepEqual([plan.start_date, plan.end_date], ['2030-06-17', '2030-06-21']);
+  const onTuesday = (block) => block.start >= at('00:00', '2030-06-18') && block.start < at('00:00', '2030-06-19');
+  assert.ok(plan.blocks.length && !plan.blocks.some(onTuesday));
+  assert.ok(!plan.blocks.some((block) => theirs.has(block.task_id)));
+  // The AI is held to the same: what it puts on that day is dropped.
+  const task = plan.blocks[0].task_id;
+  await call('POST', `/plans/${plan.id}/proposal`, { output: { summary: 's', deferred: [], blocks: [
+    { task_id: task, start: '2030-06-18T13:00', end: '2030-06-18T14:00', reason: 'r' }, { task_id: task, start: '2030-06-19T13:00', end: '2030-06-19T14:00', reason: 'r' }] } });
+  const answered = store.plans.find((item) => item.id === plan.id);
+  assert.equal(answered.source, 'claude');
+  assert.equal(answered.blocks.length, 1);
+  assert.ok(!answered.blocks.some(onTuesday));
+});
+
+test('a week pm planned before is adjusted around a day you have since planned yourself', async () => {
+  const { call, tick, store, base } = await setup();
+  await call('PATCH', '/planning/settings', { auto_day: false, auto_week: true, auto_week_day: 5, auto_week_time: '15:00' });
+  await tick(at('15:00', '2030-06-14'));
+  const [week] = store.plans;
+  const monday = week.blocks.map((block) => ({ ...block }));
+  await store.upsertTask({ ...base, external_id: 'A-3', title: 'Reply to the client', state: 'open', planned_for: '2030-06-17', estimate_minutes: 30 });
+  await call('POST', '/plans', { kind: 'day', date: '2030-06-17', claude: false }); // your own Monday, with the same tasks
+  await store.upsertTask({ ...base, external_id: 'A-4', title: 'Send the invoice', state: 'open', due_date: '2030-06-19', estimate_minutes: 30 });
+  store.autoPlanRuns.length = 0;
+  await tick(at('15:10', '2030-06-14'));
+  const blocks = store.plans.find((item) => item.id === week.id).blocks.filter((block) => !block.removed);
+  const onMonday = (block) => block.start < at('00:00', '2030-06-18');
+  assert.deepEqual(blocks.filter(onMonday).map((block) => [block.task_id, block.start, block.end]), monday.filter(onMonday).map((block) => [block.task_id, block.start, block.end]));
+  assert.ok(blocks.some((block) => block.title === 'Send the invoice' && !onMonday(block)));
 });
 
 test('next week is planned on its day, and a person who has not switched it on gets nothing', async () => {
