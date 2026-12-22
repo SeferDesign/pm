@@ -4,26 +4,35 @@ import SeferUI
 import SeferBrand
 import SwiftUI
 
-/// The Decide shortcut: with pm in front, Decision mode opens (or closes) over Needs Me in pm's window; over any other app it is
-/// just the Decide card, in a window of its own.
+/// The Decide shortcut and the launcher's command: with pm in front, Decision mode opens over Needs Me in pm's window (the
+/// shortcut closes it again); over any other app it is just the Decide card, in a window of its own.
 @MainActor
 enum DecideShortcut {
     static func toggle() {
         let session = Shared.session
         if DecidePanel.shared.isVisible { DecidePanel.shared.close(); return }
-        // Signed out there is only the sign-in page; Decide must not be left waiting to pop up after it.
-        if session.needsSignIn { MainWindow.show(); return }
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier else {
-            DecidePanel.shared.show()
+        if session.deciding, pmIsInFront, let key = NSApp.keyWindow, !(key is NSPanel) {
+            session.deciding = false
             return
         }
-        if session.deciding, let key = NSApp.keyWindow, !(key is NSPanel) {
-            session.deciding = false
+        open()
+    }
+
+    static func open() {
+        let session = Shared.session
+        // Signed out there is only the sign-in page; Decide must not be left waiting to pop up after it.
+        if session.needsSignIn { MainWindow.show(); return }
+        guard pmIsInFront else {
+            if !DecidePanel.shared.isVisible { DecidePanel.shared.show() }
             return
         }
         Shared.router.show(.attention)
         session.deciding = true
         MainWindow.show()
+    }
+
+    private static var pmIsInFront: Bool {
+        NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier
     }
 }
 
@@ -45,6 +54,7 @@ final class DecidePanel: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         hidesOnDeactivate = false
+        stayOutOfHiding()
         isMovableByWindowBackground = true
         isReleasedWhenClosed = false
         minSize = NSSize(width: 420, height: 400)

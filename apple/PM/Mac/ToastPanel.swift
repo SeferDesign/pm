@@ -36,6 +36,7 @@ final class ToastPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = false
         hidesOnDeactivate = false
+        stayOutOfHiding()
         isReleasedWhenClosed = false
     }
 

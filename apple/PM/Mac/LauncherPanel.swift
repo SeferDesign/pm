@@ -23,6 +23,7 @@ final class LauncherPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         hidesOnDeactivate = false
+        stayOutOfHiding()
         isMovableByWindowBackground = false
         contentView = NSHostingView(rootView: LauncherView(model: model, close: { [weak self] in self?.close() })
             .environment(Shared.session).environment(Shared.router).brandTheme(.pm).softFocus())
@@ -106,6 +107,12 @@ private extension NSView {
         for view in subviews { if let found = view.firstEditableField() { return found } }
         return nil
     }
+}
+
+extension NSPanel {
+    /// For a panel that comes up over other apps. Ordering in a window that hides with its app unhides the whole app, so with pm
+    /// hidden (⌘H) the New task shortcut would bring every window of pm's up along with the form (SDC-316).
+    func stayOutOfHiding() { canHide = false }
 }
 
 /// Brings the main window forward (opening one if you closed it).
