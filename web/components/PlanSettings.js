@@ -129,7 +129,7 @@ export default function PlanSettings({ settings, calendars, target }) {
       <section className="form-section" id="plan-ahead">
         <h2>Plan ahead</h2>
         <div className="record-form">
-          <span className="form-help form-field-wide">pm can make the plan for you on a schedule, as a proposal to review: nothing reaches your calendar until you book it. If the day or week already has a plan, it is adjusted (what is new is added, what no longer fits or is done is taken out) rather than replaced.</span>
+          <span className="form-help form-field-wide">pm can make the plan for you on a schedule, as a proposal to review: nothing reaches your calendar until you book it. A day you planned yourself is left alone. A plan pm made earlier is adjusted (what is new is added, what no longer fits or is done is taken out) rather than replaced.</span>
           <label className="form-field form-field-wide flex-row items-center gap-2">
             <input type="checkbox" checked={values.auto_day} onChange={set('auto_day')} />
             <span className="form-label">Plan the next working day automatically</span>

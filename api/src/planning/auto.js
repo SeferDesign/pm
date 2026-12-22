@@ -1,10 +1,11 @@
 // Planning ahead on a schedule. On the days and at the time a person chose (Planning settings → Plan ahead) pm plans the next working
-// day, and on one day of the week next week, as a proposal to review: nothing reaches the calendar until it is booked. A day or week that
-// already has a plan is brought up to date instead of replaced (service.js `adjustPlan`), and what changed is noted on the plan and in
-// the notification. The person is told when it is ready (a push, an email, or both: whatever they chose in Settings → Notifications).
+// day, and on one day of the week next week, as a proposal to review: nothing reaches the calendar until it is booked. A plan the person
+// made themselves is never touched: the days it covers are skipped. A day or week pm planned before is brought up to date instead of
+// replaced (service.js `adjustPlan`), and what changed is noted on the plan and in the notification. The person is told when it is ready (a push, an email, or both: whatever they chose in Settings → Notifications).
 import { clockLabel, dayOf, minutesOf, mondayOf, toMinutes, weekdayOf, addDays } from './time.js';
 import { loadPlanning, planningZone } from './settings.js';
-import { adjustPlan, createPlan, describeAdjustments, settleDrafting } from './service.js';
+import { adjustPlan, createPlan, planDays, settleDrafting } from './service.js';
+import { describeAdjustments } from './adjustments.js';
 
 // A run is still made this long after its time (the server was down, or was starting up), and not after that.
 export const lateWindowMinutes = 360;
@@ -81,19 +82,37 @@ export function createAutoPlanner({ store, buildDeps, log = console }) {
     return found.find((plan) => plan.status !== 'discarded' && plan.start_date >= from && plan.end_date <= to) || null;
   }
 
-  async function perform(userId, run, now) {
+  /**
+   * What the person planned themselves (a day or week plan pm did not make on a schedule) among the days of a run: the `days` it covers,
+   * which the run leaves alone, and the `tasks` it has on them, which are not planned a second time. `all` when no day is left to plan.
+   */
+  async function ownPlans(run, userId, settings, now) {
+    const zone = planningZone(settings);
+    const wanted = planDays(run.kind, run.date, settings, dayOf(now, zone));
+    if (!wanted.length) return { days: [], tasks: [], all: false };
+    const found = await store.listPlans({ from: wanted[0], to: wanted.at(-1), userId });
+    const own = found.filter((plan) => plan.origin !== 'auto' && plan.status !== 'discarded');
+    const days = wanted.filter((day) => own.some((plan) => plan.start_date <= day && plan.end_date >= day));
+    const blocks = own.flatMap((plan) => plan.blocks).filter((block) => !block.removed && days.includes(dayOf(block.start, zone)));
+    const tasks = [...new Set(blocks.flatMap((block) => [block.task_id, ...(block.tasks || []).map((task) => task.id)]))];
+    return { days, tasks, all: days.length === wanted.length };
+  }
+
+  async function perform(userId, run, settings, now) {
+    const { all, ...own } = await ownPlans(run, userId, settings, now);
+    if (all) return { outcome: 'skipped' };
     const deps = await buildDeps(userId);
     const existing = await existingPlan(run, userId);
     if (existing) {
       const settled = await settleDrafting(store, existing);
       // Still waiting for the AI: whoever asked for it gets that plan, and this run leaves it be.
       if (settled.status === 'drafting') return { outcome: 'busy', plan: settled };
-      const { plan, changes } = await adjustPlan(deps, settled, { now });
+      const { plan, changes } = await adjustPlan(deps, settled, { now, own });
       if (!changes) return { outcome: 'unchanged', plan };
       await store.recordNotification(readyNotification(plan, userId, { changes }));
       return { outcome: 'adjusted', plan };
     }
-    const plan = await createPlan(deps, { kind: run.kind, date: run.date, claude: true, origin: 'auto', now });
+    const plan = await createPlan(deps, { kind: run.kind, date: run.date, claude: true, origin: 'auto', own, now });
     // Told when it is ready: now, or once the AI has answered.
     if (plan.status === 'drafting') return { outcome: 'drafting', plan, pending: true };
     await store.recordNotification(readyNotification(plan, userId));
@@ -107,7 +126,7 @@ export function createAutoPlanner({ store, buildDeps, log = console }) {
     for (const run of dueRuns(settings, now)) {
       if (!await store.claimAutoPlan(userId, run.kind, run.run_day)) continue;
       try {
-        const result = await perform(userId, run, now);
+        const result = await perform(userId, run, settings, now);
         await store.finishAutoPlan(userId, run.kind, run.run_day, { plan_id: result.plan?.id ?? null, outcome: result.outcome, pending: Boolean(result.pending) });
         made += 1;
       } catch (error) {

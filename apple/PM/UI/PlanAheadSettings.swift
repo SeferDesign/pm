@@ -44,7 +44,7 @@ struct PlanAheadSection: View {
                     }
                     Text("Next week starts on the next Monday.").font(Theme.small).foregroundStyle(Theme.secondary)
                 }
-                Text("The plan is a proposal to review: nothing reaches your calendar until you book it. A day or week that already has a plan is adjusted, not replaced. To be told when a plan is ready, choose how in Notifications and keep Plans made ahead on.")
+                Text("The plan is a proposal to review: nothing reaches your calendar until you book it. A day you planned yourself is left alone, and a plan pm made earlier is adjusted, not replaced. To be told when a plan is ready, choose how in Notifications and keep Plans made ahead on.")
                     .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(message ?? "Loading…").font(Theme.small).foregroundStyle(Theme.secondary)

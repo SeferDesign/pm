@@ -110,7 +110,11 @@ background, so nothing needs to be open). It is a **proposal to review**: nothin
 its status. The server makes it, so it happens with every app closed; a run that finds the server down is still made for up to six hours after its time. Each day or week is planned once per
 run day, and what is not possible (a week with no working days left) is skipped.
 
-**A day or week that already has a plan is adjusted, not replaced**, whether it was made by hand, by an earlier automatic run, or is booked already. The automatic run keeps every block that still works, and changes only what has to change:
+**A plan you made yourself is never touched.** If you planned a day before its run (a day plan of your own, or a week plan of your own that covers it, proposed or booked), the
+run for that day is skipped and nothing is said. The weekly run skips just those days: it plans the rest of the week, leaves out the tasks your own plans have on those days, and
+is skipped altogether when you have planned every working day.
+
+**A day or week pm planned earlier is adjusted, not replaced**, booked or not. The automatic run keeps every block that still works, and changes only what has to change:
 
 - a block whose task is done, waiting or no longer needs planning is **removed**;
 - a block that no longer fits (a meeting now sits on it, or your free time changed) is **moved** into the time that is left, or removed when there is none;
