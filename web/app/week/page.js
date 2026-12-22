@@ -16,9 +16,9 @@ import { Button } from '@seferdesign/ui';
 export const metadata = { title: 'Week' };
 
 const descriptions = {
-  past: 'A week that is over: what was finished, and what was planned or due in it and is still open.',
-  current: 'This week: look ahead at what it holds, see how it is going, settle what needs a decision, then plan the rest.',
-  future: 'Look at the week before you plan it: what it holds, what is behind, and what needs a decision. Then open the planner with the week settled.'
+  past: 'What got done and what’s still open.',
+  current: 'Review the week, settle what needs a decision, then plan.',
+  future: 'Settle what’s behind, then plan the week.'
 };
 
 /**

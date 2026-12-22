@@ -75,7 +75,7 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
       {problems.map((problem) => <p key={problem} className="text-sm text-danger">{problem}</p>)}
       {empty ? (
         <p className="text-sm text-muted-foreground">
-          {isToday ? 'Nothing is overdue, or planned or due today or tomorrow. ' : `Nothing is planned, due or on your calendar for ${dayLabel(day)}. `}
+          {isToday ? 'Nothing overdue or due by tomorrow. ' : `Nothing is planned, due or on your calendar for ${dayLabel(day)}. `}
           See <Link href="/upcoming" className="underline underline-offset-4">Upcoming</Link> for what is further out, or <Link href="/plan" className="underline underline-offset-4">plan the day</Link>.
         </p>
       ) : null}
@@ -138,7 +138,7 @@ export default async function TodayPage({ searchParams }) {
   const listing = { day, now, open, held, finished, links, plan, combined: canCombine && layout === 'combined', showEvents: !(canCombine && layout === 'separate'), showFreeTime };
   return (
     <>
-      <PageHeading title={pageTitle(day, now)} detail={pageTitleDate(day, now)} description={isToday ? 'What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow, among your calendar events.' : `Tasks and events for ${dayLabel(day)}. Go back to Today to see what needs you now.`}>
+      <PageHeading title={pageTitle(day, now)} detail={pageTitleDate(day, now)} description={isToday ? 'Overdue, today and tomorrow.' : `Tasks and events for ${dayLabel(day)}. Back to Today for what needs you now.`}>
         <NewTaskDialog />
       </PageHeading>
       {isToday ? <Suspense><NeedsYouStrip today={now} /></Suspense> : null}

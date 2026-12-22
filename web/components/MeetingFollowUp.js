@@ -62,7 +62,7 @@ export default function MeetingFollowUp({ note, attendees, projects: allProjects
           setMessage(answer.message || 'AI could not answer');
           setPhase('failed');
         } else if (Date.now() - started > giveUpAfter) {
-          setMessage('AI has not answered in four minutes. Is pm agent running on your Mac?');
+          setMessage('No answer from AI yet. Is pm agent running?');
           setPhase('failed');
         } else timer = setTimeout(() => poll(id), pollEvery);
       } catch (failure) {
@@ -147,8 +147,8 @@ export default function MeetingFollowUp({ note, attendees, projects: allProjects
       )}>
       {step === 'notes' ? (
         <div className="grid gap-3">
-          {status === 'done' || status === 'skipped' ? <p className="text-sm text-muted-foreground">You have been through this meeting's follow-up already. Going through it again makes tasks only for what you tick.</p> : null}
-          <p className="text-sm text-muted-foreground">Read what was written down. If something is missing, <Link href={`/notes/${note.id}`} className="underline">edit the note</Link> first, then come back and ask again.</p>
+          {status === 'done' || status === 'skipped' ? <p className="text-sm text-muted-foreground">Already followed up. Only ticked items become tasks.</p> : null}
+          <p className="text-sm text-muted-foreground">Check the notes. If something’s missing, <Link href={`/notes/${note.id}`} className="underline">edit the note</Link> first, then come back and ask again.</p>
           {attendees.length ? <p className="text-sm"><span className="text-muted-foreground">With </span>{attendees.join(', ')}</p> : null}
           <div className="rounded-lg border border-border bg-card p-4"><Markdown>{note.content}</Markdown></div>
         </div>
@@ -156,7 +156,7 @@ export default function MeetingFollowUp({ note, attendees, projects: allProjects
 
       {step === 'items' ? (
         <div className="grid gap-3">
-          <p className="text-sm text-muted-foreground">AI suggests action items from the notes. None is ticked: tick the ones to make into tasks. Nothing is created until the last step.</p>
+          <p className="text-sm text-muted-foreground">Tick the suggestions to make into tasks. Nothing is created until the last step.</p>
           {phase === 'asking' ? <p className="flex items-center gap-2 py-3 text-sm text-muted-foreground"><Spinner /> Asking AI through pm agent on your Mac…</p> : null}
           {phase === 'failed' ? (
             <div className="grid gap-2"><p className="text-sm text-danger" role="alert">{message}</p>
@@ -219,7 +219,7 @@ export default function MeetingFollowUp({ note, attendees, projects: allProjects
 
       {step === 'recap' ? (
         <div className="grid gap-3">
-          <p className="text-sm text-muted-foreground">Optional. AI drafts a recap of the meeting for you to edit. pm does not send it: copy it, or open it in your mail app.</p>
+          <p className="text-sm text-muted-foreground">Optional. Copy the recap or open it in mail; pm doesn’t send it.</p>
           {attendees.length ? (
             <p className="flex flex-wrap items-center gap-1.5 text-sm"><span className="text-muted-foreground">For</span>
               {attendees.map((name) => <span key={name} className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs">{name}</span>)}</p>
@@ -233,7 +233,7 @@ export default function MeetingFollowUp({ note, attendees, projects: allProjects
 
       {step === 'review' ? (
         <div className="grid gap-3">
-          <p className="text-sm text-muted-foreground">{kept.length ? 'These tasks are made when you press the button. Nothing else is changed.' : 'No task is ticked, so nothing is created. Finish to mark the follow-up as done.'}</p>
+          <p className="text-sm text-muted-foreground">{kept.length ? 'These tasks will be created.' : 'Nothing ticked. Finish to mark the follow-up done.'}</p>
           <ul className="grid gap-1.5">
             {kept.map((task) => {
               const there = placeOf(task);

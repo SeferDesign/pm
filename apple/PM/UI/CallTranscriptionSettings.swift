@@ -17,7 +17,7 @@ struct CallTranscriptionSettings: View {
     var body: some View {
         @Bindable var model = model
         Section {
-            Text("Record a call in any app (Meet, Zoom, Teams, Slack, ClickUp), transcribe it on this Mac and label who said what. No audio or transcript leaves the Mac. What it needs is downloaded here, not bundled with pm.")
+            Text("Record and transcribe calls from any app. Audio and transcripts stay on this Mac.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
 
@@ -25,7 +25,7 @@ struct CallTranscriptionSettings: View {
             PermissionRow(title: "Microphone", detail: "Your side of the call.", permission: model.microphone,
                           ask: { Task { await model.requestMicrophone() } },
                           open: { CTPermission.openSystemSettings(systemAudio: false) })
-            PermissionRow(title: "System audio", detail: "Everyone else, from whichever app the call is in. pm's own sounds are left out.",
+            PermissionRow(title: "System audio", detail: "Everyone else on the call.",
                           permission: model.systemAudio,
                           ask: { Task { await model.requestSystemAudio() } },
                           open: { CTPermission.openSystemSettings(systemAudio: true) })
@@ -33,13 +33,13 @@ struct CallTranscriptionSettings: View {
                 RichMenuPicker(selection: $model.micUID, options: [.init("", "System default", mark: .symbol("mic"))]
                     + model.inputs.map { .init($0.uid, $0.name, mark: .symbol("mic")) })
             }
-            Text("Headphones work best: with speakers, the call is recorded twice (once through your mic).")
+            Text("Use headphones, or the call is recorded twice.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
 
         Section("2. Transcription engine") {
             ComponentRow(component: CTCatalog.engine, installer: installer,
-                         detail: "Open-source speech tools that run on this Mac. \(CTFormat.bytes(CTCatalog.engine.downloadSize)) download.")
+                         detail: "Speech tools that run on this Mac. \(CTFormat.bytes(CTCatalog.engine.downloadSize)) download.")
         }
 
         Section("3. Speech model") {
@@ -51,7 +51,7 @@ struct CallTranscriptionSettings: View {
             }
             ComponentRow(component: model.model.component, installer: installer,
                          detail: "\(CTFormat.bytes(model.model.component.downloadSize)) download, \(CTFormat.bytes(model.model.component.diskSize)) on disk.")
-            Text("Parakeet is about four times faster than Whisper small.en at the same accuracy on English: an hour's call takes about 5 to 7 minutes on Apple silicon.")
+            Text("Parakeet is about 4× faster: 5–7 minutes per hour of call.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
 
@@ -75,14 +75,14 @@ struct CallTranscriptionSettings: View {
                 .labelsHidden().fixedSize()
             }
             Toggle("Add an AI summary above the transcript", isOn: $model.summarize)
-            Text("Summary, Decisions and Action items, written by the AI connected to pm (it runs through pm agent). Only the finished transcript is sent, never the audio.")
+            Text("Summary, decisions and action items via pm agent. Only the transcript is sent.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             Toggle("Suggest speaker names with AI after each call", isOn: $model.autoSuggest)
-            Text("AI guesses who Speaker 1, 2… are from how people address each other, and the note asks you to confirm each guess with one click. Only the transcript is sent.")
+            Text("AI guesses names for you to confirm. Only the transcript is sent.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             MeetingSuggestionRows(model: model)
             Toggle("Remind me to tell people before every recording", isOn: $model.remindEveryTime)
-            Text("The reminder always shows before your first recording. Recording laws vary by place.")
+            Text("Always shown before your first recording.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
 
@@ -105,7 +105,7 @@ struct CallTranscriptionSettings: View {
                 updateUsage()
             }
         } message: {
-            Text("The engine and models are deleted and the steps above go back to Not installed. Notes already made are kept.")
+            Text("Deletes the engine and models. Notes are kept.")
         }
         .onAppear { model.refresh(); updateUsage() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.refresh() }
@@ -131,7 +131,7 @@ struct MeetingSuggestionRows: View {
     var body: some View {
         Toggle("Suggest recording when a video call is about to start", isOn: $model.suggestMeetings)
             .task { await suggester.refreshNotifications(ask: false) }
-        Text("pm reads your calendars (the ones Planning counts) and, a few minutes before a meeting with a Meet, Zoom, Teams or Webex link, sends a notification with a Record button. It picks the likely client or project from the invitation's title, text and guests' email addresses, with the AI on this Mac when the names do not say.")
+        Text("A notification with a Record button before video meetings on your planning calendars.")
             .font(Theme.small).foregroundStyle(Theme.secondary)
         if model.suggestMeetings {
             LabeledContent("Notify me") {

@@ -153,7 +153,7 @@ export default function ClientPause({ clients, initialClient = '' }) {
 
       {step === 'tasks' ? (
         <div className="grid gap-4">
-          <p className="text-sm text-muted-foreground">Decide each one. Nothing changes until the last step. Setting a task aside, or handing it over, is only in pm; dropping closes it at its source.</p>
+          <p className="text-sm text-muted-foreground">Nothing changes until the last step. Dropping closes the task at its source.</p>
           {!list ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading what is open…</p> : null}
           {list ? groups.map((group) => (list.tasks[group.key].length ? (
             <section key={group.key} className="grid gap-2" aria-label={group.title}>
@@ -184,7 +184,7 @@ export default function ClientPause({ clients, initialClient = '' }) {
             <section className="grid gap-1.5" aria-label="Meetings">
               <h2 className="text-sm font-medium text-muted-foreground">Meetings that may involve {client.name}</h2>
               <ul className="grid gap-1 text-sm">{list.events.map((event) => <li key={event.key} className="rounded-md border border-border px-3 py-1.5">{event.title} <span className="text-xs text-muted-foreground">{dayLabel(event.days[0])}</span></li>)}</ul>
-              <p className="text-xs text-muted-foreground">Matched by name, so only a guess. pm does not change your calendar.</p>
+              <p className="text-xs text-muted-foreground">Matched by name, so only a guess.</p>
             </section>
           ) : null}
         </div>
@@ -192,7 +192,7 @@ export default function ClientPause({ clients, initialClient = '' }) {
 
       {step === 'note' ? (
         <div className="grid gap-3">
-          <p className="text-sm text-muted-foreground">A status note for whoever covers, or for you when you are back. It is saved as a note on {client?.name} when you apply, if you leave the box ticked.</p>
+          <p className="text-sm text-muted-foreground">For whoever covers, or for you. Saved as a note on {client?.name} when you apply, if ticked.</p>
           <label className="grid gap-1 text-sm"><span className="form-label">Title</span><Input value={noteTitle} onChange={(event) => setNoteTitle(event.target.value)} maxLength={120} placeholder={`${client?.name ?? 'Client'}: status note`} /></label>
           <DraftBox label="Status note" path={`/workflows/client-pause/${encodeURIComponent(slug)}/draft`} body={draftBody('handoff-note')} value={note} onChange={setNote} />
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={saveNote} onChange={(event) => setSaveNote(event.target.checked)} /> Save it as a note on {client?.name}</label>
@@ -201,7 +201,7 @@ export default function ClientPause({ clients, initialClient = '' }) {
 
       {step === 'away' ? (
         <div className="grid gap-3">
-          <p className="text-sm text-muted-foreground">Optional. A message to the client to say you are away. pm does not send it: copy it into your own mail.</p>
+          <p className="text-sm text-muted-foreground">Optional. Copy it into your mail; pm doesn’t send it.</p>
           <DraftBox label="Away message" subject path={`/workflows/client-pause/${encodeURIComponent(slug)}/draft`} body={draftBody('away-message')} value={away.body} onChange={(body) => setAway((now) => ({ ...now, body }))}
             subjectValue={away.subject} onSubjectChange={(subject) => setAway((now) => ({ ...now, subject }))} rows={7} />
         </div>
@@ -212,7 +212,7 @@ export default function ClientPause({ clients, initialClient = '' }) {
           <p className="text-sm">{client ? <><span className="font-medium">{client.name}</span> from {dayLabel(from)}{to ? ` to ${dayLabel(to)}` : ''}{handedTo.trim() ? `, covered by ${handedTo.trim()}` : ''}.</> : 'Choose a client first.'}</p>
           {changes.length ? (
             <ul className="grid gap-1 text-sm">{changes.map((item) => <li key={item.task_id} className="rounded-md border border-border bg-card px-3 py-1.5"><span className="font-medium">{tasks.find((task) => task.id === item.task_id)?.title}</span><span className="block text-xs text-muted-foreground">{decisionText(item, handedTo.trim())}</span></li>)}</ul>
-          ) : <p className="text-sm text-muted-foreground">No task is changed. Every open task stays as it is.</p>}
+          ) : <p className="text-sm text-muted-foreground">No tasks change.</p>}
           {count('drop') ? (
             <label className="flex items-start gap-2 text-sm text-danger"><input type="checkbox" className="mt-1" checked={confirmDrops} onChange={(event) => setConfirmDrops(event.target.checked)} />
               Close {count('drop')} task{count('drop') === 1 ? '' : 's'} at their source (GitHub: as not planned)</label>
@@ -253,7 +253,7 @@ export function ResumePanel({ client, pause }) {
   }
   return (
     <div className="grid max-w-2xl gap-3" data-testid="resume-panel">
-      <p className="text-sm">{client.name} {pause.kind === 'handoff' ? `was handed to ${pause.handed_to}` : pause.kind === 'away' ? 'is away' : 'is paused'} from {dayLabel(pause.starts_on)}{pause.ends_on ? ` until ${dayLabel(pause.ends_on)}` : ''}. Resuming plans it again and wakes what this set aside.</p>
+      <p className="text-sm">{client.name} {pause.kind === 'handoff' ? `was handed to ${pause.handed_to}` : pause.kind === 'away' ? 'is away' : 'is paused'} from {dayLabel(pause.starts_on)}{pause.ends_on ? ` until ${dayLabel(pause.ends_on)}` : ''}. Resume to plan it again.</p>
       {dropped.length ? (
         <fieldset className="grid gap-1 text-sm"><legend className="form-label">Dropped, open again?</legend>
           {dropped.map((item) => (

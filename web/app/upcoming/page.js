@@ -49,10 +49,10 @@ export default async function UpcomingPage({ searchParams }) {
   const eventBuckets = bucketTasks(events, now, (event) => listedDay(event, now));
   eventBuckets.overdue = [];
   const empty = [buckets, eventBuckets, targetBuckets].every((group) => Object.values(group).every((list) => !list.length));
-  const nothing = { all: 'Nothing is scheduled. Plan a task from its row, or give it a due date at its source.', tasks: 'No tasks are scheduled. Plan a task from its row, or give it a due date at its source.', events: `No events in the next ${EVENT_DAYS_AHEAD} days on the calendars you use.` }[show];
+  const nothing = { all: 'Nothing scheduled. Plan a task or set a due date.', tasks: 'No tasks scheduled. Plan a task or set a due date.', events: `No events in the next ${EVENT_DAYS_AHEAD} days on the calendars you use.` }[show];
   return (
     <>
-      <PageHeading title="Upcoming" description="Open tasks with a day (the one you planned them for, else their due date), the target dates of your projects, and events on the calendars you use for planning." />
+      <PageHeading title="Upcoming" description="Planned and due tasks, project targets and calendar events." />
       <UpcomingNav view={view} month={month} today={now} show={show} />
       {show === 'events' ? null : <Suspense><CapacityBanner from={now} to={addDays(now, 27)} /></Suspense>}
       {problems.map((problem) => <p key={problem} className="text-sm text-danger">{problem}</p>)}

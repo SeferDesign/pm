@@ -10,7 +10,7 @@ export default async function WaitingSweepPage() {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Sweep Follow-ups" description="Go through what you are waiting on whose follow-up day has come, one at a time: nudge them with a chaser the AI drafts, snooze it, resolve it or drop it." />
+      <PageHeading title="Sweep Follow-ups" description="Nudge, snooze, resolve or drop each follow-up that’s due." />
       <WaitingSweep tasks={data} />
     </>
   );

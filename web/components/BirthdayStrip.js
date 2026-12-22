@@ -19,7 +19,7 @@ async function message(event) {
     const response = await fetch(`/api/calendar/birthday-contact?${birthdayContactQuery(event)}`);
     const found = response.ok ? await response.json() : null;
     phone = found?.phone || '';
-    if (found?.reconnect) toast('Reconnect Google (Accounts) to message them directly', { description: 'This account was connected before pm could read contacts.' });
+    if (found?.reconnect) toast('Reconnect Google in Accounts to message them', { description: 'This account was connected before pm could read contacts.' });
     else if (found?.problem) toast.error('Could not read your contacts', { description: found.problem });
   } catch {
     // Messages opens without a recipient.

@@ -51,7 +51,7 @@ struct DesignToolsField: View {
                     .buttonStyle(.quiet).labelStyle(.titleAndIcon)
             }
             if tools.isEmpty {
-                Text("None connected yet: add Doop, Figma or another design app to offer Design on tasks.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("Add a design app to offer Design on tasks.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             ForEach(tools) { tool in
                 HStack(spacing: 8) {
@@ -67,7 +67,7 @@ struct DesignToolsField: View {
                 }
                 .padding(.vertical, 4)
             }
-            Text("What Design runs in: the AI works in these through their MCP servers on your Mac (Claude Code uses the ones you already set up there, so a local Doop or the Figma connector works as is), then comments what it made on the task and moves it to In Review. It cannot touch your files or run commands.")
+            Text("Design uses these through Claude Code’s MCP servers. It can’t touch your files or run commands.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .task { if let setting: DesignSettings = try? await session.get("/settings") { tools = setting.designTools ?? [] } }
@@ -112,7 +112,7 @@ struct DesignToolForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(draft.id == nil ? "Connect a design tool" : "Edit design tool").font(Theme.heading)
-            Text("The Design agent works in the tools you connect here, through their MCP servers in Claude Code. pm keeps no logins.")
+            Text("Connected through Claude Code’s MCP servers. pm keeps no logins.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             LabeledContent("Tool") {
                 RichMenuPicker(selection: $draft.kind, options: DesignTool.kinds.map { .init($0.id, $0.name, mark: .symbol($0.icon)) })
@@ -124,7 +124,7 @@ struct DesignToolForm: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 field("Address (optional)", text: $url, prompt: draft.kind == "doop" ? "http://localhost:3100" : "https://…")
-                Text("Where your instance is (a local Doop's address, say). The agent is told it.").font(Theme.small).foregroundStyle(Theme.tertiary)
+                Text("Your instance’s address, such as a local Doop.").font(Theme.small).foregroundStyle(Theme.tertiary)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Notes for the agent (optional)").font(Theme.small).foregroundStyle(Theme.secondary)

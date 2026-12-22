@@ -13,7 +13,7 @@ struct WhatsNextIntent: AppIntent {
 
     /// "3 tasks: Fix DNS, Send quote and Update logo", at most five named.
     static func sentence(for tasks: [PMTask]) -> String {
-        guard !tasks.isEmpty else { return "Nothing is overdue, or planned or due today or tomorrow." }
+        guard !tasks.isEmpty else { return "Nothing overdue or due by tomorrow." }
         let names = tasks.prefix(5).map(\.title)
         let list = names.count > 1 ? names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1] : names[0]
         let more = tasks.count > names.count ? ", and \(tasks.count - names.count) more" : ""

@@ -198,7 +198,7 @@ struct PlanStart: View {
                 if past {
                     Text("Plans cannot be made for \(kind == "week" ? "a week" : "a day") before today.").foregroundStyle(Theme.danger)
                 } else {
-                    Text("Fits your tasks around your calendar. Nothing is booked until you approve it.")
+                    Text("Nothing is booked until you approve.")
                 }
             }
             Section {
@@ -324,7 +324,7 @@ struct PlanBody: View {
                 .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
             }
             if !plan.isLocked && !plan.isDrafting && ignoredCount > 0 {
-                Text("Ignoring \(ignoredCount) \(ignoredCount == 1 ? "event" : "events"). Re-run to use the free time. Your calendar is unchanged.")
+                Text("Ignoring \(ignoredCount) \(ignoredCount == 1 ? "event" : "events"). Re-run to use the free time.")
                     .font(Theme.small).foregroundStyle(Theme.secondary)
             }
             // What could not be planned, where it is seen: not at the bottom of a long list.
@@ -426,7 +426,7 @@ struct PlanBody: View {
             }
             Button { Task { await rerun() } } label: { Label(busy == "rerun" ? "Planning…" : "Re-run", icon: "rotate-cw") }.buttonStyle(.quiet)
                 .disabled(plan.isDrafting || past)
-                .help("Plan again from scratch with the same request, counting ignored events as free. Replaces every block that is not locked.")
+                .help("Re-plan with ignored events free. Replaces unlocked blocks.")
             if !primaryFirst { bookButton(current) }
         }
         Button { Task { await discard() } } label: { Lucide("trash-2") }.buttonStyle(.quiet)
@@ -543,7 +543,7 @@ struct PlanBody: View {
         guard !plan.isLocked, let day = plan.days.first(where: { $0.day == Clock.day(block.startLocal) }) else { return nil }
         switch PlanDrag.placement(block, at: Clock.minutes(block.startLocal), among: current, free: day.free ?? []) {
         case .overlap: return "It overlaps another block."
-        case .busy: return "Not in free time: it overlaps a meeting or is outside your working hours."
+        case .busy: return "Overlaps a meeting or is outside working hours."
         default: return nil
         }
     }
@@ -701,7 +701,7 @@ private struct BlockRow: View {
                                 .padding(.horizontal, 8).frame(height: 28).contentShape(Rectangle())
                         }
                             .buttonStyle(.hover).foregroundStyle(block.pinned == true ? Theme.accent : Theme.secondary).disabled(!lockEnabled)
-                            .help(block.pinned == true ? "Locked: Re-run and Ask AI leave it where it is. Click to unlock" : "Lock it so Re-run and Ask AI leave it where it is")
+                            .help(block.pinned == true ? "Locked in place. Click to unlock" : "Lock it so Re-run and Ask AI leave it where it is")
                             .accessibilityLabel(block.pinned == true ? "Unlock \(block.title)" : "Lock \(block.title)")
                             .accessibilityAddTraits(block.pinned == true ? .isSelected : [])
                         Button { edit { $0.removed = true } } label: { Lucide("x").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.hover).foregroundStyle(Theme.secondary).help("Remove from the plan")

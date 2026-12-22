@@ -59,12 +59,12 @@ private struct ClientOnboarding: View {
                 Section {
                     TextField("Client name", text: $name)
                 } footer: {
-                    Text("Adds the client to pm. Connect its repository or task lists in the project's settings afterwards.")
+                    Text("Add sources later in the project’s settings.")
                 }
                 Section {
                     TextField("First project (optional)", text: $projectName)
                 } footer: {
-                    Text("The project's tasks live in pm until you connect a source to it.")
+                    Text("Tasks stay in pm until you add a source.")
                 }
                 if !project.isEmpty { NewRepoSection(draft: repo, project: project, connected: githubConnected) }
                 Section {
@@ -138,7 +138,7 @@ private struct ProjectOnboarding: View {
                 }
                 TextField("Project name", text: $name)
             } footer: {
-                Text("The project's tasks live in pm until you connect a source to it.")
+                Text("Tasks stay in pm until you add a source.")
             }
             NewRepoSection(draft: repo, project: name.trimmingCharacters(in: .whitespaces), connected: githubConnected)
             Section {

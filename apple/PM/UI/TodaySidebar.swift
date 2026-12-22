@@ -63,7 +63,7 @@ struct PlanActions: View {
                     Button { open() } label: { Label("Review plan", icon: "calendar-clock") }.buttonStyle(.prominent)
                     Button { Task { busy = true; await Self.replan(plan, day: day, session: session, router: router); busy = false } } label: { Label(busy ? "Planning…" : "Re-plan", icon: "refresh-cw") }
                         .buttonStyle(.quiet).disabled(busy)
-                        .help("Plan the day again from scratch with the same request. Replaces your edits")
+                        .help("Re-plan the day. Replaces your edits")
                 }
             } else {
                 Button { open() } label: { Label("Plan my day", icon: "sparkles") }.buttonStyle(.prominent)
@@ -130,7 +130,7 @@ struct TodayAgendaView: View {
                         Button { open() } label: { Label("Review plan", icon: "calendar-clock") }.buttonStyle(.prominent)
                         Button { replan(plan) } label: { Label(busy ? "Planning…" : "Re-plan", icon: "refresh-cw") }
                             .buttonStyle(.quiet).disabled(busy)
-                            .help("Plan the day again from scratch with the same request. Replaces your edits")
+                            .help("Re-plan the day. Replaces your edits")
                     }
                 } else {
                     Button { open() } label: { Label("Plan my day", icon: "sparkles") }.buttonStyle(.prominent)

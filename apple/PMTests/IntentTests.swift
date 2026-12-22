@@ -11,7 +11,7 @@ struct IntentTests {
     }
 
     @Test func whatsNextSaysHowManyAndNamesAtMostFive() throws {
-        #expect(WhatsNextIntent.sentence(for: []) == "Nothing is overdue, or planned or due today or tomorrow.")
+        #expect(WhatsNextIntent.sentence(for: []) == "Nothing overdue or due by tomorrow.")
         #expect(WhatsNextIntent.sentence(for: [try task(1, "Fix DNS")]) == "1 task: Fix DNS.")
         #expect(WhatsNextIntent.sentence(for: [try task(1, "A"), try task(2, "B"), try task(3, "C")]) == "3 tasks: A, B and C.")
         let many = try (1...8).map { try task($0, "T\($0)") }

@@ -72,7 +72,7 @@ export default function SavedViews({ views, activeId, filters }) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogTitle>Save view</DialogTitle>
-          <DialogDescription>Keeps these filters and this sort under a name, in the Tasks page, ⌘K and the Apple apps. A name you already use is replaced.</DialogDescription>
+          <DialogDescription>Saves these filters and sort. An existing name is replaced.</DialogDescription>
           <form onSubmit={save} className="grid gap-4">
             <Input aria-label="Name" value={name} onChange={(event) => setName(event.target.value)} maxLength={60} placeholder="Overdue for Dana" autoFocus />
             <div className="flex justify-end gap-2">

@@ -111,7 +111,7 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], tar
           </div>
         ))}
       </div>
-      {empty ? <p className="text-sm text-muted-foreground">{show === 'events' ? 'No events this month on the calendars you use.' : `Nothing is scheduled this month. Plan a task from its row, or give it a due date at its source.`}</p> : null}
+      {empty ? <p className="text-sm text-muted-foreground">{show === 'events' ? 'No events this month on the calendars you use.' : `Nothing this month. Plan a task or set a due date.`}</p> : null}
       <section className="grid gap-3" aria-live="polite">
         <div className="section-heading">
           <h2 className={selected < today ? 'text-danger' : undefined}>{longDay(selected)}{selected === today ? ' (today)' : ''}</h2>

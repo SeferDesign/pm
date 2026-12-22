@@ -49,7 +49,7 @@ export default function WebhookSetup({ source, label, info, intervalMinutes, fal
       <p className="text-muted-foreground">
         {info.live
           ? `${label} told pm ${timeAgo(info.seen_at)} (${info.count} ${info.count === 1 ? 'event' : 'events'} so far), so tasks refresh as they change and the backup sync runs every ${fallbackMinutes} minutes.`
-          : `Without a webhook, ${label} is read every ${intervalMinutes} minutes. A webhook makes changes show up within seconds. It is optional: the timed sync keeps working either way.`}
+          : `Without a webhook, ${label} is read every ${intervalMinutes} minutes. A webhook is optional and makes changes show within seconds.`}
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {source === 'clickup' || source === 'linear'
@@ -63,7 +63,7 @@ export default function WebhookSetup({ source, label, info, intervalMinutes, fal
           {shown.made ? <p>{shown.made.length ? `Created for: ${shown.made.join(', ')}.` : 'Nothing was created.'}{shown.problems?.length ? ` Could not: ${shown.problems.join('; ')}.` : ''}</p> : null}
           <div className="flex flex-wrap items-center gap-2"><code className="break-all text-xs">{shown.url}</code><CopyButton text={shown.url} label="Copy URL" /></div>
           {shown.secret ? <div className="flex flex-wrap items-center gap-2"><code className="break-all text-xs">{shown.secret}</code><CopyButton text={shown.secret} label="Copy secret" /></div> : null}
-          {shown.secret ? <p className="text-muted-foreground">pm shows this secret once. Make a new one if you lose it.</p> : null}
+          {shown.secret ? <p className="text-muted-foreground">Shown once.</p> : null}
         </div>
       ) : null}
       {source === 'linear' ? (

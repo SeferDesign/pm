@@ -133,7 +133,7 @@ struct DraftEditor: View {
                 }
                 return
             }
-            error = "AI did not answer within four minutes. Is pm agent running?"
+            error = "No answer from AI. Is pm agent running?"
         } catch is CancellationError {
         } catch {
             self.error = error.localizedDescription

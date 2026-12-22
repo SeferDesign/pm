@@ -7,7 +7,7 @@ struct PermissionsSection: View {
 
     var body: some View {
         SettingsSection("Permissions") {
-            Text("What pm needs from this device to do its job. Nothing here is used until you allow it, and each can be turned off again in the system's own settings.")
+            Text("Nothing is used until you allow it.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             ForEach(AppPermission.available) { permission in
                 row(permission)

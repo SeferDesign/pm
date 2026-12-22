@@ -42,8 +42,8 @@ test('a test says what happened on each channel it tried, and nothing for one th
 test('it says plainly when the channel chosen is not set up on the server', () => {
   assert.equal(setupProblem({ channel: 'neither', email_available: false, push_available: false }), null);
   assert.equal(setupProblem({ channel: 'both', email_available: true, push_available: true }), null);
-  assert.match(setupProblem({ channel: 'email', email_available: false })[0], /Email is not set up/);
-  assert.match(setupProblem({ channel: 'push', push_available: false })[0], /Push to iPhone and iPad is not set up.*PM app/);
+  assert.match(setupProblem({ channel: 'email', email_available: false })[0], /Email isn’t set up/);
+  assert.match(setupProblem({ channel: 'push', push_available: false })[0], /iPhone and iPad push needs.*Mac app/);
   assert.equal(setupProblem({ channel: 'both', email_available: false, push_available: false }).length, 2);
 });
 

@@ -85,7 +85,7 @@ export default function CalendarPicker({ calendars, target = null }) {
   return (
     <div className="grid gap-3">
       <div className="flex items-center gap-3">
-        <p className="flex-1 text-sm text-muted-foreground">{used} of {offer.length} used for planning. Ignored calendars are never read, so the AI never sees them either.</p>
+        <p className="flex-1 text-sm text-muted-foreground">{used} of {offer.length} used for planning. Ignored calendars are never read.</p>
         <Button type="button" variant="outline" size="sm" onClick={sync}><RefreshCw aria-hidden="true" /> Refresh list</Button>
       </div>
       {groupByAccount(list).map((group) => (
@@ -128,7 +128,7 @@ export default function CalendarPicker({ calendars, target = null }) {
               value: `${calendar.account_id}:${calendar.google_id}`, label: calendar.name, description: calendar.account_login, icon: <ColorDot color={calendar.color} />
             }))
           ]} />
-        <span className="text-xs text-muted-foreground">When you book a plan, its events go on this existing calendar. pm never creates a calendar of its own, and never counts its own events as busy time.</span>
+        <span className="text-xs text-muted-foreground">Booked plans go on this calendar.</span>
       </div>
     </div>
   );

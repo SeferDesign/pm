@@ -23,7 +23,7 @@ struct WaitingSweepScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle("Sweep Follow-ups", subtitle: "What you are waiting on whose follow-up day has come, one at a time.").syncToolbar()
+            PageTitle("Sweep Follow-ups", subtitle: "Follow-ups that are due.").syncToolbar()
             Hairline()
             if !loaded {
                 EmptyNote(text: "Loading…")
@@ -271,7 +271,7 @@ private struct NudgeEditor: View {
             while answer.status != "done" {
                 guard let id = answer.id else { break }
                 if Date().timeIntervalSince(started) > 240 {
-                    note = "AI has not answered in four minutes. Is pm agent running on your Mac? Write the message yourself, or draft it again."
+                    note = "No answer from AI yet. Is pm agent running? Write it yourself or draft again."
                     phase = .ready
                     return
                 }

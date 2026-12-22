@@ -16,7 +16,7 @@ struct SignInView: View {
         VStack(spacing: 18) {
             Lucide("list-todo", size: 34).foregroundStyle(Theme.accent)
             Text("Sign in to pm").font(.system(size: 20, weight: .semibold))
-            Text("This opens pm\u{2019}s sign-in page in a secure sheet, so saved passwords, passkeys and two-factor codes work as they do on the web.")
+            Text("Opens pm’s sign-in page.")
                 .font(Theme.small).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
             TextField("Server address", text: $server, prompt: Text(Connection.defaultServer)).textFieldStyle(.roundedBorder).frame(maxWidth: 340)
             Button { Task { await signIn() } } label: {

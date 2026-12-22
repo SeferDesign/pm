@@ -40,7 +40,7 @@ export function ConnectDialog({ taskId, onOpenChange }) {
       <DialogContent>
         <DialogTitle>Add an existing thread</DialogTitle>
         <DialogDescription>
-          Connect an agent thread you already have in T3 Code to this task. pm follows it as if it had started it: what it is doing, its pull request and its screenshots, and a notification when it needs you.
+          pm follows the thread’s status, pull request and screenshots.
         </DialogDescription>
         <form className="grid gap-3" onSubmit={connect}>
           <label className="grid gap-1.5 text-sm font-medium">

@@ -32,7 +32,7 @@ export default function DraftBox({ label, path, body, value, onChange, subject =
         </div>
       </div>
       {subject ? <Input aria-label={`${label}: subject`} value={subjectValue} onChange={(event) => onSubjectChange?.(event.target.value)} placeholder="Subject" maxLength={200} /> : null}
-      <Textarea aria-label={label} rows={rows} value={value} onChange={(event) => onChange(event.target.value)} className="leading-relaxed" placeholder="Write it yourself, or let AI draft it from the notes." />
+      <Textarea aria-label={label} rows={rows} value={value} onChange={(event) => onChange(event.target.value)} className="leading-relaxed" placeholder="Write it, or draft from the notes with AI." />
       {state.phase === 'failed' ? <p className="text-sm text-danger" role="alert">{state.problem}</p> : null}
     </div>
   );

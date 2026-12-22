@@ -16,7 +16,7 @@ export default async function MeetingPage({ searchParams }) {
   if (projects.error) return <Notice>{projects.error}</Notice>;
   return (
     <>
-      <PageHeading title="New Meeting" description="Choose who the meeting is with and what it is about. pm starts a note for it, tied to them, and opens it." />
+      <PageHeading title="New Meeting" description="Choose who and what it’s about to start a note." />
       <MeetingForm clients={clients.data} projects={projects.data} initial={initial} />
     </>
   );

@@ -25,18 +25,18 @@ export const metadata = { title: 'Needs Me' };
 
 // What each section says to do, under its heading.
 const notes = {
-  agents: 'An agent is waiting on a question or approval, or idle until you reply.',
-  responses: 'The AI finished research or design work and commented its answer. Decide shows it in full.',
-  work_left: 'An agent stopped with files not committed or commits not pushed: that work is only in its worktree on your Mac.',
+  agents: 'An agent is waiting on your answer or approval.',
+  responses: 'The AI commented its research or design.',
+  work_left: 'Uncommitted or unpushed work, only on your Mac.',
   pull_requests: 'Failing checks, changes requested, open comments or a merge conflict.',
   reviews: 'Pull requests someone asked you to review.',
-  mentions: 'Someone @-mentioned you on GitHub, Linear or ClickUp.',
-  email: 'In your Gmail inbox. Read from Gmail when this page loads and never saved: archive or reply here and it is done there. Snooze is only in pm, and the email stays in Gmail.',
-  replies: 'You were waiting on someone, and they have answered.',
+  mentions: 'You were @-mentioned.',
+  email: 'Your Gmail inbox. Archive and reply act in Gmail; snooze is only in pm.',
+  replies: 'They replied.',
   assigned: 'Someone put these on your list.',
-  wrap_up: 'Their pull request merged. Record what shipped and tell the client.',
+  wrap_up: 'Record what shipped and tell the client.',
   woke: 'You snoozed it, and its day has come.',
-  follow_up: 'Waiting on someone, and the day to follow up has come.',
+  follow_up: 'Time to follow up.',
   overdue: 'The day it was planned for or due has passed.',
   in_review: 'In review, by you or by someone else.'
 };

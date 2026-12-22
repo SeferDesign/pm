@@ -101,7 +101,7 @@ struct MeetingFollowUpContent: View {
     private var notes: some View {
         VStack(alignment: .leading, spacing: 10) {
             if info.status == "done" || info.status == "skipped" {
-                Text("You have been through this meeting's follow-up already. Going through it again makes tasks only for what you tick.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("Already followed up. Only ticked items become tasks.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             if !info.attendees.isEmpty { Text("With \(info.attendees.joined(separator: ", "))").font(Theme.body).foregroundStyle(Theme.primary) }
             MarkdownPreview(source: info.note.content ?? "")
@@ -111,7 +111,7 @@ struct MeetingFollowUpContent: View {
 
     private var items: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("AI suggests action items from the notes. None is ticked: tick the ones to make into tasks. Nothing is created until the last step.")
+            Text("Tick the suggestions to make into tasks. Nothing is created until the last step.")
                 .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             switch phase {
             case .asking: HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Asking AI through pm agent on your Mac…").font(Theme.small).foregroundStyle(Theme.secondary) }
@@ -159,7 +159,7 @@ struct MeetingFollowUpContent: View {
 
     private var recapStep: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Optional. AI drafts a recap of the meeting for you to edit. pm does not send it: copy it, or open it in your mail app.").font(Theme.small).foregroundStyle(Theme.secondary)
+            Text("Optional. Copy the recap or open it in mail; pm doesn’t send it.").font(Theme.small).foregroundStyle(Theme.secondary)
             if !info.attendees.isEmpty {
                 FlowLayout(spacing: 6) { Text("For").font(Theme.small).foregroundStyle(Theme.secondary); ForEach(info.attendees, id: \.self) { Chip($0) } }
             }
@@ -172,7 +172,7 @@ struct MeetingFollowUpContent: View {
 
     private var review: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(ticked.isEmpty ? "No task is ticked, so nothing is created. Finish to mark the follow-up as done." : "These tasks are made when you press the button. Nothing else is changed.")
+            Text(ticked.isEmpty ? "Nothing ticked. Finish to mark the follow-up done." : "These tasks will be created.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             ForEach(ticked) { row in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -233,7 +233,7 @@ struct MeetingFollowUpContent: View {
                 }
                 return
             }
-            message = "AI did not answer within four minutes. Is pm agent running?"
+            message = "No answer from AI. Is pm agent running?"
             phase = .failed
         } catch is CancellationError {
         } catch {

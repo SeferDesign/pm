@@ -491,14 +491,14 @@ final class AppSession {
     /// What went wrong when the server answered a change without making it: a server that does not know a field leaves it alone
     /// and answers as if nothing was asked, so a description or a move that did not take is noticed here.
     nonisolated static func notKept(title: String? = nil, body: String??, project: Int?, answer: PMTask) -> String? {
-        if let title, answer.title != title { return "The server did not keep the title. It may be running an older version of pm." }
+        if let title, answer.title != title { return "Title not saved. The server may be out of date." }
         if let body {
             let clean = { (text: String?) in (text ?? "").replacingOccurrences(of: "\r\n", with: "\n") }
             let sent = clean(body)
             let expected = sent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : sent
-            if clean(answer.body) != expected { return "The server did not keep the description. It may be running an older version of pm." }
+            if clean(answer.body) != expected { return "Description not saved. The server may be out of date." }
         }
-        if let project, answer.projectId != project { return "The server did not move the task. It may be running an older version of pm." }
+        if let project, answer.projectId != project { return "Not moved. The server may be out of date." }
         return nil
     }
 

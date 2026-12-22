@@ -50,7 +50,7 @@ export default function TaskThreads({ task }) {
                     <div className="task-meta mt-0">
                       <span className="inline-flex items-center gap-1"><AppIcon app="t3" className="size-3.5" />{agentAppLabels.t3}</span>
                       {thread.parent_thread_id ? <span className="inline-flex items-center gap-1" title="Spawned off another thread on this task"><GitFork className="size-3.5" aria-hidden="true" />Spawned{parent?.title ? ` from ${parent.title}` : ' off another thread'}</span> : null}
-                      {thread.adopted ? <span className="inline-flex items-center gap-1" title="pm found this thread by its branch, which names the task. Disconnect it if it is not this task's"><GitBranch className="size-3.5" aria-hidden="true" />Found by its branch</span> : null}
+                      {thread.adopted ? <span className="inline-flex items-center gap-1" title="Found by its branch name. Disconnect if it’s wrong"><GitBranch className="size-3.5" aria-hidden="true" />Found by its branch</span> : null}
                       <Badge variant={status.variant} className="px-1.5 py-0 text-[11px]">{status.text}</Badge>
                       {left ? <WorkLeftBadge left={left} /> : null}
                       {since && since !== 'now' ? <span>for {since}</span> : null}

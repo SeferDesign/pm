@@ -52,7 +52,7 @@ export default async function UsagePage({ searchParams }) {
   const peak = Math.max(...data.series.map((item) => item.cost_usd), 0.0001);
   return (
     <>
-      <PageHeading title="Usage" description="What agents used on this Mac and what it cost. The cost is an estimate: tokens at each model's list price (a model with no price shows its tokens only)." />
+      <PageHeading title="Usage" description="Agent usage on this Mac. Costs are estimates at list price." />
       <FilterBar action="/usage" submit="Show">
         <FilterSelect name="by" defaultValue={by} className="w-40" aria-label="Group by" options={Object.entries(groupings).map(([value, text]) => ({ value, label: text, icon: groupingIcons[value] }))} />
       </FilterBar>
@@ -73,13 +73,13 @@ export default async function UsagePage({ searchParams }) {
               <div key={item.period} className="min-w-1 flex-1 rounded-t bg-primary/70" style={{ height: `${Math.max((item.cost_usd / peak) * 100, 2)}%` }} title={`${label[by](item.period)}: ${costText(item)}, ${tokensText(item.total_tokens)} tokens`} />
             ))}
           </div>
-        ) : <p className="text-sm text-muted-foreground">Nothing has been used in this time, or `pm agent` has not read the logs yet (it does every few minutes).</p>}
+        ) : <p className="text-sm text-muted-foreground">No usage yet. `pm agent` reads the logs every few minutes.</p>}
       </section>
       <Table title={groupings[by]} rows={[...data.series].reverse()} name={(row) => label[by](row.period)} />
       <Table title="By model" rows={data.by_model} name={(row) => row.model} />
       <Table title="By client" rows={data.by_client} name={(row) => row.client_name || 'No client'} link={(row) => (row.client_slug ? `/clients/${row.client_slug}` : '/clients')} />
       <Table title="Busiest tasks" rows={data.top_tasks} name={(row) => row.title} link={(row) => `/tasks/${row.task_id}`} />
-      {data.not_tied_to_a_task.total_tokens ? <p className="text-sm text-muted-foreground">Not tied to a task (work on other branches): {costText(data.not_tied_to_a_task)}, {tokensText(data.not_tied_to_a_task.total_tokens)} tokens. A task&apos;s usage is what ran on the branch pm started its agent on.</p> : null}
+      {data.not_tied_to_a_task.total_tokens ? <p className="text-sm text-muted-foreground">Not tied to a task (work on other branches): {costText(data.not_tied_to_a_task)}, {tokensText(data.not_tied_to_a_task.total_tokens)} tokens.</p> : null}
     </>
   );
 }

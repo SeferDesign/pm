@@ -38,7 +38,7 @@ export default async function RetainerPanel({ client }) {
         <p className="text-sm text-muted-foreground">
           {data.elapsed_percent}% of the {period} is gone ({formatDate(data.period_start)} to {formatDate(data.period_end)}), so about {durationText(data.expected_minutes)} is where it should be.
           At this pace the {period} ends at {durationText(data.projected_minutes)}.
-          {' '}Time logged in Biz and not yet on an invoice{data.billable_minutes !== data.used_minutes ? `, ${durationText(data.billable_minutes)} of it billable` : ''}.
+          {' '}Uninvoiced time in Biz{data.billable_minutes !== data.used_minutes ? `, ${durationText(data.billable_minutes)} of it billable` : ''}.
         </p>
       </div>
     </section>

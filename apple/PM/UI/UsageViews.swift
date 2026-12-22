@@ -43,7 +43,7 @@ struct UsageContent: View {
                     .font(Theme.small).foregroundStyle(Theme.secondary)
             }
             if summary.series.isEmpty {
-                Text("Nothing has been used in this time, or pm agent has not read the logs yet (it does every few minutes).").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("No usage yet. pm agent reads the logs every few minutes.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             group("By \(summary.by)", summary.series.reversed()) { UsageGroupRow(name: $0.period ?? "", totals: $0.totals) }
             group("By model", summary.byModel) { UsageGroupRow(name: $0.model ?? "", totals: $0.totals) }

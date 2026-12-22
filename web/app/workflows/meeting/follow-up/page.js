@@ -13,7 +13,7 @@ export default async function MeetingFollowUpListPage() {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Meeting Follow-up" description="Meetings whose notes have not been gone through yet. Pick one to turn its action items into tasks and draft a recap." />
+      <PageHeading title="Meeting Follow-up" description="Pick a meeting to turn its action items into tasks and draft a recap." />
       {notes.length ? (
         <ul className="task-list">
           {notes.map((note) => (
@@ -28,7 +28,7 @@ export default async function MeetingFollowUpListPage() {
           ))}
         </ul>
       ) : (
-        <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">No meeting is waiting for a follow-up. Start one from <Link href="/workflows/meeting" className="underline">New Meeting</Link>, or open any note and choose Follow up.</p>
+        <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">No meetings to follow up. Start one from <Link href="/workflows/meeting" className="underline">New Meeting</Link>, or open any note and choose Follow up.</p>
       )}
     </>
   );

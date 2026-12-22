@@ -20,7 +20,7 @@ export default async function ProjectsPage({ searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Projects" description="A project gathers a client's GitHub repositories, ClickUp lists and other task sources, plus the folder where its code lives.">
+      <PageHeading title="Projects" description="A client’s task sources and code folders.">
         <Button asChild size="sm" variant="outline"><Link href="/workflows/scope"><Ruler aria-hidden="true" /> Scope a Project</Link></Button>
         <Button asChild size="sm"><Link href="/projects/new"><Plus aria-hidden="true" /> Add Project</Link></Button>
       </PageHeading>

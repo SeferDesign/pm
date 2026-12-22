@@ -117,8 +117,8 @@ struct NoteTasksView: View {
                             .help("Where the tasks are made")
                     }
                 }
-                Text(fromItems ? "One task for each checklist item you picked. Change a title, give one a due date, or send one somewhere else; they're assigned to you, and the note links to each once it is made."
-                     : "AI suggested these from \(fromNote ? "the text you highlighted, or the whole note" : "the text you selected"). Untick any you don't want, give one a due date, or send one somewhere else; they're assigned to you.")
+                Text(fromItems ? "One task per item, assigned to you and linked from the note."
+                     : "AI suggested these from \(fromNote ? "the text you highlighted, or the whole note" : "the text you selected"). Untick any you don’t want. Tasks are assigned to you.")
                     .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

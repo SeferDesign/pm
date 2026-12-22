@@ -32,7 +32,7 @@ export default function TaskWrapUp({ task }) {
     <section className="grid gap-2" data-testid="task-wrap-up">
       <div className="section-heading"><h2>Merged, to wrap up</h2></div>
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border px-4 py-3 text-sm">
-        <span className="text-muted-foreground">Its pull request merged. Record what shipped and tell the client.</span>
+        <span className="text-muted-foreground">Record what shipped and tell the client.</span>
         <Button asChild size="sm" className="ml-auto"><Link href={`/workflows/wrap-up?task=${task.id}`}><PackageCheck aria-hidden="true" /> Wrap up</Link></Button>
       </div>
     </section>

@@ -24,7 +24,7 @@ export const dayHref = (day, today, layout = 'combined') => {
 function LayoutSwitch({ day, today, layout, planned }) {
   const options = [['combined', 'Combined', Columns2], ['separate', 'Separate', PanelRight]];
   return (
-    <div className="inline-flex rounded-md border border-border p-0.5" role="group" aria-label="Layout" title={planned ? undefined : 'Plan the day to see the tasks and the plan side by side'}>
+    <div className="inline-flex rounded-md border border-border p-0.5" role="group" aria-label="Layout" title={planned ? undefined : 'Plan the day to see tasks beside it'}>
       {options.map(([option, label, Icon]) => {
         const classes = cn('inline-flex items-center gap-1.5 rounded px-3 py-1 text-sm', layout === option ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground');
         return planned

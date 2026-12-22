@@ -112,7 +112,7 @@ function MessageDialog({ taskId, threadId, label, onOpenChange }) {
       <DialogContent>
         <DialogTitle>Message the agent</DialogTitle>
         <DialogDescription>
-          {label ? `${label}. ` : ''}It goes to the thread as it is: a busy agent takes it as its next turn, and one waiting on a question as the answer.
+          {label ? `${label}. ` : ''}A busy agent takes it next; a waiting one treats it as the answer.
         </DialogDescription>
         <div>
           <Textarea
@@ -146,13 +146,13 @@ function MessageDialog({ taskId, threadId, label, onOpenChange }) {
           ) : null}
         </div>
         {skills && !skills.length ? (
-          <p className="text-xs text-muted-foreground">No skills to suggest yet: pm agent lists the ones on your Mac a minute after it starts. You can still type /name yourself.</p>
+          <p className="text-xs text-muted-foreground">No skills yet (pm agent lists them after starting). You can type /name.</p>
         ) : null}
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={waitForReply} onChange={(event) => setWaitForReply(event.target.checked)} />
           <span>
             Wait for the reply
-            <span className="block text-xs text-muted-foreground">pm shows what the agent says when it has finished its turn, while pm agent keeps running on your Mac.</span>
+            <span className="block text-xs text-muted-foreground">Replies show when the agent’s turn ends, if pm agent is running.</span>
           </span>
         </label>
         <div className="flex flex-wrap items-center justify-between gap-2">

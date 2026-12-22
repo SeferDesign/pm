@@ -80,7 +80,7 @@ export default function ProjectMilestones({ project }) {
           </ul>
         </div>
       ) : null}
-      <span className="form-help">Milestones are kept in pm only; nothing is written to GitHub or Linear. They show on the project&apos;s timeline.</span>
+      <span className="form-help">Kept in pm only.</span>
     </div>
   );
 }

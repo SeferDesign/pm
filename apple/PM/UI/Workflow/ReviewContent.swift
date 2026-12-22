@@ -40,8 +40,8 @@ struct ReviewContent: View {
                     ], showClient: false)
                 }
             }
-            Text(past ? "Not finished is anything planned or due in that week that is still open. Done counts tasks you finished through pm or that were completed since pm started watching."
-                      : "Slipped is anything planned or due before today that is still open. Done counts tasks you finished through pm or that were completed since pm started watching.")
+            Text(past ? "Not finished: planned or due that week, still open. Done counts tasks completed since pm started watching."
+                      : "Slipped: planned or due before today, still open. Done counts tasks completed since pm started watching.")
                 .font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.bottom, 16)
         }
     }

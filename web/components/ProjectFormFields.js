@@ -138,8 +138,8 @@ export function GithubReposField({ repos, onChange, projectName, provider = 'git
       </div>
       <span className="form-help">
         {bitbucket
-          ? 'Pick one, or type workspace/repo or paste a link and press Add. pm follows the open pull requests and issues of each (a repository with its issue tracker off just has pull requests).'
-          : 'Pick one, type owner/name and press Add, or make a new one. A project that combines several repositories follows the issues and pull requests of each.'}
+          ? 'Pick one, or type workspace/repo or paste a link and press Add.'
+          : 'Pick one, type owner/name and press Add, or make a new one.'}
       </span>
     </div>
   );
@@ -199,7 +199,7 @@ export function ReposField({ repos, onChange, projectName }) {
         </div>
       ))}
       <div><Button type="button" variant="outline" size="sm" disabled={!rows.at(-1)?.trim()} onClick={() => onChange([...rows, ''])}><Plus aria-hidden="true" /> Add another folder</Button></div>
-      <span className="form-help">The folders on your Mac. Needed to start agents, open a terminal and the editor. With more than one, starting work asks which folder; the first is listed first.</span>
+      <span className="form-help">Folders on your Mac, needed for agents, terminal and editor.</span>
     </div>
   );
 }

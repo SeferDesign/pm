@@ -15,7 +15,7 @@ export default async function ClientPausePage({ searchParams }) {
   return (
     <>
       <PageHeading title="Hand Off or Pause a Client"
-        description="Going away, or handing a client to someone: decide what happens to each open task, leave a status note and an away message, and take the client out of planning until you are back." />
+        description="Pause or hand off a client while you’re away." />
       {open?.data?.pause ? <ResumePanel client={chosen} pause={open.data.pause} /> : <ClientPause clients={clients} initialClient={chosen?.slug ?? ''} />}
     </>
   );

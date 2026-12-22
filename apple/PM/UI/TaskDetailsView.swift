@@ -65,7 +65,7 @@ struct TaskDetailsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Labels, assignees and blockers").font(Theme.heading)
-            Text("\(task.externalId ?? "This task") lives in pm, so pm keeps these. A blocker leaves the list when it is finished.").font(Theme.small).foregroundStyle(Theme.secondary)
+            Text("\(task.externalId ?? "This task") lives in pm. Finished blockers drop off.").font(Theme.small).foregroundStyle(Theme.secondary)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Labels").font(Theme.small.weight(.medium))
                 TextField("design, urgent", text: $labels).textFieldStyle(.roundedBorder).disabled(saving)

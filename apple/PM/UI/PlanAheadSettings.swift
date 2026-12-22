@@ -30,7 +30,7 @@ struct PlanAheadSection: View {
                         DatePicker("", selection: timeBinding(settings.autoDayTime) { value in edit { $0.autoDayTime = value } }, displayedComponents: .hourAndMinute)
                             .labelsHidden().notificationTimeStyle()
                     }
-                    Text("On the days chosen, pm plans the next working day (Friday plans Monday).").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Text("Plans the next working day (Friday plans Monday).").font(Theme.small).foregroundStyle(Theme.secondary)
                 }
                 Toggle("Plan next week automatically", isOn: Binding(get: { settings.autoWeek }, set: { on in edit { $0.autoWeek = on } }))
                 if settings.autoWeek {
@@ -44,7 +44,7 @@ struct PlanAheadSection: View {
                     }
                     Text("Next week starts on the next Monday.").font(Theme.small).foregroundStyle(Theme.secondary)
                 }
-                Text("The plan is a proposal to review: nothing reaches your calendar until you book it. A day you planned yourself is left alone, and a plan pm made earlier is adjusted, not replaced. To be told when a plan is ready, choose how in Notifications and keep Plans made ahead on.")
+                Text("Nothing is booked until you approve. Days you planned are left alone. For alerts, turn on Plans made ahead in Notifications.")
                     .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(message ?? "Loading…").font(Theme.small).foregroundStyle(Theme.secondary)
@@ -123,7 +123,7 @@ struct LunchSection: View {
                             .labelsHidden().notificationTimeStyle()
                     }
                 }
-                Text("When nothing on your calendar says lunch, pm keeps this much time clear for it, as near the middle of the window as your meetings allow, and plans around it. None turns it off. A plan already made keeps the lunch it was made with.")
+                Text("Used when your calendar has no “lunch”. None is off.")
                     .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(message ?? "Loading…").font(Theme.small).foregroundStyle(Theme.secondary)
@@ -168,7 +168,7 @@ struct TodayViewSection: View {
         SettingsSection("Today") {
             if let today {
                 Toggle("Show free time", isOn: Binding(get: { today.showFreeTime }, set: { on in edit { $0.showFreeTime = on } }))
-                Text("Today's combined view fills in the stretches of the working day with nothing scheduled (not drawn to scale), so you can see where there is room.")
+                Text("Show unscheduled stretches in Today’s combined view.")
                     .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(message ?? "Loading…").font(Theme.small).foregroundStyle(Theme.secondary)

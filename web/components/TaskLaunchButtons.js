@@ -19,7 +19,7 @@ export default function TaskLaunchButtons({ task }) {
   return (
     <>
       {open.length && !closed ? (
-        <Button type="button" variant="outline" size="sm" disabled={disabled} title="An agent of its own, in its own worktree, for each open subtask"
+        <Button type="button" variant="outline" size="sm" disabled={disabled} title="One agent and worktree per open subtask"
           onClick={startSubtasks}>
           <Rows3 aria-hidden="true" /> Start {open.length} {open.length === 1 ? 'subtask' : 'subtasks'}
         </Button>

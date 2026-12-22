@@ -7,7 +7,7 @@ import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, Ca
 
 export const scopeDetails = {
   read: { label: 'Read', icon: Eye, description: 'View clients, projects, tasks, notes, plans and usage.' },
-  write: { label: 'Write', icon: Pencil, description: 'Change tasks and notes (in pm itself, and at GitHub, ClickUp, Linear and Jira), and start AI agents on your Mac with any prompt it writes.' }
+  write: { label: 'Write', icon: Pencil, description: 'Change tasks and notes, including at their sources, and run AI agents on your Mac with any prompt.' }
 };
 
 export default function OAuthConsent({ request, client, destination, availableScopes, selectedScopes }) {
@@ -37,7 +37,7 @@ export default function OAuthConsent({ request, client, destination, availableSc
       <CardHeader>
         <CardTitle>Connect {client.client_name}?</CardTitle>
         <CardDescription>
-          <strong>{client.client_name}</strong> wants to use your pm account. Choose what it may do.
+          <strong>{client.client_name}</strong> wants to use your pm account.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3">
@@ -61,7 +61,7 @@ export default function OAuthConsent({ request, client, destination, availableSc
             </label>
           );
         })}
-        {destination && <p className="text-sm text-muted-foreground">After you choose, you&apos;ll be sent back to <strong>{destination}</strong>. You can disconnect it any time under Settings › Account › API Keys.</p>}
+        {destination && <p className="text-sm text-muted-foreground">After you choose, you&apos;ll be sent back to <strong>{destination}</strong>. Disconnect any time in Settings › Account › API Keys.</p>}
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
       </CardContent>
       <CardFooter className="flex flex-wrap justify-end gap-2">

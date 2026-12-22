@@ -55,7 +55,7 @@ export default function WrapupCarry({ tasks, links, nextDay, nextDayLabel, nextP
           note: <span className={cn('font-medium', task.reason === 'earlier' ? 'text-danger' : 'text-foreground')}>{why[task.reason]}</span>
         })} />
       ) : <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">Nothing left over from today. Nice.</p>}
-      <p className="text-xs text-muted-foreground">Carrying over only changes the day pm keeps for a task. Nothing changes at its source, and events already on your calendar stay as they are.</p>
+      <p className="text-xs text-muted-foreground">Only changes the planned day in pm.</p>
     </section>
   );
 }

@@ -46,8 +46,8 @@ export default function WeekReview({ review, links, mode }) {
         </section>
       )) : <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{mode === 'past' ? 'Nothing was finished, and nothing planned or due in this week is still open.' : 'Nothing finished, late, under way or coming up yet.'}</p>}
       <p className="text-xs text-muted-foreground">
-        Done counts tasks you finished through pm or that were completed since pm started watching; tasks that just left your list are not counted.
-        {mode === 'past' ? ' Not finished is anything planned or due in this week that is still open now.' : ' Slipped is anything planned or due before today that is still open.'}
+        Done counts tasks completed since pm started watching.
+        {mode === 'past' ? ' Not finished: planned or due this week, still open.' : ' Slipped: planned or due before today, still open.'}
         {review.totals.finished ? ` ${plural(review.totals.finished, 'task')} done.` : ''}
       </p>
     </div>

@@ -209,7 +209,7 @@ struct StartOfWeekContent: View {
 
     private var decide: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(kickoff.toSettle == 0 ? "Nothing is behind, and nothing is waiting for you." : "\(kickoff.toSettle) \(kickoff.toSettle == 1 ? "thing" : "things") to settle before the week is planned. Each row has its own menu: finish it, snooze it, plan it for a day.")
+            Text(kickoff.toSettle == 0 ? "Nothing is behind, and nothing is waiting for you." : "\(kickoff.toSettle) \(kickoff.toSettle == 1 ? "thing" : "things") to settle before the week is planned.")
                 .font(Theme.body).foregroundStyle(Theme.secondary)
             heading("Overdue", kickoff.overdue.count)
             TaskSections(sections: [TaskSection(title: "Overdue", tasks: kickoff.overdue, tint: Theme.danger, headerless: true)], empty: "Nothing is overdue.")
@@ -263,11 +263,11 @@ struct StartOfWeekContent: View {
 
     private var plan: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(kickoff.plan.map { "A plan for this week exists (\($0.isBooked ? "booked on your calendar" : "a draft, not booked yet")). Open it to look it over, change it or book it." }
-                 ?? "The planner makes the week's plan from your calendars and tasks, around the meetings. You approve it, or edit it first; nothing reaches your calendar until you book it.")
+            Text(kickoff.plan.map { "This week is planned (\($0.isBooked ? "booked on your calendar" : "a draft, not booked yet")). Open it to change or book it." }
+                 ?? "Plans around your meetings. Nothing is booked until you approve.")
                 .font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
             if !kickoff.capacity.warnings.isEmpty {
-                Label("\(kickoff.capacity.warnings.count) \(kickoff.capacity.warnings.count == 1 ? "day is" : "days are") still booked past what it holds. The planner works around that, or go back and push the work out.", icon: "triangle-alert")
+                Label("\(kickoff.capacity.warnings.count) \(kickoff.capacity.warnings.count == 1 ? "day is" : "days are") still overbooked. Plan around it, or push work out.", icon: "triangle-alert")
                     .font(Theme.small).foregroundStyle(Theme.inProgress)
             }
         }

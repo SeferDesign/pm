@@ -35,7 +35,7 @@ export default function ProjectNotifications({ project, initial }) {
     <Card className="mb-6 w-full max-w-3xl">
       <CardHeader>
         <CardTitle>Your notifications</CardTitle>
-        <CardDescription>Skip some kinds of notification for {project.name} and keep hearing about everything else. This is your choice alone; other people on this pm keep theirs. All your choices are in Settings → Notifications.</CardDescription>
+        <CardDescription>Mute kinds of notification for {project.name}. Only affects you.</CardDescription>
       </CardHeader>
       <CardContent className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1" role="group" aria-label={`Skip for ${project.name}`}>
         {types.map((type) => (

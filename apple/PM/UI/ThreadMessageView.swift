@@ -27,7 +27,7 @@ struct ThreadMessageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Message the agent").font(Theme.heading)
-            Text("It goes to the thread as it is: a busy agent takes it as its next turn, and one waiting on a question as the answer.")
+            Text("A busy agent takes it next; a waiting one treats it as the answer.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             TextEditor(text: $text)
                 .font(Theme.body)
@@ -40,13 +40,13 @@ struct ThreadMessageView: View {
                 .accessibilityLabel("Message")
             if !suggestions.isEmpty { suggestionList }
             if let skills, skills.isEmpty {
-                Text("No skills to suggest yet: pm agent lists the ones on your Mac a minute after it starts. You can still type /name yourself.")
+                Text("No skills yet (pm agent lists them after starting). You can type /name.")
                     .font(Theme.small).foregroundStyle(Theme.secondary)
             }
             Toggle(isOn: $waitForReply) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Wait for the reply")
-                    Text("pm shows what the agent says when it has finished its turn, while pm agent keeps running on your Mac.")
+                    Text("Replies show when the agent’s turn ends, if pm agent is running.")
                         .font(Theme.small).foregroundStyle(Theme.secondary)
                 }
             }

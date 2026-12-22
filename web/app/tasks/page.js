@@ -54,8 +54,8 @@ export default async function TasksPage({ searchParams }) {
   const filtered = Object.keys(current).some((key) => key !== 'sort');
   const people = assignees.data || [];
   const empty = filtered
-    ? 'No tasks match these filters. Clear them to see every open task.'
-    : <>No open tasks yet. Connect GitHub, ClickUp, Linear, Jira or Bitbucket under <Link href="/connections/accounts" className="underline underline-offset-4">Accounts</Link> and pm brings in the ones assigned to you, or add one here.</>;
+    ? 'No tasks match. Clear the filters to see all.'
+    : <>No open tasks yet. Connect GitHub, ClickUp, Linear, Jira or Bitbucket under <Link href="/connections/accounts" className="underline underline-offset-4">Accounts</Link> to pull in your assigned tasks, or add one here.</>;
 
   return (
     <TaskSelection tasks={tasks.data}>
@@ -89,7 +89,7 @@ export default async function TasksPage({ searchParams }) {
       {params.stale === 'true' ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <SettingSelect name="stale_days" label="Stale after" value={String(staleDays)} options={staleOptions(staleDays)} />
-          <span>Open tasks nobody has touched for that long, the stalest first. A task you focused, planned, started or put an agent on lately is not stale.</span>
+          <span>Untouched for that long, stalest first.</span>
         </div>
       ) : null}
       <TaskList tasks={tasks.data} links={links} empty={empty} />

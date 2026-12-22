@@ -60,12 +60,12 @@ struct AgentAppSection: View {
             LabeledContent("Coding agents in") {
                 RichMenuPicker(selection: Binding(get: { app }, set: { value in Task { await choose(value) } }), options: AgentApp.options())
             }
-            Text("Where Start Agent runs, unless a project has its own app. Claude Code and Codex start in your terminal, in a new worktree, and pm does not follow them afterwards the way it follows T3 Code.")
+            Text("Where Start Agent runs, unless a project has its own app. pm only follows T3 Code.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             LabeledContent("Research agents in") {
                 RichMenuPicker(selection: Binding(get: { researchApp }, set: { value in Task { await choose(research: value) } }), options: AgentApp.researchOptions())
             }
-            Text("Where Research with AI runs, unless a project has its own app. It looks the task up on the web and comments the answer on it.")
+            Text("Where Research with AI runs. Projects can override it.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             DesignToolsField()
             LabeledContent("Open terminal in") {
@@ -74,7 +74,7 @@ struct AgentAppSection: View {
             LabeledContent("Open editor in") {
                 RichMenuPicker(selection: Binding(get: { openApps.editorApp }, set: { value in Task { await choose(editor: value) } }), options: OpenApps.editors.map { .init($0.id, $0.name, mark: .app($0.asset)) })
             }
-            Text("Your own choices, used by Open in terminal and Open in editor on every task. Ghostty, iTerm 2 and Terminal open a new window or tab each time; Rex keeps one session per project.")
+            Text("Used by Open in terminal and Open in editor.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             PMRepoField()
         }

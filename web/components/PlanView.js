@@ -138,8 +138,8 @@ export default function PlanView({ initial, past = false }) {
               {dirty ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEdits({})}><Undo2 aria-hidden="true" /> Undo</Button> : null}
               {dirty ? <Button variant="outline" size="sm" disabled={busy || drafting} onClick={() => run('save', save, 'Saved')}><Save aria-hidden="true" /> Save</Button> : null}
               <Button variant="outline" size="sm" disabled={busy || drafting || past}
-                title={past ? 'This plan is for days before today' : 'Plan again from scratch with the same request, counting ignored events as free. Replaces every block that is not locked.'}
-                onClick={() => { if (dirty && !window.confirm('Re-running plans again from scratch. Blocks you locked stay; every other block, including ones you moved, is replaced. Continue?')) return; run('rerun', rerun, 'Planning again', { inProgress: true }); }}>
+                title={past ? 'This plan is for days before today' : 'Re-plan with ignored events free. Replaces unlocked blocks.'}
+                onClick={() => { if (dirty && !window.confirm('Re-run? Unlocked blocks, including moved ones, are replaced.')) return; run('rerun', rerun, 'Planning again', { inProgress: true }); }}>
                 <RotateCw aria-hidden="true" /> {busy === 'rerun' ? 'Planning…' : 'Re-run'}
               </Button>
             </>
@@ -168,7 +168,7 @@ export default function PlanView({ initial, past = false }) {
       ) : null}
 
       {drafting ? <p className="text-sm text-muted-foreground">AI is planning: {shown.length ? 'the other blocks' : 'the blocks'} appear when it is done.{plan.device_request ? '' : <> It needs <code>pm agent</code> running.</>}</p> : null}
-      {!locked && ignoredCount ? <p className="text-sm text-muted-foreground">Ignoring {ignoredCount} {ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time. Your calendar is unchanged.</p> : null}
+      {!locked && ignoredCount ? <p className="text-sm text-muted-foreground">Ignoring {ignoredCount} {ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time.</p> : null}
       {emptyPlan ? <p className="text-sm text-muted-foreground">Nothing fits. Add a task, or free up time and re-run.</p> : null}
 
       <PlanRules rules={plan.rules} />
@@ -225,7 +225,7 @@ export default function PlanView({ initial, past = false }) {
                 {locked ? null : (
                   <div className="flex shrink-0">
                     <Button variant={block.pinned ? 'secondary' : 'ghost'} size="sm" className={block.pinned ? '' : 'text-muted-foreground'} aria-label={`${block.pinned ? 'Unlock' : 'Lock'} ${block.title}`} aria-pressed={Boolean(block.pinned)}
-                      disabled={Boolean(busy) || drafting} title={block.pinned ? 'Locked: Re-run and Ask AI leave it where it is. Click to unlock' : 'Lock it so Re-run and Ask AI leave it where it is'} onClick={() => setLock(block, !block.pinned)}>
+                      disabled={Boolean(busy) || drafting} title={block.pinned ? 'Locked in place. Click to unlock' : 'Lock it so Re-run and Ask AI leave it where it is'} onClick={() => setLock(block, !block.pinned)}>
                       {block.pinned ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />} {block.pinned ? 'Locked' : 'Lock'}
                     </Button>
                     <Button variant="ghost" size="icon" className="size-8" aria-label={`Remove ${block.title}`} onClick={() => edit(block.id, { removed: true })}><X aria-hidden="true" /></Button>
@@ -233,7 +233,7 @@ export default function PlanView({ initial, past = false }) {
                 )}
               </div>
               {!locked && placed(block) === 'overlap' ? <p className="text-xs text-warning">It overlaps another block.</p> : null}
-              {!locked && placed(block) === 'busy' ? <p className="text-xs text-warning">Not in free time: it overlaps a meeting or is outside your working hours.</p> : null}
+              {!locked && placed(block) === 'busy' ? <p className="text-xs text-warning">Overlaps a meeting or is outside working hours.</p> : null}
               <div className="flex flex-wrap items-center gap-2">
                 {plan.kind === 'week' ? <span className="text-xs text-muted-foreground">{dayLabel(dayOfLocal(block.start_local))}</span> : null}
                 {locked ? <span className="text-muted-foreground">{clock12(block.start_local)}–{clock12(block.end_local)} · {durationText(block.minutes)}</span> : (

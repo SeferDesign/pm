@@ -132,7 +132,7 @@ export default function BulkBar({ tasks, everyone, onToggleAll, onFinish, onCanc
       <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
         <DayMenu label="Plan" icon={CalendarPlus} options={days} disabled={off('plan')} min={now} onPick={(day) => run('plan', { planned_for: day })}
           extra={[<DropdownMenuItem key="clear" onSelect={() => run('plan', { planned_for: null })}><X /> Clear the plan</DropdownMenuItem>]} />
-        <SnoozeDropdown hint="Set aside until… Only in pm: nothing changes at the source." onSnooze={(day, at) => run('snooze', { snooze: day, ...(at && { snooze_at: at }) })}>
+        <SnoozeDropdown hint="Set aside until… (only in pm)" onSnooze={(day, at) => run('snooze', { snooze: day, ...(at && { snooze_at: at }) })}>
           <Button type="button" variant="outline" size="sm" disabled={off('snooze')}><Moon aria-hidden="true" /> Snooze</Button>
         </SnoozeDropdown>
         <Button type="button" variant="outline" size="sm" disabled={off('focus')} onClick={() => run('focus', { focus: focusing })}>

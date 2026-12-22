@@ -43,7 +43,7 @@ export default function LaunchDialog({ taskId, repos, hasThread, open, onOpenCha
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogTitle>Start an agent</DialogTitle>
-        <DialogDescription>{task ? `On branch ${task.branch}. Edit the prompt first if you want to steer it.` : 'Loading…'}</DialogDescription>
+        <DialogDescription>{task ? `On branch ${task.branch}.` : 'Loading…'}</DialogDescription>
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         <Textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} rows={14} className="font-mono text-xs" aria-label="Prompt" />
         <div className="grid gap-1 text-sm">

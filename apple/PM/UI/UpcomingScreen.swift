@@ -198,8 +198,8 @@ extension UpcomingScreen.Show {
     /// What the list says when there is nothing to show.
     var nothing: String {
         switch self {
-        case .all: "Nothing is scheduled. Plan a task from its menu, or give it a due date at its source."
-        case .tasks: "No tasks are scheduled. Plan a task from its menu, or give it a due date at its source."
+        case .all: "Nothing scheduled. Plan a task or set a due date."
+        case .tasks: "No tasks scheduled. Plan a task or set a due date."
         case .events: "No events in the next \(UpcomingScreen.eventDaysAhead) days on the calendars you use."
         }
     }
