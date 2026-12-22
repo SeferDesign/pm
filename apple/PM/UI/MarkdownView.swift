@@ -389,6 +389,8 @@ nonisolated struct GalleryPicture: Hashable, Sendable {
     var url: String
 
     var title: String { alt.isEmpty || alt == "image" ? "Picture" : alt }
+    /// What the lightbox writes under it; empty when it has none.
+    var caption: String { CaptionedPicture(url: url, alt: alt).caption }
 }
 
 /// A lightbox to show over the Mac's main window: the pictures and the one to start at.
@@ -427,7 +429,7 @@ extension EnvironmentValues {
 }
 
 /// The whole picture over everything else; pinch to zoom, tap outside it or Close to go back. With more than one picture, the arrows, the
-/// left and right keys or a swipe go to the one before or after.
+/// left and right keys or a swipe go to the one before or after. A picture's caption is written under it.
 struct ImageLightbox: View {
     var pictures: [GalleryPicture]
     /// What closes it when it is not a sheet or a full-screen cover (the Mac's overlay); without it the presentation is dismissed.
@@ -457,21 +459,31 @@ struct ImageLightbox: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.92).ignoresSafeArea().onTapGesture { leave() }
-            RemotePicture(address: current.url) { phase in
-                switch phase {
-                case .loaded(let image, _):
-                    image.resizable().scaledToFit().scaleEffect(max(1, scale * pinch))
-                        .gesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }.onEnded { scale = max(1, scale * $0.magnification) })
-                        .padding(16)
-                case .failed: Text("This picture could not be loaded").foregroundStyle(.white)
-                case .loading: ProgressView().tint(.white)
+            VStack(spacing: 0) {
+                RemotePicture(address: current.url) { phase in
+                    switch phase {
+                    case .loaded(let image, _):
+                        image.resizable().scaledToFit().scaleEffect(max(1, scale * pinch))
+                            .gesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }.onEnded { scale = max(1, scale * $0.magnification) })
+                            .padding(16)
+                    case .failed: Text("This picture could not be loaded").foregroundStyle(.white)
+                    case .loading: ProgressView().tint(.white)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Zoomed in, a drag moves around the picture instead of changing it.
+                .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { drag in
+                    guard pictures.count > 1, scale <= 1, abs(drag.translation.width) > abs(drag.translation.height) else { return }
+                    step(drag.translation.width < 0 ? 1 : -1)
+                })
+                if !current.caption.isEmpty {
+                    Text(current.caption).font(Theme.body).foregroundStyle(.white).multilineTextAlignment(.center).lineLimit(4)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        // A zoomed picture passes under the words, which stay readable.
+                        .background(Color.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 6))
+                        .padding([.horizontal, .bottom], 12)
                 }
             }
-            // Zoomed in, a drag moves around the picture instead of changing it.
-            .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { drag in
-                guard pictures.count > 1, scale <= 1, abs(drag.translation.width) > abs(drag.translation.height) else { return }
-                step(drag.translation.width < 0 ? 1 : -1)
-            })
             if pictures.count > 1 {
                 HStack {
                     arrow("chevron-left", label: "Previous picture", delta: -1, key: .leftArrow)

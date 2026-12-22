@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { displaySrc, stepIndex } from '../lib/images.js';
+import { captionOf } from '../lib/pictures.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 
 const labelOf = (alt) => (alt && alt !== 'image' ? alt : 'Picture');
@@ -20,7 +21,7 @@ function galleryAround(button, own) {
 
 /**
  * A picture in Markdown as a thumbnail: tapping it shows the whole picture in a lightbox, and when the text has more pictures the
- * lightbox steps between them (arrows, the left and right keys). A picture that will not load (one behind another system's
+ * lightbox steps between them (arrows, the left and right keys). A picture's caption is written under it there. A picture that will not load (one behind another system's
  * sign-in, say) shows as a link to where it is.
  */
 export default function ImageThumb({ src, alt = '' }) {
@@ -30,6 +31,7 @@ export default function ImageThumb({ src, alt = '' }) {
   const current = gallery ? gallery.items[gallery.index] : null;
   const shown = current ? displaySrc(current.src) : null;
   const label = labelOf(current?.alt);
+  const caption = current ? captionOf(current) : '';
   const step = (delta) => setGallery((now) => ({ ...now, index: stepIndex(now.index, now.items.length, delta) }));
   return (
     <>
@@ -66,11 +68,14 @@ export default function ImageThumb({ src, alt = '' }) {
                   </>
                 ) : null}
               </div>
-              <div className="flex items-center justify-center gap-3 text-xs text-white/70">
-                {gallery.items.length > 1 ? <span aria-live="polite">{gallery.index + 1} of {gallery.items.length}</span> : null}
-                <a href={shown} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-white">
-                  <ExternalLink className="size-3" aria-hidden="true" />Open the original
-                </a>
+              <div className="grid gap-1.5">
+                {caption ? <p className="line-clamp-4 text-center text-sm text-white" data-testid="lightbox-caption">{caption}</p> : null}
+                <div className="flex items-center justify-center gap-3 text-xs text-white/70">
+                  {gallery.items.length > 1 ? <span aria-live="polite">{gallery.index + 1} of {gallery.items.length}</span> : null}
+                  <a href={shown} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-white">
+                    <ExternalLink className="size-3" aria-hidden="true" />Open the original
+                  </a>
+                </div>
               </div>
             </>
           ) : null}

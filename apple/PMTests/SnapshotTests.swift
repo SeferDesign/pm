@@ -644,6 +644,9 @@ struct SnapshotTests {
         }
         await renderInWindow(ImageLightbox(pictures: pictures, start: 1), name: "lightbox-gallery", dark: true, size: CGSize(width: 640, height: 440))
         await renderInWindow(ImageLightbox(pictures: [pictures[0]]), name: "lightbox-single", dark: true, size: CGSize(width: 640, height: 440))
+        // A long caption wraps under the picture, at a phone's width too.
+        let captioned = GalleryPicture(alt: "After: the checkout page with the total above the button, and the delivery choices folded into one row", url: pictures[0].url)
+        await renderInWindow(ImageLightbox(pictures: [captioned]), name: "lightbox-caption", dark: true, size: CGSize(width: 390, height: 600))
     }
     #endif
 
