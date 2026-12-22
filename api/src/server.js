@@ -12,7 +12,7 @@ import { createLatestRelease } from './release.js';
 import { closePool, getPool } from './db/pool.js';
 import { seedUser } from './db/seed-user.js';
 import { installProcessGuards, serveWithShutdown } from './server-lifecycle.js';
-import { demoLinkPreviews, seedDemo } from './demo-data.js';
+import { demoClickupArtifacts, demoLinkPreviews, seedDemo } from './demo-data.js';
 import { createLinkPreviews } from './link-previews.js';
 import { demoData } from './read-only.js';
 
@@ -38,7 +38,7 @@ if (demo) {
 const stopSync = demo ? () => {} : startSyncWorker(store);
 const notifier = createNotifier({ store, pulse, appUrl: process.env.PUBLIC_APP_URL });
 const stopNotifications = startNotificationWorker(notifier);
-const app = createApp({ store, notifier, latestRelease: createLatestRelease(), ...(demo && { sync: async () => ({}), linkPreviews: demoLinkPreviews(createLinkPreviews()) }) });
+const app = createApp({ store, notifier, latestRelease: createLatestRelease(), ...(demo && { sync: async () => ({}), linkPreviews: demoLinkPreviews(createLinkPreviews()), clickupArtifacts: demoClickupArtifacts(store) }) });
 const stopAutoPlan = startAutoPlanWorker(app.autoPlanner);
 const PORT = process.env.PORT || 3000;
 

@@ -64,7 +64,7 @@ export function batchPatch(body) {
   }
 }
 
-export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, ownHosts = [], pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
+export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, ownHosts = [], pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
   // ----------------------------------------------------------------------------------------------------------- tasks
 
   // `stale=true` is the stale setting's number of days; a number of days says its own.
@@ -257,17 +257,26 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     for (const pull of task.kind === 'pr' ? [task] : await store.listLinkedPullRequests(task)) if (pull.url) urls.add(pull.url);
     return [...urls];
   };
-  // What a task's work left to look at (SDC-287): the screenshots and the links to other sites. From each agent's thread, what it sent in its
+  // What a task's work left to look at (SDC-287): the screenshots and the links to other sites. For a ClickUp task, what is attached to it
+  // at ClickUp (SDC-315: pictures, other files and links), read live. From each agent's thread, what it sent in its
   // last reply (kept by pm), and from each of the task's GitHub pull requests (the threads' and the ones that name it), what its description
-  // holds, read live (GitHub signs a private repository's pictures for a few minutes). `problem` says why a pull request's could not be read.
+  // holds, read live (GitHub signs a private repository's pictures for a few minutes). `problem` says why one of them could not be read.
   const taskArtifacts = async (task) => {
     const artifacts = [];
+    let problem = null;
+    if (task.source === 'clickup') {
+      try {
+        const from = { from: 'clickup', link: task.url || null, group: 'Attached in ClickUp' };
+        artifacts.push(...(await readClickupTask(task)).map((item) => ({ ...item, ...from })));
+      } catch (error) {
+        problem = error.message;
+      }
+    }
     for (const thread of await store.listThreads(task.id)) {
       const from = { from: 'thread', link: thread.link || null, group: thread.title || 'Agent thread' };
       for (const image of thread.images || []) artifacts.push({ kind: 'image', ...image, ...from });
       for (const link of (thread.links || []).filter((item) => isArtifactLink(item.url, { own: ownHosts }))) artifacts.push({ kind: 'link', ...link, ...from });
     }
-    let problem = null;
     for (const url of await pullRequestUrls(task)) {
       const found = githubPullRequest(url);
       if (!found) continue;

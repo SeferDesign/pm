@@ -135,6 +135,26 @@ export function demoLinkPreviews(real) {
   };
 }
 
+/** Made-up attachments for the demo's ClickUp tasks (SDC-315), in place of asking ClickUp. The pictures are kept the first time they are asked for. */
+export function demoClickupArtifacts(store, { apiUrl = (process.env.PUBLIC_API_URL || 'http://localhost:3000').replace(/\/+$/, '') } = {}) {
+  let pictures = null;
+  const keep = async () => Promise.all([['Journal post layout', 960, 600, [47, 125, 109]], ['Phone width', 360, 640, [217, 130, 43]]].map(async ([alt, width, height, accent]) => {
+    const token = newImageToken();
+    await store.createImage({ token, content_type: 'image/png', data: demoPicture(width, height, accent) });
+    return { kind: 'image', url: `${apiUrl}/v1/images/${token}.png`, alt };
+  }));
+  return async (task) => {
+    if (task.external_id !== 'cu-86a1b2c') return [];
+    pictures ??= keep();
+    return [
+      ...await pictures,
+      { kind: 'file', url: 'https://files.example.com/garden-walkthrough.mp4', title: 'garden-walkthrough.mp4', mimetype: 'video/mp4', size: 18_400_000 },
+      { kind: 'file', url: 'https://files.example.com/spring-brief.pdf', title: 'Spring journal brief.pdf', mimetype: 'application/pdf', size: 245_000 },
+      { kind: 'link', url: 'https://figma.example.com/design/northwind-case-studies', title: 'Journal layouts in Figma' }
+    ];
+  };
+}
+
 const notes = [
   { client: 'harbor-pine', title: 'Kickoff: online shop', content: '# Kickoff: online shop\n\nAttendees: Jamie, Robin\n\n## Decisions\n- Launch before the spring sale\n- Apple Pay after launch, not before\n\n## Follow-ups\n- [ ] Send the checkout flow for sign-off\n- [ ] Confirm the shipping zones\n' },
   { client: 'lumen-health', title: 'Weekly check-in', content: '# Weekly check-in\n\n- Reminders bug is the priority this week\n- Rescheduling goes to review on Thursday\n- Ask about the SMS provider\'s rate limits\n' },

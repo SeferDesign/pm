@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState } from 'react';
-import { ExternalLink, Link2 } from 'lucide-react';
+import { ExternalLink, File, FileText, Film, Link2, Music } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { linkTarget } from '../lib/format.js';
 import { hostOf, linkImageSrc } from '../lib/images.js';
@@ -15,7 +15,8 @@ const Artifacts = createContext(null);
 /**
  * Loads what a task's work left to look at once (SDC-287): screenshots (the ones an agent sent in its thread, and the ones in the
  * description of each pull request, which GitHub signs for a few minutes so they are read when the page opens) and links to other
- * sites (from the agent's last reply and the pull requests' descriptions). `enabled` is false for a task that cannot have any, so
+ * sites (from the agent's last reply and the pull requests' descriptions). A ClickUp task also has what is attached to it there (SDC-315).
+ * `enabled` is false for a task that cannot have any, so
  * nothing is asked.
  */
 export function TaskArtifactsProvider({ task, enabled = true, children }) {
@@ -74,6 +75,26 @@ export function LinkCard({ url, title }) {
   );
 }
 
+const fileKind = (mimetype = '') => (/^video\//.test(mimetype) ? [Film, 'Video'] : /^audio\//.test(mimetype) ? [Music, 'Audio']
+  : mimetype === 'application/pdf' ? [FileText, 'PDF'] : /^text\//.test(mimetype) ? [FileText, 'Text'] : [File, 'File']);
+const fileSize = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : bytes ? `${Math.max(1, Math.round(bytes / 1024))} KB` : '');
+
+/** A file that is not a picture (a video, a document), as a row that opens it. */
+function FileRow({ file }) {
+  const [Icon, kind] = fileKind(file.mimetype || '');
+  return (
+    <a href={file.url} {...linkTarget(file.url)} data-testid="artifact-file"
+      className="group flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-card-foreground no-underline transition-colors hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <span className="grid min-w-0 flex-1">
+        <span className="truncate text-sm font-medium" title={file.title}>{file.title}</span>
+        <span className="text-xs text-muted-foreground">{[kind, fileSize(file.size)].filter(Boolean).join(' · ')}</span>
+      </span>
+      <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+    </a>
+  );
+}
+
 /**
  * Everything a task's work left to look at, in one place (SDC-287), by the pull request or thread it came from (SDC-303): the screenshots with
  * their captions (one gallery to step through, a before beside its after), then the links to other sites as cards. Nothing at all for a task without any.
@@ -88,11 +109,17 @@ export function TaskArtifacts() {
       <div className="grid gap-4" data-image-gallery="">
         {groups.map((group) => {
           const pictures = group.items.filter((item) => item.kind === 'image');
+          const files = group.items.filter((item) => item.kind === 'file');
           const links = group.items.filter((item) => item.kind === 'link');
           return (
             <div key={group.key} className="grid gap-2" data-testid="artifact-group">
               <h3 className="text-xs font-medium text-muted-foreground">{group.name}</h3>
               {pictures.length ? <CaptionedPictures pictures={pictures} /> : null}
+              {files.length ? (
+                <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {files.map((file) => <li key={file.url} className="grid min-w-0"><FileRow file={file} /></li>)}
+                </ul>
+              ) : null}
               {links.length ? (
                 <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {links.map((link) => <li key={link.url} className="grid min-w-0"><LinkCard url={link.url} title={link.title} /></li>)}
@@ -102,7 +129,7 @@ export function TaskArtifacts() {
           );
         })}
       </div>
-      {found.problem ? <p className="text-xs text-muted-foreground" role="status">Could not read a pull request&apos;s artifacts: {found.problem}</p> : null}
+      {found.problem ? <p className="text-xs text-muted-foreground" role="status">Could not read all artifacts: {found.problem}</p> : null}
     </section>
   );
 }

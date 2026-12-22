@@ -91,7 +91,7 @@ export const canEditDescription = (task) => ['github', 'clickup', 'linear', 'pm'
 /** Whether pm can read a task's comments and add one at its source: GitHub, ClickUp and Linear (Jira keeps its own document format). */
 export const canComment = (task) => ['github', 'clickup', 'linear', 'pm'].includes(task.source) && Boolean(task.external_id);
 /** Whether a task has anything that could hold artifacts (screenshots, links): an agent thread or a pull request. */
-export const mayHaveArtifacts = (task) => Boolean(task.thread_states?.length || task.pull_requests?.length || task.kind === 'pr');
+export const mayHaveArtifacts = (task) => Boolean(task.source === 'clickup' || task.thread_states?.length || task.pull_requests?.length || task.kind === 'pr');
 /** Whether pm can move the task to another project (at its source): Linear issues, and tasks made in pm. */
 export const canMoveProject = (task) => ['linear', 'pm'].includes(task.source) && task.kind !== 'pr';
 
