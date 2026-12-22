@@ -822,12 +822,18 @@ export class MemoryStore {
     row.last_digest_on = day;
     return true;
   }
-  async savePushDevice(userId, { token, platform = 'ios', environment = 'production', label = null }) {
+  async savePushDevice(userId, { token, platform = 'ios', environment = 'production', label = null, badge = false }) {
     this.pushDevices = this.pushDevices.filter((device) => device.token !== token);
-    this.pushDevices.push({ id: this.pushDevices.length + 1, user_id: Number(userId), platform, token, environment, label, created_at: this.clock(), last_seen_at: this.clock() });
+    this.pushDevices.push({ id: this.pushDevices.length + 1, user_id: Number(userId), platform, token, environment, label, badge, badge_count: null, badge_sent_at: null, created_at: this.clock(), last_seen_at: this.clock() });
   }
   async listPushDevices(userId) {
     return this.pushDevices.filter((device) => device.user_id === Number(userId));
+  }
+  async listBadgeDevices() {
+    return this.pushDevices.filter((device) => device.badge && device.platform === 'ios').map((device) => ({ ...device }));
+  }
+  async setBadgeSent(token, count, at) {
+    for (const device of this.pushDevices) if (device.token === token) Object.assign(device, { badge_count: count, badge_sent_at: at.toISOString() });
   }
   async deletePushDevice(token, userId = null) {
     const before = this.pushDevices.length;

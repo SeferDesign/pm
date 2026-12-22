@@ -49,11 +49,12 @@ export async function readEmail({ credentials, query, fetch, gmail = realGmail, 
   const ready = chosen(accounts.ready);
   const reconnect = chosen(accounts.reconnect);
   const problems = [];
-  const lists = await Promise.all(ready.map((credential) => inboxOf(credential, { query, fetch, gmail, cachedOnly }).catch((error) => { problems.push(`${credential.label}: ${error.message}`); return []; })));
+  let failed = false;
+  const lists = await Promise.all(ready.map((credential) => inboxOf(credential, { query, fetch, gmail, cachedOnly }).catch((error) => { failed = true; problems.push(`${credential.label}: ${error.message}`); return []; })));
   const found = lists.flat().sort((left, right) => String(right.at).localeCompare(String(left.at)));
   const { awake, asleep } = today ? applySnoozes(found, snoozes, today) : { awake: found, asleep: [] };
   const threads = awake.slice(0, emailLimit);
   for (const credential of reconnect) problems.push(`Reconnect ${credential.label} (Accounts) to include its email`);
   if (!ready.length && !reconnect.length) problems.push('Connect a Google account (Accounts) and switch its email on to include email');
-  return { threads, snoozed: asleep, notice: problems.length ? problems.join('. ') : null };
+  return { threads, snoozed: asleep, notice: problems.length ? problems.join('. ') : null, ...(failed && { failed }) };
 }

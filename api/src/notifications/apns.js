@@ -48,7 +48,8 @@ function send(session, { config, token, device, payload, headers }) {
 }
 
 /**
- * Sends to devices: `deliver(devices, { title, body, url, id })` resolves to one result per device ({ device, ok, gone, reason }).
+ * Sends to devices: `deliver(devices, { title, body, url, id })` (an alert) and `badge(devices, count)` (the icon's number) each
+ * resolve to one result per device ({ device, ok, gone, reason }).
  * `gone` means APNs says the token is no longer any good (the app was removed), so it should be forgotten. `connect` is
  * http2.connect, replaceable in tests.
  */
@@ -58,29 +59,35 @@ export function createApnsSender({ config = apnsConfig(), connect = http2.connec
     if (!cached || now() - cached.at > tokenLifetimeMs) cached = { at: now(), token: providerToken(config, now()) };
     return cached.token;
   };
+  const post = async (devices, payload) => {
+    if (!config) return devices.map((device) => ({ device, ok: false, gone: false, reason: 'Push is not set up on the server (APNS_KEY)' }));
+    const sessions = new Map();
+    const sessionFor = (environment) => {
+      const name = environment === 'sandbox' ? 'sandbox' : 'production';
+      if (!sessions.has(name)) {
+        const session = connect(hosts[name]);
+        session.on('error', () => {});
+        sessions.set(name, session);
+      }
+      return sessions.get(name);
+    };
+    try {
+      return await Promise.all(devices.map(async (device) => {
+        const result = await send(sessionFor(device.environment), { config, token: authorization(), device, payload, headers: {} });
+        return { device, ...result, gone: result.status === 410 || ['BadDeviceToken', 'Unregistered', 'DeviceTokenNotForTopic'].includes(result.reason) };
+      }));
+    } finally {
+      for (const session of sessions.values()) session.close?.();
+    }
+  };
   return {
     configured: Boolean(config),
-    async deliver(devices, { title, body, url = null, id = null, thread = null }) {
-      if (!config) return devices.map((device) => ({ device, ok: false, gone: false, reason: 'Push is not set up on the server (APNS_KEY)' }));
-      const payload = { aps: { alert: { title, ...(body && { body }) }, sound: 'default', ...(thread && { 'thread-id': thread }) }, ...(url && { url }), ...(id && { notification_id: id }) };
-      const sessions = new Map();
-      const sessionFor = (environment) => {
-        const name = environment === 'sandbox' ? 'sandbox' : 'production';
-        if (!sessions.has(name)) {
-          const session = connect(hosts[name]);
-          session.on('error', () => {});
-          sessions.set(name, session);
-        }
-        return sessions.get(name);
-      };
-      try {
-        return await Promise.all(devices.map(async (device) => {
-          const result = await send(sessionFor(device.environment), { config, token: authorization(), device, payload, headers: {} });
-          return { device, ...result, gone: result.status === 410 || ['BadDeviceToken', 'Unregistered', 'DeviceTokenNotForTopic'].includes(result.reason) };
-        }));
-      } finally {
-        for (const session of sessions.values()) session.close?.();
-      }
+    deliver(devices, { title, body, url = null, id = null, thread = null }) {
+      return post(devices, { aps: { alert: { title, ...(body && { body }) }, sound: 'default', ...(thread && { 'thread-id': thread }) }, ...(url && { url }), ...(id && { notification_id: id }) });
+    },
+    /** Sets the number on the app's icon (0 takes it off): no alert and no sound. */
+    badge(devices, count) {
+      return post(devices, { aps: { badge: count } });
     }
   };
 }

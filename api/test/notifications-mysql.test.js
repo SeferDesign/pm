@@ -55,6 +55,12 @@ test('notifications work on MySQL: dedupe, cursors, a PR change, overdue, a dige
   await store.savePushDevice(1, { token: 'ab'.repeat(32), environment: 'production', label: 'iPhone' });
   assert.deepEqual((await store.listPushDevices(1)).map((device) => [device.environment, device.label]), [['production', 'iPhone']]);
   assert.equal(await store.deletePushDevice('cd'.repeat(32), 1), false);
+  assert.deepEqual(await store.listBadgeDevices(), []);
+  await store.savePushDevice(1, { token: 'ab'.repeat(32), badge: true });
+  await store.setBadgeSent('ab'.repeat(32), 3, new Date('2026-12-08T10:00:00Z'));
+  assert.deepEqual((await store.listBadgeDevices()).map((device) => [device.user_id, device.badge_count, device.badge_sent_at]), [[1, 3, '2026-12-08T10:00:00Z']]);
+  await store.savePushDevice(1, { token: 'ab'.repeat(32), badge: true });
+  assert.equal((await store.listBadgeDevices())[0].badge_count, null);
 
   // A sync reading a changed pull request records it, with the id upsertTask returns.
   const read = (checks) => ({ external_id: 'acme/site#4', kind: 'pr', title: 'Hero', author: 'octo', state: 'active', status: 'open', client_id: client.id, project_id: project.id, source: 'github', scope: 'github:acme/site', pr_checks: checks, seen_at: '2026-12-08 10:00:00' });

@@ -75,8 +75,23 @@ struct NotificationTests {
         #endif
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
-        let body = try encoder.encode(DeviceRegistration(token: "ab", environment: "sandbox", label: "iPhone"))
-        #expect(try #require(JSONSerialization.jsonObject(with: body) as? [String: String]) == ["token": "ab", "environment": "sandbox", "label": "iPhone"])
+        let body = try encoder.encode(DeviceRegistration(token: "ab", environment: "sandbox", label: "iPhone", badge: true))
+        #expect(try #require(JSONSerialization.jsonObject(with: body) as? NSDictionary) == ["token": "ab", "environment": "sandbox", "label": "iPhone", "badge": true])
+    }
+
+    @Test func theIconIsBadgedWithTheNumberUntilChosenOtherwise() throws {
+        let name = "badge-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        #expect(AppBadge.isOn(defaults) && AppBadge.showsNumber(defaults))
+        defaults.set(false, forKey: AppBadge.key)
+        defaults.set(false, forKey: AppBadge.numberKey)
+        #expect(!AppBadge.isOn(defaults) && !AppBadge.showsNumber(defaults))
+        #expect(AppBadge.dockLabel(count: 3, on: true, number: true) == "3")
+        #expect(AppBadge.dockLabel(count: 3, on: true, number: false) == "•")
+        #expect(AppBadge.dockLabel(count: 0, on: true, number: false) == nil)
+        #expect(AppBadge.dockLabel(count: 3, on: false, number: true) == nil)
+        #expect(AppBadge.iconCount(count: 3, on: true) == 3 && AppBadge.iconCount(count: 3, on: false) == 0)
     }
 
     @Test func aNotificationsAddressLeadsToAPageOfTheAppOrAnotherAddress() {

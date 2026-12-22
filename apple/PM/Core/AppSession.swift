@@ -156,7 +156,9 @@ final class AppSession {
     var todayTasks: [PMTask] = []
     var pullRequests: [PMTask] = []
     /// What needs you now (what Needs Me lists), read with the rest: the sidebar shows the page, with the count, only while there is something.
-    var attention = Attention.empty
+    var attention = Attention.empty {
+        didSet { AppBadge.apply(count: attention.count) }
+    }
     /// The answers sent to agents' questions from here, by thread row, so a card closed or skipped while its answer is on the way does not come
     /// back asking again (SDC-306).
     var sentAnswers: [Int: SentAnswer] = [:]
@@ -293,7 +295,11 @@ final class AppSession {
             refreshWidget()
         } catch {
             overviewError = error.localizedDescription
-            if case APIError.unauthorized = error { needsSignIn = true }
+            if case APIError.unauthorized = error {
+                needsSignIn = true
+                // No longer yours to count, on the page or on the icon.
+                self.attention = .empty
+            }
             #if !os(macOS)
             // An iPhone cannot reach a local stack, so a server that does not answer and a sign-in that was never made lead to the
             // sign-in page, where the address can be changed.
@@ -392,6 +398,7 @@ final class AppSession {
         Keychain.deleteTokens()
         UserDefaults.standard.removeObject(forKey: "signedInEmail")
         email = nil
+        attention = .empty
         var next = connection
         next.oauth = nil
         connection = next

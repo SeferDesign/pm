@@ -13,6 +13,7 @@ import { createApnsSender } from './apns.js';
 import { accountBrokenNotification, followUpNotification, followUpTasks, overdueNotification, overdueSummary, overdueTasks, mentionNotification, retainerNotification, reviewRequestNotification, sourceFailingNotification } from './detect.js';
 import { fetchReviewRequests } from './reviews.js';
 import { readRetainers } from '../retainers.js';
+import { readNeedsMe } from '../needs-me.js';
 
 // A source has to fail this many syncs in a row before it is worth a message; a blip is not.
 export const failingStreak = 3;
@@ -27,11 +28,14 @@ const mentionsKept = 100;
 const retainerCheckMs = 30 * 60_000;
 // A digest is still sent this long after its time (the server was down, or quiet hours held it).
 const digestWindowMinutes = 360;
+// An icon's number is pushed when it changes, and again this often: the app sets it too while it is open, so the last one pushed
+// is not always what the icon shows.
+const badgeRefreshMs = 30 * 60_000;
 const stateName = 'notifications_state';
 
 export function createNotifier({
   store, fetch = globalThis.fetch, settings = syncSettings(), oauth = oauthSettings(), sender = createApnsSender(), mailer,
-  appUrl = process.env.PUBLIC_APP_URL, now = () => new Date(), pulse = null, log = console
+  appUrl = process.env.PUBLIC_APP_URL, now = () => new Date(), pulse = null, log = console, gmail = undefined
 } = {}) {
   const delivery = createDelivery({ store, sender, ...(mailer && { mailer }), appUrl, now, log });
   let lastPrune = 0;
@@ -197,6 +201,33 @@ export function createNotifier({
     return recorded;
   }
 
+  /** Keeps the Needs Me count on the icon of each iPhone and iPad that asked for it, quiet hours or not (it makes no sound). */
+  async function updateBadges(state) {
+    if (!sender.configured) return;
+    const byUser = Map.groupBy(await store.listBadgeDevices(), (device) => device.user_id);
+    for (const [userId, devices] of byUser) {
+      try {
+        const at = now();
+        const today = dayOf(at, planningZone(await loadPlanning(store, userId).catch(() => ({}))));
+        const { count, mail } = await readNeedsMe({
+          store, userId, today, fetch, gmail, reviews: state.reviews || [], mentions: liveMentions(state), now: at.getTime(),
+          credentials: () => loadCredentials(store, settings, { oauth, fetch })
+        });
+        // A count without the mail Gmail did not give would take it off the icon for a minute: wait for the next look.
+        if (mail.failed) continue;
+        const due = devices.filter((device) => device.badge_count !== count || at.getTime() - Date.parse(device.badge_sent_at || 0) >= badgeRefreshMs);
+        if (!due.length) continue;
+        for (const result of await sender.badge(due, count)) {
+          if (result.gone) await store.deletePushDevice(result.device.token);
+          else if (result.ok) await store.setBadgeSent(result.device.token, count, at);
+          else log.error(`notifications: badge for user ${userId}:`, result.reason || `status ${result.status}`);
+        }
+      } catch (error) {
+        log.error(`notifications: badge for user ${userId}:`, error);
+      }
+    }
+  }
+
   return {
     delivery,
     /** The pull requests GitHub last said you were asked to review (for the pull requests pm follows): `{ repo, number, title, url, author, draft }`. */
@@ -271,6 +302,7 @@ export function createNotifier({
       } catch (error) {
         log.error('notifications: delivery:', error);
       }
+      await updateBadges(state).catch((error) => log.error('notifications: badges:', error));
       if (now().getTime() - lastPrune > 3_600_000) {
         lastPrune = now().getTime();
         await store.pruneNotifications?.().catch(() => {});

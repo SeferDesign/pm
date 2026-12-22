@@ -51,6 +51,20 @@ browser or a computer without the app: the digest links each task it lists, and 
 The web app can also show browser notifications while it is open (Settings → Notifications → "Show them in this browser"); that
 is the browser's own permission and is not one of the channels.
 
+## The Needs Me badge
+
+The Mac, iPhone and iPad apps badge their icon while Needs Me has something on it (**Settings → Notifications → App icon**):
+**Off** or **Badged**, badged until you choose. It is kept on each device, not with your account, and is apart from the channels
+above: it works with `neither`, ignores quiet hours and makes no sound. The web app and the `pm` command have no icon to badge, so no such setting.
+
+- **Mac**: the Dock icon, while pm is running. **Show the number** (on by default) turns the number into a dot. Turning off
+  badges for pm in System Settings → Notifications hides it too.
+- **iPhone and iPad**: the Home Screen icon, always with the number (iOS has no badge without one). pm sets it while open, and
+  the server pushes it while closed: a device registers for push with `badge: true` (asking for notification permission, even
+  with no push channel chosen), and each look (once a minute) sends a badge-only push when its count changes, and again every half
+  hour in case the app set another one in between. This needs the [APNs key](#setting-up-push); without it the number only
+  moves while pm is open.
+
 ## The daily digest
 
 One message at your digest time, to the same channels, with:
@@ -94,5 +108,5 @@ person to hold choices).
 | `POST /notifications/test` | Send a test to your channels. |
 | `POST /notifications/build` | `make send-iphone` says a build is ready: `{ url, version, build }`, where `url` is the `https://<mac>.<tailnet>.ts.net:<port>` it is served on (anything else is refused). A push goes straight to your iPhones and iPads (not held by quiet hours, not in the inbox or on the Mac, needs push chosen), and a tap opens iOS's install prompt for that build. See [apple.md](apple.md#setup). |
 | `GET`, `POST /notifications/digest` | Preview the digest, or send it now. |
-| `POST /notifications/devices`, `DELETE /notifications/devices/<token>` | Register or forget an iPhone or iPad: `{ token, environment: "sandbox" \| "production", label }`. |
+| `POST /notifications/devices`, `DELETE /notifications/devices/<token>` | Register or forget an iPhone or iPad: `{ token, environment: "sandbox" \| "production", label, badge }`; `badge: true` asks for the [Needs Me count](#the-needs-me-badge) on its icon. |
 | `POST /notifications/local/claim` | For the Mac app: the push notifications due for this Mac, once each. |

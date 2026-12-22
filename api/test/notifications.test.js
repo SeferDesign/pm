@@ -27,13 +27,19 @@ async function setup({ now = new Date('2026-12-08T13:00:00Z'), fetch = async () 
   const clock = { now };
   const mail = [];
   const pushes = [];
-  const sender = { configured: true, deliver: async (devices, message) => { pushes.push({ devices, message }); return devices.map((device) => ({ device, ok: true, gone: false })); } };
+  const badges = [];
+  const ok = (devices) => devices.map((device) => ({ device, ok: true, gone: false }));
+  const sender = {
+    configured: true,
+    deliver: async (devices, message) => { pushes.push({ devices, message }); return ok(devices); },
+    badge: async (devices, count) => { badges.push({ tokens: devices.map((device) => device.token), count }); return ok(devices); }
+  };
   const notifier = createNotifier({ store, fetch, settings, sender, mailer: async (sent) => { mail.push(sent); }, now: () => clock.now, appUrl: 'https://pm.example.com', log: quiet });
   const app = createApp({ store, apiAccessToken: 't', settings, sync: async () => ({}), notifier, oauth: { github: {}, clickup: {}, linear: {}, google: {}, biz: {}, tokenKey: 'k', appUrl: 'https://pm.example.com' } });
   const as = (name) => (method, url, payload) => inject(app, { method, url: `/v1${url}`, headers: { authorization: `Bearer ${name}` }, payload });
   const client = await store.createClient({ slug: 'acme', name: 'Acme' });
   const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site', github_repos: ['acme/site'] });
-  return { store, notifier, one: as('user-key-1'), two: as('user-key-2'), clock, mail, pushes, client, project };
+  return { store, notifier, one: as('user-key-1'), two: as('user-key-2'), clock, mail, pushes, badges, client, project };
 }
 
 const choose = (call, changes) => call('PATCH', '/notifications/settings', changes);
@@ -338,6 +344,32 @@ test('the Mac collects its notifications through pm agent, once, and only when p
   assert.deepEqual((await two('POST', '/notifications/local/claim')).json().notifications, []);
 });
 
+// ---------------------------------------------------------------------------------------------------------------- badges
+
+test('an iPhone that asks for it is sent the Needs Me count: on a change, now and then after, never with a sound or to one that did not', async () => {
+  const { store, notifier, one, badges, pushes, clock, project } = await setup({ now: new Date('2026-12-08T23:00:00Z') });
+  const [on, off] = ['ab'.repeat(32), 'cd'.repeat(32)];
+  assert.equal((await one('POST', '/notifications/devices', { token: on, badge: true })).statusCode, 201);
+  await one('POST', '/notifications/devices', { token: off });
+  await notifier.tick();
+  assert.deepEqual(badges, [{ tokens: [on], count: 0 }]);
+  // Quiet hours, and no channel chosen: the number still follows, and nothing else is sent.
+  await store.upsertTask({ client_id: 1, project_id: project.id, source: 'github', scope: 's', external_id: 'acme/site#2', title: 'Late', state: 'open', due_date: '2026-12-02', seen_at: 'x' }, { quiet: true });
+  await notifier.tick();
+  await notifier.tick();
+  assert.deepEqual(badges.map((sent) => sent.count), [0, 1]);
+  assert.equal((await one('GET', '/attention?today=2026-12-08')).json().count, 1);
+  assert.equal(pushes.length, 0);
+  clock.now = new Date('2026-12-08T23:30:00Z');
+  await notifier.tick();
+  assert.deepEqual(badges.map((sent) => sent.count), [0, 1, 1]);
+  // Turned off on the phone: registering again says so.
+  await one('POST', '/notifications/devices', { token: on, badge: false });
+  clock.now = new Date('2026-12-09T03:00:00Z');
+  await notifier.tick();
+  assert.equal(badges.length, 3);
+});
+
 // --------------------------------------------------------------------------------------------------------------- digest
 
 test('the morning digest has today\'s plan, what is overdue, pull requests waiting on you and what changed overnight', async () => {
@@ -486,6 +518,9 @@ test('APNs is configured from the environment, signs a provider token and sends 
   assert.equal(requests[0].headers['apns-topic'], 'com.example.pm');
   assert.match(requests[0].headers.authorization, /^bearer ey/);
   assert.deepEqual(requests[0].body, { aps: { alert: { title: 'Hello', body: 'World' }, sound: 'default' }, url: 'https://pm.example.com/tasks/1', notification_id: 7 });
+  // The icon's number goes on its own: no alert, no sound.
+  await sender.badge([{ token: 'aa', environment: 'production' }], 0);
+  assert.deepEqual(requests.at(-1).body, { aps: { badge: 0 } });
   // Without a key it says so instead of pretending.
   assert.equal((await createApnsSender({ config: null }).deliver([{ token: 'aa' }], { title: 'x' }))[0].ok, false);
 });

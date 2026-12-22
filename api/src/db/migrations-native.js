@@ -47,5 +47,7 @@ export const nativeMigrations = [
   // `legacy_url`, the address each had in Linear.
   [116, 'DROP TABLE IF EXISTS task_conversions'],
   // What an agent asked when its turn ended on a question, as a card to decide from (SDC-303, decisions.js): { title, body, options, images }.
-  [117, 'ALTER TABLE task_threads ADD COLUMN question JSON NULL AFTER reason']
+  [117, 'ALTER TABLE task_threads ADD COLUMN question JSON NULL AFTER reason'],
+  // Whether an iPhone or iPad wants the Needs Me count on pm's icon (SDC-317), and what it was last pushed and when.
+  [118, 'ALTER TABLE push_devices ADD COLUMN badge BOOLEAN NOT NULL DEFAULT FALSE, ADD COLUMN badge_count INT NULL, ADD COLUMN badge_sent_at DATETIME NULL']
 ];

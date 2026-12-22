@@ -129,6 +129,8 @@ nonisolated struct DeviceRegistration: Encodable, Sendable {
     var token: String
     var environment: String
     var label: String
+    /// Whether the server should push the Needs Me count to this device's icon.
+    var badge: Bool
 }
 
 /// The device token APNs gives the app, as the server wants it, and which APNs it belongs to.
