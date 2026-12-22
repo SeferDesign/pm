@@ -1,4 +1,5 @@
 import { MySqlStore, agentApps, defaultAgentApp, defaultResearchApp, researchApps } from './db/store.js';
+import { readClickupArtifacts } from './clickup-artifacts.js';
 import { appVersion } from './version.js';
 import { apiLevel, clientLevelMiddleware, minClientLevel } from './client-level.js';
 import { bizEndpoints } from './biz.js';
@@ -79,6 +80,8 @@ export function createApp({
   images = imageStorageFromEnv(store),
   // Reads the Open Graph card of a link on a task, and its picture (link-previews.js); the demo data answers for its made-up sites.
   linkPreviews = createLinkPreviews({ fetch }),
+  // Reads what is attached to a ClickUp task (clickup-artifacts.js) in place of ClickUp; the demo data has made-up attachments.
+  clickupArtifacts = undefined,
   // The newest release on GitHub, for clients that say when they are behind it (release.js). Only the running server reads it.
   latestRelease = { current: () => null },
   corsAllowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean),
@@ -335,6 +338,8 @@ export function createApp({
       { what: `${providerLabels[task.source]} ${task.external_id}` })
       .catch((error) => fail(error.status === 409 ? 409 : 502, error.message));
   };
+  const readClickupTask = clickupArtifacts
+    || ((task) => writeAtSource(task, (token) => readClickupArtifacts(task.external_id, { token, fetch, own: ownHosts })));
   settingsRoutes({ oauth, store, useBiz, v1 });
   accountsRoutes({ agentStatus, credentialsNow, fetch, findProject, makeRepo, oauth, prepareRepo, repoLabel, settings, store, sync, useBiz, v1, webhooks });
   clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
@@ -348,7 +353,7 @@ export function createApp({
   workflowsRoutes({ store, v1 });
   scopeRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, makeRepo, prepareRepo, repoLabel, store, sync, v1 });
   usageRoutes({ findClient, findTask, store, v1 });
-  const { changeTask } = tasksRoutes({ afterComment: (...args) => researchReplies?.afterComment(...args), agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, ownHosts, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
+  const { changeTask } = tasksRoutes({ afterComment: (...args) => researchReplies?.afterComment(...args), agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, ownHosts, pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
   clientPauseRoutes({ agentStatus, changeTask, credentialsNow, fetch, findClient, google, store, v1 });
   wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, store, sync, v1, writeAtSource });
   ({ researchReplies } = systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }));

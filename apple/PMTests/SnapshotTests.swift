@@ -526,6 +526,25 @@ struct SnapshotTests {
         }
     }
 
+    /// SDC-315: what is attached to a ClickUp task, its pictures, then its files as rows and its links as cards, wide and at a phone's width.
+    @MainActor @Test func drawsAClickUpTasksArtifacts() async throws {
+        let space = CGColorSpaceCreateDeviceRGB()
+        for (name, width, height, hue) in [("layout", 960, 600, CGFloat(0.45)), ("phone", 360, 640, 0.08)] {
+            let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            context.setFillColor(NSColor(hue: hue, saturation: 0.4, brightness: 0.85, alpha: 1).cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            PictureLoader.remember(NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!, for: "https://example.invalid/clickup-\(name).png")
+        }
+        let loader = TaskArtifactsLoader()
+        loader.found = try JSONDecoder().decode(TaskArtifacts.self, from: Data(##"""
+        {"artifacts":[{"kind":"image","url":"https://example.invalid/clickup-layout.png","alt":"Journal post layout","from":"clickup","group":"Attached in ClickUp"},{"kind":"image","url":"https://example.invalid/clickup-phone.png","alt":"Phone width","from":"clickup","group":"Attached in ClickUp"},{"kind":"file","url":"https://files.example.invalid/walkthrough.mp4","title":"garden-walkthrough.mp4","mimetype":"video/mp4","size":18400000,"from":"clickup","group":"Attached in ClickUp"},{"kind":"file","url":"https://files.example.invalid/brief.pdf","title":"Spring journal brief.pdf","mimetype":"application/pdf","size":245000,"from":"clickup","group":"Attached in ClickUp"},{"kind":"link","url":"https://figma.example.invalid/design/journal","title":"Journal layouts in Figma","from":"clickup","group":"Attached in ClickUp"}]}
+        """##.utf8))
+        #expect(loader.found?.links.count == 1 && loader.found?.artifacts.filter(\.isFile).count == 2)
+        for (name, width) in [("clickup-artifacts", CGFloat(760)), ("clickup-artifacts-phone", 390)] {
+            await renderInWindow(TaskArtifactsSection(loader: loader).padding(16).frame(maxHeight: .infinity, alignment: .top), name: name, dark: false, size: CGSize(width: width, height: width < 500 ? 660 : 520))
+        }
+    }
+
     /// SDC-303: the card for what an agent asked, with its before and after, wide and at a narrow phone's width.
     @MainActor @Test func drawsAnAgentsQuestion() async throws {
         let decoder = JSONDecoder()

@@ -48,7 +48,7 @@ struct TaskArtifactsNote: View {
 
     static func text(_ loader: TaskArtifactsLoader) -> String? {
         if let failure = loader.failure { return "Could not load artifacts: \(failure)" }
-        if let problem = loader.found?.problem { return "Could not read a pull request's artifacts: \(problem)" }
+        if let problem = loader.found?.problem { return "Could not read all artifacts: \(problem)" }
         return nil
     }
 
@@ -105,10 +105,16 @@ struct TaskArtifactsSection: View {
                 Text("Artifacts").font(Theme.heading)
                 ForEach(groups) { group in
                     let images = group.items.filter(\.isImage)
-                    let links = group.items.filter { !$0.isImage }
+                    let files = group.items.filter(\.isFile)
+                    let links = group.items.filter { !$0.isImage && !$0.isFile }
                     VStack(alignment: .leading, spacing: 8) {
                         Text(group.name).font(Theme.small).foregroundStyle(Theme.secondary)
                         if !images.isEmpty { CaptionedPictures(pictures: images.map { CaptionedPicture(url: $0.url, alt: $0.alt ?? "") }) }
+                        if !files.isEmpty {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 380), spacing: 12, alignment: .top)], alignment: .leading, spacing: 8) {
+                                ForEach(files, id: \.url) { file in FileRow(file: file) }
+                            }
+                        }
                         if !links.isEmpty {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 380), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
                                 ForEach(links, id: \.url) { link in LinkCard(link: link) }
@@ -118,6 +124,47 @@ struct TaskArtifactsSection: View {
                 }
             }
             .environment(\.pictureGallery, (loader.found?.images ?? []).map { GalleryPicture(alt: $0.alt ?? "", url: $0.url) })
+        }
+    }
+}
+
+/// A file that is not a picture (a video, a document), as a row that opens it.
+struct FileRow: View {
+    var file: TaskArtifact
+
+    private var kind: (icon: String, name: String) {
+        let type = file.mimetype ?? ""
+        if type.hasPrefix("video/") { return ("video", "Video") }
+        if type.hasPrefix("audio/") { return ("audio-lines", "Audio") }
+        if type == "application/pdf" { return ("file-text", "PDF") }
+        if type.hasPrefix("text/") { return ("file-text", "Text") }
+        return ("file-text", "File")
+    }
+
+    private var detail: String {
+        [kind.name, file.size.map { Int64($0).formatted(.byteCount(style: .file)) }].compactMap(\.self).joined(separator: " · ")
+    }
+
+    var body: some View {
+        if let url = URL(string: file.url) {
+            Link(destination: url) {
+                HStack(spacing: 9) {
+                    Lucide(kind.icon, size: 16).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(file.title ?? "File").font(Theme.rowTitle).foregroundStyle(Theme.primary).lineLimit(1).truncationMode(.middle)
+                        Text(detail).font(Theme.tiny).foregroundStyle(Theme.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    Lucide("external-link", size: 13).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
+                .contentShape(RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(file.title ?? "File"), \(detail), opens in the browser")
         }
     }
 }

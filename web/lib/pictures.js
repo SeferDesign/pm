@@ -31,7 +31,7 @@ export function artifactGroups(artifacts = []) {
   const groups = new Map();
   for (const item of artifacts) {
     const key = `${item.from} ${item.link || ''}`;
-    if (!groups.has(key)) groups.set(key, { key, name: item.group || (item.from === 'pull_request' ? 'Pull request' : 'Agent thread'), items: [] });
+    if (!groups.has(key)) groups.set(key, { key, name: item.group || (item.from === 'pull_request' ? 'Pull request' : item.from === 'clickup' ? 'Attached in ClickUp' : 'Agent thread'), items: [] });
     groups.get(key).items.push(item);
   }
   return [...groups.values()];

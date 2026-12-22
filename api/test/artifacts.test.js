@@ -5,7 +5,8 @@ import { createApp } from '../src/app.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 import { isArtifactLink, linksIn, threadLinks } from '../src/artifact-links.js';
 import { cardIn, createLinkPreviews, privateAddress, webUrl } from '../src/link-previews.js';
-import { demoLinkPreviews, demoPicture } from '../src/demo-data.js';
+import { demoClickupArtifacts, demoLinkPreviews, demoPicture } from '../src/demo-data.js';
+import { clickupArtifactsIn } from '../src/clickup-artifacts.js';
 
 const auth = { authorization: 'Bearer t' };
 const png = demoPicture(8, 8, [10, 20, 30]);
@@ -132,7 +133,7 @@ async function setup({ fetch, linkPreviews } = {}) {
   const client = await store.createClient({ slug: 'acme', name: 'Acme' });
   await store.createProject({ client_id: client.id, slug: 'app', name: 'App' });
   await store.upsertTask({ client_id: client.id, project_id: 1, source: 'linear', external_id: 'ENG-1', scope: 'linear:project:1', state: 'open', title: 'Fix', seen_at: 'z' });
-  return { store, app: createApp({ store, apiAccessToken: 't', settings: { githubToken: 'gh' }, sync: async () => ({}), fetch, linkPreviews, publicAppUrl: 'https://pm.example.com' }) };
+  return { store, app: createApp({ store, apiAccessToken: 't', settings: { githubToken: 'gh', clickupToken: 'pk_test' }, sync: async () => ({}), fetch, linkPreviews, publicAppUrl: 'https://pm.example.com' }) };
 }
 
 test('a task\'s artifacts: the screenshots and links an agent left in its thread, and a pull request\'s, with pm\'s own links left out', async () => {
@@ -178,4 +179,52 @@ test('the demo\'s made-up sites have cards and pictures without asking anyone', 
   assert.equal(card.site, 'Figma');
   assert.equal((await demo.picture(card.image)).type, 'image/png');
   assert.equal(await demo.preview('https://elsewhere.example.org/'), 'real preview');
+});
+
+const attached = (title, extra) => ({ title, url: `https://t1.p.clickup-attachments.com/t1/${title}?authz_token=x`, url_w_query: `https://t1.p.clickup-attachments.com/t1/${title}?view=open&authz_token=x`, size: 2048, ...extra });
+const clickupTask = {
+  attachments: [
+    attached('mock.png', { date: 2, extension: 'png', mimetype: 'image/png' }),
+    attached('image.png', { date: 1, extension: 'png', mimetype: 'image/png' }),
+    attached('demo.mp4', { date: 3, extension: 'mp4', mimetype: 'video/mp4' }),
+    attached('gone.png', { mimetype: 'image/png', deleted: true }),
+    { title: 'Shared drive', url: 'https://drive.example.com/folder', date: 4 },
+    { title: 'bad', url: 'javascript:alert(1)' }
+  ],
+  custom_fields: [{ type: 'url', name: 'Staging', value: 'https://staging.example.com/' }, { type: 'url', name: 'Empty' }, { type: 'text', name: 'Note', value: 'https://no.example.com/' }],
+  markdown_description: 'See [the design](https://figma.example.com/f) and [the file](https://t1.p.clickup-attachments.com/t1/demo.mp4) at https://app.clickup.com/t/abc'
+};
+
+test('a ClickUp task\'s attachments are pictures, files and links, with its website fields and the links in its description', () => {
+  assert.deepEqual(clickupArtifactsIn(clickupTask).map((item) => [item.kind, item.title ?? item.alt]), [
+    ['image', ''], ['image', 'mock.png'], ['file', 'demo.mp4'], ['link', 'Shared drive'], ['link', 'Staging'], ['link', 'the design']
+  ]);
+  const file = clickupArtifactsIn(clickupTask).find((item) => item.kind === 'file');
+  assert.deepEqual([file.url.includes('view=open'), file.mimetype, file.size], [true, 'video/mp4', 2048]);
+  assert.deepEqual(clickupArtifactsIn({}), []);
+});
+
+test('a ClickUp task\'s artifacts are read from ClickUp when asked for, and say so when they cannot be', async () => {
+  let down = false;
+  const { app, store } = await setup({ fetch: async (address) => {
+    assert.match(address, /api\.clickup\.com\/api\/v2\/task\/abc\?/);
+    return down ? new Response('{"err":"Task not found"}', { status: 404 }) : new Response(JSON.stringify(clickupTask));
+  } });
+  await store.upsertTask({ client_id: 1, project_id: 1, source: 'clickup', external_id: 'abc', scope: 'clickup:project:1', state: 'open', title: 'Post', url: 'https://app.clickup.com/t/abc', seen_at: 'z' });
+  const task = await store.getTaskByExternalId('clickup', 'abc');
+  const get = async () => (await inject(app, { method: 'GET', url: `/v1/tasks/${task.id}/artifacts`, headers: auth })).json();
+  const found = await get();
+  assert.equal(found.problem, null);
+  assert.deepEqual([found.artifacts.length, found.artifacts[0].from, found.artifacts[0].link], [6, 'clickup', 'https://app.clickup.com/t/abc']);
+  down = true;
+  assert.match((await get()).problem, /Task not found/);
+});
+
+test('the demo\'s ClickUp task has made-up attachments, kept once', async () => {
+  const made = [];
+  const read = demoClickupArtifacts({ createImage: async (image) => made.push(image) });
+  await read({ external_id: 'cu-86a1b2c' });
+  const found = await read({ external_id: 'cu-86a1b2c' });
+  assert.deepEqual([made.length, found.map((item) => item.kind)], [2, ['image', 'image', 'file', 'file', 'link']]);
+  assert.deepEqual(await read({ external_id: 'other' }), []);
 });

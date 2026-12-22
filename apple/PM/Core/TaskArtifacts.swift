@@ -1,15 +1,18 @@
 import Foundation
 
-/// Something a task's work left to look at (SDC-287): a screenshot, or a link to another site. What GET /tasks/:id/artifacts says.
+/// Something a task's work left to look at (SDC-287): a screenshot, a link to another site, or a file attached at ClickUp (SDC-315). What GET /tasks/:id/artifacts says.
 nonisolated struct TaskArtifact: Decodable, Hashable, Sendable {
-    /// "image" or "link".
+    /// "image", "link" or "file".
     var kind: String
     var url: String
     /// A screenshot's description.
     var alt: String?
     /// A link's own words, when the agent gave some.
     var title: String?
-    /// "thread" or "pull_request".
+    /// A file's type and size in bytes.
+    var mimetype: String?
+    var size: Int?
+    /// "thread", "pull_request" or "clickup".
     var from: String
     /// The thread's or the pull request's address.
     var link: String?
@@ -17,15 +20,16 @@ nonisolated struct TaskArtifact: Decodable, Hashable, Sendable {
     var group: String?
 
     var isImage: Bool { kind == "image" }
+    var isFile: Bool { kind == "file" }
 }
 
-/// GET /tasks/:id/artifacts: the screenshots and links, and why a pull request's could not be read.
+/// GET /tasks/:id/artifacts: the screenshots, files and links, and why some could not be read.
 nonisolated struct TaskArtifacts: Decodable, Sendable {
     var artifacts: [TaskArtifact]
     var problem: String?
 
     var images: [TaskArtifact] { artifacts.filter(\.isImage) }
-    var links: [TaskArtifact] { artifacts.filter { !$0.isImage } }
+    var links: [TaskArtifact] { artifacts.filter { !$0.isImage && !$0.isFile } }
 
     /// The screenshots from one place: `from` is "pull_request" or "thread", `link` that pull request's or thread's address.
     func pictures(from: String, link: String?) -> [TaskArtifact] { images.filter { $0.from == from && $0.link == link } }
@@ -62,7 +66,7 @@ nonisolated extension TaskArtifacts {
         for item in artifacts {
             let id = "\(item.from) \(item.link ?? "")"
             if let at = found.firstIndex(where: { $0.id == id }) { found[at].items.append(item) }
-            else { found.append(ArtifactGroup(id: id, name: item.group ?? (item.from == "pull_request" ? "Pull request" : "Agent thread"), items: [item])) }
+            else { found.append(ArtifactGroup(id: id, name: item.group ?? (item.from == "pull_request" ? "Pull request" : item.from == "clickup" ? "Attached in ClickUp" : "Agent thread"), items: [item])) }
         }
         return found
     }
