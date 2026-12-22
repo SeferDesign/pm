@@ -140,6 +140,20 @@ extension ContractTests {
         #expect(mixed.links.count == 1 && mixed.links[0].host == "example.org")
     }
 
+    @Test func anAgentsQuestionDecodesAsACard() throws {
+        let detail: TaskDetail = try contract("task-asked")
+        let question = try #require(detail.threadStates.first?.openQuestion)
+        #expect(question.title == "Keep the wide hero?" && question.options?.first?.recommended == true && question.images?.count == 1)
+    }
+
+    @Test func aBeforeGoesBesideItsAfter() {
+        let paired = { (alts: [String]) in CaptionedPicture.paired(alts.map { CaptionedPicture(url: $0, alt: $0) }).map { $0.map(\.alt) } }
+        #expect(paired(["After: list", "Before: form", "Before: list", "After: form", "Phone"]) == [["Before: list", "After: list"], ["Before: form", "After: form"], ["Phone"]])
+        #expect(paired(["Before", "After the change"]) == [["Before", "After the change"]])
+        #expect(paired(["Before: a", "Before: b"]) == [["Before: a"], ["Before: b"]])
+        #expect(CaptionedPicture(url: "u", alt: "image").caption.isEmpty)
+    }
+
     @Test func aLinkPreviewDecodesWithMissingParts() throws {
         let card = try JSONDecoder().decode(LinkPreview.self, from: Data(##"{"url":"https://example.com/p","title":"Hello","description":null,"image":"https://example.com/i.png","site":null}"##.utf8))
         #expect(card.title == "Hello" && card.description == nil && card.image == "https://example.com/i.png" && card.unavailable == nil)

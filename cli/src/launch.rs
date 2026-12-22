@@ -465,6 +465,17 @@ mod tests {
     }
 
     #[test]
+    fn what_an_agent_asks_is_its_decision_or_its_closing_question() {
+        let asked = |messages: Value| question_asked(&json!({ "messages": messages }));
+        let decision = "## Decision: Keep it?\n\nOptions:\n1. **Yes**\n2. **No**";
+        // A decision counts though its last line is an option, and is found behind a later reply.
+        assert_eq!(asked(json!([{ "role": "assistant", "text": decision }, { "role": "assistant", "text": "Waiting." }])).as_deref(), Some(decision));
+        assert_eq!(asked(json!([{ "role": "assistant", "text": "Footer too?" }])).as_deref(), Some("Footer too?"));
+        assert_eq!(asked(json!([{ "role": "assistant", "text": decision }, { "role": "user", "text": "yes" }, { "role": "assistant", "text": "Done." }])), None);
+        assert_eq!(asked(json!([{ "role": "assistant", "text": "A decision: none needed." }])), None);
+    }
+
+    #[test]
     fn a_command_an_agent_waits_on_is_told_from_its_own_program_and_helpers() {
         for waits in ["npm run dev", "/usr/local/bin/node /w/node_modules/.bin/vite --port 3000", "cargo test --release", "sleep 300", "xcodebuild -scheme PM build", "python3 -m pytest tests"] {
             assert!(is_awaited(waits), "{waits}");

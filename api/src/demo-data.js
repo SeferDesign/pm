@@ -4,6 +4,7 @@
 // "overdue", "due today" and "next week" are always true. Nothing here is read from, or sent to, GitHub, ClickUp or Linear.
 
 import { deflateSync } from 'node:zlib';
+import { decisionFrom } from './decisions.js';
 import { newImageToken } from './images.js';
 
 const addDays = (day, days) => {
@@ -139,15 +140,24 @@ const notes = [
   { client: null, title: 'Ideas', content: '# Ideas\n\n- A shared component library for the three web projects\n- Quarterly retainer summaries\n' }
 ];
 
+const demoQuestion = `## Decision: Use the wide hero for the case studies?
+
+The three featured projects now open with one large picture instead of a two-column intro.
+Saying yes keeps the new layout; it is what the phone layout work is waiting on.
+
+Options:
+1. **Use the wide hero** (recommended): The project picture is what a visitor came to see.
+2. **Keep two columns**: The summary stays visible without scrolling.`;
+
 /** An agent's thread on a task, with the screenshots and links it left (they show under Artifacts). */
 async function seedAgent(store, taskId, apiUrl) {
   const images = [];
-  for (const [alt, width, height, accent] of [['Case study, desktop', 960, 600, [79, 107, 216]], ['Case study, phone width', 360, 640, [79, 107, 216]]]) {
+  for (const [alt, width, height, accent] of [['Before: case study page', 960, 600, [130, 130, 136]], ['After: case study page', 960, 600, [79, 107, 216]], ['Phone width', 360, 640, [79, 107, 216]]]) {
     const token = newImageToken();
     await store.createImage({ token, content_type: 'image/png', data: demoPicture(width, height, accent) });
     images.push({ url: `${apiUrl}/v1/images/${token}.png`, alt });
   }
-  await store.saveThreads([{ task_id: taskId, thread_id: 'demo-case-study', link: 'https://t3.example.com/thread/demo-case-study', title: 'Case study layout for the three featured projects', status: 'idle', pending_requests: 0, pr_url: '', pr_state: '', images, links: demoLinks }]);
+  await store.saveThreads([{ task_id: taskId, thread_id: 'demo-case-study', link: 'https://t3.example.com/thread/demo-case-study', title: 'Case study layout for the three featured projects', status: 'idle', reason: 'question', pending_requests: 0, pr_url: '', pr_state: '', images, links: demoLinks, question: decisionFrom(demoQuestion, images.slice(0, 2)) }]);
 }
 
 // The AI's research and design runs that ended, for a task's Agents section: what each did, line by line (SDC-286).

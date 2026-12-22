@@ -21,6 +21,7 @@ import EmailSnoozeMenu from './EmailSnoozeMenu.js';
 import EmailTaskMenu from './EmailTasks.js';
 import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThread.js';
 import LazyMarkdown from './LazyMarkdown.js';
+import DecisionRequest, { openQuestion } from './DecisionRequest.js';
 import SnoozeMenu from './SnoozeMenu.js';
 import { agentMarkOf } from './agentMark.js';
 import { HoldBadge, SourceBadge, useTaskChange } from './TaskList.js';
@@ -55,6 +56,19 @@ export function Excerpt({ id }) {
   );
 }
 
+/** What the card shows of the task: the question its agent is waiting on (answering decides it), else a little of the description. */
+function Asked({ id, onAnswered }) {
+  const [threads, setThreads] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    apiFetch(`/tasks/${id}`).then((task) => { if (alive) setThreads(task.thread_states || []); }).catch(() => { if (alive) setThreads([]); });
+    return () => { alive = false; };
+  }, [id]);
+  if (!threads) return null;
+  const thread = threads.find(openQuestion);
+  return thread ? <DecisionRequest taskId={id} thread={thread} onAnswered={onAnswered} /> : <Excerpt id={id} />;
+}
+
 /** A task that needs you: its facts, and what you can decide about it. `onDecided` takes it out of the loop. */
 function TaskCard({ item, onDecided }) {
   const { current, change } = useTaskChange(item.task);
@@ -78,7 +92,7 @@ function TaskCard({ item, onDecided }) {
   const statusChangeable = current.kind !== 'pr' && canChangeStatus(current) && !closed;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <div className="grid gap-2">
         <Reason>{item.reason}</Reason>
         <div className="flex items-start gap-2">
@@ -102,7 +116,7 @@ function TaskCard({ item, onDecided }) {
       {item.section === 'assigned' && current.assigned_at ? (
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><UserRoundPlus className="size-4 text-info" aria-hidden="true" />{current.assigned_by ? `Assigned by ${current.assigned_by}` : 'Assigned to you'} {timeAgo(current.assigned_at)}</p>
       ) : null}
-      <Excerpt id={current.id} />
+      <Asked id={current.id} onAnswered={onDecided} />
       <div className={actions} role="group" aria-label="Decide">
         {statusChangeable ? (
           <Button type="button" variant="outline" className="border-success/60 text-success hover:bg-success hover:text-background" onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
@@ -283,7 +297,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
           </div>
           {front ? (
             <>
-              <div key={front.key} aria-live="polite"><Card item={front} onDecided={() => setQueue(decided)} /></div>
+              <div key={front.key} className="min-w-0" aria-live="polite"><Card item={front} onDecided={() => setQueue(decided)} /></div>
               <div className="flex items-center justify-between border-t border-border pt-3">
                 <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(wentBack)} aria-label="Previous item" title="Previous item (⌘←)"><ChevronLeft aria-hidden="true" /> Back <Kbd>⌘←</Kbd></Button>
                 <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(skipped)} aria-label="Skip to the next item" title="Skip: it comes back at the end (⌘→)"><Kbd>⌘→</Kbd> Skip<ChevronRight aria-hidden="true" /></Button>

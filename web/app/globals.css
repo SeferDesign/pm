@@ -118,6 +118,9 @@
   .markdown .thumb img { @apply my-0 block max-h-44 w-auto max-w-full rounded-md object-cover; }
   .markdown.thumbs-small .thumb { @apply m-0; }
   .markdown.thumbs-small .thumb img { @apply max-h-16; }
+  /* Captioned screenshots (Artifacts, a decision card): larger than a row's, and two to a pair still fit a phone. */
+  .markdown.thumbs-captioned .thumb { @apply m-0; }
+  .markdown.thumbs-captioned .thumb img { @apply max-h-36 max-w-full; }
   /* A pipe table: a rounded box with hairline rows and a quiet header, scrolling sideways when it is wider than the text. */
   .markdown .md-table { @apply overflow-x-auto rounded-md border border-border; }
   .markdown table { @apply w-max min-w-full border-collapse text-[0.92em]; }

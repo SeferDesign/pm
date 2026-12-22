@@ -204,7 +204,13 @@ private struct TaskDecisionCard: View {
             if task.isNewlyAssigned {
                 HStack(spacing: 6) { Lucide("user-round-plus", size: 13).foregroundStyle(Theme.accent); Text(task.assignedText).font(Theme.small).foregroundStyle(Theme.secondary) }
             }
+            // The question its agent is waiting on: answering it decides the item.
+            if let thread = asking { DecisionRequestView(taskId: task.id, thread: thread, answered: decided) }
             ActionGrid(actions: actions)
+        }
+        .task(id: task.id) {
+            guard task.threadStatus != nil, let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail else { return }
+            asking = detail.threadStates.first { $0.openQuestion != nil }
         }
         .sheet(isPresented: $pickingTime) {
             SnoozeTimeSheet(subject: task.title, note: "It leaves Today, your plans and Needs Me until then. Only in pm: nothing changes in \(task.sourceName).", current: task.snoozedUntil) { choice in
@@ -217,6 +223,7 @@ private struct TaskDecisionCard: View {
     private enum Choosing { case snooze, waiting }
     @State private var choosing: Choosing?
     @State private var pickingTime = false
+    @State private var asking: TaskThread?
 
     private var actions: [DecisionAction] {
         switch choosing {

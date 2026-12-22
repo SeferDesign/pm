@@ -589,6 +589,34 @@ pub fn ends_on_question(shown: &Value) -> bool {
         .is_some_and(|line| line.trim_end_matches(['*', '_', '`', '"', '\'', ')', ']', '>', ' ']).ends_with('?'))
 }
 
+/// The agent's replies with text since your last message, newest first.
+fn replies(shown: &Value) -> impl Iterator<Item = &str> {
+    let messages = shown.get("messages").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let since = messages.iter().rposition(|message| message["role"] == "user").map_or(0, |at| at + 1);
+    messages[since..].iter().rev().filter(|message| message["role"] == "assistant")
+        .filter_map(|message| message["text"].as_str()).filter(|text| !text.trim().is_empty())
+}
+
+/// Whether a line is the heading the launch prompt asks a decision to start with (`## Decision: …`).
+fn is_decision_heading(line: &str) -> bool {
+    let Some(rest) = line.trim_start().strip_prefix('#') else { return false };
+    let text = rest.trim_start_matches(['#', ' ', '*', '\t']).to_ascii_lowercase();
+    text.strip_prefix("decision").is_some_and(|after| after.trim_start_matches([' ', '*']).starts_with(':'))
+}
+
+/// The latest reply since your last message that asks for a decision, as written.
+pub fn decision_asked(shown: &Value) -> Option<&str> {
+    replies(shown).find(|text| text.lines().any(is_decision_heading))
+}
+
+/// What the agent is asking you, as it wrote it (at most 8000 characters, the end kept): the reply with a decision, else, for a turn that
+/// ended on a question, that last reply. None when it asks nothing.
+pub fn question_asked(shown: &Value) -> Option<String> {
+    let text = decision_asked(shown).or_else(|| ends_on_question(shown).then(|| replies(shown).next()).flatten())?;
+    let skip = text.chars().count().saturating_sub(8000);
+    Some(text.chars().skip(skip).collect())
+}
+
 /// The working directory of every process on this Mac, as `lsof` prints it (`-F`: p<pid>, c<command>, n<path> lines). None when
 /// `lsof` cannot be run.
 pub fn process_folders() -> Option<String> {

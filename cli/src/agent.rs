@@ -291,9 +291,17 @@ fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, f
         if !links.is_empty() {
             report["links"] = json!(links);
         }
-        if report["status"] == "idle" && launch::ends_on_question(&messages) {
+        // What it asked, for pm to show as a card: an idle turn that ended on a question or a decision, or a decision written before a
+        // question T3 holds open. Null otherwise, so an answered question goes away.
+        let asked = if report["status"] == "idle" || (report["status"] == "needs_you" && launch::decision_asked(&messages).is_some()) {
+            launch::question_asked(&messages)
+        } else {
+            None
+        };
+        if report["status"] == "idle" && asked.is_some() {
             report["reason"] = json!("question");
         }
+        report["question"] = json!(asked);
     }
     // What the thread left in its own worktree: files not committed, commits not pushed. A working thread is mid-change, so it is not
     // looked at (pm clears its warning). A thread in the project's own folder has no worktree: that folder is yours, so it says nothing.

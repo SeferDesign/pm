@@ -57,30 +57,65 @@ struct TaskArtifactsNote: View {
     }
 }
 
-/// Everything a task's work left to look at, in one place (SDC-287): the screenshots as thumbnails (one gallery to step through), then the
-/// links to other sites as cards. Nothing at all for a task without any.
+/// Screenshots with their captions, a before beside its after (SDC-303). The lightbox steps through the gallery set around them.
+struct CaptionedPictures: View {
+    var pictures: [CaptionedPicture]
+
+    var body: some View {
+        FlowLayout(spacing: 12) {
+            ForEach(CaptionedPicture.paired(pictures), id: \.self) { group in
+                if group.count > 1 {
+                    // Side by side, smaller where there is less room, and one over the other where even that does not fit.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 8) { ForEach(group, id: \.self) { figure($0) } }
+                        HStack(alignment: .top, spacing: 8) { ForEach(group, id: \.self) { figure($0, width: 144) } }
+                        VStack(alignment: .leading, spacing: 8) { ForEach(group, id: \.self) { figure($0) } }
+                    }
+                    .padding(8)
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
+                } else if let only = group.first {
+                    figure(only)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func figure(_ picture: CaptionedPicture, width: CGFloat? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            MarkdownImageThumb(alt: picture.alt.isEmpty ? "Screenshot" : picture.alt, address: picture.url, within: width.map { CGSize(width: $0, height: 180) })
+            if !picture.caption.isEmpty {
+                Text(picture.caption).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(3).frame(maxWidth: width ?? 240, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
+/// Everything a task's work left to look at, in one place (SDC-287), by the pull request or thread it came from (SDC-303): the screenshots with
+/// their captions (one gallery to step through, a before beside its after), then the links to other sites as cards. Nothing at all for a task without any.
 struct TaskArtifactsSection: View {
     var loader: TaskArtifactsLoader
 
     var body: some View {
-        let images = loader.found?.images ?? []
-        let links = loader.found?.links ?? []
-        if !images.isEmpty || !links.isEmpty {
+        let groups = loader.found?.groups ?? []
+        if !groups.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Artifacts").font(Theme.heading)
-                if !images.isEmpty {
-                    FlowLayout(spacing: 8) {
-                        ForEach(images, id: \.url) { picture in MarkdownImageThumb(alt: picture.alt ?? "Screenshot", address: picture.url) }
-                    }
-                    .environment(\.pictureGallery, images.map { GalleryPicture(alt: $0.alt ?? "", url: $0.url) })
-                    .accessibilityElement(children: .contain)
-                }
-                if !links.isEmpty {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 380), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
-                        ForEach(links, id: \.url) { link in LinkCard(link: link) }
+                ForEach(groups) { group in
+                    let images = group.items.filter(\.isImage)
+                    let links = group.items.filter { !$0.isImage }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(group.name).font(Theme.small).foregroundStyle(Theme.secondary)
+                        if !images.isEmpty { CaptionedPictures(pictures: images.map { CaptionedPicture(url: $0.url, alt: $0.alt ?? "") }) }
+                        if !links.isEmpty {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 380), spacing: 12, alignment: .top)], alignment: .leading, spacing: 12) {
+                                ForEach(links, id: \.url) { link in LinkCard(link: link) }
+                            }
+                        }
                     }
                 }
             }
+            .environment(\.pictureGallery, (loader.found?.images ?? []).map { GalleryPicture(alt: $0.alt ?? "", url: $0.url) })
         }
     }
 }

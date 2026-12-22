@@ -231,6 +231,7 @@ struct TaskThreadsSection: View {
                             }
                         }
                         .font(Theme.small)
+                        DecisionRequestView(taskId: task.id, thread: thread)
                     }
                     .padding(.vertical, 6)
                     if thread.id != threads.last?.id { Hairline() }

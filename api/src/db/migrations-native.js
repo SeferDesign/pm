@@ -45,5 +45,7 @@ export const nativeMigrations = [
   [115, 'ALTER TABLE clients DROP COLUMN linear_initiative'],
   // The projects' Linear tasks have all been moved to pm, and the tool that moved them (and could undo it) is gone, so its record goes too. The tasks keep
   // `legacy_url`, the address each had in Linear.
-  [116, 'DROP TABLE IF EXISTS task_conversions']
+  [116, 'DROP TABLE IF EXISTS task_conversions'],
+  // What an agent asked when its turn ended on a question, as a card to decide from (SDC-303, decisions.js): { title, body, options, images }.
+  [117, 'ALTER TABLE task_threads ADD COLUMN question JSON NULL AFTER reason']
 ];
