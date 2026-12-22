@@ -73,6 +73,7 @@
   "thread_status": null,
   "thread_link": null,
   "thread_reason": null,
+  "thread_asks": false,
   "thread_since": null,
   "thread_dirty": null,
   "thread_unpushed": null,

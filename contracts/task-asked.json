@@ -73,6 +73,7 @@
   "thread_status": "idle",
   "thread_link": "https://t3.example.com/thread/def",
   "thread_reason": "question",
+  "thread_asks": true,
   "thread_since": null,
   "thread_dirty": null,
   "thread_unpushed": null,

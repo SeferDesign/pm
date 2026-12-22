@@ -14,7 +14,7 @@ export const openQuestion = (thread) => (thread.question && thread.thread_id && 
  * What an agent asked, as a card to decide from (SDC-303): the question, what it wrote about it, its screenshots, a button per choice it
  * offered (the recommended one filled) and a box for any other answer. The answer goes to the thread as a message.
  */
-export default function DecisionRequest({ taskId, thread, onAnswered }) {
+export default function DecisionRequest({ taskId, thread, onAnswered, named = false }) {
   const question = openQuestion(thread);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,6 +38,7 @@ export default function DecisionRequest({ taskId, thread, onAnswered }) {
     <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border border-border bg-card p-3 text-card-foreground" aria-label="The agent asks" data-testid="decision-request">
       <div className="grid gap-1.5">
         <Badge variant="warning" className="w-fit gap-1 px-1.5 py-0 text-[11px]"><MessageCircleQuestion className="size-3" aria-hidden="true" />Asked you</Badge>
+        {named && thread.title ? <span className="text-xs text-muted-foreground">{thread.title}</span> : null}
         {question.title ? <h3 className="text-base font-semibold leading-snug">{question.title}</h3> : null}
       </div>
       {question.body ? <div className="max-h-60 overflow-auto text-sm"><LazyMarkdown taskChips={false}>{question.body}</LazyMarkdown></div> : null}
@@ -46,8 +47,8 @@ export default function DecisionRequest({ taskId, thread, onAnswered }) {
         <ul className="grid gap-2" aria-label="Choices">
           {question.options.map((option, index) => (
             <li key={option.label}>
-              <Button type="button" variant={option.recommended ? 'default' : 'outline'} disabled={busy} onClick={() => answer(`${index + 1}. ${option.label}`)}
-                className="h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2 text-left">
+              <Button type="button" data-decision-choice="" variant={option.recommended ? 'default' : 'outline'} disabled={busy} onClick={() => answer(`${index + 1}. ${option.label}`)}
+                className="relative h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2 pr-10 text-left">
                 <span className="font-medium">{option.label}{option.recommended ? ' · Recommended' : ''}</span>
                 {option.detail ? <span className="text-xs font-normal opacity-80">{option.detail}</span> : null}
               </Button>

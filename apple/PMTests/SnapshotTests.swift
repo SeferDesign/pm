@@ -488,7 +488,7 @@ struct SnapshotTests {
         }
         let thread = try decoder.decode(TaskThread.self, from: Data(##"{"id":1,"thread_id":"t1","status":"idle","reason":"question","question":{"title":"Use the wide hero for the case studies?","body":"The three featured projects now open with **one large picture**. Saying yes keeps it; the phone layout is waiting on this.","options":[{"label":"Use the wide hero","detail":"The picture is what a visitor came to see.","recommended":true},{"label":"Keep two columns","detail":"The summary stays visible without scrolling.","recommended":false}],"images":[{"url":"https://example.invalid/before.png","alt":"Before: case study page"},{"url":"https://example.invalid/after.png","alt":"After: case study page"}]}}"##.utf8))
         for (name, width) in [("decision-request", CGFloat(620)), ("decision-request-phone", 390)] {
-            await renderInWindow(DecisionRequestView(taskId: 1, thread: thread).padding(14), name: name, dark: false, size: CGSize(width: width, height: 700))
+            await renderInWindow(DecisionRequestView(taskId: 1, thread: thread, firstNumber: 1).padding(14), name: name, dark: false, size: CGSize(width: width, height: 700))
         }
     }
 

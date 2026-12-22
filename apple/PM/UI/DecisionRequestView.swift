@@ -8,6 +8,10 @@ struct DecisionRequestView: View {
     @Environment(AppSession.self) private var session
     var taskId: Int
     var thread: TaskThread
+    /// In Decide, the choices are numbered from here and ⌘ with the number picks one; nil elsewhere (no shortcuts).
+    var firstNumber: Int?
+    /// Says which agent asks, where more than one does.
+    var named = false
     var answered: () -> Void = {}
     @State private var text = ""
     @State private var sending = false
@@ -29,6 +33,7 @@ struct DecisionRequestView: View {
         let pictures = (question.images ?? []).map { CaptionedPicture(url: $0.url, alt: $0.alt ?? "") }
         return VStack(alignment: .leading, spacing: 10) {
             Chip("Asked you", icon: "message-circle-question", tint: Theme.accent)
+            if named, let title = thread.title { Text(title).font(Theme.small).foregroundStyle(Theme.secondary) }
             if let title = question.title, !title.isEmpty {
                 Text(title).font(Theme.heading).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
             }
@@ -38,17 +43,22 @@ struct DecisionRequestView: View {
                     .environment(\.pictureGallery, pictures.map { GalleryPicture(alt: $0.alt, url: $0.url) })
             }
             ForEach(Array(options.enumerated()), id: \.offset) { index, option in
-                Button { answer("\(index + 1). \(option.label)", question) } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(option.label + (option.recommended == true ? " · Recommended" : "")).font(Theme.rowTitle).foregroundStyle(Theme.primary)
-                        if let detail = option.detail, !detail.isEmpty { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary) }
+                let number = firstNumber.map { $0 + index }.flatMap { $0 <= 9 ? $0 : nil }
+                let button = Button { answer("\(index + 1). \(option.label)", question) } label: {
+                    HStack(alignment: .top, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(option.label + (option.recommended == true ? " · Recommended" : "")).font(Theme.rowTitle).foregroundStyle(Theme.primary)
+                            if let detail = option.detail, !detail.isEmpty { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary) }
+                        }
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if let number { ShortcutHint(text: "⌘\(number)") }
                     }
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .buttonStyle(ChoiceButtonStyle(recommended: option.recommended == true))
                 .disabled(sending)
+                if let number, let key = "\(number)".first { button.keyboardShortcut(KeyEquivalent(key), modifiers: .command) } else { button }
             }
             HStack(alignment: .bottom, spacing: 8) {
                 TextField(options.isEmpty ? "Your answer…" : "Something else…", text: $text, axis: .vertical)

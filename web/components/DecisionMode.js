@@ -56,17 +56,23 @@ export function Excerpt({ id }) {
   );
 }
 
-/** What the card shows of the task: the question its agent is waiting on (answering decides it), else a little of the description. */
+/** What the card shows of the task: every question its agents are waiting on (answering the last one decides it), else a little of the description. */
 function Asked({ id, onAnswered }) {
   const [threads, setThreads] = useState(null);
+  const answered = useRef(new Set());
   useEffect(() => {
     let alive = true;
     apiFetch(`/tasks/${id}`).then((task) => { if (alive) setThreads(task.thread_states || []); }).catch(() => { if (alive) setThreads([]); });
     return () => { alive = false; };
   }, [id]);
   if (!threads) return null;
-  const thread = threads.find(openQuestion);
-  return thread ? <DecisionRequest taskId={id} thread={thread} onAnswered={onAnswered} /> : <Excerpt id={id} />;
+  const asking = threads.filter(openQuestion);
+  if (!asking.length) return <Excerpt id={id} />;
+  const answer = (thread) => {
+    answered.current.add(thread.id);
+    if (answered.current.size >= asking.length) onAnswered();
+  };
+  return asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} onAnswered={() => answer(thread)} />);
 }
 
 /** A task that needs you: its facts, and what you can decide about it. `onDecided` takes it out of the loop. */
@@ -262,7 +268,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
   const left = queue?.length || 0;
   const done = total.current - left;
 
-  // ⌘← and ⌘→ go through the loop, and ⌘1 to ⌘9 press the card's actions in the order they are listed (a menu opens), unless you are typing
+  // ⌘← and ⌘→ go through the loop, and ⌘1 to ⌘9 press an agent's choices and then the card's actions, in the order they are listed (a menu opens), unless you are typing
   // (a date, a field). Ctrl does the same off the Mac.
   function keys(event) {
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
@@ -270,7 +276,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
     if (event.key === 'ArrowRight') { event.preventDefault(); setQueue(skipped); return; }
     if (event.key === 'ArrowLeft') { event.preventDefault(); setQueue(wentBack); return; }
     if (!/^[1-9]$/.test(event.key)) return;
-    const action = event.currentTarget.querySelector('.decision-actions')?.children[Number(event.key) - 1];
+    const action = event.currentTarget.querySelectorAll('[data-decision-choice], .decision-actions > *')[Number(event.key) - 1];
     if (!action) return;
     event.preventDefault();
     if (action.disabled || action.getAttribute('aria-disabled') === 'true') return;
@@ -297,7 +303,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
           </div>
           {front ? (
             <>
-              <div key={front.key} className="min-w-0" aria-live="polite"><Card item={front} onDecided={() => setQueue(decided)} /></div>
+              <div key={front.key} className="decision-card min-w-0" aria-live="polite"><Card item={front} onDecided={() => setQueue(decided)} /></div>
               <div className="flex items-center justify-between border-t border-border pt-3">
                 <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(wentBack)} aria-label="Previous item" title="Previous item (⌘←)"><ChevronLeft aria-hidden="true" /> Back <Kbd>⌘←</Kbd></Button>
                 <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(skipped)} aria-label="Skip to the next item" title="Skip: it comes back at the end (⌘→)"><Kbd>⌘→</Kbd> Skip<ChevronRight aria-hidden="true" /></Button>
