@@ -211,6 +211,8 @@ final class AppSession {
     var waitingTask: PMTask?
     /// Decision mode (SDC-241) is open: Needs Me one item at a time, in a sheet over whatever page it was asked from.
     var deciding = false
+    /// The Mac's floating Decide window is up: what it asks (a repository, a picture) shows there, not in pm's window too.
+    var decidingInPanel = false
     /// The task whose "Snooze until…" day is being picked.
     var snoozeTask: PMTask?
     /// A task a subtask is being made under (the New task form, asked for its title), and one being made a subtask of another (the parent is chosen); the app shows the sheets.

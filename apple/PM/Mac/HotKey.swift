@@ -106,24 +106,6 @@ final class ShortcutSettings {
     }
 }
 
-/// The Decide shortcut: brings pm forward with Decision mode open over Needs Me, or closes it when it is already in front.
-@MainActor
-enum DecideShortcut {
-    static func toggle() {
-        let session = Shared.session
-        if session.deciding, NSApp.isActive, let key = NSApp.keyWindow, !(key is NSPanel) {
-            session.deciding = false
-            return
-        }
-        // Signed out there is only the sign-in page; Decide must not be left waiting to pop up after it.
-        if !session.needsSignIn {
-            Shared.router.show(.attention)
-            session.deciding = true
-        }
-        MainWindow.show()
-    }
-}
-
 enum HotKey {
     nonisolated(unsafe) private static var references: [ShortcutAction: EventHotKeyRef] = [:]
     nonisolated(unsafe) private static var handler: EventHandlerRef?
