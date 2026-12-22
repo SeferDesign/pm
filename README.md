@@ -136,7 +136,7 @@ settings. **End of day** (a section at the bottom of Today) closes the day: what
 
 ## Mac app
 
-A native app in `apple/` with a Raycast-style launcher (⌃⌥Space, or your own shortcut: search tasks, make a new task (⌃⌥N, with any selected text as its description; on iPhone, from the share sheet), plan your day, book the plan) and the whole
+A native app in `apple/` with a Raycast-style launcher (⌃⌥Space, or your own shortcut: search tasks, make a new task (⌃⌥N, with any selected text as its description; on iPhone, from the share sheet), plan your day, book the plan), ⌃⌥D to open Decide from anywhere on the Mac and the whole
 web app in a native window. `cd apple && make run`, or `make install-mac`. See [docs/apple.md](docs/apple.md).
 
 ## Launching work

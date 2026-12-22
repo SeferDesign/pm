@@ -44,14 +44,17 @@ struct RepoChoiceView: View {
 
 extension View {
     /// Shows the "which folder?" question when a launch asks it.
-    func repoChooser() -> some View { modifier(RepoChooserModifier()) }
+    func repoChooser(inDecidePanel: Bool = false) -> some View { modifier(RepoChooserModifier(inDecidePanel: inDecidePanel)) }
 }
 
 private struct RepoChooserModifier: ViewModifier {
     @Environment(AppSession.self) private var session
+    var inDecidePanel: Bool
+
+    private var shown: Bool { inDecidePanel == session.decidingInPanel }
 
     func body(content: Content) -> some View {
-        content.sheet(item: Binding(get: { session.repoChoice }, set: { if $0 == nil { session.answerRepoChoice(nil) } })) { choice in
+        content.sheet(item: Binding(get: { shown ? session.repoChoice : nil }, set: { if $0 == nil && shown { session.answerRepoChoice(nil) } })) { choice in
             RepoChoiceView(choice: choice).environment(session)
         }
     }

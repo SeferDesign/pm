@@ -7,6 +7,7 @@ import SeferBrand
 /// every item has been decided, and the sheet can be closed at any time. The same as the web app's Decide dialog (`DecisionMode.js`).
 struct DecisionView: View {
     @Environment(AppSession.self) private var session
+    @Environment(\.decideHost) private var host
     @State private var queue: DecisionQueue
 
     init(attention: Attention) {
@@ -38,12 +39,16 @@ struct DecisionView: View {
         #endif
     }
 
+    private func close() {
+        if let host { host.close() } else { session.deciding = false }
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Decide").font(Theme.title).foregroundStyle(Theme.primary)
                 Spacer()
-                Button { session.deciding = false } label: { Lucide("x", size: 14).frame(width: 28, height: 28).contentShape(Rectangle()) }
+                Button { close() } label: { Lucide("x", size: 14).frame(width: 28, height: 28).contentShape(Rectangle()) }
                     .buttonStyle(.plain).keyboardShortcut(.cancelAction).help("Close").accessibilityLabel("Close")
             }
             Text(queue.left == 0 ? "Every item has been decided." : "\(queue.left) of \(queue.total) left. Skipped items come back at the end.")
@@ -78,7 +83,7 @@ struct DecisionView: View {
             Lucide("circle-check", size: 36).foregroundStyle(Theme.success)
             Text("All decided").font(Theme.heading)
             Text("Nothing is left in the loop.").font(Theme.small).foregroundStyle(Theme.secondary)
-            Button("Close") { session.deciding = false }.buttonStyle(.prominent).keyboardShortcut(.defaultAction).padding(.top, 6)
+            Button("Close") { close() }.buttonStyle(.prominent).keyboardShortcut(.defaultAction).padding(.top, 6)
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -93,6 +98,19 @@ struct DecisionView: View {
         case .email(let email): EmailDecisionCard(email: email, item: item, decided: decided)
         }
     }
+}
+
+/// Where Decision mode is when it is not over a page of pm: the Mac's floating window (`DecidePanel`). Nil in pm's own window.
+struct DecideHost {
+    var close: () -> Void
+    /// Close and go on in pm's window.
+    var openInPM: () -> Void
+    /// Something was opened in another app.
+    var leftForAnotherApp: () -> Void
+}
+
+extension EnvironmentValues {
+    @Entry var decideHost: DecideHost?
 }
 
 /// One thing to do about an item (also the Waiting-on sweep's). They are numbered in the order they are listed, and ⌘1, ⌘2… do them.
@@ -177,6 +195,7 @@ struct CardHeading<Meta: View>: View {
 private struct TaskDecisionCard: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
+    @Environment(\.decideHost) private var host
     var task: PMTask
     var item: DecisionItem
     var decided: () -> Void
@@ -265,7 +284,7 @@ private struct TaskDecisionCard: View {
             }
             if !task.isDone { list.append(DecisionAction(title: "Snooze", icon: "moon", help: "Snooze: set aside until a time or a day. Only in pm") { choosing = .snooze }) }
             if task.threadStatus != nil, let link = task.threadLink {
-                list.append(DecisionAction(title: "Chat with the agent", icon: "message-square") { AgentLinks.open(link); decided() })
+                list.append(DecisionAction(title: "Chat with the agent", icon: "message-square") { AgentLinks.open(link); host?.leftForAnotherApp(); decided() })
             } else if !task.isDone {
                 list.append(DecisionAction(title: "Start an agent", icon: "rocket", enabled: task.projectRepoPath != nil,
                                            help: task.projectRepoPath == nil ? "Set the project's repository folder to launch work" : "Start an agent for this task in a new worktree") {
@@ -285,13 +304,14 @@ private struct TaskDecisionCard: View {
 
     /// The task's own page, behind the sheet.
     private func open() {
-        session.deciding = false
         router.openTask(task.id)
+        if let host { host.openInPM() } else { session.deciding = false }
     }
 }
 
 /// A pull request someone asked you to review: it is read at GitHub, so deciding is going there.
 private struct ReviewDecisionCard: View {
+    @Environment(\.decideHost) private var host
     var request: ReviewRequest
     var item: DecisionItem
     var decided: () -> Void
@@ -305,6 +325,7 @@ private struct ReviewDecisionCard: View {
             ActionGrid(actions: [
                 DecisionAction(title: "Review at GitHub", icon: "git-pull-request") {
                     if let url = URL(string: request.url) { Platform.open(url) }
+                    host?.leftForAnotherApp()
                     decided()
                 }
             ])
@@ -315,13 +336,14 @@ private struct ReviewDecisionCard: View {
 /// An @-mention at GitHub, Linear or ClickUp: read at its source, and Got it takes it off the list.
 private struct MentionDecisionCard: View {
     @Environment(AppSession.self) private var session
+    @Environment(\.decideHost) private var host
     var mention: Mention
     var item: DecisionItem
     var decided: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            CardHeading(reason: item.reason, title: mention.title, priority: nil, openHelp: "Open at \(mention.source.capitalized)", open: { if let url = URL(string: mention.url) { Platform.open(url) } }) {
+            CardHeading(reason: item.reason, title: mention.title, priority: nil, openHelp: "Open at \(mention.source.capitalized)", open: { if let url = URL(string: mention.url) { Platform.open(url); host?.leftForAnotherApp() } }) {
                 if let by = mention.by { Chip("by \(by)", icon: "message-square", tint: Theme.accent) }
                 if let ref = mention.ref { Chip(ref) }
                 if let when = mention.whenText { Chip(when) }
@@ -356,7 +378,10 @@ private struct DecisionSheetModifier: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
         // Not a sheet: a sheet holds the window still, and this one can be resized while it is open. The page is dimmed behind a card in the window.
-        content.overlay {
+        content
+        // Opened here (Needs Me, the launcher) while the floating one is up: there is one Decide.
+        .onChange(of: session.deciding) { _, deciding in if deciding { DecidePanel.shared.close() } }
+        .overlay {
             if session.deciding {
                 ZStack {
                     Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { session.deciding = false }

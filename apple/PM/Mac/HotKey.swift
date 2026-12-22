@@ -5,13 +5,14 @@ import Observation
 
 /// What a global shortcut does.
 enum ShortcutAction: String, CaseIterable, Identifiable {
-    case launcher, newTask, newTaskInApp, launcherInApp, syncInApp, recordInApp
+    case launcher, newTask, decide, newTaskInApp, launcherInApp, syncInApp, recordInApp
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .launcher, .launcherInApp: "Open the launcher"
         case .newTask, .newTaskInApp: "New task"
+        case .decide: "Open Decide"
         case .syncInApp: "Sync"
         case .recordInApp: "New recording"
         }
@@ -22,6 +23,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         switch self {
         case .launcher: .launcher
         case .newTask: .newTask
+        case .decide: .decide
         case .newTaskInApp: .newTaskInApp
         case .launcherInApp: .launcherInApp
         case .syncInApp: .syncInApp
@@ -29,7 +31,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         }
     }
     /// A global shortcut works while another app is in front; an in-pm one is a menu item's, and only works while pm is.
-    var isGlobal: Bool { self == .launcher || self == .newTask }
+    var isGlobal: Bool { self == .launcher || self == .newTask || self == .decide }
     fileprivate var hotKeyID: UInt32 {
         switch self {
         case .launcher: 1
@@ -38,12 +40,13 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .launcherInApp: 4
         case .syncInApp: 5
         case .recordInApp: 6
+        case .decide: 7
         }
     }
 }
 
-/// The shortcuts and the choices behind them: the launcher opens with Control-Option-Space and a new task with Control-Option-N from
-/// any app (global); inside pm, New task is Command-N, New recording Command-Shift-N, the launcher Command-K and Sync Command-R (menu
+/// The shortcuts and the choices behind them: the launcher opens with Control-Option-Space, a new task with Control-Option-N and Decide
+/// with Control-Option-D from any app (global); inside pm, New task is Command-N, New recording Command-Shift-N, the launcher Command-K and Sync Command-R (menu
 /// shortcuts). Settings changes
 /// any of them, and a shortcut can also be turned off.
 @MainActor
@@ -138,6 +141,7 @@ enum HotKey {
                 switch ShortcutAction.allCases.first(where: { $0.hotKeyID == id }) {
                 case .launcher: LauncherPanel.shared.toggle()
                 case .newTask: NewTaskPanel.shared.summon()
+                case .decide: DecideShortcut.toggle()
                 case .newTaskInApp, .launcherInApp, .syncInApp, .recordInApp, nil: break
                 }
             }

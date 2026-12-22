@@ -49,7 +49,7 @@ struct RootView: View {
         // An iPhone or iPad signed in as someone who chose push keeps its token fresh at the server (nothing on the Mac).
         .task(id: session.needsSignIn) { if !session.needsSignIn { await PushRegistration.shared.refresh(session: session) } }
         #if os(macOS)
-        .overlay { LightboxOverlay() }
+        .overlay { if !session.decidingInPanel { LightboxOverlay() } }
         .sheet(item: Binding(get: { CallTranscription.shared.recordRequest }, set: { CallTranscription.shared.recordRequest = $0 })) { request in
             RecordMeetingView(request: request).environment(session)
         }
