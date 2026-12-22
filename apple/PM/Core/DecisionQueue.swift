@@ -61,9 +61,8 @@ nonisolated struct DecisionQueue: Sendable {
         items.insert(items.removeLast(), at: 0)
     }
 
-    /// Decided: the one in front leaves the loop.
-    mutating func decide() {
-        guard !items.isEmpty else { return }
-        items.removeFirst()
+    /// Decided: that item leaves the loop, wherever it is by now (an answer takes a moment to send, and you may have skipped on).
+    mutating func decide(_ key: String) {
+        items.removeAll { $0.key == key }
     }
 }

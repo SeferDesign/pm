@@ -32,11 +32,10 @@ lists your Google accounts with each one's email on or off, and reads **Email In
   the filter row (*N snoozed emails*), each with when it returns and a moon to change it or **Wake now**. A time is a moment (`at`, with `until`
   its day where you are), so it needs no timezone on the server; a snooze made without one comes back when its day starts.
 - **Delete** moves the conversation to Gmail's Trash, where it can be restored for 30 days before Gmail empties it. pm never deletes mail for good (`gmail.modify` cannot).
-- **Decide** has an email card with **Reply**, **Archive**, **Delete** and **Snooze**; Skip is the arrow as for any item.
+- **Decide** has an email card with the newest message (without the messages it quotes or its signature) and **Reply**, **Archive**, **Delete** and **Snooze**; Skip is the arrow as for any item.
 - **Task** (SDC-255) in the window and on Decide's card makes a task from the email, or connects it to one that is there. **Create a task from this email…**
-  opens the New task form with the subject as the title (a `Re:` or `Fwd:` is dropped), a description that says who it is from, who it went to and was copied
-  on, when it was sent and how many messages are in it, the start of the latest message (quoted, never more than a few lines) and a link to the conversation at
-  Gmail, and **the client picked for you** with the reason under the title (*Biz lists dana@example.com for Harbor & Pine Co.*), other likely clients one tap
+  opens the New task form with the subject as the title (a `Re:` or `Fwd:` is dropped), a compact description (From, To, Cc and Subject, a line each, then the latest message quoted, without the earlier messages it quotes or its signature, and
+  a link to the conversation at Gmail, and **the client picked for you** with the reason under the title (*Biz lists dana@example.com for Harbor & Pine Co.*), other likely clients one tap
   away. It looks, in this order, at: an address who is on the conversation has at a **Biz** client (its email, billing email and contacts), an address on an
   earlier conversation connected to a task of a client, the **domain** of a Biz client's addresses, the domain of earlier connected conversations, and a client's **name**
   in the sender's name or domain (`harborpine.example` and Harbor & Pine). Shared mail providers (gmail.com, outlook.com, …) never match by domain, and your own
@@ -69,7 +68,7 @@ Calendar, set the publishing status to **In production**: in *Testing* Google ex
 ## API
 
 `GET /v1/attention` carries the section (`key: "email"`, items of `kind: "email"`) and `email_notice`, a sentence on why some mail is not shown.
-`GET /v1/email/:account/:thread` reads a conversation, `POST /v1/email/:account/:thread/archive` archives it and
+`GET /v1/email/:account/:thread` reads a conversation (`latest_text` is what its newest message says, without quoted messages or signature), `POST /v1/email/:account/:thread/archive` archives it and
 `POST /v1/email/:account/:thread/trash` moves it to Trash and
 `POST /v1/email/:account/:thread/reply {"body", "all", "archive"}` answers it and
 `POST /v1/email/:account/:thread/snooze {"until": "2026-12-20", "at": "2026-12-20T18:00:00-06:00"}` snoozes it (`at` is optional; `null` wakes it now). A conversation read carries `reply` and `reply_all` (`{ to, cc }`: who each would go to),

@@ -2,6 +2,7 @@ import * as realGmail from '../gmail.js';
 import { readWithCredentials } from '../accounts.js';
 import { listBizClients } from '../biz.js';
 import { peopleOf, suggestClients } from '../email-clients.js';
+import { freshText } from '../email-text.js';
 import { clearEmailCache, emailAccounts } from '../email.js';
 import { isDay, snoozeThread, wakeThread } from '../email-snoozes.js';
 import { fail, snoozeMoment, text } from './inputs.js';
@@ -50,7 +51,9 @@ export function emailRoutes({ credentialsNow, fetch, findTask, gmail = realGmail
     // Who a reply would go to (and a reply to all), so the person sees it before writing.
     const target = gmail.replyTarget(thread.thread, credential.label);
     const plan = (all) => (target ? gmail.replyRecipients(target, { self: credential.label, all }) : { to: [], cc: [] });
-    res.json({ ...thread, reply: plan(false), reply_all: plan(true), tasks: await linkedTasks(credential, thread.id) });
+    // What the newest message says for itself (SDC-306), for Decide's card.
+    const newest = thread.thread[thread.thread.length - 1];
+    res.json({ ...thread, latest_text: freshText(newest?.text, { limit: 4000, name: newest?.from_name }), reply: plan(false), reply_all: plan(true), tasks: await linkedTasks(credential, thread.id) });
   });
 
   // What a task made from this conversation starts with (SDC-255): a title, a description that says who it is from and carries the start of the latest
@@ -131,33 +134,21 @@ export function emailRoutes({ credentialsNow, fetch, findTask, gmail = realGmail
   });
 }
 
-const quotedTail = /^(on .{5,200} wrote:|-{2,} ?original message ?-{2,}|from: .+)$/i;
-/** The start of a message without what it quotes: lines starting with ">" and everything from "On … wrote:" on. */
-export function freshText(text, limit = 700) {
-  const lines = [];
-  for (const line of String(text || '').split('\n')) {
-    if (quotedTail.test(line.trim())) break;
-    if (!line.trim().startsWith('>')) lines.push(line);
-  }
-  const kept = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  return kept.length > limit ? `${kept.slice(0, limit).replace(/\s+\S*$/, '')}…` : kept;
-}
-
-const listed = (people) => (people || []).map((address) => (address.name ? `${address.name} <${address.email}>` : address.email)).join(', ');
-const when = (iso) => (iso ? new Date(iso).toUTCString().replace(' GMT', ' UTC') : null);
+const address = (email, name) => (name && name !== email ? `${name} <${email}>` : email);
 
 /** A title and a description (Markdown) for a task made from a conversation: `{ title, body }`. */
 export function taskDraft(thread, credential) {
   const last = thread.thread[thread.thread.length - 1];
   const title = String(thread.subject || '').replace(/^((re|fwd?|fw)\s*:\s*)+/i, '').trim() || '(no subject)';
-  const from = last ? (last.from_email ? `${last.from_name && last.from_name !== last.from_email ? `${last.from_name} ` : ''}<${last.from_email}>` : last.from_name) : thread.from_name;
-  const quote = freshText(last?.text);
+  // Compact (SDC-306): the sender with their address, everyone else by name, you as "me", a line each with no blank lines between.
+  const mine = String(credential.label || '').toLowerCase();
+  const listed = (people) => (people || []).map((person) => (person.email.toLowerCase() === mine ? 'me' : person.name || person.email)).join(', ');
+  const from = last ? (last.from_email ? address(last.from_email, last.from_name) : last.from_name) : thread.from_name;
+  const headers = [
+    `**From:** ${from}`, last?.to?.length && `**To:** ${listed(last.to)}`, last?.cc?.length && `**Cc:** ${listed(last.cc)}`, `**Subject:** ${thread.subject}`
+  ].filter(Boolean).join('  \n');
+  const quote = freshText(last?.text, { name: last?.from_name });
   const link = `https://mail.google.com/mail/u/${encodeURIComponent(credential.label)}/#all/${thread.id}`;
-  const lines = [
-    `**From:** ${from}`, last?.to?.length && `**To:** ${listed(last.to)}`, last?.cc?.length && `**Cc:** ${listed(last.cc)}`, when(last?.sent_at || last?.at) && `**Sent:** ${when(last.sent_at || last.at)}`,
-    thread.messages > 1 && `**Conversation:** ${thread.messages} messages`,
-    quote && `\n${quote.split('\n').map((line) => `> ${line}`).join('\n')}`,
-    `\n[Open in Gmail](${link})`
-  ].filter(Boolean);
-  return { title: title.slice(0, 500), body: lines.join('\n\n').replace(/\n\n\n/g, '\n\n') };
+  const body = [headers, quote && quote.split('\n').map((line) => `> ${line}`.trimEnd()).join('\n'), `[Open in Gmail](${link})`].filter(Boolean).join('\n\n');
+  return { title: title.slice(0, 500), body };
 }

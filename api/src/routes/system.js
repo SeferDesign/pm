@@ -528,6 +528,9 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const startedOn = result.ok && agentApps.includes(launch.action) ? text(req.body?.branch)?.slice(0, 255) : undefined;
     if (startedOn && startedOn !== launch.options?.branch) await store.setLaunchBranch(launch.id, startedOn);
     const finished = await store.finishLaunch(launch.id, result);
+    // A delivered message answers what the thread asked: the question goes now, for every app, not at `pm agent`'s next look (SDC-306).
+    // One that waits for the reply finishes after the agent's turn, so what that turn left is not overwritten.
+    if (launch.action === 'message' && result.ok && !launch.options?.wait && launch.task_id) await store.markThreadAnswered(launch.task_id, launch.options?.thread_id);
     // An agent that could not be started is something you want to know, since nobody is watching it start.
     if (!result.ok && (agentApps.includes(launch.action) || ['research', 'design'].includes(launch.action)) && finished?.status === 'failed') {
       await observeLaunchFailed(store, { launch: finished, task: launch.task_id ? await store.getTask(launch.task_id) : null }).catch(() => {});

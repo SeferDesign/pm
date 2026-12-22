@@ -14,20 +14,45 @@ struct DecisionRequestView: View {
     var named = false
     var answered: () -> Void = {}
     @State private var text = ""
-    @State private var sending = false
-    /// The question answered from here: it goes at once, without waiting for `pm agent` to say so.
-    @State private var sent: TaskThread.Question?
+
+    /// How long "Answer sent" stays on a card before Decide moves on.
+    private static let confirm = Duration.milliseconds(1200)
 
     var body: some View {
-        if let question = thread.openQuestion {
-            if sent == question {
-                Text("Answer sent to the agent.").font(Theme.small).foregroundStyle(Theme.secondary)
-            } else {
-                card(question)
-            }
+        let mine = session.sentAnswers[thread.id]
+        // A new question from the same thread is asked as usual; once pm has dropped the answered one, the note stays while the agent works.
+        if let mine, thread.openQuestion.map({ $0 == mine.question }) ?? (thread.status == "working") {
+            answeredNote(mine)
+        } else if let question = thread.openQuestion {
+            card(question)
         }
     }
 
+    /// What the card shows instead of the question once you have answered it: what you said, and where it is.
+    private func answeredNote(_ answer: SentAnswer) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                switch answer.state {
+                case .sending:
+                    ProgressView().controlSize(.small)
+                    Text("Sending your answer…")
+                case .sent:
+                    Lucide("circle-check", size: 15).foregroundStyle(Theme.success).accessibilityHidden(true)
+                    Text("Answer sent. The agent is working on it.")
+                case .queued:
+                    Lucide("clock", size: 15).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                    Text("Answer queued. It goes when pm agent on your Mac picks it up.")
+                }
+            }
+            .font(Theme.rowTitle).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+            Text(answer.text).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(3)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Your answer")
+    }
     private func card(_ question: TaskThread.Question) -> some View {
         let options = question.options ?? []
         let pictures = (question.images ?? []).map { CaptionedPicture(url: $0.url, alt: $0.alt ?? "") }
@@ -39,7 +64,7 @@ struct DecisionRequestView: View {
             }
             if let body = question.body, !body.isEmpty { MarkdownView(source: body) }
             if !pictures.isEmpty {
-                CaptionedPictures(pictures: pictures)
+                CaptionedPictures(pictures: pictures, box: thumbnailBox)
                     .environment(\.pictureGallery, pictures.map { GalleryPicture(alt: $0.alt, url: $0.url) })
             }
             ForEach(Array(options.enumerated()), id: \.offset) { index, option in
@@ -57,7 +82,6 @@ struct DecisionRequestView: View {
                     }
                 }
                 .buttonStyle(ChoiceButtonStyle(recommended: option.recommended == true))
-                .disabled(sending)
                 if let number, let key = "\(number)".first { button.keyboardShortcut(KeyEquivalent(key), modifiers: .command) } else { button }
             }
             HStack(alignment: .bottom, spacing: 8) {
@@ -67,7 +91,7 @@ struct DecisionRequestView: View {
                     .accessibilityLabel(options.isEmpty ? "Your answer" : "Something else")
                 Button { answer(reply, question) } label: { Label("Send", icon: "send") }
                     .buttonStyle(.quiet)
-                    .disabled(sending || reply.isEmpty)
+                    .disabled(reply.isEmpty)
             }
         }
         .padding(12)
@@ -77,17 +101,27 @@ struct DecisionRequestView: View {
         .accessibilityLabel("The agent asks")
     }
 
+    /// Decide is wide on the Mac (SDC-306), so its screenshots can be read there without opening each.
+    private var thumbnailBox: CGSize? {
+        #if os(macOS)
+        firstNumber == nil ? nil : CGSize(width: 360, height: 240)
+        #else
+        nil
+        #endif
+    }
+
     private var reply: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func answer(_ message: String, _ question: TaskThread.Question) {
-        guard let threadId = thread.threadId, !sending else { return }
-        sending = true
+        guard let threadId = thread.threadId, session.sentAnswers[thread.id]?.state != .sending else { return }
+        session.sentAnswers[thread.id] = SentAnswer(question: question, text: message, state: .sending)
         Task {
-            let ok = await session.sendThreadMessage(taskId: taskId, threadId: threadId, text: message, label: thread.title)
-            sending = false
-            guard ok else { return }
-            sent = question
+            let outcome = await session.sendThreadMessage(taskId: taskId, threadId: threadId, text: message, label: thread.title)
+            // Not sent: the question is back.
+            guard outcome != .failed else { session.sentAnswers[thread.id] = nil; return }
+            session.sentAnswers[thread.id] = SentAnswer(question: question, text: message, state: outcome == .sent ? .sent : .queued)
             text = ""
+            try? await Task.sleep(for: Self.confirm)
             answered()
         }
     }

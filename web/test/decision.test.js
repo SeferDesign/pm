@@ -26,8 +26,11 @@ test('skipping sends the first to the back, and going back brings it forward aga
 test('skipping the last one left changes nothing, and deciding takes the first out', () => {
   assert.deepEqual(skipped(['a']), ['a']);
   assert.deepEqual(wentBack(['a']), ['a']);
-  assert.deepEqual(decided(['a', 'b']), ['b']);
-  assert.deepEqual(decided(['a']), []);
+  assert.deepEqual(decided([{ key: 'a' }, { key: 'b' }], 'a'), [{ key: 'b' }]);
+  // By key, so an answer that arrives after you skipped on takes the right one out.
+  assert.deepEqual(decided([{ key: 'b' }, { key: 'a' }], 'a'), [{ key: 'b' }]);
+  assert.deepEqual(decided([{ key: 'a' }], 'a'), []);
+  assert.equal(decided(null, 'a'), null);
 });
 
 test('a loop of skips visits every item before it repeats', () => {

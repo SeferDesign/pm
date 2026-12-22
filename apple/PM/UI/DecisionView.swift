@@ -38,8 +38,6 @@ struct DecisionView: View {
         #endif
     }
 
-    private func decided() { queue.decide() }
-
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
@@ -87,6 +85,7 @@ struct DecisionView: View {
     }
 
     @ViewBuilder private func card(_ item: DecisionItem) -> some View {
+        let decided = { queue.decide(item.key) }
         switch item.kind {
         case .task(let task): TaskDecisionCard(task: task, item: item, decided: decided)
         case .review(let request): ReviewDecisionCard(request: request, item: item, decided: decided)
@@ -362,7 +361,7 @@ private struct DecisionSheetModifier: ViewModifier {
                 ZStack {
                     Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { session.deciding = false }
                     DecisionView(attention: session.attention).environment(session).environment(Shared.router)
-                        .frame(maxWidth: 520, maxHeight: 580)
+                        .frame(maxWidth: 880, maxHeight: 820)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.divider))
                         .shadow(color: .black.opacity(0.3), radius: 24, y: 8)

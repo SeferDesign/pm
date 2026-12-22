@@ -8,7 +8,8 @@ import { clearEmailCache } from '../src/email.js';
 import { bodyText, defaultEmailQuery, gmailScope, hasGmailScope, htmlToText, listInbox, normalizeThread, parseAddress, parseAddresses, replyMime, replyRecipients } from '../src/gmail.js';
 import { applySnoozes, isDay } from '../src/email-snoozes.js';
 import { bizAddresses, brandOf, peopleOf, suggestClients } from '../src/email-clients.js';
-import { freshText } from '../src/routes/email.js';
+import { freshText } from '../src/email-text.js';
+import { taskDraft } from '../src/routes/email.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const key = 'k';
@@ -296,7 +297,7 @@ test('a task made from an email starts with its subject, who it is from, a Gmail
   const draft = (await send('GET', '/email/1/t1/task')).json();
   assert.equal(draft.title, 'Invoice');
   assert.match(draft.body, /^\*\*From:\*\* Dana <dana@example.com>/);
-  assert.match(draft.body, /\*\*To:\*\* me@example.com/);
+  assert.match(draft.body, /\*\*To:\*\* me/);
   assert.match(draft.body, /> Is it right\?/);
   assert.match(draft.body, /\[Open in Gmail\]\(https:\/\/mail\.google\.com\/mail\/u\/me%40example\.com\/#all\/t1\)/);
   assert.deepEqual([draft.client.slug, draft.client.how, draft.client.reason], ['example-org', 'bizDomain', 'Example Org in Biz uses @example.com (billing@example.com)']);
@@ -327,7 +328,7 @@ test('without Biz, the client of a task an email was connected to is suggested f
 test('the fresh text of a message leaves out what it quotes', () => {
   assert.equal(freshText('Thanks, done.\n\nOn Tue, Dec 1, Dana wrote:\n> Is it right?'), 'Thanks, done.');
   assert.equal(freshText('Yes.\n> old\nBut also this'), 'Yes.\nBut also this');
-  assert.equal(freshText('a '.repeat(600), 100).endsWith('…'), true);
+  assert.equal(freshText('a '.repeat(600), { limit: 100 }).endsWith('…'), true);
 });
 
 test('a conversation snoozed to a time of day is asleep until that moment, even on its day', () => {
@@ -350,4 +351,26 @@ test('the count the sidebar asks for never waits on Gmail: it counts the mail re
   release();
   await new Promise((resolve) => { setTimeout(resolve, 20); });
   assert.equal((await send('GET', '/attention?today=2026-12-14&summary=true')).json().count, 1);
+});
+
+test('the fresh text of a message leaves out earlier messages and the signature, and keeps what merely looks like them', () => {
+  // Gmail's attribution wrapped onto two lines, and Outlook's repeated headers.
+  assert.equal(freshText('Sounds good.\n\nOn Tue, Dec 1, 2026 at 3:00 PM Dana Lee <dana@example.com>\nwrote:\nIs it right?'), 'Sounds good.');
+  assert.equal(freshText('Sounds good.\n\n________________________________\nFrom: Dana\nSent: Tuesday\nSubject: Hi'), 'Sounds good.');
+  assert.equal(freshText('Sounds good.\n\nFrom: Dana <dana@example.com>\nSent: Tuesday\nTo: me\n\nOld'), 'Sounds good.');
+  assert.equal(freshText('Two options.\n\nFrom: the header, or the footer?'), 'Two options.\n\nFrom: the header, or the footer?');
+  // Signatures: the delimiter, a sign-off with what hangs under it, the sender's name over their details, a phone's footer.
+  assert.equal(freshText('Can you look?\n\n-- \nDana Lee\n555 123 4567'), 'Can you look?');
+  assert.equal(freshText('Can you look?\n\nBest regards,\nDana Lee\nDirector, Example Co\n+1 (555) 123-4567'), 'Can you look?');
+  assert.equal(freshText('Can you look?\n\nDana Lee\nDirector | Example Co\nwww.example.com', { name: 'Dana Lee' }), 'Can you look?');
+  assert.equal(freshText('Yes.\n\nSent from my iPhone'), 'Yes.');
+  assert.equal(freshText('Thanks,\n\nand could you also send the file?'), 'Thanks,\n\nand could you also send the file?');
+  assert.equal(freshText('Thanks!'), 'Thanks!');
+  // A bare forward keeps what was forwarded, without its headers.
+  assert.equal(freshText('---------- Forwarded message ---------\nFrom: Sam\nDate: Tue\nSubject: Files\nTo: Dana\n\nHere are the files.'), 'Here are the files.');
+});
+
+test('a task made from an email has compact headers', () => {
+  const { body } = taskDraft({ id: 't9', subject: 'Re: Header', from_name: 'Dana Lee', thread: [{ from_name: 'Dana Lee', from_email: 'dana@example.com', to: [{ name: null, email: 'me@example.com' }, { name: 'Sam', email: 'sam@example.com' }], cc: [{ name: null, email: 'kai@example.com' }], sent_at: '2026-12-01T10:00:00Z', text: 'Please fix it.\n\nThanks,\nDana' }] }, { label: 'me@example.com' });
+  assert.equal(body, '**From:** Dana Lee <dana@example.com>  \n**To:** me, Sam  \n**Cc:** kai@example.com  \n**Subject:** Re: Header\n\n> Please fix it.\n\n[Open in Gmail](https://mail.google.com/mail/u/me%40example.com/#all/t9)');
 });

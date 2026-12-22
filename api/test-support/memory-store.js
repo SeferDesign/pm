@@ -432,6 +432,10 @@ export class MemoryStore {
       })
       .reverse();
   }
+  async markThreadAnswered(taskId, threadId) {
+    const thread = this.threads.find((item) => item.task_id === taskId && item.thread_id === threadId && item.status !== 'settled' && item.question);
+    if (thread) Object.assign(thread, { status: 'working', reason: null, question: null, pending_requests: 0, status_since: new Date().toISOString() });
+  }
   async listThreads(taskId) {
     return this.threads.filter((thread) => thread.task_id === taskId).map((thread) => ({ ...thread, manual: Boolean(thread.manual), parent_thread_id: thread.parent_thread_id ?? null, images: thread.images || [], links: thread.links || [], pulls: thread.pulls || [] }));
   }

@@ -134,6 +134,11 @@ export const plansMethods = {
     }
   },
 
+  /** A message reached a thread that had asked something: it is working on the answer until `pm agent` says otherwise. */
+  async markThreadAnswered(taskId, threadId) {
+    await this.pool.query("UPDATE task_threads SET status = 'working', reason = NULL, question = NULL, pending_requests = 0, status_since = UTC_TIMESTAMP() WHERE task_id = ? AND thread_id = ? AND status <> 'settled' AND question IS NOT NULL", [taskId, threadId]);
+  },
+
   async listThreads(taskId) {
     return (await this.query('SELECT * FROM task_threads WHERE task_id = ? ORDER BY id DESC', [taskId])).map((row) => ({ ...row, manual: Boolean(row.manual), adopted: Boolean(row.adopted), pulls: json(row.pulls) || [], images: json(row.images), links: json(row.links), question: row.question ? json(row.question) : null, status_since: isoTime(row.status_since), checked_at: isoTime(row.checked_at), merged_at: isoTime(row.merged_at), created_at: isoTime(row.created_at) }));
   },

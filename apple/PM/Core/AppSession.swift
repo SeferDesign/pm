@@ -90,6 +90,17 @@ nonisolated struct FollowUpPrompt: Decodable, Sendable {
     var prompt: String
 }
 
+/// How a message to an agent thread went: `queued` is one `pm agent` has not taken yet.
+enum ThreadSend: Equatable { case sent, queued, failed }
+
+/// An answer to an agent's question: which question, what was said, and where it is.
+struct SentAnswer: Equatable {
+    enum State: Equatable { case sending, sent, queued }
+    var question: TaskThread.Question
+    var text: String
+    var state: State
+}
+
 /// A short message shown over the window: what a launch or a change did.
 struct Banner: Identifiable, Equatable {
     /// `progress` is for something still going on (starting, syncing, waiting), `success` for what is done or created.
@@ -146,6 +157,9 @@ final class AppSession {
     var pullRequests: [PMTask] = []
     /// What needs you now (what Needs Me lists), read with the rest: the sidebar shows the page, with the count, only while there is something.
     var attention = Attention.empty
+    /// The answers sent to agents' questions from here, by thread row, so a card closed or skipped while its answer is on the way does not come
+    /// back asking again (SDC-306).
+    var sentAnswers: [Int: SentAnswer] = [:]
     /// What each connected Google account is used for, by you: its calendars and its email (`google_accounts` in the preferences).
     var googleAccounts: [GoogleAccountUse] = []
     /// Whether Needs Me includes your Gmail inbox: any account's email is on.
@@ -635,18 +649,18 @@ final class AppSession {
 
     /// Sends a message to an agent thread that is open on a task: pm agent hands it to T3 Code as typed. A busy thread takes it as its
     /// next turn, and one waiting on a question as the answer. With `waitForReply`, pm also waits for the agent to finish its turn and
-    /// shows what it said (`threadReply`). False when the message could not be queued.
-    @discardableResult func sendThreadMessage(taskId: Int, threadId: String, text: String, waitForReply: Bool = false, label: String? = nil) async -> Bool {
+    /// shows what it said (`threadReply`). `.queued` while `pm agent` has not taken it, `.failed` when it could not be sent.
+    @discardableResult func sendThreadMessage(taskId: Int, threadId: String, text: String, waitForReply: Bool = false, label: String? = nil) async -> ThreadSend {
         show(.progress, "Sending the message…")
         do {
             let queued: LaunchResult = try await client().send("POST", "/launches", body: ThreadMessageBody(taskId: taskId, threadId: threadId, text: text, wait: waitForReply ? true : nil))
             guard queued.agent.online else {
                 show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
-                return true
+                return .queued
             }
             if waitForReply {
                 await followReply(queued.launch.id, label: label)
-                return true
+                return .sent
             }
             for _ in 0..<40 {
                 try await Task.sleep(for: .seconds(1))
@@ -655,16 +669,16 @@ final class AppSession {
                 case "done":
                     let thread = state.resultUrl.flatMap { $0.isEmpty ? nil : $0 }
                     show(.success, state.message ?? "Sent the message", action: thread.map { link in BannerAction(label: "Open") { AgentLinks.open(link) } })
-                    return true
-                case "failed", "expired": show(.failure, state.message ?? "Could not send the message"); return false
+                    return .sent
+                case "failed", "expired": show(.failure, state.message ?? "Could not send the message"); return .failed
                 default: continue
                 }
             }
             show(.progress, "Still waiting for pm agent.")
-            return true
+            return .queued
         } catch {
             show(.failure, error.localizedDescription)
-            return false
+            return .failed
         }
     }
 

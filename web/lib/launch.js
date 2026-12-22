@@ -77,7 +77,7 @@ export async function launch({ taskId, projectId, action = 'agent', app, newThre
   }
 }
 
-/** Follows a queued launch in the toast `id` until pm agent has run it (or given up), up to 40 seconds. */
+/** Follows a queued launch in the toast `id` until pm agent has run it (or given up), up to 40 seconds: 'sent', 'queued' (not run yet) or false. */
 async function follow(launchId, id, { success, failure }) {
   for (let attempt = 0; attempt < 40; attempt += 1) {
     await wait(1000);
@@ -87,14 +87,15 @@ async function follow(launchId, id, { success, failure }) {
         id,
         ...(current.result_url && { action: { label: 'Open', onClick: () => window.location.assign(appLink(current.result_url)) } })
       });
-      return;
+      return 'sent';
     }
     if (current.status === 'failed' || current.status === 'expired') {
       toast.error(failure, { id, description: current.message || current.status });
-      return;
+      return false;
     }
   }
   progressToast('Still waiting for pm agent', { id, description: 'See Launches for the result.' });
+  return 'queued';
 }
 
 /** The sources pm can comment on, which is how research reports back (the same as the task's comments). */
@@ -232,7 +233,8 @@ export async function readLastMessage({ taskId, threadId, label, link }) {
 /**
  * Sends a message to an agent thread that is already open on a task. pm agent hands it to T3 Code as typed, so `/skill` lines work as
  * they do in the agent's own prompt; a thread that is busy takes it as its next turn, and one waiting on a question as the answer.
- * With `waitForReply`, pm also waits for the agent to finish its turn and shows what it said. False when the message could not be queued.
+ * With `waitForReply`, pm also waits for the agent to finish its turn and shows what it said. Resolves to 'sent', 'queued' (`pm agent` has
+ * not taken it yet) or false when it could not be sent.
  */
 export async function sendThreadMessage({ taskId, threadId, text, waitForReply = false, label }) {
   const id = toast.loading('Sending the message…');
@@ -243,11 +245,11 @@ export async function sendThreadMessage({ taskId, threadId, text, waitForReply =
         id,
         description: 'Run `pm agent` on your Mac (or `pm agent install` to keep it running). Messages wait 10 minutes.'
       });
-      return true;
+      return 'queued';
     }
-    if (waitForReply) await followReply(queued.id, id, label);
-    else await follow(queued.id, id, { failure: 'Could not send the message', success: 'Sent the message' });
-    return true;
+    if (!waitForReply) return await follow(queued.id, id, { failure: 'Could not send the message', success: 'Sent the message' });
+    await followReply(queued.id, id, label);
+    return 'sent';
   } catch (error) {
     toast.error('Could not send the message', { id, description: error.message });
     return false;
