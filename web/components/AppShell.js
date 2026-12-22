@@ -4,14 +4,19 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ChevronDown, ChevronsUpDown, CircleDot, FolderKanban, Gauge, KeyRound, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, UserRound, Users, Lock } from 'lucide-react';
+import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ChevronsUpDown, CircleDot, FolderKanban, Gauge, KeyRound, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, UserRound, Users, Lock } from 'lucide-react';
+import { apiFetch } from '../lib/client-api.js';
+import { isDevelopmentBuild, releaseCheckResult } from '../lib/release.js';
 import {
+  CommandPaletteTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
@@ -19,12 +24,10 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarRail,
+  SidebarSection,
   SidebarTrigger,
   useSidebar
-} from './ui/sidebar.js';
-import { apiFetch } from '../lib/client-api.js';
-import { isDevelopmentBuild, releaseCheckResult } from '../lib/release.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@seferdesign/ui';
+} from '@seferdesign/ui';
 import { BrandLockup, BrandProvider } from './Brand.js';
 import SearchPalette from './SearchPalette.js';
 import BrowserNotifications from './BrowserNotifications.js';
@@ -75,31 +78,6 @@ function NavItem({ pathname, item }) {
         </Link>
       </SidebarMenuButton>
     </SidebarMenuItem>
-  );
-}
-
-/**
- * A sidebar section: its name folds it away (and brings it back). With the sidebar shrunk to icons there is no name to click,
- * so every section shows its icons whatever was folded.
- */
-function NavGroup({ pathname, id, label, items, folded, onToggle }) {
-  const { state } = useSidebar();
-  const hidden = folded && state !== 'collapsed';
-  return (
-    <SidebarGroup>
-      <SidebarGroupLabel className="p-0">
-        <button type="button" onClick={() => onToggle(id)} aria-expanded={!hidden} aria-controls={`nav-${id}`} title={hidden ? `Show ${label}` : `Hide ${label}`}
-          className="flex h-8 w-full items-center justify-between rounded-md px-2 text-left hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
-          {label}
-          <ChevronDown className={`size-3.5 transition-transform ${hidden ? '-rotate-90' : ''}`} aria-hidden="true" />
-        </button>
-      </SidebarGroupLabel>
-      <SidebarGroupContent id={`nav-${id}`} hidden={hidden}>
-        <SidebarMenu>
-          {items.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}
-        </SidebarMenu>
-      </SidebarGroupContent>
-    </SidebarGroup>
   );
 }
 
@@ -211,17 +189,27 @@ export default function AppShell({ children, version, readOnly = false, demo = f
     <BrandProvider value={brand}>
     {/* The first stop for the keyboard: jumps past the sidebar to the page. */}
     <a href="#content" className="sr-only z-50 rounded-md bg-background px-3 py-2 text-sm font-medium shadow-md ring-2 ring-ring focus:not-sr-only focus:fixed focus:left-2 focus:top-2">Skip to content</a>
-    <SidebarProvider>
-      <Sidebar>
+    <SidebarProvider style={{ '--sidebar-width': '15.25rem' }}>
+      <SearchPalette>
+      <Sidebar collapsible="icon">
         <SidebarHeader>
           <SidebarBrand brand={brand} />
+          <CommandPaletteTrigger />
         </SidebarHeader>
         <SidebarContent>
           <nav aria-label="Main navigation">
-            <NavGroup pathname={pathname} id="work" label="Focus" items={workItems} folded={folded.includes('work')} onToggle={toggleSection} />
-            <NavGroup pathname={pathname} id="routine" label="Plan and Review" items={routine} folded={folded.includes('routine')} onToggle={toggleSection} />
-            <NavGroup pathname={pathname} id="library" label="Browse" items={library} folded={folded.includes('library')} onToggle={toggleSection} />
-            <NavGroup pathname={pathname} id="system" label="Connect" items={system} folded={folded.includes('system')} onToggle={toggleSection} />
+            <SidebarSection id="work" label="Focus" folded={folded.includes('work')} onToggle={toggleSection}>
+              {workItems.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}
+            </SidebarSection>
+            <SidebarSection id="routine" label="Plan and Review" folded={folded.includes('routine')} onToggle={toggleSection}>
+              {routine.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}
+            </SidebarSection>
+            <SidebarSection id="library" label="Browse" folded={folded.includes('library')} onToggle={toggleSection}>
+              {library.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}
+            </SidebarSection>
+            <SidebarSection id="system" label="Connect" folded={folded.includes('system')} onToggle={toggleSection}>
+              {system.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}
+            </SidebarSection>
           </nav>
         </SidebarContent>
         <SidebarFooter>
@@ -235,13 +223,11 @@ export default function AppShell({ children, version, readOnly = false, demo = f
       <SidebarInset>
         <header className="flex h-16 shrink-0 items-center gap-2 px-4 transition-[height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
           <SidebarTrigger />
-          <div className="ml-auto flex items-center gap-2">
-            <SearchPalette />
-          </div>
         </header>
         <div id="content" tabIndex={-1} className={`flex min-w-0 flex-1 flex-col gap-6 p-4 pt-0 outline-none md:p-6 md:pt-0${arriving ? ' motion-arrive' : ''}`}>{children}</div>
         <BrowserNotifications />
       </SidebarInset>
+      </SearchPalette>
     </SidebarProvider>
     </BrandProvider>
   );
