@@ -6,6 +6,7 @@ struct KeyShortcutTests {
     @Test func defaultsAreShownTheWayMacOSPrintsThem() {
         #expect(KeyShortcut.launcher.display == "⌃⌥Space")
         #expect(KeyShortcut.newTask.display == "⌃⌥N")
+        #expect(KeyShortcut.decide.display == "⌃⌥D")
         #expect(KeyShortcut.newTaskInApp.display == "⌘N")
         #expect(KeyShortcut.recordInApp.display == "⇧⌘N")
         #expect(KeyShortcut.recordInApp.menuKey == "n")
