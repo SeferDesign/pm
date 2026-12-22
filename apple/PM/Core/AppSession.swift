@@ -235,7 +235,7 @@ final class AppSession {
     /// The last version the server's pulse gave, to tell when something changed that this app did not do itself.
     private var pulseVersion: String?
 
-    init(connection: Connection = .load()) {
+    init(connection: Connection = .initial()) {
         self.connection = connection
         api = APIClient(connection: connection)
     }

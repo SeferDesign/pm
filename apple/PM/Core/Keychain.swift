@@ -4,7 +4,7 @@ import Security
 /// Keeps the sign-in in the Keychain (never in UserDefaults): OAuth tokens, or an API key from an older version of the app.
 nonisolated enum Keychain {
     /// The test build keeps its own item, so signing in there never replaces the live app's.
-    private static let service = AppEnvironment.isTest ? "com.seferdesign.pm.test" : "com.seferdesign.pm"
+    private static let service = AppEnvironment.isTest || AppEnvironment.isUnitTest ? "com.seferdesign.pm.test" : "com.seferdesign.pm"
     private static let keyAccount = "api-key"
     private static let tokensAccount = "oauth-tokens"
 

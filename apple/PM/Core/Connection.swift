@@ -65,7 +65,14 @@ nonisolated struct Connection: Equatable, Sendable {
         return connection
     }
 
+    /// What the app starts on. While it hosts unit tests that is the local stack, whatever is saved here or by `pm login`.
+    static func initial() -> Connection {
+        AppEnvironment.isUnitTest ? Connection(url: defaultURL, token: defaultToken) : load()
+    }
+
     func save(defaults: UserDefaults = .standard) {
+        // Never over the installed app's saved server.
+        if AppEnvironment.isUnitTest && defaults === UserDefaults.standard { return }
         defaults.set(url, forKey: "apiURL")
         defaults.set(token, forKey: "apiToken")
     }
