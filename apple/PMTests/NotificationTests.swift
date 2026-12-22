@@ -111,7 +111,7 @@ struct NotificationTests {
     }
 
     @Test func theMacCollectsItsNotificationsFromTheServerAndAsksOftenerWhileAWindowIsOpen() throws {
-        #expect(LocalPolling.interval(windowVisible: true) == 5 && LocalPolling.interval(windowVisible: false) == 15)
+        #expect(LocalPolling.interval(windowVisible: true) == 10 && LocalPolling.interval(windowVisible: false) == 30)
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let claim = try decoder.decode(LocalClaim.self, from: Data(#"{"notifications":[{"id":7,"kind":"agent","title":"Agent is waiting on you: Hero","body":"1 request for you in Hero.","url":"/tasks/4"}]}"#.utf8))

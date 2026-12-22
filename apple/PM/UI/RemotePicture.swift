@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO
 #if os(macOS)
 import AppKit
 private typealias PlatformImage = NSImage
@@ -39,11 +40,43 @@ enum PicturePhase {
 /// Reads and remembers pictures for the thumbnails and the lightbox.
 @MainActor
 enum PictureLoader {
-    private static let cache = NSCache<NSString, PlatformImage>()
+    /// A decoded picture takes four bytes a pixel however small its file is, so the memory kept for them is bounded (the oldest go),
+    /// and a picture with more pixels than `maxPixels` is kept smaller.
+    private static let cache: NSCache<NSString, PlatformImage> = {
+        let cache = NSCache<NSString, PlatformImage>()
+        cache.totalCostLimit = 96 * 1024 * 1024
+        return cache
+    }()
+    static let maxPixels = 12_000_000
+
+    /// The picture in `data` and the memory it takes. Its `size` stays the file's own, also when it is kept with fewer pixels.
+    private static func decode(_ data: Data) -> (picture: PlatformImage, cost: Int)? {
+        guard let picture = PlatformImage(data: data) else { return nil }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int
+        else { return (picture, data.count) }
+        guard width * height > maxPixels else { return (picture, width * height * 4) }
+        let side = Int(Double(max(width, height)) * (Double(maxPixels) / Double(width * height)).squareRoot())
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: side]
+        guard let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return (picture, width * height * 4) }
+        #if os(macOS)
+        let shrunk = NSImage(cgImage: small, size: picture.size)
+        #else
+        let shrunk = UIImage(cgImage: small, scale: CGFloat(small.width) / picture.size.width, orientation: .up)
+        #endif
+        return (shrunk, small.width * small.height * 4)
+    }
+
+    private static func keep(_ data: Data, as key: NSString) -> PlatformImage? {
+        guard let loaded = decode(data) else { return nil }
+        cache.setObject(loaded.picture, forKey: key, cost: loaded.cost)
+        return loaded.picture
+    }
 
     /// Puts a picture in the memory cache as if it had been read from `address` (the tests draw pictures without a network).
     static func remember(_ data: Data, for address: String) {
-        if let loaded = PlatformImage(data: data) { cache.setObject(loaded, forKey: address as NSString) }
+        _ = keep(data, as: address as NSString)
     }
 
     static func picture(_ address: String) async -> Image? { await load(address)?.image }
@@ -63,8 +96,7 @@ enum PictureLoader {
                 guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else { return nil }
                 data = bytes
             }
-            guard let loaded = PlatformImage(data: data) else { return nil }
-            cache.setObject(loaded, forKey: address as NSString)
+            guard let loaded = keep(data, as: address as NSString) else { return nil }
             return (image(loaded), loaded.size)
         } catch {
             return nil
@@ -76,8 +108,7 @@ enum PictureLoader {
     static func linkPicture(_ address: String) async -> Image? {
         let key = "link:\(address)" as NSString
         if let hit = cache.object(forKey: key) { return image(hit) }
-        guard let data = try? await Shared.session.client().bytes("/link-images", query: ["url": address]), let loaded = PlatformImage(data: data) else { return nil }
-        cache.setObject(loaded, forKey: key)
+        guard let data = try? await Shared.session.client().bytes("/link-images", query: ["url": address]), let loaded = keep(data, as: key) else { return nil }
         return image(loaded)
     }
 

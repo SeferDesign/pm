@@ -131,3 +131,25 @@ test('a held pulse stops waiting when the caller leaves', async () => {
   await held;
   await pulse.changedSince('something-else', { seconds: 3600 });
 });
+
+test('what the Mac repeats on a timer is a change only when it says something new', async () => {
+  const { app, store, get } = await setup();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  await store.upsertTask({ client_id: client.id, project_id: null, source: 'linear', scope: 's', seen_at: 'z', state: 'open', status: 'x', external_id: 'ENG-1', title: 'Fix login', kind: 'issue' });
+  const task = await store.getTask(1);
+  const send = async (url, payload, method = 'POST') => assert.equal((await inject(app, { method, url, headers: auth, payload })).statusCode, 200);
+  const moves = async (run) => { const before = (await get()).version; await run(); return (await get()).version !== before; };
+  const thread = { task_id: task.id, thread_id: 't1', link: 'https://t3.example.com/t1', status: 'working', status_since: '2026-12-22T10:00:01Z' };
+  assert.equal(await moves(() => send('/v1/threads/report', { threads: [thread] })), true);
+  assert.equal(await moves(() => send('/v1/threads/report', { threads: [{ ...thread, status_since: '2026-12-22T10:00:40Z' }] })), false);
+  assert.equal(await moves(() => send('/v1/threads/report', { threads: [{ ...thread, status: 'needs_you' }] })), true);
+  assert.equal(await moves(() => send('/v1/threads/adopt', { threads: [{ thread_id: 't9', branch: 'no-task-here' }] })), false);
+  const report = { ok: true, host: 'mac', summary: 'in step', synced: { 1: 1 } };
+  assert.equal(await moves(() => send('/v1/notes/sync/report', report)), true);
+  assert.equal(await moves(() => send('/v1/notes/sync/report', report)), false);
+  assert.equal(await moves(() => send('/v1/notes/sync/report', { ...report, synced: { 1: 2 } })), true);
+  const skills = { skills: [{ name: 'deploy', description: 'Ship it' }] };
+  assert.equal(await moves(() => send('/v1/agent/skills', skills, 'PUT')), true);
+  assert.equal(await moves(() => send('/v1/agent/skills', skills, 'PUT')), false);
+  assert.equal(await moves(() => send('/v1/notifications/local/claim', {})), false);
+});

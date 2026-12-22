@@ -39,7 +39,7 @@ Each person picks, in **Settings → Notifications** (web and Mac/iPhone/iPad; *
 | `quiet_hours`, `quiet_start`, `quiet_end` | `21:00` to `07:00` by default. Notifications wait until quiet hours end (and are dropped if they are then a day old). |
 
 **Push** goes to every iPhone and iPad signed in as you (APNs). On a Mac, the **PM app** shows it as a macOS notification while it
-is running: it asks `POST /v1/notifications/local/claim` every few seconds, so a Mac needs no credential, only the app open
+is running: it asks `POST /v1/notifications/local/claim` every 10 seconds while a pm window can be seen and every 30 otherwise, so a Mac needs no credential, only the app open
 (it can sit in the menu bar) and its notification permission in System Settings. **Email** goes to your account's address through the same SMTP/SES setup as the password reset. Several
 notifications that are due together arrive as one message; a digest and a test are always their own.
 

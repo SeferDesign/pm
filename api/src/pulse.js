@@ -43,8 +43,10 @@ export function createPulse({ now = () => Date.now() } = {}) {
 // The one the running server shares between the app and the timed sync.
 export const pulse = createPulse();
 
-// Requests that are not changes to what a client shows: the agent's own poll and reports, and the pulse itself.
-const quiet = new Set(['/launches/claim', '/pulse', '/images']);
+// Requests that are never changes to what a client shows: the agent's poll, the Mac app's collecting of its notifications (every few
+// seconds), a picture kept, and the pulse itself. A route that only sometimes changes nothing says so with `res.locals.unchanged`: a
+// bump makes every open app read everything again, so a report repeated on a timer must not cause one.
+const quiet = new Set(['/launches/claim', '/notifications/local/claim', '/pulse', '/images']);
 
 /** Whether a finished request changed something clients show. */
 export function changesData(method, path, statusCode) {

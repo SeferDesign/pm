@@ -187,8 +187,8 @@ final class PMPhoneDelegate: NSObject, UIApplicationDelegate, UNUserNotification
 #endif
 
 #if os(macOS)
-/// The Mac's notifications: while pm is running (it lives in the menu bar when its window is closed) it asks the server every few
-/// seconds for what is due on the push channel and shows each as a macOS notification from pm. Each is handed out once, so nothing
+/// The Mac's notifications: while pm is running (it lives in the menu bar when its window is closed) it asks the server every so
+/// often for what is due on the push channel and shows each as a macOS notification from pm. Each is handed out once, so nothing
 /// is shown twice; a tap opens what it points at.
 @MainActor
 enum MacNotifications {
@@ -200,7 +200,9 @@ enum MacNotifications {
         Task { @MainActor in
             while !Task.isCancelled {
                 await collect()
-                try? await Task.sleep(for: .seconds(LocalPolling.interval(windowVisible: PMAppDelegate.hasOpenWindow)))
+                let seconds = LocalPolling.interval(windowVisible: PMAppDelegate.hasWindowOnScreen)
+                // Some slack lets macOS wake the processor once for several things.
+                try? await Task.sleep(for: .seconds(seconds), tolerance: .seconds(seconds / 5))
             }
         }
     }

@@ -6,14 +6,16 @@ same API as the web app. On the Mac it has two modes (below); iPhone and iPad ar
 
 ## Staying up to date
 
-While the app is on screen (the Mac window in front, or the iPhone or iPad app open) it asks the server whether anything changed
+While the app is on screen (a Mac window that can be seen, or the iPhone or iPad app open) it asks the server whether anything changed
 (`GET /v1/pulse`, which costs the server almost nothing) and reloads the open screens when it did: a task changed on the web, by a
 webhook or by a sync shows up at once, and coming back to the app checks straight away. The question carries the version the app last
 had (`since`) and how long the server may hold it (`wait`, 20 seconds), so the server answers the moment something changes and the app
 asks about 3 times a minute while nothing does, not 15; a server too old to hold the question is asked every 4 seconds, as before. The same question
 tells the server that someone is looking, so for as long as the app is open the sources without webhooks are read every 2 minutes
 (`SYNC_VIEWING_MINUTES`) instead of every 10, and `pm agent` keeps your notes and T3 threads closer in step (see [the CLI](cli.md)).
-In the background the app only refreshes the sidebar's counts every minute.
+In the background the app only refreshes the sidebar's counts every minute. On the Mac that means: a window that is closed,
+minimized, hidden or wholly covered, on another space, or behind a locked screen or sleeping display stops asking the pulse (so it
+also stops counting as someone looking) until it can be seen again, when it asks at once.
 
 On the iPhone and iPad, pulling a page down reads it again (SwiftUI's own pull to refresh) along with the sidebar's counts and the
 agent status: every page that loads from the server (Today, In Progress, Tasks, Upcoming, Projects, Clients, a project's, client's or
@@ -476,7 +478,7 @@ what pm has told you (the new ones marked; tap one to open its task or page, or 
   your APNs key (`APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC`; see [operations.md](operations.md#secrets)). Without it the
   screen says the server has no push key yet.
 - **The Mac** does not use APNs. While the app is running (it stays in the menu bar when its window is closed) it asks the server
-  every 15 seconds (5 while its window is open) what is due (`POST /notifications/local/claim`; each notification is handed out once)
+  every 30 seconds (10 while its window can be seen) what is due (`POST /notifications/local/claim`; each notification is handed out once)
   and shows each as a macOS notification from pm; a click opens what it points at. It needs permission under System Settings →
   Notifications → pm, which the app asks for when push or both is chosen. When pm is not running nothing is shown.
 
