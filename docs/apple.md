@@ -571,5 +571,7 @@ the rows. On the Mac the list drops down in a panel the app draws itself (`Sefer
 - `PMTests`: Swift Testing. They cover decoding, date logic, the upcoming buckets, the connection, and (with `PM_LIVE_API=1`) the
   running API. `ContractTests` decodes the API's real answers saved in `contracts/`; `make test-contracts` runs only that.
   CI does not run them (no macOS job): `make test`, `make test-ios` and `PM_LIVE_API=1` run by hand. `TEST_RUNNER_PM_SNAPSHOTS=/some/dir make test` also draws a few views to PNG files.
+  Running the tests on the Mac stays off your screen and off your live pm (SDC-310): the app hosting them opens no window, menu bar icon or global shortcut,
+  never reads `~/.pm/config.json` or your saved server and sign-in, and the views drawn to PNG are in windows off every display, which never take the keyboard.
 
 Models and the API client are `nonisolated`; UI is main-actor by default (Swift 6, as in the Biz app).

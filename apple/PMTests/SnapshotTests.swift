@@ -4,6 +4,29 @@ import SeferBrand
 import Testing
 @testable import PM
 
+#if os(macOS)
+/// A window for drawing a view in that is never on your screen and never takes the keyboard: macOS would pull a titled window back onto a
+/// display, so that is turned off, and it says it is the key window so its controls are drawn as in the window you are using.
+private final class OffScreenWindow: NSWindow {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+    override var isKeyWindow: Bool { true }
+    override var isMainWindow: Bool { true }
+}
+
+private final class OffScreenPanel: NSPanel {
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+    override var isKeyWindow: Bool { true }
+}
+
+private extension NSWindow {
+    /// Orders the window in, far from every display. Never `makeKeyAndOrderFront` or `NSApp.activate()` in a test.
+    func showOffScreen() {
+        setFrameOrigin(NSPoint(x: -20000, y: -20000))
+        orderFrontRegardless()
+    }
+}
+#endif
+
 /// Draws a few views to PNG files so the look can be checked without a screen: `TEST_RUNNER_PM_SNAPSHOTS=/some/dir make test`.
 struct SnapshotTests {
     @MainActor
@@ -35,11 +58,10 @@ struct SnapshotTests {
         guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
         let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height).background(Theme.canvas)
             .environment(session).environment(Shared.router).brandTheme(.pm))
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = OffScreenWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.contentView = hosting
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        window.showOffScreen()
         for _ in 0..<6 {
             try? await Task.sleep(for: .milliseconds(100))
             hosting.layoutSubtreeIfNeeded()
@@ -54,14 +76,13 @@ struct SnapshotTests {
     private func renderToolbarWindow<V: View>(_ view: V, name: String, dark: Bool, size: CGSize) async {
         guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
         let controller = NSHostingController(rootView: view.background(Theme.canvas).environment(Shared.session).environment(Shared.router).brandTheme(.pm))
-        let window = NSWindow(contentViewController: controller)
+        let window = OffScreenWindow(contentViewController: controller)
         window.styleMask = [.titled, .fullSizeContentView]
         window.titleVisibility = .hidden
         window.toolbarStyle = .unified
         window.setContentSize(size)
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
+        window.showOffScreen()
         for _ in 0..<8 {
             try? await Task.sleep(for: .milliseconds(100))
             window.contentView?.layoutSubtreeIfNeeded()
@@ -108,12 +129,12 @@ struct SnapshotTests {
     private func renderFloating<V: View>(_ view: V, name: String, dark: Bool, size: CGSize) async {
         guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
         let hosting = NSHostingView(rootView: view.environment(Shared.session).environment(Shared.router).brandTheme(.pm))
-        let window = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
+        let window = OffScreenPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
         window.isOpaque = false
         window.backgroundColor = .clear
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.contentView = hosting
-        window.orderFrontRegardless()
+        window.showOffScreen()
         for _ in 0..<6 {
             try? await Task.sleep(for: .milliseconds(100))
             hosting.layoutSubtreeIfNeeded()
@@ -578,7 +599,7 @@ struct SnapshotTests {
     /// The peek layer over a real split view in a real window, the way a swipe puts it there.
     @MainActor @Test func drawsTheSwipeBackPeekOverASplitView() throws {
         guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 300), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        let window = OffScreenWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 300), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         window.contentView = NSHostingView(rootView: NavigationSplitView {
             Text("Sidebar").frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.sidebar)
         } detail: {

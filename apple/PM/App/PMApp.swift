@@ -2,7 +2,22 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
+/// Starts PM, or on the Mac only an empty application when it is there to host unit tests (`AppEnvironment.isUnitTest`): no window, menu
+/// bar icon, Dock icon or global shortcut, nothing that takes the keyboard, and none of what PM does as it starts.
 @main
+enum PMMain {
+    static func main() {
+        #if os(macOS)
+        if AppEnvironment.isUnitTest {
+            NSApplication.shared.setActivationPolicy(.accessory)
+            NSApplication.shared.run()
+            return
+        }
+        #endif
+        PMApp.main()
+    }
+}
+
 struct PMApp: App {
     @State private var session = Shared.session
     @State private var router = Shared.router
