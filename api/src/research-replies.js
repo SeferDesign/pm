@@ -55,7 +55,7 @@ export function createResearchReplies({ store, taskForLaunch, writeAtSource, cre
     if (!asked) return null;
     if (!trusted && !(found && await isMine(task.source, found.author))) return null;
     const earlier = comments.filter((comment) => comment !== found && comment.id !== String(commentId));
-    return queue(task, { prompt: researchReplyPrompt(await taskForLaunch(task), { comments: earlier, question: asked }), replyTo: String(commentId), askedBy });
+    return queue(task, { prompt: researchReplyPrompt(await taskForLaunch(task), { comments: earlier, question: asked }), replyTo: String(commentId), askedBy, question: asked });
   }
 
   /** The task a webhook's comment is on, and the comment: `null` for an event that is not a new comment. */

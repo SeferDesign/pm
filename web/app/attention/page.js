@@ -26,6 +26,7 @@ export const metadata = { title: 'Needs Me' };
 // What each section says to do, under its heading.
 const notes = {
   agents: 'An agent is waiting on a question or approval, or idle until you reply.',
+  responses: 'The AI finished research or design work and commented its answer. Decide shows it in full.',
   work_left: 'An agent stopped with files not committed or commits not pushed: that work is only in its worktree on your Mac.',
   pull_requests: 'Failing checks, changes requested, open comments or a merge conflict.',
   reviews: 'Pull requests someone asked you to review.',
@@ -41,7 +42,7 @@ const notes = {
 };
 
 // The icon of each reason in the "Why" filter, as the Apple app's section headers have them.
-const reasonIcons = { agents: <Bot />, work_left: <TriangleAlert />, pull_requests: <GitPullRequest />, reviews: <Eye />, mentions: <MessageSquare />, email: <Mail />, replies: <MessageSquare />, assigned: <UserRoundPlus />, wrap_up: <GitMerge />, woke: <Moon />, follow_up: <Hourglass />, overdue: <CalendarX2 />, in_review: <Eye /> };
+const reasonIcons = { agents: <Bot />, responses: <MessageSquare />, work_left: <TriangleAlert />, pull_requests: <GitPullRequest />, reviews: <Eye />, mentions: <MessageSquare />, email: <Mail />, replies: <MessageSquare />, assigned: <UserRoundPlus />, wrap_up: <GitMerge />, woke: <Moon />, follow_up: <Hourglass />, overdue: <CalendarX2 />, in_review: <Eye /> };
 
 /** A filter's choices, with the one in the address kept even when nothing on the page matches it any more. */
 const withChosen = (choices, chosen, label) => (chosen && !choices.some((choice) => choice.value === chosen) ? [...choices, { value: chosen, label: label(chosen), count: 0 }] : choices);

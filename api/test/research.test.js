@@ -55,6 +55,33 @@ test('research is queued for the agent without a repository, and finishing it co
   assert.equal(finished.json().output.reply, '## Summary\nTry Twenty CRM.');
 });
 
+test('a finished research waits on Needs Me as an answer, shown in full with the task, until the task is changed or asked again', async () => {
+  const { store, post, app } = await setup('pm', { external_id: 'SR-1', kind: 'issue' }, {}, () => { throw new Error('a task in pm must not call out'); });
+  const get = async (url) => (await inject(app, { url: `/v1${url}`, headers: auth })).json();
+  const needs = async () => (await get('/attention?today=2026-01-05')).sections.map((section) => [section.key, section.title, section.items.map((item) => item.task.id)]);
+  const launch = (await post('/launches', { task_id: 1, action: 'research' })).json().launch;
+  await post('/launches/claim', { host: 'mac' });
+  assert.equal((await get('/tasks/1')).agent_response, undefined);
+  const report = `Try Twenty CRM.\n\n${'More detail. '.repeat(500)}The end.`;
+  await post(`/launches/${launch.id}/finish`, { ok: true, output: { reply: report } });
+  assert.deepEqual(await needs(), [['responses', 'Agent responded', [1]]]);
+  const { agent_response: response } = await get('/tasks/1');
+  assert.deepEqual([response.action, response.reply, response.asked], ['research', false, null]);
+  assert.equal(response.text, report.trim());
+  // Asked again: it is on its way, so nothing waits to be read, and the next answer says what was asked.
+  await post('/tasks/1/comments', { body: '@ai And Odoo?' });
+  assert.equal((await get('/tasks/1')).agent_response, undefined);
+  assert.deepEqual((await needs()).map(([key]) => key), ['in_review']);
+  await post('/launches/claim', { host: 'mac' });
+  await post(`/launches/${store.launches.at(-1).id}/finish`, { ok: true, output: { reply: 'Odoo is heavier.' } });
+  const again = (await get('/tasks/1')).agent_response;
+  assert.deepEqual([again.reply, again.asked, again.text], [true, 'And Odoo?', 'Odoo is heavier.']);
+  // Dealt with some other way (here, finished): it no longer waits.
+  await inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { status: 'done' } });
+  assert.deepEqual(await needs(), []);
+  assert.equal((await get('/tasks/1')).agent_response, undefined);
+});
+
 test('a research that could not be posted, or found nothing, fails the launch and keeps the answer', async () => {
   const refused = await setup('github', { external_id: 'acme/app#7', kind: 'issue' }, { githubToken: 'gh' }, (call) => (call.method === 'POST' ? { ok: false, status: 403, json: async () => ({ message: 'Forbidden' }) } : github(call)));
   const launch = (await refused.post('/launches', { task_id: 1, action: 'research' })).json().launch;

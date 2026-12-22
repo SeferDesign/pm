@@ -13,6 +13,7 @@ import { standing } from '../lib/pullrequest.js';
 import { addDays } from '../lib/schedule.js';
 import { PriorityMark } from './PriorityMenu.js';
 import { priorityLevel } from '../lib/task-facts.js';
+import AgentResponse from './AgentResponse.js';
 import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import { emailMeta } from './EmailList.js';
@@ -56,35 +57,48 @@ export function Excerpt({ id }) {
   );
 }
 
-/** What the card shows of the task: every question its agents are waiting on (answering the last one decides it), else a little of the description. */
-function Asked({ id, onAnswered }) {
-  const [threads, setThreads] = useState(null);
+/**
+ * What the card shows of the task: every question its agents are waiting on (answering the last one decides it) and the AI's answer that
+ * waits to be read, else a little of the description.
+ */
+function Asked({ id, onAnswered, onResponse, replying, onReplied }) {
+  const [task, setTask] = useState(null);
   const answered = useRef(new Set());
   useEffect(() => {
     let alive = true;
-    apiFetch(`/tasks/${id}`).then((task) => { if (alive) setThreads(task.thread_states || []); }).catch(() => { if (alive) setThreads([]); });
+    apiFetch(`/tasks/${id}`).then((found) => { if (alive) { setTask(found); onResponse(Boolean(found.agent_response)); } }).catch(() => { if (alive) setTask({}); });
     return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
-  if (!threads) return null;
-  const asking = threads.filter(openQuestion);
-  if (!asking.length) return <Excerpt id={id} />;
+  if (!task) return null;
+  const asking = (task.thread_states || []).filter(openQuestion);
+  const response = task.agent_response;
+  if (!asking.length && !response) return <Excerpt id={id} />;
   const answer = (thread) => {
     answered.current.add(thread.id);
     if (answered.current.size >= asking.length) onAnswered();
   };
-  return asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} onAnswered={() => answer(thread)} />);
+  return (
+    <>
+      {asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} onAnswered={() => answer(thread)} />)}
+      {response ? <AgentResponse response={response} body={String(task.body || '').trim()} source={task.source} taskId={id} replying={replying} onSent={onReplied} /> : null}
+    </>
+  );
 }
 
 /** A task that needs you: its facts, and what you can decide about it. `onDecided` takes it out of the loop. */
 function TaskCard({ item, onDecided }) {
   const { current, change } = useTaskChange(item.task);
   const [waiting, setWaiting] = useState(false);
+  const [answered, setAnswered] = useState(false);
+  const [replying, setReplying] = useState(false);
+  const router = useRouter();
   // The reason is the badge above the title, so what the pills would say again is left out: the agent's mark in the agents section, the
   // hold badge where it is the reason (a snooze that ended, in review), and "Overdue" (the day stays).
   const agent = item.section === 'agents' ? null : agentMarkOf(current);
   const workLeft = taskWorkLeft(current);
   const dates = taskDates(current).map((date) => (item.section === 'overdue' && date.kind === 'overdue' ? { ...date, text: date.text.replace(/^Overdue/, 'Due') } : date));
-  const showsHold = !['woke', 'in_review'].includes(item.section);
+  const showsHold = !['woke', 'in_review', 'responses'].includes(item.section);
   const { all: standings } = standing(current.pr_status);
   const closed = current.state === 'done';
   const canLaunch = Boolean(current.project_repos?.length);
@@ -122,8 +136,9 @@ function TaskCard({ item, onDecided }) {
       {item.section === 'assigned' && current.assigned_at ? (
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><UserRoundPlus className="size-4 text-info" aria-hidden="true" />{current.assigned_by ? `Assigned by ${current.assigned_by}` : 'Assigned to you'} {timeAgo(current.assigned_at)}</p>
       ) : null}
-      <Asked id={current.id} onAnswered={onDecided} />
+      <Asked id={current.id} onAnswered={onDecided} onResponse={setAnswered} replying={replying} onReplied={() => { router.refresh(); onDecided(); }} />
       <div className={actions} role="group" aria-label="Decide">
+        {answered ? <Button type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button> : null}
         {statusChangeable ? (
           <Button type="button" variant="outline" className="border-success/60 text-success hover:bg-success hover:text-background" onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
         ) : null}

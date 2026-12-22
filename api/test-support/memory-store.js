@@ -354,7 +354,7 @@ export class MemoryStore {
   }
 
   async createLaunch({ taskId = null, projectId = null, action, title, options = null }) {
-    const launch = { id: this.launches.length + 1, task_id: taskId, project_id: projectId, action, title, options, status: 'queued' };
+    const launch = { id: this.launches.length + 1, task_id: taskId, project_id: projectId, action, title, options, status: 'queued', created_at: new Date().toISOString() };
     this.launches.push(launch);
     launchWaiter.wake();
     return launch;
@@ -566,6 +566,12 @@ export class MemoryStore {
   async listBackgroundRuns(taskId, { limit = 5 } = {}) {
     return this.launches.filter((launch) => launch.task_id === taskId && ['research', 'design'].includes(launch.action)).reverse().slice(0, limit).map(presentRun);
   }
+  async latestAgentRuns() {
+    return new Map(this.launches.filter((launch) => ['research', 'design'].includes(launch.action) && ['queued', 'running', 'done'].includes(launch.status)).map((launch) => [launch.task_id, launch]));
+  }
+  async latestAgentRun(taskId) {
+    return (await this.latestAgentRuns()).get(taskId) ?? null;
+  }
   async addLaunchProgress(id, lines) {
     const launch = await this.getLaunch(id);
     if (!launch || launch.status !== 'running') return launch;
@@ -590,7 +596,7 @@ export class MemoryStore {
     launch.options = { ...launch.options, branch };
   }
   async finishLaunch(id, { ok, message, url, output = null }) {
-    Object.assign(await this.getLaunch(id), { status: ok ? 'done' : 'failed', message, result_url: url ?? null, output });
+    Object.assign(await this.getLaunch(id), { status: ok ? 'done' : 'failed', message, result_url: url ?? null, output, finished_at: new Date().toISOString() });
     return this.getLaunch(id);
   }
 

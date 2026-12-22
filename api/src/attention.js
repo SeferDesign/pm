@@ -1,15 +1,17 @@
 // What needs the person now (the Needs Me page, and its count in the sidebar): agents waiting on them (a question or approval
-// pending, or a thread gone idle until they reply), agents that stopped with work only in their worktree (files not committed, commits not
+// pending, or a thread gone idle until they reply), research or design the AI has answered and that is still to be read, agents that stopped with work only in their worktree (files not committed, commits not
 // pushed: the agent's own mark on a task is already there while its thread is idle), pull requests that need
 // something done, pull requests they were asked to review, mentions, answers to what they are waiting on, tasks assigned to them, snoozes that have ended, follow-ups that have come due, overdue tasks and tasks
 // in review, and tasks whose pull request merged and that are not wrapped up yet (the Wrap up workflow; it comes before In review, so a
 // merged task in review shows there). Each shows once, in the first section it fits, and a section with nothing in it is left out. A task marked waiting with a
 // follow-up day still ahead is set aside from all of them until that day.
 import { attentionOf, scheduledDay, setAside } from './holds.js';
+import { awaitsYou } from './research.js';
 import { wrapUpQueue } from './wrap-up.js';
 
 export const sections = [
   { key: 'agents', title: 'Agents waiting on you' },
+  { key: 'responses', title: 'Agent responded' },
   { key: 'work_left', title: 'Agent work not saved' },
   { key: 'pull_requests', title: 'Pull requests to fix' },
   { key: 'reviews', title: 'Review requested' },
@@ -45,13 +47,14 @@ const urgency = (task) => (task.thread_status === 'needs_you' ? 2 : task.thread_
  * email (email.js, read from Gmail and never saved): `{ id, account_id, subject, from_name, snippet, at, unread, … }`.
  */
 export async function readAttention({ store, reviews = [], mentions = [], email = [], today, now = Date.now() }) {
-  const [agents, leftBehind, pulls, assigned, others, wrapUps] = await Promise.all([
+  const [agents, leftBehind, pulls, assigned, others, wrapUps, runs] = await Promise.all([
     store.listTasks({ agentsWaiting: true, limit: 200 }),
     store.listTasks({ workLeft: true, limit: 200 }),
     store.listTasks({ kind: 'pr', limit: 200 }),
     store.listTasks({ assigned: true, limit: 200 }),
     store.listTasks({ attention: today, state: 'open', limit: 2000 }),
-    wrapUpQueue(store)
+    wrapUpQueue(store),
+    store.latestAgentRuns()
   ]);
   const seen = new Set();
   // A task waiting on someone until a later day is not yours to deal with yet: it shows nowhere here until that day (or a reply).
@@ -61,6 +64,8 @@ export async function readAttention({ store, reviews = [], mentions = [], email 
     // An open question counts even while another of the task's threads is working (SDC-303).
     agents: agents.filter((task) => task.state !== 'done' && (task.thread_asks || ['needs_you', 'idle'].includes(task.thread_status)))
       .sort((left, right) => urgency(right) - urgency(left)).filter(fresh).map(taskItem),
+    // The AI commented its answer and moved the task to In Review: said as that, before it reads as merely in review or late.
+    responses: others.filter((task) => awaitsYou(task, runs.get(task.id)) && fresh(task)).map(taskItem),
     // Not saved anywhere but the worktree: the newest first.
     work_left: leftBehind.filter((task) => task.state !== 'done' && fresh(task)).map(taskItem),
     pull_requests: pulls.filter((task) => pullRequestNeedsWork(task) && fresh(task)).map(taskItem),

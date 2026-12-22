@@ -307,11 +307,13 @@ nonisolated struct TaskDetail: Decodable, Sendable {
     var wrapUp: WrapUpRecord?
     /// The Gmail conversations connected to it (SDC-255).
     var emails: [TaskEmail]
+    /// The AI's answer to a research or design, while it waits to be read.
+    var agentResponse: AgentResponse?
 
     /// Every pull request the task has, once each (see `TaskPullRequest.of`).
     var pulls: [TaskPullRequest] { TaskPullRequest.of(self) }
 
-    private enum Keys: String, CodingKey { case prompt, branch, subtasks, threadStates, backgroundRuns, pullRequests, wrapUp, emails }
+    private enum Keys: String, CodingKey { case prompt, branch, subtasks, threadStates, backgroundRuns, pullRequests, wrapUp, emails, agentResponse }
 
     init(from decoder: Decoder) throws {
         task = try PMTask(from: decoder)
@@ -324,6 +326,7 @@ nonisolated struct TaskDetail: Decodable, Sendable {
         pullRequests = try container.decodeIfPresent([PMTask].self, forKey: .pullRequests) ?? []
         wrapUp = try container.decodeIfPresent(WrapUpRecord.self, forKey: .wrapUp)
         emails = try container.decodeIfPresent([TaskEmail].self, forKey: .emails) ?? []
+        agentResponse = try container.decodeIfPresent(AgentResponse.self, forKey: .agentResponse)
     }
 }
 

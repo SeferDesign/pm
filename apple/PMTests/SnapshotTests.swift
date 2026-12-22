@@ -238,6 +238,36 @@ struct SnapshotTests {
         #endif
     }
 
+    /// The AI's answer to a research, as Decide's card shows it (SDC-312): the context, what you asked and all it said.
+    @Test @MainActor func agentResponse() async throws {
+        let json = ##"""
+        {"id":3,"title":"Compare booking tools for the clinic","source":"clickup","state":"active","focus":false,"hold":"in_review","client_name":"Lumen Health","project_name":"Booking app",
+         "body":"The clinic wants online booking with reminders. Compare three tools on price and calendar sync.",
+         "agent_response":{"action":"research","reply":true,"asked":"Which of these handles two clinicians?","url":"https://example.com/clickup/3","finished_at":"2026-12-22T09:00:00.000Z",
+          "text":"**Acuity** handles both clinicians on the cheapest plan that syncs calendars.\n\n| Tool | Clinicians | Monthly |\n| --- | --- | --- |\n| Acuity | 6 | $34 |\n| SimplyBook | 2 | $30 |\n| Calendly | per seat | $24 |\n\n- Reminders by text cost extra in all three.\n- I assumed US pricing."}}
+        """##
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let detail = try decoder.decode(TaskDetail.self, from: Data(json.utf8))
+        let response = try #require(detail.agentResponse)
+        #expect(response.headline == "The AI replied")
+        #expect(response.asked == "Which of these handles two clinicians?")
+        let card = VStack(alignment: .leading, spacing: 16) {
+            CardHeading(reason: "Agent responded", title: detail.task.title, priority: nil, openHelp: "Open the task", open: {}) { Chip("Lumen Health"); Chip("Booking app") }
+            AgentResponseView(response: response, task: detail.task, context: detail.task.body ?? "")
+            AgentReplyView(task: detail.task, sent: {})
+            ActionGrid(actions: [DecisionAction(title: "Reply", icon: "reply") {}, DecisionAction(title: "Mark done", icon: "check") {}])
+        }.padding(18).frame(maxHeight: .infinity, alignment: .top)
+        #if os(macOS)
+        for dark in [false, true] {
+            await renderInWindow(card, name: "decision-agent-response", dark: dark, size: CGSize(width: 640, height: 720))
+            await renderInWindow(card, name: "decision-agent-response-phone", dark: dark, size: CGSize(width: 390, height: 820))
+        }
+        #else
+        for dark in [false, true] { render(card, name: "decision-agent-response-phone", dark: dark, size: CGSize(width: 390, height: 820)) }
+        #endif
+    }
+
     @Test @MainActor func appearanceSettings() async {
         let form = Form { AppearanceSection(); TaskPreviewSection() }.formStyle(.grouped)
         #if os(macOS)

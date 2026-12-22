@@ -6,6 +6,7 @@
 import { deflateSync } from 'node:zlib';
 import { decisionFrom } from './decisions.js';
 import { newImageToken } from './images.js';
+import { researchComment } from './research.js';
 
 const addDays = (day, days) => {
   const date = new Date(`${day}T12:00:00Z`);
@@ -166,6 +167,23 @@ const runs = [
   { task: 'NW-21', action: 'design', ok: false, minutes: 40, hours: 30, message: 'Claude took longer than forty minutes', steps: ['doop: get canvas', 'doop: get guidelines', 'doop: create frame', 'doop: append frame html', 'doop: get frame screenshot'] }
 ];
 
+// What the AI answered to a research that nobody has read yet: it is on Needs Me under Agent responded, and Decide shows it (SDC-312).
+const answered = {
+  task: 'INT-1',
+  asked: 'Which of the paper form\'s questions can we leave out online?',
+  reply: `**Leave out four of them.** The booking form already asks for name, phone and date of birth, and the fax number is not used by anything.
+
+| Question | Keep online? | Why |
+| --- | --- | --- |
+| Name, phone, date of birth | No | The booking form has them |
+| Fax number | No | Nothing reads it |
+| Allergies and medications | Yes | Needed before the first visit |
+| Insurance member number | Yes, optional | Saves time at the desk |
+
+- Ask allergies and medications on one screen, with a "none" box for each.
+- I assumed the clinic keeps its consent wording as it is; [the form accessibility guidance](https://example.com/forms-guide) suggests a plainer version.`
+};
+
 /** Makes the demo clients, projects, tasks and notes when there are no clients yet. Returns what it made, or null when it did nothing. */
 export async function seedDemo(store, { today = new Date().toISOString().slice(0, 10), apiUrl = (process.env.PUBLIC_API_URL || 'http://localhost:3000').replace(/\/+$/, '') } = {}) {
   if ((await store.listClients({ status: 'all' })).length) return null;
@@ -215,6 +233,14 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
     // When it ran (a database keeps times; the in-memory store has none).
     const sql = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
     await store.pool?.query('UPDATE launches SET created_at = ?, claimed_at = ?, finished_at = ? WHERE id = ?', [sql(run.hours + 0.1), sql(run.hours + 0.05), sql(run.hours - run.minutes / 60), launch.id]);
+  }
+  const asked = taskIds.get(answered.task);
+  if (asked?.id) {
+    const launch = await store.createLaunch({ taskId: asked.id, projectId: asked.project_id, action: 'research', title: tasks.find((item) => item.id === answered.task).title, options: { prompt: 'Demo', reply_to: 'demo', question: answered.asked } });
+    await store.claimLaunch();
+    await store.finishLaunch(launch.id, { ok: true, message: 'Posted the reply as a comment on the task', output: { status: 'completed', reply: answered.reply } });
+    await store.updateTask(asked.id, { hold: 'in_review', hold_status: 'In progress', hold_since: new Date().toISOString() });
+    await store.addTaskComment(asked.id, { body: researchComment(answered.reply, { reply: true, source: 'pm' }), author: 'Demo Person', at: new Date() });
   }
   return { clients: clients.length, projects: projects.length, tasks: count, notes: notes.length };
 }

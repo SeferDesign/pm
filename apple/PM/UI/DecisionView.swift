@@ -215,7 +215,7 @@ private struct TaskDecisionCard: View {
                 SourceMark(task: task, plain: false, size: 12)
                 // The reason is the badge above the title, so what a pill would say again is left out: the agent's mark in the agents section,
                 // the hold chip where it is the reason (a snooze that ended, in review), and "Overdue" (the day stays).
-                if !["woke", "in_review"].contains(item.section) { HoldChip(task: task) }
+                if !["woke", "in_review", "responses"].contains(item.section) { HoldChip(task: task) }
                 if item.section != "agents", let mark = task.agentMark { Chip(mark.text, icon: mark.icon, tint: mark.tint) }
                 if let mark = task.workLeftMark { Chip(mark.text, icon: mark.icon, tint: mark.tint).help(mark.tooltip) }
                 ForEach(task.prStatus?.problemTexts ?? [], id: \.self) { Chip($0, tint: Theme.danger) }
@@ -232,12 +232,16 @@ private struct TaskDecisionCard: View {
                     if answered.count >= asking.count { decided() }
                 }
             }
+            if let response { AgentResponseView(response: response, task: task, context: context, opened: { host?.leftForAnotherApp() }) }
+            if replying { AgentReplyView(task: task, sent: decided) }
             // The choices above take the first numbers; the actions go on from there.
             ActionGrid(actions: actions, after: choiceCount(before: asking.count))
         }
         .task(id: task.id) {
-            guard task.threadStatus != nil, let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail else { return }
+            guard task.threadStatus != nil || task.hold == "in_review", let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail else { return }
             asking = detail.threadStates.filter { $0.openQuestion != nil }
+            response = detail.agentResponse
+            context = (detail.task.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
         .sheet(isPresented: $pickingTime) {
             SnoozeTimeSheet(subject: task.title, note: "It leaves Today, your plans and Needs Me until then. Only in pm: nothing changes in \(task.sourceName).", current: task.snoozedUntil) { choice in
@@ -251,6 +255,9 @@ private struct TaskDecisionCard: View {
     @State private var choosing: Choosing?
     @State private var pickingTime = false
     @State private var asking: [TaskThread] = []
+    @State private var response: AgentResponse?
+    @State private var replying = false
+    @State private var context = ""
     @State private var answered: Set<Int> = []
 
     /// How many numbered choices the questions before this one offer (an answered question's are gone).
@@ -276,6 +283,7 @@ private struct TaskDecisionCard: View {
             ]
         case nil:
             var list: [DecisionAction] = []
+            if response != nil { list.append(DecisionAction(title: "Reply", icon: "reply") { replying.toggle() }) }
             if statusChangeable { list.append(DecisionAction(title: "Mark done", icon: "check") { decide { await session.complete(task) } }) }
             if task.isNewlyAssigned { list.append(DecisionAction(title: "Got it", icon: "check") { decide { await session.markAssignmentSeen(task) } }) }
             if ReplyOutcomes.applies(to: task), task.canChangeStatus {
