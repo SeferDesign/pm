@@ -59,21 +59,3 @@ private struct RepoChooserModifier: ViewModifier {
         }
     }
 }
-
-extension View {
-    /// Asks whether pm's repository may be switched to main when an update finds it on another branch.
-    func updateSwitchAlert() -> some View { modifier(UpdateSwitchModifier()) }
-}
-
-private struct UpdateSwitchModifier: ViewModifier {
-    @Environment(AppSession.self) private var session
-
-    func body(content: Content) -> some View {
-        content.alert("Switch to main to update?", isPresented: Binding(get: { session.updateSwitch != nil }, set: { if !$0 { session.answerUpdateSwitch(false) } })) {
-            Button("Switch to main and update") { session.answerUpdateSwitch(true) }
-            Button("Cancel", role: .cancel) { session.answerUpdateSwitch(false) }
-        } message: {
-            Text("Your pm repository is on \(session.updateSwitch?.branch ?? "another branch"). The update checks out main, pulls it and installs it, and leaves the repository on main.")
-        }
-    }
-}

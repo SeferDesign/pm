@@ -9,8 +9,8 @@ import { PathField } from './ProjectFormFields.js';
 import { Button } from '@seferdesign/ui';
 
 /**
- * Where pm's own repository is on your Mac (`pm_repo`, shared with the Apple apps). With it set, "Update available" in the Mac and iPhone
- * apps updates from it through pm agent. Saved when you leave the field or choose a folder.
+ * Where pm's own repository is on your Mac (`pm_repo`, shared with the Apple apps). With it set, "Update available" in the iPhone and iPad
+ * app updates from it through pm agent (the Mac app uses sdc-update and does not need it). Saved when you leave the field or choose a folder.
  */
 export default function RepoPathSetting({ value }) {
   const router = useRouter();

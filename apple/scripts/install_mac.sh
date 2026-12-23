@@ -28,6 +28,12 @@ fi
 
 release_version_settings
 
+# sdc-update builds what "Update available" asks for from the checkout registered here. A worktree is left out, and so is the test build.
+helper="$HOME/.sdc-update/bin/sdc-update"
+if [[ -x "$helper" && -d "$APPLE_DIR/../.git" && "${TEST_ENV:-0}" != "1" ]]; then
+  "$helper" register com.seferdesign.pm "$(cd "$APPLE_DIR/.." && pwd)" --make update-mac || true
+fi
+
 DEST_APP="$DESTINATION_DIR/$APP_NAME.app"
 # A release tag or dev-<commit> names the commit, not uncommitted edits, so a dirty checkout never counts as the installed version.
 INSTALLED_VERSION=""

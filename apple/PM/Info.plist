@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>SDCUpdateGroup</key>
+	<string>$(DEVELOPMENT_TEAM).com.seferdesign.update</string>
 	<key>PMVersion</key>
 	<string>$(PM_VERSION)</string>
 	<key>PMBranch</key>

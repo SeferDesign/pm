@@ -1,3 +1,4 @@
+import SDCUpdate
 import SwiftUI
 import SeferUI
 import SeferBrand
@@ -404,11 +405,11 @@ final class LauncherModel {
             if let line = session.retainers.flatMap(RetainerOverview.attention) {
                 list.append(LauncherItem(id: "retainers-attention", section: "Retainers", title: "Retainers: \(line)", subtitle: "Open clients", icon: "timer", tint: Theme.inProgress, kind: .command(.goTo(.clients))))
             }
-            if let step = session.updateProgress {
+            if let step = session.updater.progress {
                 list.append(LauncherItem(id: "update-available", section: "Update", title: "Updating PM", subtitle: step.text,
                                          icon: "download", tint: Theme.inProgress, kind: .command(.updateApp)))
-            } else if let release = session.buildStatus.installable {
-                let dev = session.buildStatus.isDevelopment
+            } else if let release = session.updater.status.installable {
+                let dev = session.updater.status.isDevelopment
                 list.append(LauncherItem(id: "update-available", section: "Update", title: dev ? "Install the newest release: \(release.version)" : "Update available: \(release.version)",
                                          subtitle: "You have \(dev ? "a development build, " : "")\(BuildStatus.running). " + (session.updatesFromRepo ? "Install it from your pm repository" : "Open the release on GitHub"),
                                          icon: "download", tint: Theme.inProgress, kind: .command(.updateApp)))
@@ -717,7 +718,7 @@ final class LauncherModel {
         case .updateApp, .checkForUpdate:
             close()
             // Its own task: the update (or the check) goes on after the launcher is gone.
-            Task { if command == .checkForUpdate { await session.checkForUpdate() } else { await session.installUpdate() } }
+            Task { if command == .checkForUpdate { await session.updater.checkForUpdate() } else { await session.updater.installUpdate() } }
         case .installBuild:
             close()
             BuildUpdates.shared.install()

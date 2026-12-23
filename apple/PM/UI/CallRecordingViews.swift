@@ -167,7 +167,7 @@ struct CallRecordingPanel: View {
                 }
             }
             ForEach(model.progress.sorted(by: { $0.key < $1.key }), id: \.key) { _, step in
-                StepProgressBar(step: StepProgress(fraction: step.0, text: step.1))
+                StepProgressBar(step.1, fraction: step.0)
             }
         }
         .padding(.horizontal, 14).padding(.vertical, model.recorder.isRecording || !model.progress.isEmpty ? 10 : 0)

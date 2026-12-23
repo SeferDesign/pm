@@ -1,3 +1,4 @@
+import SDCUpdate
 import AuthenticationServices
 import SeferUI
 import SeferBrand
@@ -450,21 +451,21 @@ private struct AboutSection: View {
             LabeledContent("Version", value: BuildStatus.running)
             if let branch = BuildStatus.branch { LabeledContent("Branch", value: branch) }
             if !AppEnvironment.isTest {
-                Button(session.checkingForUpdate ? "Checking…" : "Check for updates", icon: "refresh-cw") { Task { await session.checkForUpdate() } }.disabled(session.checkingForUpdate)
+                Button(session.updater.checking ? "Checking…" : "Check for updates", icon: "refresh-cw") { Task { await session.updater.checkForUpdate() } }.disabled(session.updater.checking)
             }
-            if let release = session.buildStatus.installable {
+            if let release = session.updater.status.installable {
                 LabeledContent("Latest release") {
                     if let link = release.link { Link(release.version, destination: link) } else { Text(release.version) }
                 }
-                if session.buildStatus.isDevelopment {
+                if session.updater.status.isDevelopment {
                     Label(session.updatesFromRepo ? "This is a development build. Install \(release.version) from your pm repository." : "This is a development build. Install \(release.version) from the release page.", icon: "code-xml").font(Theme.small).foregroundStyle(Theme.secondary)
                 } else {
                     Label(session.updatesFromRepo ? "This build is out of date. Update to \(release.version) from your pm repository." : "This build is out of date. Install \(release.version) from the release page.", icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.inProgress)
                 }
-                if let step = session.updateProgress {
-                    StepProgressBar(step: step)
+                if let step = session.updater.progress {
+                    StepProgressBar(step.text, fraction: step.fraction)
                 } else if session.updatesFromRepo {
-                    Button(session.updating ? "Updating…" : session.buildStatus.isDevelopment ? "Install \(release.version)" : "Update now", icon: "download") { Task { await session.installUpdate() } }.disabled(session.updating)
+                    Button(session.updater.updating ? "Updating…" : session.updater.status.isDevelopment ? "Install \(release.version)" : "Update now", icon: "download") { Task { await session.updater.installUpdate() } }.disabled(session.updater.updating)
                 }
             }
             if let message = session.updateStatus.message {

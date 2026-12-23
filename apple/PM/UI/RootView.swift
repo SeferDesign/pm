@@ -1,3 +1,4 @@
+import SDCUpdate
 import SwiftUI
 import SeferUI
 import SeferBrand
@@ -120,7 +121,7 @@ struct RootView: View {
         #endif
         .overlay(alignment: .bottom) { VStack(spacing: 8) { BulkBar(); BannerView() }.padding(.bottom, 14) }
         .repoChooser()
-        .updateSwitchAlert()
+        .appUpdates(Shared.session.updater)
         .threadReplyViewer()
         .dueDateChooser()
         .waitingChooser()
@@ -255,7 +256,7 @@ private struct Sidebar: View {
             CallRecordingPanel()
             #endif
             SyncStatusButton().padding(.horizontal, 8)
-            UpdateAvailableButton().padding(.horizontal, 8)
+            UpdateAvailableButton().padding(.horizontal, 4)
             ReadOnlyLine().padding(.horizontal, 8)
 
             // Only said when something is wrong: nothing shows while the API is reachable and pm agent is online (or before the first read).
@@ -353,57 +354,17 @@ private struct SidebarSearchField: View {
     }
 }
 
-/// What build this is, at the bottom of the sidebar (More on the iPhone): "Update available: 2026.12.092" when it is a release older than
-/// the newest one, "Dev build dev-1a2b3c4" for a build made from a checkout, else "Release 2026.12.092". With pm's repository set in
-/// Settings, installing has pm agent update from it (check out main, pull, install: `make install-mac`, or `make install-iphone` from an
-/// iPhone or iPad); without one it opens the release on GitHub. A development build asks first, since it is never the release.
+/// What build this is, at the bottom of the sidebar (More on the iPhone): SDCUpdate's line, and the test build's own.
 struct UpdateAvailableButton: View {
     @Environment(AppSession.self) private var session
 
     var body: some View {
-        switch session.buildStatus {
-        case .behind(let release):
-            UpdateAvailableLine(release: release, fromRepo: session.updatesFromRepo, updating: session.updating, step: session.updateProgress) { Task { await session.installUpdate() } }
-        case .development(let release):
-            DevelopmentBuildLine(release: release, fromRepo: session.updatesFromRepo, updating: session.updating, step: session.updateProgress) { Task { await session.installUpdate() } }
-        case .current, .unknown:
-            BuildLabelLine()
-        }
-    }
-}
-
-/// "Release 2026.12.092" or "Dev build dev-1a2b3c4": which kind of build this is, when there is nothing to install. A click asks the
-/// server to look for a newer release now (SDC-260), instead of waiting for its next read; the test build has nothing to update.
-struct BuildLabelLine: View {
-    @Environment(AppSession.self) private var session
-
-    private var label: some View {
-        HStack(spacing: 6) {
-            // The test build says so, in the warning color, so it is never taken for the live app.
-            Group {
-                if session.checkingForUpdate { ProgressView().controlSize(.mini).scaleEffect(0.8) }
-                else { Lucide(AppEnvironment.isTest ? "flask-conical" : BuildStatus.isDevelopment(BuildStatus.running) ? "code-xml" : "package", size: 10 * Theme.scale) }
-            }
-            .frame(width: 7 * Theme.scale)
-            Text(AppEnvironment.isTest ? "Test" + (BuildStatus.branch.map { " · \($0)" } ?? " environment") : session.checkingForUpdate ? "Checking for updates…" : BuildStatus.runningLabel)
-                .font(Theme.tiny).lineLimit(1).truncationMode(.middle)
-            Spacer()
-        }
-        .foregroundStyle(AppEnvironment.isTest ? Theme.inProgress : Theme.tertiary)
-        .padding(.horizontal, 6).padding(.vertical, 4)
-    }
-
-    var body: some View {
         if AppEnvironment.isTest {
-            label
+            // The test build says so, in the warning color, so it is never taken for the live app.
+            SidebarStatusLine("Test" + (BuildStatus.branch.map { " · \($0)" } ?? " environment"), icon: "flask-conical", tone: .attention)
                 .help("This is the test build, on the local stack, not your live pm. \(BuildStatus.runningLabel)")
-                .accessibilityElement(children: .combine)
         } else {
-            Button { Task { await session.checkForUpdate() } } label: { label.contentShape(Rectangle()) }
-                .buttonStyle(.hover)
-                .disabled(session.checkingForUpdate)
-                .help("\(BuildStatus.runningLabel). Click to check for a newer release")
-                .accessibilityLabel("\(BuildStatus.runningLabel). Checks for a newer release")
+            UpdateStatusLine(session.updater)
         }
     }
 }
@@ -424,88 +385,6 @@ struct ReadOnlyLine: View {
             .padding(.horizontal, 6).padding(.vertical, 4)
             .help(session.demoData ? "This server holds made-up demo data and is not connected to GitHub, ClickUp, Linear or Google." : "This server reads from GitHub, ClickUp, Linear and Google but changes nothing there.")
             .accessibilityElement(children: .combine)
-        }
-    }
-}
-
-/// "Dev build dev-1a2b3c4". It is never the newest release, so with one known a tap offers to install it (the same update as "Update
-/// available"); with none known it is only a label.
-struct DevelopmentBuildLine: View {
-    var release: LatestRelease?
-    var fromRepo = false
-    var updating = false
-    /// Takes the line's place while an update reports how far it is.
-    var step: StepProgress?
-    var install: () -> Void
-    @State private var asking = false
-
-    var body: some View {
-        if let step {
-            StepProgressBar(step: step).padding(.horizontal, 6).padding(.vertical, 4)
-        } else if let release {
-            Button { asking = true } label: {
-                HStack(spacing: 6) {
-                    Group {
-                        if updating { ProgressView().controlSize(.mini).scaleEffect(0.8) } else { Lucide("code-xml", size: 10 * Theme.scale) }
-                    }
-                    .frame(width: 7 * Theme.scale)
-                    Text(updating ? "Updating…" : BuildStatus.runningLabel).font(Theme.tiny).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    if !updating { Lucide("download", size: 10 * Theme.scale).foregroundStyle(Theme.tertiary) }
-                }
-                .foregroundStyle(Theme.secondary)
-                .padding(.horizontal, 6).padding(.vertical, 4)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.hover)
-            .disabled(updating)
-            .help("This is a development build. Install the newest release, \(release.version)")
-            .accessibilityLabel(updating ? "Updating" : "\(BuildStatus.runningLabel). Offers to install the newest release, \(release.version)")
-            .confirmationDialog("Install release \(release.version)?", isPresented: $asking, titleVisibility: .visible) {
-                Button(fromRepo ? "Install \(release.version)" : "Open \(release.version) on GitHub") { install() }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text(fromRepo
-                     ? "You have a development build (\(BuildStatus.running)). pm agent will check out main in your pm repository, pull, and install the release over it."
-                     : "You have a development build (\(BuildStatus.running)). The release page opens in your browser. Set your pm repository in Settings to install it from here.")
-            }
-        } else {
-            BuildLabelLine()
-        }
-    }
-}
-
-struct UpdateAvailableLine: View {
-    var release: LatestRelease
-    /// Whether a tap installs from pm's repository (else it opens the release).
-    var fromRepo = false
-    var updating = false
-    /// Takes the line's place while an update reports how far it is.
-    var step: StepProgress?
-    /// What a tap does; the release opens when there is nothing else.
-    var perform: (() -> Void)?
-
-    var body: some View {
-        if let step {
-            StepProgressBar(step: step).padding(.horizontal, 6).padding(.vertical, 4)
-        } else if let link = release.link {
-            Button { if let perform { perform() } else { Platform.open(link) } } label: {
-                HStack(spacing: 6) {
-                    Group {
-                        if updating { ProgressView().controlSize(.mini).scaleEffect(0.8) } else { Lucide("download", size: 10 * Theme.scale) }
-                    }
-                    .frame(width: 7 * Theme.scale)
-                    Text(updating ? "Updating…" : "Update available: \(release.version)").font(Theme.tiny)
-                    Spacer()
-                }
-                .foregroundStyle(Theme.inProgress)
-                .padding(.horizontal, 6).padding(.vertical, 4)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.hover)
-            .disabled(updating)
-            .help(fromRepo ? "You have \(BuildStatus.running). Update to \(release.version) from your pm repository" : "You have \(BuildStatus.running). Open \(release.version) on GitHub")
-            .accessibilityLabel(updating ? "Updating" : "Update available, \(release.version). You have \(BuildStatus.running). \(fromRepo ? "Updates from your pm repository" : "Opens the release on GitHub")")
         }
     }
 }
@@ -542,7 +421,7 @@ struct BannerView: View {
 
     var body: some View {
         if let banner = session.banner {
-            BannerCard(kind: banner.kind, text: banner.text, action: banner.action, step: banner.isUpdate ? session.updateProgress : nil, dismiss: { session.banner = nil })
+            BannerCard(kind: banner.kind, text: banner.text, action: banner.action, dismiss: { session.banner = nil })
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
@@ -553,29 +432,14 @@ struct BannerCard: View {
     var kind: Banner.Kind
     var text: String
     var action: BannerAction?
-    var step: StepProgress?
     var dismiss: () -> Void
 
-    var body: some View {
-        HStack(spacing: 8) {
-            Lucide(kind == .failure ? "triangle-alert" : kind == .success ? "circle-check" : "hourglass")
-                .foregroundStyle(kind == .failure ? Theme.danger : kind == .success ? Theme.success : Theme.inProgress)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(text).font(Theme.body).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-                if let step { StepProgressBar(step: step) }
-            }
-            if let action {
-                Button(action.label) { dismiss(); action.perform() }.buttonStyle(.quiet)
-            }
-        }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
-        .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
-        .frame(maxWidth: 520)
-        .onTapGesture { dismiss() }
-        .accessibilityElement(children: .combine)
+    private var toast: Toast {
+        let kind: Toast.Kind = switch kind { case .progress: .progress; case .success: .success; case .failure: .failure }
+        return Toast(kind, text, action: action.map { ($0.label, $0.perform) })
     }
+
+    var body: some View { ToastCard(toast, dismiss: dismiss) }
 }
 
 /// A navigation stack on the router's path, for a page whose own screen does not push anything: tasks opened as pages, and the pages the

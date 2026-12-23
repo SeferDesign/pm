@@ -1,4 +1,5 @@
 #if !os(macOS)
+import SDCUpdate
 import SwiftUI
 import SeferUI
 import SeferBrand
@@ -41,7 +42,7 @@ struct PhoneRoot: View {
             Tab("New task", image: Lucide.asset("plus-bold"), value: PhoneTab.newTask, role: .prominent) { Color.clear }
         }
         .repoChooser()
-        .updateSwitchAlert()
+        .appUpdates(Shared.session.updater)
         .threadReplyViewer()
         .dueDateChooser()
         .waitingChooser()
@@ -177,7 +178,7 @@ struct PhoneRoot: View {
                     }
                     row("Settings", "settings") { router.showSettings = true }.padding(.top, 8)
                     SyncStatusButton().padding(.horizontal, 10).padding(.top, 8)
-                    UpdateAvailableButton().padding(.horizontal, 10)
+                    UpdateAvailableButton().padding(.horizontal, 6)
                     ReadOnlyLine().padding(.horizontal, 10)
                     HStack(spacing: 6) {
                         Circle().fill(session.overviewError != nil ? Theme.danger : session.agentOnline ? Theme.success : Theme.inProgress).frame(width: 7, height: 7)
