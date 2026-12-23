@@ -6,7 +6,7 @@ import { planningDay } from '../../lib/plan.js';
 import { addDays, mondayOf } from '../../lib/schedule.js';
 import CapacityBanner from '../../components/CapacityBanner.js';
 import Notice from '../../components/Notice.js';
-import PageHeading from '../../components/PageHeading.js';
+import { PageHeading } from '@seferdesign/ui';
 import PlanNav from '../../components/PlanNav.js';
 import PlanStart from '../../components/PlanStart.js';
 import PlanView from '../../components/PlanView.js';

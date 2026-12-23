@@ -6,6 +6,7 @@ import { EventRow } from './EventList.js';
 import { useTaskSelection } from './BulkBar.js';
 import { TaskRow } from './TaskList.js';
 import { useLeaving } from './useLeaving.js';
+import { Empty, EmptyDescription } from '@seferdesign/ui';
 
 /**
  * A day's tasks and calendar events as one list (see `dayAgenda`): `rows` are its entries, `day` the day it is for. Late and
@@ -17,7 +18,7 @@ export default function Agenda({ rows: all, day, links, empty = null }) {
   const rows = all.filter((row) => !(row.kind === 'event' && isBirthday(row.event)));
   const { selecting, lead, startButton, bar } = useTaskSelection(rows.filter((row) => row.kind !== 'event').map((row) => row.task));
   const shown = useLeaving(rows, { key: (row) => (row.kind === 'event' ? `event-${row.event.key}` : row.task.id), tasks: (row) => (row.kind === 'event' ? [] : [row.task.id]) });
-  if (!shown.length && !birthdays.length) return empty ? <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p> : null;
+  if (!shown.length && !birthdays.length) return empty ? <Empty className="flex-none border px-4 py-6 md:px-4 md:py-6"><EmptyDescription>{empty}</EmptyDescription></Empty> : null;
   return (
     <div className="grid gap-2">
       <BirthdayStrip events={birthdays} />

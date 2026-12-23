@@ -12,7 +12,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
+  DropdownMenuGroups,
   DropdownMenuTrigger,
   Sidebar,
   SidebarContent,
@@ -144,18 +144,23 @@ function AccountMenu({ user, version, readOnly, demo }) {
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="min-w-56">
-        <DropdownMenuItem asChild><Link href="/settings/account"><UserRound aria-hidden="true" /> Account Settings</Link></DropdownMenuItem>
-        <DropdownMenuItem onSelect={signOut}><LogOut aria-hidden="true" /> Sign Out</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        {isDevelopmentBuild(version)
-          ? <div className="px-2 py-1.5 text-xs text-muted-foreground">{`Dev build ${version.replace(/^dev-?/, '')}`.trim()}</div>
-          : <DropdownMenuItem onSelect={checkForUpdate} className="text-xs text-muted-foreground" title="Check for a newer release"><RefreshCw aria-hidden="true" className={checking ? 'animate-spin' : undefined} /> {checking ? 'Checking for updates…' : `Release ${version}`}</DropdownMenuItem>}
-        {readOnly ? (
-          <div className="flex items-start gap-1.5 px-2 pb-1.5 text-xs text-muted-foreground">
-            <Lock className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-            <span>{demo ? 'Demo data: made-up work, not connected to GitHub, ClickUp, Linear or Google.' : 'Read-only: pm reads from GitHub, ClickUp, Linear and Google but changes nothing there.'}</span>
-          </div>
-        ) : null}
+        <DropdownMenuGroups groups={[
+          [
+            <DropdownMenuItem key="account" asChild><Link href="/settings/account"><UserRound aria-hidden="true" /> Account Settings</Link></DropdownMenuItem>,
+            <DropdownMenuItem key="out" onSelect={signOut}><LogOut aria-hidden="true" /> Sign Out</DropdownMenuItem>
+          ],
+          [
+            isDevelopmentBuild(version)
+              ? <div key="release" className="px-2 py-1.5 text-xs text-muted-foreground">{`Dev build ${version.replace(/^dev-?/, '')}`.trim()}</div>
+              : <DropdownMenuItem key="release" onSelect={checkForUpdate} className="text-xs text-muted-foreground" title="Check for a newer release"><RefreshCw aria-hidden="true" className={checking ? 'animate-spin' : undefined} /> {checking ? 'Checking for updates…' : `Release ${version}`}</DropdownMenuItem>,
+            readOnly ? (
+              <div key="readonly" className="flex items-start gap-1.5 px-2 pb-1.5 text-xs text-muted-foreground">
+                <Lock className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                <span>{demo ? 'Demo data: made-up work, not connected to GitHub, ClickUp, Linear or Google.' : 'Read-only: pm reads from GitHub, ClickUp, Linear and Google but changes nothing there.'}</span>
+              </div>
+            ) : null
+          ]
+        ]} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

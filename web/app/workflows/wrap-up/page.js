@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { getApiData } from '../../../lib/api.js';
 import { plural } from '../../../lib/format.js';
 import Notice from '../../../components/Notice.js';
-import PageHeading from '../../../components/PageHeading.js';
+import { PageHeading, Empty, EmptyDescription } from '@seferdesign/ui';
 import WrapUpForm from '../../../components/WrapUpForm.js';
 import WrapUpList from '../../../components/WrapUpList.js';
 
@@ -26,9 +26,7 @@ export default async function WrapUpPage({ searchParams }) {
     <>
       <PageHeading title="Wrap Up" description={data.count ? `${plural(data.count, 'task')} merged in the last 30 days, not wrapped up.` : 'Finish a merged task, record what shipped and tell the client.'} />
       {data.count ? <WrapUpList items={data.items} /> : (
-        <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-          Nothing to wrap up. Tasks show here once their pull request merges. For others, use <em>Wrap up…</em> in its <Link href="/tasks" className="underline underline-offset-4">More menu</Link>.
-        </p>
+        <Empty className="flex-none border px-4 py-6 md:px-4 md:py-6"><EmptyDescription>Nothing to wrap up. Tasks show here once their pull request merges. For others, use <em>Wrap up…</em> in its <Link href="/tasks" className="underline underline-offset-4">More menu</Link>.</EmptyDescription></Empty>
       )}
     </>
   );

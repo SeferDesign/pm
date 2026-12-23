@@ -6,7 +6,7 @@ import CapacityBanner from '../../components/CapacityBanner.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
 import EventList from '../../components/EventList.js';
 import Notice from '../../components/Notice.js';
-import PageHeading from '../../components/PageHeading.js';
+import { PageHeading } from '@seferdesign/ui';
 import ProjectTargets from '../../components/ProjectTargets.js';
 import TaskList from '../../components/TaskList.js';
 import UpcomingCalendar from '../../components/UpcomingCalendar.js';

@@ -9,8 +9,7 @@ import BizEnvironment from '../../../components/BizEnvironment.js';
 import Link from 'next/link';
 import BrandIcon from '../../../components/BrandIcon.js';
 import Notice from '../../../components/Notice.js';
-import PageHeading from '../../../components/PageHeading.js';
-import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@seferdesign/ui';
+import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Accounts' };
 

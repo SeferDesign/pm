@@ -12,12 +12,11 @@ import Notice from '../../../components/Notice.js';
 import NewTaskDialog from '../../../components/NewTaskDialog.js';
 import ProjectProgress from '../../../components/ProjectProgress.js';
 import ProjectTimeline from '../../../components/ProjectTimeline.js';
-import PageHeading from '../../../components/PageHeading.js';
 import ProjectForm from '../../../components/ProjectForm.js';
 import ProjectNotifications from '../../../components/ProjectNotifications.js';
 import ProjectLaunchButtons from '../../../components/ProjectLaunchButtons.js';
 import TaskList from '../../../components/TaskList.js';
-import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@seferdesign/ui';
+import { Button, Tabs, TabsContent, TabsList, TabsTrigger, PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Project' };
 

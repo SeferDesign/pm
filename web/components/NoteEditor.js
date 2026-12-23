@@ -18,7 +18,7 @@ import NoteRenameDialog from './NoteRenameDialog.js';
 import NoteTasksDialog from './NoteTasksDialog.js';
 import NoteTiePicker, { tieBody } from './NoteTiePicker.js';
 import { NoteSyncBadge } from './NoteSyncBadge.js';
-import { Button } from '@seferdesign/ui';
+import { Button, Kbd } from '@seferdesign/ui';
 
 const saveDelay = 800;
 const spellKey = 'pm-notes-spellcheck';
@@ -349,7 +349,7 @@ export default function NoteEditor({ note: initial }) {
         Kept in <span className="font-mono">~/.pm/notes/{note.path}</span> on your Mac by pm agent.
       </p>
       <p className="text-xs text-muted-foreground">
-        <kbd className="font-mono">/</kbd> for blocks · <kbd className="font-mono">@</kbd> to link a client, project, task or note · click a box to tick it · <kbd className="font-mono">⌘S</kbd> saves · <kbd className="font-mono">⌘↩</kbd> saves and closes · <kbd className="font-mono">⌘F</kbd> finds
+        <Kbd>/</Kbd> for blocks · <Kbd>@</Kbd> to link a client, project, task or note · click a box to tick it · <Kbd>⌘S</Kbd> saves · <Kbd>⌘↩</Kbd> saves and closes · <Kbd>⌘F</Kbd> finds
       </p>
 
       <NoteTasksDialog note={note} selection={asking} lines={taskLines} onClose={() => { setAsking(null); setTaskLines(null); }} onCreated={linkTasks} />

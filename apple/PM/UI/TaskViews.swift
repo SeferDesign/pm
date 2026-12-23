@@ -145,7 +145,7 @@ private struct RowsLeaving<Value: Equatable>: ViewModifier {
     var value: Value
 
     func body(content: Content) -> some View {
-        content.animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: value)
+        content.animation(reduceMotion ? nil : BrandMotion.fade, value: value)
     }
 }
 

@@ -255,9 +255,9 @@ private struct Sidebar: View {
             #if os(macOS)
             CallRecordingPanel()
             #endif
-            SyncStatusButton().padding(.horizontal, 8)
+            SyncStatusButton().padding(.horizontal, 4)
             UpdateAvailableButton().padding(.horizontal, 4)
-            ReadOnlyLine().padding(.horizontal, 8)
+            ReadOnlyLine().padding(.horizontal, 4)
 
             // Only said when something is wrong: nothing shows while the API is reachable and pm agent is online (or before the first read).
             if session.overviewError != nil || (session.overview != nil && !session.agentOnline) {
@@ -376,15 +376,8 @@ struct ReadOnlyLine: View {
 
     var body: some View {
         if session.sourcesReadOnly {
-            HStack(spacing: 6) {
-                Lucide(session.demoData ? "flask-conical" : "lock", size: 10 * Theme.scale).frame(width: 7 * Theme.scale)
-                Text(session.demoData ? "Demo data" : "Read-only sources").font(Theme.tiny)
-                Spacer()
-            }
-            .foregroundStyle(Theme.tertiary)
-            .padding(.horizontal, 6).padding(.vertical, 4)
-            .help(session.demoData ? "This server holds made-up demo data and is not connected to GitHub, ClickUp, Linear or Google." : "This server reads from GitHub, ClickUp, Linear and Google but changes nothing there.")
-            .accessibilityElement(children: .combine)
+            SidebarStatusLine(session.demoData ? "Demo data" : "Read-only sources", icon: session.demoData ? "flask-conical" : "lock")
+                .help(session.demoData ? "This server holds made-up demo data and is not connected to GitHub, ClickUp, Linear or Google." : "This server reads from GitHub, ClickUp, Linear and Google but changes nothing there.")
         }
     }
 }
@@ -395,22 +388,10 @@ struct SyncStatusButton: View {
     @Environment(AppSession.self) private var session
 
     var body: some View {
-        Button { Task { await session.sync() } } label: {
-            TimelineView(.everyMinute) { context in
-                HStack(spacing: 6) {
-                    Group {
-                        if session.isSyncing { ProgressView().controlSize(.mini).scaleEffect(0.8) } else { Lucide("refresh-cw", size: 10 * Theme.scale) }
-                    }
-                    .frame(width: 7 * Theme.scale)
-                    Text(session.isSyncing ? "Syncing…" : SyncStatus.text(session.lastSynced, now: context.date)).font(Theme.tiny)
-                    Spacer()
-                }
-                .foregroundStyle(Theme.secondary)
-                .padding(.horizontal, 6).padding(.vertical, 4)
-                .contentShape(Rectangle())
-            }
+        TimelineView(.everyMinute) { context in
+            SidebarStatusLine(session.isSyncing ? "Syncing…" : SyncStatus.text(session.lastSynced, now: context.date), icon: "refresh-cw",
+                              tone: .muted, isBusy: session.isSyncing) { Task { await session.sync() } }
         }
-        .buttonStyle(.hover).disabled(session.isSyncing)
         .help("Refresh every source now")
         .accessibilityLabel(session.isSyncing ? "Syncing" : "\(SyncStatus.text(session.lastSynced)). Sync all sources now")
     }

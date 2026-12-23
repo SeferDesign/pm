@@ -35,7 +35,7 @@ import EditTitleDialog from './EditTitleDialog.js';
 import TaskDetailsDialog from './TaskDetailsDialog.js';
 import { agentMarkOf } from './agentMark.js';
 import WorkLeftBadge from './WorkLeftBadge.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger, Badge, Button } from '@seferdesign/ui';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger, Badge, Button } from '@seferdesign/ui';
 
 export function SourceBadge({ task, plain }) {
   return (
@@ -195,15 +195,16 @@ export function PlanMenu({ task, onPlan, withDate = false, bare = false }) {
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {options.map(([label, day]) => <DropdownMenuItem key={label} onSelect={() => onPlan(day)}>{label}</DropdownMenuItem>)}
-        <DropdownMenuItem onSelect={(event) => { event.preventDefault(); }} className="p-0">
-          <label className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-sm">
-            Pick a day
-            <input type="date" className="ml-auto rounded border border-input bg-transparent px-1 text-xs" min={now} defaultValue={task.planned_for || ''}
-              onChange={(event) => event.target.value && onPlan(event.target.value)} />
-          </label>
-        </DropdownMenuItem>
-        {task.planned_for ? <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => onPlan(null)}>Clear the plan</DropdownMenuItem></> : null}
+        <DropdownMenuGroups groups={[[
+          ...options.map(([label, day]) => <DropdownMenuItem key={label} onSelect={() => onPlan(day)}>{label}</DropdownMenuItem>),
+          <DropdownMenuItem key="pick" onSelect={(event) => { event.preventDefault(); }} className="p-0">
+            <label className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-sm">
+              Pick a day
+              <input type="date" className="ml-auto rounded border border-input bg-transparent px-1 text-xs" min={now} defaultValue={task.planned_for || ''}
+                onChange={(event) => event.target.value && onPlan(event.target.value)} />
+            </label>
+          </DropdownMenuItem>
+        ], [task.planned_for ? <DropdownMenuItem key="clear" onSelect={() => onPlan(null)}>Clear the plan</DropdownMenuItem> : null]]} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -231,15 +232,16 @@ export function DueMenu({ task, onChange, withDate = false, bare = false }) {
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {options.map(([label, day]) => <DropdownMenuItem key={label} onSelect={() => onChange(day)}>{label}</DropdownMenuItem>)}
-        <DropdownMenuItem onSelect={(event) => { event.preventDefault(); }} className="p-0">
-          <label className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-sm">
-            Pick a day
-            <input type="date" className="ml-auto rounded border border-input bg-transparent px-1 text-xs" defaultValue={task.due_date || ''} aria-label="Due date"
-              onChange={(event) => event.target.value && onChange(event.target.value)} />
-          </label>
-        </DropdownMenuItem>
-        {task.due_date ? <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => onChange(null)}>Remove the due date</DropdownMenuItem></> : null}
+        <DropdownMenuGroups groups={[[
+          ...options.map(([label, day]) => <DropdownMenuItem key={label} onSelect={() => onChange(day)}>{label}</DropdownMenuItem>),
+          <DropdownMenuItem key="pick" onSelect={(event) => { event.preventDefault(); }} className="p-0">
+            <label className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-sm">
+              Pick a day
+              <input type="date" className="ml-auto rounded border border-input bg-transparent px-1 text-xs" defaultValue={task.due_date || ''} aria-label="Due date"
+                onChange={(event) => event.target.value && onChange(event.target.value)} />
+            </label>
+          </DropdownMenuItem>
+        ], [task.due_date ? <DropdownMenuItem key="clear" onSelect={() => onChange(null)}>Remove the due date</DropdownMenuItem> : null]]} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

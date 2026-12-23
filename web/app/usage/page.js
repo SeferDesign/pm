@@ -5,7 +5,7 @@ import { costText, tokensText } from '../../lib/format.js';
 import FilterSelect from '../../components/FilterSelect.js';
 import FilterBar from '../../components/FilterBar.js';
 import Notice from '../../components/Notice.js';
-import PageHeading from '../../components/PageHeading.js';
+import { PageHeading, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@seferdesign/ui';
 import UsageLimits from '../../components/UsageLimits.js';
 import UsageReading from '../../components/UsageReading.js';
 
@@ -15,30 +15,30 @@ const groupings = { day: 'By day', week: 'By week', month: 'By month' };
 const groupingIcons = { day: <Calendar />, week: <CalendarDays />, month: <CalendarRange /> };
 const label = { day: (period) => period.slice(5), week: (period) => `Week of ${period.slice(5)}`, month: (period) => period };
 
-function Table({ title, rows, name, link }) {
+function CostTable({ title, rows, name, link }) {
   if (!rows?.length) return null;
   return (
     <section className="grid gap-2">
       <h2 className="text-lg font-semibold">{title}</h2>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs text-muted-foreground">
-              <th className="py-1 pr-4 font-normal">{title.replace('By ', '').replace(/^\w/, (letter) => letter.toUpperCase())}</th>
-              <th className="py-1 pr-4 text-right font-normal">Estimated cost</th>
-              <th className="py-1 text-right font-normal">Tokens</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{title.replace('By ', '').replace(/^\w/, (letter) => letter.toUpperCase())}</TableHead>
+              <TableHead className="numeric-cell">Estimated cost</TableHead>
+              <TableHead className="numeric-cell">Tokens</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((row, index) => (
-              <tr key={`${name(row)}-${index}`} className="border-t border-border">
-                <td className="py-1.5 pr-4">{link ? <Link href={link(row)} className="hover:underline">{name(row)}</Link> : name(row)}</td>
-                <td className="py-1.5 pr-4 text-right tabular-nums">{costText(row)}</td>
-                <td className="py-1.5 text-right tabular-nums">{tokensText(row.total_tokens)}</td>
-              </tr>
+              <TableRow key={`${name(row)}-${index}`}>
+                <TableCell>{link ? <Link href={link(row)} className="hover:underline">{name(row)}</Link> : name(row)}</TableCell>
+                <TableCell className="text-right tabular-nums">{costText(row)}</TableCell>
+                <TableCell className="text-right tabular-nums">{tokensText(row.total_tokens)}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
     </section>
   );
@@ -75,10 +75,10 @@ export default async function UsagePage({ searchParams }) {
           </div>
         ) : <p className="text-sm text-muted-foreground">No usage yet. `pm agent` reads the logs every few minutes.</p>}
       </section>
-      <Table title={groupings[by]} rows={[...data.series].reverse()} name={(row) => label[by](row.period)} />
-      <Table title="By model" rows={data.by_model} name={(row) => row.model} />
-      <Table title="By client" rows={data.by_client} name={(row) => row.client_name || 'No client'} link={(row) => (row.client_slug ? `/clients/${row.client_slug}` : '/clients')} />
-      <Table title="Busiest tasks" rows={data.top_tasks} name={(row) => row.title} link={(row) => `/tasks/${row.task_id}`} />
+      <CostTable title={groupings[by]} rows={[...data.series].reverse()} name={(row) => label[by](row.period)} />
+      <CostTable title="By model" rows={data.by_model} name={(row) => row.model} />
+      <CostTable title="By client" rows={data.by_client} name={(row) => row.client_name || 'No client'} link={(row) => (row.client_slug ? `/clients/${row.client_slug}` : '/clients')} />
+      <CostTable title="Busiest tasks" rows={data.top_tasks} name={(row) => row.title} link={(row) => `/tasks/${row.task_id}`} />
       {data.not_tied_to_a_task.total_tokens ? <p className="text-sm text-muted-foreground">Not tied to a task (work on other branches): {costText(data.not_tied_to_a_task)}, {tokensText(data.not_tied_to_a_task.total_tokens)} tokens.</p> : null}
     </>
   );

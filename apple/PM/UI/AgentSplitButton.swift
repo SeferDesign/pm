@@ -63,7 +63,7 @@ struct AgentSplitButton: View {
                 .dropdown(isPresented: $open) {
                     VStack(spacing: 0) {
                         ForEach(Array(shown.enumerated()), id: \.offset) { index, group in
-                            if index > 0 { Divider().padding(.vertical, 4) }
+                            if index > 0 { Hairline().padding(.vertical, 4) }
                             ForEach(group) { item in
                                 Button { open = false; item.action() } label: {
                                     HStack(spacing: 8) {
