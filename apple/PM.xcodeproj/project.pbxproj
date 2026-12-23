@@ -907,7 +907,7 @@
 			repositoryURL = "https://github.com/SeferDesign/brand.git";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 2026.12.3;
+				minimumVersion = 2026.12.5;
 			};
 		};
 		AA0000000000000000000081 /* XCRemoteSwiftPackageReference "app-utils" */ = {
@@ -915,7 +915,7 @@
 			repositoryURL = "https://github.com/SeferDesign/app-utils.git";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 2026.12.2;
+				minimumVersion = 2026.12.3;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
