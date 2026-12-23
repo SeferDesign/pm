@@ -1,6 +1,6 @@
 // A conversation with the AI in a task's comments. Its answer is posted as you (pm only holds your credentials), so a comment starting with
-// `@ai` (or `/ai`; also `agent`, `bot` and `pm`) is how you talk back: pm queues another research with the conversation so far and your message,
-// and the answer is posted as the next comment. Only comments by one of your own accounts count, so nobody else on a shared task can start
+// `@ai` (or `/ai`; also `agent`, `bot` and `pm`) is how you talk back: pm queues another run with the conversation so far and your message,
+// and the answer is posted as the next comment. The run is a design one on a task you last asked to have designed, else a research. Only comments by one of your own accounts count, so nobody else on a shared task can start
 // the AI. The AI's own comments end with a line saying how to reply (research.js), which is how they are told from yours, and they never
 // start with an alias, so an answer cannot start another. On a task in pm `@ai` is what the AI's hint says, as nobody's address is at stake
 // there; at GitHub, ClickUp and Linear an `@ai` would mention a person of that name, so the hint says `/ai` (both work everywhere).
@@ -10,7 +10,6 @@
 import { identify } from './accounts.js';
 import { commentReaders, commentWriters } from './comments.js';
 import { clickupCommentsIn } from './mentions.js';
-import { researchReplyPrompt } from './research.js';
 import { linearQuery } from './sources/linear.js';
 
 export const aliases = ['ai', 'agent', 'bot', 'pm'];
@@ -25,10 +24,10 @@ export function askedOfAi(text) {
 const lower = (value) => String(value ?? '').toLowerCase();
 
 /**
- * `queue(task, { prompt, replyTo })` starts the research (it is the launch route's, so a reply is started like any other, in the
- * app chosen for the project, with the task marked started at its source).
+ * `queue(task, { comments, question, replyTo })` starts the research or design work (it is the launch route's, so a reply is started
+ * like any other, with the task marked started at its source).
  */
-export function createResearchReplies({ store, taskForLaunch, writeAtSource, credentialsNow, queue, fetch, log = console }) {
+export function createResearchReplies({ store, writeAtSource, credentialsNow, queue, fetch, log = console }) {
   async function isMine(source, author) {
     if (!author) return false;
     for (const credential of (await credentialsNow())[source] || []) {
@@ -55,7 +54,7 @@ export function createResearchReplies({ store, taskForLaunch, writeAtSource, cre
     if (!asked) return null;
     if (!trusted && !(found && await isMine(task.source, found.author))) return null;
     const earlier = comments.filter((comment) => comment !== found && comment.id !== String(commentId));
-    return queue(task, { prompt: researchReplyPrompt(await taskForLaunch(task), { comments: earlier, question: asked }), replyTo: String(commentId), askedBy, question: asked });
+    return queue(task, { comments: earlier, question: asked, replyTo: String(commentId), askedBy });
   }
 
   /** The task a webhook's comment is on, and the comment: `null` for an event that is not a new comment. */

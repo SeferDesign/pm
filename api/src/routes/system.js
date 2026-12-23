@@ -15,8 +15,8 @@ import { demoData, readOnlySources } from '../read-only.js';
 import { apiLevel, minClientLevel } from '../client-level.js';
 import { branchFor, promptWithComment } from '../launch.js';
 import { commentWriters } from '../comments.js';
-import { finishResearch, researchPrompt } from '../research.js';
-import { designPrompt, readDesignTools } from '../design.js';
+import { finishResearch, researchPrompt, researchReplyPrompt } from '../research.js';
+import { designPrompt, designReplyPrompt, readDesignTools } from '../design.js';
 import { createResearchReplies } from '../research-replies.js';
 import { readPreferences } from '../preferences.js';
 import { threadImages } from '../images.js';
@@ -355,13 +355,14 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     if (await store.hasOpenLaunch(task.id, 'research')) fail(409, 'The AI is already researching that task');
     return startResearch(task, { prompt: text(body.prompt)?.slice(0, 60_000) || researchPrompt(await taskForLaunch(task)), app: text(body.app) });
   }
-  // `replyTo`: the comment this answers, when you replied to the AI in the task's comments (research-replies.js).
+  // What a run keeps when it answers your reply to the AI in the task's comments (research-replies.js): `replyTo` is that comment.
+  const replyOptions = ({ replyTo, askedBy, question }) => ({ ...(replyTo && { reply_to: replyTo }), ...(replyTo && askedBy && { reply_by: askedBy }), ...(question && { question }) });
   async function startResearch(task, { prompt, app = null, replyTo = null, askedBy = null, question = null }) {
     // The app is the one asked for, else the project's research app, else the account's choice in Settings.
     const project = task.project_id ? await store.getProject(task.project_id) : null;
     const chosen = app || project?.research_app || (await store.getSetting('research_app')) || defaultResearchApp;
     if (!researchApps.includes(chosen)) fail(400, `app must be one of ${researchApps.join(', ')}`);
-    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'research', title: task.title, options: { prompt, app: chosen, ...(replyTo && { reply_to: replyTo }), ...(replyTo && askedBy && { reply_by: askedBy }), ...(question && { question }) } });
+    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'research', title: task.title, options: { prompt, app: chosen, ...replyOptions({ replyTo, askedBy, question }) } });
     const started = task.state === 'open' ? await startAtSource(task) : null;
     return { launch, agent: await agentStatus(), ...(started && { message: started }) };
   }
@@ -374,14 +375,26 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     const tools = readDesignTools(await store.getSetting('design_tools'));
     if (!tools.length) fail(409, 'Connect a design tool (Doop, Figma…) in Settings first');
     if (await store.hasOpenLaunch(task.id, 'design')) fail(409, 'The AI is already designing for that task');
+    return startDesign(task, tools, { prompt: text(body.prompt)?.slice(0, 60_000) || designPrompt(await taskForLaunch(task), tools) });
+  }
+  async function startDesign(task, tools, { prompt, replyTo = null, askedBy = null, question = null }) {
     const launch = await store.createLaunch({
       taskId: task.id, projectId: task.project_id ?? null, action: 'design', title: task.title,
-      options: { prompt: text(body.prompt)?.slice(0, 60_000) || designPrompt(await taskForLaunch(task), tools), app: 'claude', tools: tools.map(({ name, kind, server }) => ({ name, kind, server })) }
+      options: { prompt, app: 'claude', tools: tools.map(({ name, kind, server }) => ({ name, kind, server })), ...replyOptions({ replyTo, askedBy, question }) }
     });
     const started = task.state === 'open' ? await startAtSource(task) : null;
     return { launch, agent: await agentStatus(), ...(started && { message: started }) };
   }
-  const researchReplies = createResearchReplies({ store, taskForLaunch, writeAtSource, credentialsNow, fetch, queue: (task, options) => startResearch(task, options) });
+  // A reply goes on with what was asked for: in the design tools when the last run you started (not a reply) was a design, so the AI can
+  // go on changing what it made (SDC-330); else, or with no tool connected any more, on the web.
+  async function queueReply(task, { comments, question, replyTo, askedBy }) {
+    const tools = (await store.startedAgentAction(task.id)) === 'design' ? readDesignTools(await store.getSetting('design_tools')) : [];
+    const full = await taskForLaunch(task);
+    const reply = { replyTo, askedBy, question };
+    if (tools.length) return startDesign(task, tools, { ...reply, prompt: designReplyPrompt(full, tools, { comments, question }) });
+    return startResearch(task, { ...reply, prompt: researchReplyPrompt(full, { comments, question }) });
+  }
+  const researchReplies = createResearchReplies({ store, writeAtSource, credentialsNow, fetch, queue: queueReply });
   // `comment` ({ body, author }): an agent started from one of the task's comments (the AI's answer to a research, say), always in a new thread
   // of the task, with the comment in its prompt. The page that shows the comment sends it, so nothing is read again from the source.
   function commentOf(value) {

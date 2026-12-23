@@ -3,6 +3,7 @@
 // tools and web search, no files or commands), and when it is done a summary of what it made, with links, is posted as a comment on the
 // task, mentioning you, and the task moves to In Review (research.js does the posting, as it does for research).
 import { fenced, taskMarkdown } from './launch.js';
+import { conversationPrompt } from './research.js';
 
 /** What a design tool is: Doop and Figma have their own logos and defaults; anything else with an MCP server is `other`. */
 export const designToolKinds = ['doop', 'figma', 'other'];
@@ -62,13 +63,24 @@ const howToWork = [
   'If the task is ambiguous, say what you assumed. If part of it cannot be done in these tools, say which part.'
 ].join(' ');
 
-/** What the AI is asked: the task as a document, the tools it may use, and how to answer. Its whole reply becomes the comment. */
-export function designPrompt(task, tools) {
+/** The connected tools as a prompt lists them. */
+function toolsSection(tools) {
   const lines = tools.map((tool) => {
     const parts = [`- **${tool.name}** (${tool.kind === 'other' ? 'a design tool' : tool.kind === 'doop' ? 'a Doop design canvas' : 'Figma'}; its tools are the MCP server "${tool.server}")`];
     if (tool.url) parts.push(`  Address: ${tool.url}`);
     if (tool.notes) parts.push(`  Notes from the owner:\n${fenced(tool.notes).replace(/^/gm, '  ')}`);
     return parts.join('\n');
   });
-  return `> Do this design task for me. ${howToWork}\n\n## The design tools connected\n\n${lines.join('\n')}\n\n${taskMarkdown(task)}\n`;
+  return `## The design tools connected\n\n${lines.join('\n')}`;
+}
+
+/** What the AI is asked: the task as a document, the tools it may use, and how to answer. Its whole reply becomes the comment. */
+export function designPrompt(task, tools) {
+  return `> Do this design task for me. ${howToWork}\n\n${toolsSection(tools)}\n\n${taskMarkdown(task)}\n`;
+}
+
+/** The same when you replied to the AI on a design task: it goes on working in the tools, from the conversation so far and your message. */
+export function designReplyPrompt(task, tools, conversation) {
+  const opening = `> You are continuing a conversation on a design task. Do what the latest message below asks, making the changes in the design tools; if it only asks a question, answer it. Earlier messages of yours link to what you made: change that rather than starting again. ${howToWork}`;
+  return conversationPrompt(`${opening}\n\n${toolsSection(tools)}`, task, conversation);
 }

@@ -73,6 +73,46 @@ test('a design is queued with the connected tools, and finishing it comments on 
   assert.equal((await store.getLaunch(launch.id)).output.reply.startsWith('Made a'), true);
 });
 
+test('a reply on a design task goes on designing in the tools, until you ask for research instead (SDC-330)', async () => {
+  const { store, call } = await setup('pm');
+  await call('PATCH', '/settings', { design_tools: [{ kind: 'doop' }] });
+  const finish = async (id) => {
+    await call('POST', '/launches/claim', {});
+    return call('POST', `/launches/${id}/finish`, { ok: true, output: { reply: 'Made a [frame](https://doop.example/c/1).' } });
+  };
+  const reply = async (body) => {
+    const before = store.launches.length;
+    assert.equal((await call('POST', '/tasks/1/comments', { body })).statusCode, 201);
+    assert.equal(store.launches.length, before + 1);
+    return store.launches.at(-1);
+  };
+  await finish((await call('POST', '/launches', { task_id: 1, action: 'design' })).json().launch.id);
+
+  const changed = await reply('@ai Make the symbols bolder');
+  assert.equal(changed.action, 'design');
+  assert.deepEqual(changed.options.tools.map((tool) => tool.server), ['doop']);
+  assert.equal(changed.options.question, 'Make the symbols bolder');
+  assert.match(changed.options.prompt, /continuing a conversation on a design task/);
+  assert.match(changed.options.prompt, /MCP server "doop"/);
+  assert.match(changed.options.prompt, /https:\/\/doop\.example\/c\/1/);
+  assert.match(changed.options.prompt, /## The message to answer now\n\nMake the symbols bolder/);
+  assert.match((await finish(changed.id)).json().message, /^Posted the reply/);
+
+  // Still a design conversation on the next round.
+  const outline = await reply('@ai Now in outline');
+  assert.equal(outline.action, 'design');
+  await finish(outline.id);
+
+  // Research started by hand: replies are on the web from there.
+  await finish((await call('POST', '/launches', { task_id: 1, action: 'research' })).json().launch.id);
+  assert.equal((await reply('@ai Which of these is most common?')).action, 'research');
+
+  // No tool connected any more: the reply is still answered, on the web.
+  await finish((await call('POST', '/launches', { task_id: 1, action: 'design' })).json().launch.id);
+  await call('PATCH', '/settings', { design_tools: [] });
+  assert.equal((await reply('@ai Thoughts?')).action, 'research');
+});
+
 test('design needs an open task whose source pm can comment on', async () => {
   const jira = await setup('jira');
   await jira.call('PATCH', '/settings', { design_tools: [{ kind: 'doop' }] });

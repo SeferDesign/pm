@@ -70,6 +70,12 @@ export const launchesMethods = {
     return presentLaunch(row);
   },
 
+  /** 'research' or 'design': the latest of those you started on the task yourself (not by replying to the AI), or null. */
+  async startedAgentAction(taskId) {
+    const [row] = await this.query("SELECT action FROM launches WHERE task_id = ? AND action IN ('research', 'design') AND JSON_EXTRACT(options, '$.reply_to') IS NULL ORDER BY id DESC LIMIT 1", [Number(taskId)]);
+    return row?.action ?? null;
+  },
+
   /** Adds lines to what a running research, design or update has done (only while it runs); keeps the latest few. Returns the launch. */
   async addLaunchProgress(id, lines, fraction) {
     const launch = await this.getLaunch(id);
@@ -122,7 +128,7 @@ export const launchesMethods = {
 
   /** Whether the AI was already started on this comment of the task (a reply to it, from pm or from a webhook, whichever came first). */
   async hasReplyLaunch(taskId, commentId) {
-    const [row] = await this.query("SELECT 1 AS found FROM launches WHERE task_id = ? AND action = 'research' AND JSON_UNQUOTE(JSON_EXTRACT(options, '$.reply_to')) = ? LIMIT 1", [taskId, String(commentId)]);
+    const [row] = await this.query("SELECT 1 AS found FROM launches WHERE task_id = ? AND action IN ('research', 'design') AND JSON_UNQUOTE(JSON_EXTRACT(options, '$.reply_to')) = ? LIMIT 1", [taskId, String(commentId)]);
     return Boolean(row);
   },
 
