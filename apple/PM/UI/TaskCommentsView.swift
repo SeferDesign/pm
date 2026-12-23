@@ -13,10 +13,8 @@ struct TaskCommentsSection: View {
     /// A comment a subtask is being made from (the New task form under this task, started with its text).
     @State private var subtaskFrom: TaskComment?
     @State private var problem: String?
-    @State private var text = ""
-    @State private var selection = ""
-    @State private var previewing = false
-    @State private var sending = false
+    /// What is being written, read only by the box: held here as plain state, every key typed would draw every comment again.
+    @State private var draft = NewCommentDraft()
     /// Folded away until it has a comment, or until you open it (then it stays as you left it for this task).
     @State private var opened: Bool?
 
@@ -41,7 +39,7 @@ struct TaskCommentsSection: View {
         }
         .task(id: task.id) {
             comments = nil
-            text = ""
+            draft = NewCommentDraft()
             opened = nil
             await load()
         }
@@ -79,25 +77,7 @@ struct TaskCommentsSection: View {
             } else {
                 ProgressView().controlSize(.small)
             }
-            Group {
-                if previewing {
-                    MarkdownPreview(source: text).padding(12)
-                } else {
-                    MarkdownTextEditor(text: $text, selection: $selection)
-                }
-            }
-            .frame(minHeight: 100)
-            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
-            .accessibilityLabel("New comment")
-            HStack {
-                PreviewEye(on: $previewing, what: "the comment")
-                Spacer()
-                Button { send() } label: { Label(sending ? "Sending…" : "Comment", icon: "message-square") }
-                    .buttonStyle(.prominent)
-                    .help("Start a comment with \(task.source == "pm" ? "@ai" : "/ai") to ask AI about this task")
-                    .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
+            NewCommentBox(task: task, draft: draft) { made in comments = (comments ?? []) + [made] }
         }
     }
 
@@ -109,16 +89,58 @@ struct TaskCommentsSection: View {
             problem = error.localizedDescription
         }
     }
+}
+
+/// The new comment as it is being written. The section keeps it (so folding the section keeps it) but only the box reads it.
+@MainActor @Observable
+private final class NewCommentDraft {
+    var text = ""
+    var selection = ""
+    var previewing = false
+    var sending = false
+
+    var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+}
+
+/// The box a new comment is written in, with its preview and Comment button. ⌘↩ in it sends, as the button does.
+private struct NewCommentBox: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
+    @Bindable var draft: NewCommentDraft
+    var onAdded: (TaskComment) -> Void
+
+    var body: some View {
+        Group {
+            if draft.previewing {
+                MarkdownPreview(source: draft.text).padding(12)
+            } else {
+                MarkdownTextEditor(text: $draft.text, selection: $draft.selection, onSubmit: send)
+            }
+        }
+        .frame(minHeight: 100)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
+        .accessibilityLabel("New comment")
+        HStack {
+            PreviewEye(on: $draft.previewing, what: "the comment")
+            Spacer()
+            Button { send() } label: { Label(draft.sending ? "Sending…" : "Comment", icon: "message-square") }
+                .buttonStyle(.prominent)
+                .help("Start a comment with \(task.source == "pm" ? "@ai" : "/ai") to ask AI about this task")
+                .disabled(draft.sending || draft.isEmpty)
+        }
+    }
 
     private func send() {
-        sending = true
-        let body = text
+        guard !draft.sending, !draft.isEmpty else { return }
+        draft.sending = true
+        let body = draft.text
         Task {
-            defer { sending = false }
+            defer { draft.sending = false }
             do {
                 let made: TaskComment = try await session.client().send("POST", "/tasks/\(task.id)/comments", body: NewTaskComment(body: body))
-                comments = (comments ?? []) + [made]
-                text = ""
+                onAdded(made)
+                draft.text = ""
                 session.show(.success, made.message ?? "Added the comment")
             } catch {
                 session.show(.failure, "Could not add the comment: \(error.localizedDescription)")
@@ -173,7 +195,7 @@ private struct TaskCommentRow: View {
             }
             .font(Theme.small)
             if editing {
-                MarkdownTextEditor(text: $draft, selection: $selection)
+                MarkdownTextEditor(text: $draft, selection: $selection, onSubmit: save)
                     .frame(minHeight: 80)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
                     .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
@@ -205,6 +227,7 @@ private struct TaskCommentRow: View {
     private var changeable: Bool { task.source == "pm" && !comment.isAi }
 
     private func save() {
+        guard !saving, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         saving = true
         let text = draft
         Task {

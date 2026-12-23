@@ -24,16 +24,16 @@ export function PreviewToggle({ preview, onChange, what = 'the description', cla
 /**
  * The Markdown editor as a form field: the same editor the notes use, full width, in a box that looks like the other inputs, with an eye
  * in its corner that previews the text. `value` is the text, `onChange(text)` on every edit; give it a new `key` to load other text (the
- * editor owns its text between renders). `compact` drops the box, for a field that sits in a form with no other borders (the New task
+ * editor owns its text between renders). `onSubmit` is ⌘↩ (Ctrl+Enter elsewhere) in the box; give it when the field first shows. `compact` drops the box, for a field that sits in a form with no other borders (the New task
  * dialog). A form that puts the eye among its own options passes `preview` (and gets no eye of its own).
  */
-export default function MarkdownField({ value, onChange, ariaLabel, placeholder = 'Start writing…', minHeight = '12rem', className = '', compact = false, preview: controlled }) {
+export default function MarkdownField({ value, onChange, ariaLabel, placeholder = 'Start writing…', minHeight = '12rem', className = '', compact = false, preview: controlled, onSubmit }) {
   const [own, setOwn] = useState(false);
   const preview = controlled ?? own;
   return (
     <div className={cn('relative grid', className)}>
       <div className={cn('rounded-md border border-input bg-background px-3 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50', compact && 'border-transparent px-0 shadow-none focus-within:border-transparent focus-within:ring-0', controlled === undefined && 'pr-10', preview ? 'hidden' : '')} style={{ minHeight }}>
-        <MarkdownEditor value={value} onChange={onChange} ariaLabel={ariaLabel} placeholder={placeholder} minHeight={minHeight} />
+        <MarkdownEditor value={value} onChange={onChange} ariaLabel={ariaLabel} placeholder={placeholder} minHeight={minHeight} onSaveClose={onSubmit} />
       </div>
       {preview ? (
         <div className={cn('rounded-md border border-border bg-card px-3 py-3', compact && 'border-transparent bg-transparent px-0', controlled === undefined && 'pr-10')} style={{ minHeight }}>
