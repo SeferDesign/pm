@@ -7,7 +7,8 @@
 PM_BUNDLE_SUFFIX =
 APP_BUNDLE_ID = com.seferdesign.pm$(PM_BUNDLE_SUFFIX)
 PM_PRODUCT_NAME = PM
-// The app icon. The test build passes IconTest (the brand's blueprint one), as does any Debug build on the Mac (the project).
+// The app icon. The test build passes IconTest (the brand's blueprint one), and any Debug build on the Mac or in the
+// Simulator uses it (the project). A Debug build on a real iPhone or iPad keeps Icon: it is the app installed for daily use.
 PM_APP_ICON = Icon
 PM_ENVIRONMENT =
 
