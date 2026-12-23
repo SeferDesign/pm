@@ -152,5 +152,3 @@ frame
 armchair
 message-circle-question
 package
-globe
-mails

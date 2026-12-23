@@ -3,9 +3,9 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Globe, Mail, Mails } from 'lucide-react';
 import { RichSelect } from '@seferdesign/ui';
 import { apiFetch } from '../lib/client-api.js';
+import { AppIcon } from './agentApps.js';
 
 /**
  * What one Google account is used for, by you (SDC-246): its calendars (planning, free time, booking) and its Gmail
@@ -13,9 +13,9 @@ import { apiFetch } from '../lib/client-api.js';
  * person can read email from two accounts but plan around one. With email, also where its links open. Changes save as you click.
  */
 const clients = {
-  web: { label: 'Gmail on the web', icon: <Globe aria-hidden="true" /> },
-  apple_mail: { label: 'Mail', icon: <Mail aria-hidden="true" /> },
-  mimestream: { label: 'Mimestream', icon: <Mails aria-hidden="true" /> }
+  web: { label: 'Gmail on the web', icon: <AppIcon app="gmail" /> },
+  apple_mail: { label: 'Mail', icon: <AppIcon app="mail" /> },
+  mimestream: { label: 'Mimestream', icon: <AppIcon app="mimestream" /> }
 };
 
 export default function GoogleAccountSwitches({ accountId, calendar, email, emailClient = 'web' }) {
