@@ -333,11 +333,10 @@ struct BadgeSection: View {
             }
             #if os(macOS)
             if badged { Toggle("Show the number", isOn: $numbered) }
-            note("While pm is running, its Dock icon is badged when something is on Needs Me: with how many, or with a dot.")
             #else
-            note("pm's icon shows how many things are on Needs Me. iPhone and iPad can only badge with the number.")
+            note("iOS badges always show the number.")
             if badged, push.allowed == false {
-                note("Notifications are turned off for pm in iOS Settings, so its icon cannot be badged.", warn: true)
+                note("Notifications are off for pm, so no badge.", warn: true)
                 Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
             }
             #endif
