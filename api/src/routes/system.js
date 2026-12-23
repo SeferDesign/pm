@@ -519,14 +519,15 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const forLaunch = task && await taskForLaunch(task, { branch: launch.options?.branch });
     return res.json({ launch, viewing: pulse.viewing(), long_poll: true, notes, task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
   });
-  // What a running research or design has done so far, from `pm agent` (`steps`: lines, the tools the AI called), which the task's Agents section
-  // shows while it runs. A launch that is not running (it ended, or was lost) takes none, and is answered as it is.
+  // What a running launch has done so far, from `pm agent` (`steps`: lines). For research and design they are the tools the AI called, which the
+  // task's Agents section shows; for an update it is the step it is on, with `fraction` (0 to 1) of the whole, for the apps' progress bar. A launch that is not running (it ended, or was lost) takes none, and is answered as it is.
   v1.post('/launches/:id/progress', async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
-    if (!['research', 'design'].includes(launch.action)) fail(400, 'Only research and design report progress');
+    if (!['research', 'design', 'update'].includes(launch.action)) fail(400, 'Only research, design and updates report progress');
     const steps = (Array.isArray(req.body?.steps) ? req.body.steps : []).map((step) => text(step)).filter(Boolean).slice(-progressKept);
     if (!steps.length) fail(400, 'steps must be a list of lines');
-    const updated = await store.addLaunchProgress(launch.id, steps);
+    const fraction = Number.isFinite(req.body?.fraction) ? Math.min(Math.max(req.body.fraction, 0), 1) : undefined;
+    const updated = await store.addLaunchProgress(launch.id, steps, fraction);
     res.json({ id: updated.id, status: updated.status, steps: updated.progress?.length ?? 0 });
   });
   v1.post('/launches/:id/finish', async (req, res) => {

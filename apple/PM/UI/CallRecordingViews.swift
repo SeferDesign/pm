@@ -167,10 +167,7 @@ struct CallRecordingPanel: View {
                 }
             }
             ForEach(model.progress.sorted(by: { $0.key < $1.key }), id: \.key) { _, step in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(step.1).font(Theme.tiny).foregroundStyle(Theme.secondary)
-                    ProgressView(value: step.0).controlSize(.small)
-                }
+                StepProgressBar(step: StepProgress(fraction: step.0, text: step.1))
             }
         }
         .padding(.horizontal, 14).padding(.vertical, model.recorder.isRecording || !model.progress.isEmpty ? 10 : 0)

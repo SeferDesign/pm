@@ -112,7 +112,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
                 Ok(waiting) => {
                     out.say(format!("[message] {title}: sent, waiting for the reply"));
                     let link = options["link"].as_str().map(String::from);
-                    AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link, since: Instant::now(), waiting, update: None, sent: 0 });
+                    AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link, since: Instant::now(), waiting, update: None, sent: 0, progress: None, told: None });
                     return Ok(true);
                 }
                 Err(error) => Err(error),
@@ -139,7 +139,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         match started {
             Ok(waiting) => {
                 out.say(format!("[research] {title}: started"));
-                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None, sent: 0 });
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None, sent: 0, progress: None, told: None });
                 return Ok(true);
             }
             Err(error) => Err(error),
@@ -152,7 +152,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         match launch::start_design(prompt, &servers) {
             Ok(waiting) => {
                 out.say(format!("[design] {title}: started"));
-                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None, sent: 0 });
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None, sent: 0, progress: None, told: None });
                 return Ok(true);
             }
             Err(error) => Err(error),
@@ -165,9 +165,9 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         let target = options["target"].as_str().unwrap_or("mac").to_string();
         let repo = options["repo"].as_str().context("the update has no repository folder")?;
         match launch::update::start(repo, &target, options["switch"].as_bool() == Some(true)) {
-            Ok(launch::update::Update::Running(waiting)) => {
+            Ok(launch::update::Update::Running(waiting, progress)) => {
                 out.say(format!("[update] {title}: started"));
-                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: Some(target), sent: 0 });
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: Some(target), sent: 0, progress: Some(progress), told: None });
                 return Ok(true);
             }
             Ok(launch::update::Update::NeedsSwitch(branch)) => {

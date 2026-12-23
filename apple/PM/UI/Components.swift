@@ -696,3 +696,16 @@ struct NeedsYouStrip: View {
         }
     }
 }
+
+/// What is going on and how far it is, as a line over a bar: a meeting being transcribed, or an update installing.
+struct StepProgressBar: View {
+    var step: StepProgress
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(step.text).font(Theme.tiny).foregroundStyle(Theme.secondary)
+            ProgressView(value: step.fraction).controlSize(.small)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

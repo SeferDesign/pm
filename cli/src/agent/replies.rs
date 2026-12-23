@@ -25,6 +25,9 @@ pub(super) struct Awaited {
     pub(super) update: Option<String>,
     /// How many of the run's lines of progress (`waiting.steps`) pm has been told.
     pub(super) sent: usize,
+    /// How far an update is, and the step and percentage pm was last told.
+    pub(super) progress: Option<launch::update::Progress>,
+    pub(super) told: Option<(launch::update::Stage, u32)>,
 }
 
 pub(super) static AWAITED: Mutex<Vec<Awaited>> = Mutex::new(Vec::new());
@@ -75,9 +78,17 @@ pub(super) fn update_report(result: Result<launch::Reply>, target: &str) -> Valu
     }
 }
 
-/// Tells pm what the AI's research and design work has done since it last did (each tool it called), so the task's page shows the progress
-/// while it runs. A failed post is tried again on the next turn.
+/// Tells pm how far an update is (its step and how much is done, for the apps' progress bar), or what the AI's research and design work has
+/// done since it last did (each tool it called), so the task's page shows the progress while it runs. A failed post is tried again on the next turn.
 fn send_progress(api: &Api, item: &mut Awaited) {
+    if let Some(progress) = &item.progress {
+        let (stage, fraction) = progress.now();
+        let now = Some((stage, (fraction * 100.0) as u32));
+        if item.told != now && api.post(&format!("/launches/{}/progress", item.id), &json!({ "steps": [stage.text()], "fraction": fraction })).is_ok() {
+            item.told = now;
+        }
+        return;
+    }
     let Some(steps) = &item.waiting.steps else { return };
     let fresh: Vec<String> = steps.lock().unwrap_or_else(|error| error.into_inner()).iter().skip(item.sent).cloned().collect();
     if fresh.is_empty() {
@@ -122,6 +133,11 @@ pub(super) fn finish_replies(api: &Api, out: &Out) -> usize {
         out.say(format!("[{label}] {}: {}", item.title, report["message"].as_str().unwrap_or("")));
         if let Err(error) = api.post(&format!("/launches/{}/finish", item.id), &report) {
             eprintln!("pm agent: could not report a reply: {error:#}");
+        }
+        if let (Some(progress), Some(target)) = (&item.progress, &item.update)
+            && report["ok"] == true
+        {
+            progress.remember(target);
         }
         // An update has also installed a new `pm`: restart into it (launchd starts the agent again), now that the result is told.
         if item.update.is_some() && report["ok"] == true {

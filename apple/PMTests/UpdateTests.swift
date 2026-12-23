@@ -31,6 +31,14 @@ struct UpdateTests {
         #expect(try state(#"{"status":"done","output":{"status":"completed","reply":"hi"}}"#).output?.reply == "hi")
     }
 
+    @Test func theProgressBarShowsTheLastStepTheAgentSaid() throws {
+        let running = try state(#"{"status":"running","progress":[{"at":"x","text":"Pulling main…","fraction":0.02},{"at":"x","text":"Building PM…","fraction":0.4}]}"#)
+        #expect(AppSession.step(of: running) == StepProgress(fraction: 0.4, text: "Building PM…"))
+        // Nothing said yet, and lines without a fraction (another kind of launch), leave the bar as it is.
+        #expect(AppSession.step(of: try state(#"{"status":"running","progress":null}"#)) == nil)
+        #expect(AppSession.step(of: try state(#"{"status":"running","progress":[{"text":"Searching the web"}]}"#)) == nil)
+    }
+
     @Test func theRepositoryIsASavedFolderOrNone() {
         #expect(AppSession.repoPath("/Users/you/sites/pm") == "/Users/you/sites/pm")
         #expect(AppSession.repoPath("  ~/sites/pm ") == "~/sites/pm")

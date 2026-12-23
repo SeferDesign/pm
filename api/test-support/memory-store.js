@@ -572,11 +572,11 @@ export class MemoryStore {
   async latestAgentRun(taskId) {
     return (await this.latestAgentRuns()).get(taskId) ?? null;
   }
-  async addLaunchProgress(id, lines) {
+  async addLaunchProgress(id, lines, fraction) {
     const launch = await this.getLaunch(id);
     if (!launch || launch.status !== 'running') return launch;
     const at = new Date().toISOString();
-    launch.progress = [...(launch.progress ?? []), ...lines.map((text) => ({ at, text: String(text).slice(0, progressChars) }))].slice(-progressKept);
+    launch.progress = [...(launch.progress ?? []), ...lines.map((text) => ({ at, text: String(text).slice(0, progressChars), ...(fraction !== undefined && { fraction }) }))].slice(-progressKept);
     return launch;
   }
   async hasReplyLaunch(taskId, commentId) {

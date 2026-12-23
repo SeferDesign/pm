@@ -311,6 +311,48 @@ struct SnapshotTests {
         for dark in [false, true] { render(card, name: "toast", dark: dark, size: CGSize(width: 420, height: 100)) }
     }
 
+    #if !os(macOS)
+    /// Draws in a window of the simulator's own, for controls `ImageRenderer` leaves a placeholder for (a progress bar).
+    @MainActor private func renderInPhoneWindow<V: View>(_ view: V, name: String, dark: Bool, size: CGSize) async {
+        guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"],
+              let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(origin: .zero, size: size)
+        window.overrideUserInterfaceStyle = dark ? .dark : .light
+        window.rootViewController = UIHostingController(rootView: view.frame(width: size.width, height: size.height).background(Theme.canvas)
+            .ignoresSafeArea().environment(Shared.session).environment(Shared.router).brandTheme(.pm))
+        window.isHidden = false
+        try? await Task.sleep(for: .milliseconds(600))
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        try? image.pngData()?.write(to: URL(fileURLWithPath: directory).appending(path: "\(name)-\(dark ? "dark" : "light").png"))
+        window.isHidden = true
+    }
+    #endif
+
+    /// An update under way: the line at the bottom of the sidebar (More on the iPhone) and the banner.
+    @MainActor @Test func drawsTheUpdateProgress() async {
+        let release = LatestRelease(version: "2026.12.092", url: "https://github.com/example/pm/releases/tag/2026.12.092", publishedAt: nil)
+        let step = StepProgress(fraction: 0.45, text: "Building PM…")
+        func page(width: CGFloat) -> some View {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 0) {
+                    SyncStatusButton()
+                    UpdateAvailableLine(release: release, fromRepo: true, updating: true, step: step) {}
+                }
+                .padding(.horizontal, 8).padding(.vertical, 8).frame(width: min(width, 240)).background(Theme.sidebar)
+                BannerCard(kind: .progress, text: AppSession.updatingText, step: step, dismiss: {}).padding(.horizontal, 16)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.vertical, 12)
+        }
+        for dark in [false, true] {
+            #if os(macOS)
+            await renderInWindow(page(width: 560), name: "update-progress", dark: dark, size: CGSize(width: 560, height: 220))
+            #else
+            await renderInPhoneWindow(page(width: 390), name: "update-progress-phone", dark: dark, size: CGSize(width: 390, height: 260))
+            #endif
+        }
+    }
+
     /// The bottom of the sidebar (and of More on the iPhone) when this build is behind the newest release.
     @MainActor @Test func drawsTheUpdateAvailableLine() {
         let release = LatestRelease(version: "2026.12.092", url: "https://github.com/example/pm/releases/tag/2026.12.092", publishedAt: nil)

@@ -110,6 +110,8 @@ struct Banner: Identifiable, Equatable {
     var text: String
     /// A button in the banner, such as "Open" after a task is made. Tapping it also dismisses the banner.
     var action: BannerAction?
+    /// The banner of a running update, drawn with its progress bar.
+    var isUpdate = false
 
     static func == (lhs: Banner, rhs: Banner) -> Bool { lhs.id == rhs.id }
 }
@@ -197,6 +199,8 @@ final class AppSession {
     var updateRepoLoaded = false
     /// An update is running: its button waits.
     var updating = false
+    /// How far that update is, for its progress bar.
+    var updateProgress: StepProgress?
     /// The build's own number was clicked and the server is looking for a newer release.
     var checkingForUpdate = false
     /// An update waiting to hear whether it may switch the repository to main.
@@ -405,8 +409,8 @@ final class AppSession {
         await loadOverview()
     }
 
-    func show(_ kind: Banner.Kind, _ text: String, action: BannerAction? = nil, seconds: Double? = nil) {
-        let banner = Banner(kind: kind, text: text, action: action)
+    func show(_ kind: Banner.Kind, _ text: String, action: BannerAction? = nil, seconds: Double? = nil, isUpdate: Bool = false) {
+        let banner = Banner(kind: kind, text: text, action: action, isUpdate: isUpdate)
         self.banner = banner
         Task {
             // Long enough to reach for the button when there is one.
