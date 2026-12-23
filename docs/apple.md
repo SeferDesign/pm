@@ -370,6 +370,8 @@ its sign-in (its own Keychain item), its saved settings, or `~/.pm/config.json`,
 an update (that would replace PM, not it), and the sidebar says **Test environment** in the warning color where PM says which build it is. Its own build folders
 (`build/release-test`, `build/macos-test`) keep it from reusing PM's output. `make install-mac TEST_ENV=1` and `make run TEST_ENV=1` ask only PM Test to quit, never PM.
 
+**Icon:** the test build has the blueprint test icon (`PM/IconTest.icon`). So does every Debug build on the Mac or in the iOS Simulator, with or without `TEST_ENV`, so a development build never looks like the installed PM. A Debug build on a real iPhone or iPad keeps the live icon (`make install-iphone` installs that configuration for daily use).
+
 ```bash
 cd apple
 make install-mac TEST_ENV=1       # PM Test.app, beside PM.app; PM is not replaced or quit
