@@ -482,6 +482,12 @@ what pm has told you (the new ones marked; tap one to open its task or page, or 
   and shows each as a macOS notification from pm; a click opens what it points at. It needs permission under System Settings →
   Notifications → pm, which the app asks for when push or both is chosen. When pm is not running nothing is shown.
 
+**App icon** (same page) badges pm's icon while Needs Me has something on it: **Off** or **Badged** (the default), and on the Mac
+**Show the number** (on by default; off, a dot). iPhone and iPad can only badge with the number. It is kept on the device. The
+Mac's Dock badge follows while pm is running; an iPhone or iPad is also pushed the number while pm is closed, so it asks to
+allow notifications even when no push channel is chosen ([notifications](notifications.md#the-needs-me-badge)). The launcher has
+no command for it: it is a setting chosen once.
+
 ## Agent Runs
 
 *Agent Runs* (under System in the sidebar on the Mac and iPad, at the end of More on the iPhone) shows how agents did over 30 days, 90 days or a year: runs by

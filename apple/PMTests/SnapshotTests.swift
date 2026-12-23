@@ -114,6 +114,14 @@ struct SnapshotTests {
         #endif
     }
 
+    #if os(macOS)
+    @Test @MainActor func badgeSettings() async {
+        let view = Form { BadgeSection() }.formStyle(.grouped)
+        await renderInWindow(view, name: "badge-settings", dark: false, size: CGSize(width: 590, height: 200))
+        await renderInWindow(view, name: "badge-settings", dark: true, size: CGSize(width: 590, height: 200))
+    }
+    #endif
+
     @Test @MainActor func permissionsSettings() async {
         let form = Form { PermissionsSection() }.formStyle(.grouped)
         #if os(macOS)

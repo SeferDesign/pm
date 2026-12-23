@@ -94,16 +94,27 @@ export const notificationsMethods = {
     return result.affectedRows > 0;
   },
 
-  async savePushDevice(userId, { token, platform = 'ios', environment = 'production', label = null }) {
-    // A token belongs to one person: signing in as someone else on the same phone moves it.
-    await this.pool.query(`INSERT INTO push_devices (user_id, platform, token, environment, label, last_seen_at) VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP())
-      ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), platform = VALUES(platform), environment = VALUES(environment), label = VALUES(label), last_seen_at = UTC_TIMESTAMP()`,
-    [userId, platform, token, environment, label ? String(label).slice(0, 100) : null]);
+  async savePushDevice(userId, { token, platform = 'ios', environment = 'production', label = null, badge = false }) {
+    // A token belongs to one person: signing in as someone else on the same phone moves it. Registering again forgets what was
+    // pushed to its icon, since the app has set it itself by then.
+    await this.pool.query(`INSERT INTO push_devices (user_id, platform, token, environment, label, badge, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
+      ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), platform = VALUES(platform), environment = VALUES(environment), label = VALUES(label), badge = VALUES(badge), badge_count = NULL, badge_sent_at = NULL, last_seen_at = UTC_TIMESTAMP()`,
+    [userId, platform, token, environment, label ? String(label).slice(0, 100) : null, badge ? 1 : 0]);
   },
 
   async listPushDevices(userId) {
     const rows = await this.query('SELECT id, user_id, platform, token, environment, label, created_at, last_seen_at FROM push_devices WHERE user_id = ? ORDER BY id', [userId]);
     return rows.map((row) => ({ ...row, id: Number(row.id), created_at: isoTime(row.created_at), last_seen_at: isoTime(row.last_seen_at) }));
+  },
+
+  /** Everyone's iPhones and iPads that want the Needs Me count on their icon, with what each was last sent. */
+  async listBadgeDevices() {
+    const rows = await this.query("SELECT user_id, token, environment, badge_count, badge_sent_at FROM push_devices WHERE badge = TRUE AND platform = 'ios' ORDER BY id");
+    return rows.map((row) => ({ ...row, user_id: Number(row.user_id), badge_count: row.badge_count == null ? null : Number(row.badge_count), badge_sent_at: isoTime(row.badge_sent_at) }));
+  },
+
+  async setBadgeSent(token, count, at) {
+    await this.pool.query('UPDATE push_devices SET badge_count = ?, badge_sent_at = ? WHERE token = ?', [count, at.toISOString().slice(0, 19).replace('T', ' '), token]);
   },
 
   async deletePushDevice(token, userId = null) {

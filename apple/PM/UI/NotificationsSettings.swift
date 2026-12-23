@@ -28,6 +28,7 @@ struct NotificationsSection: View {
         Group {
             if let settings {
                 choices(settings)
+                BadgeSection()
                 events(settings)
                 projectSkipsSection(settings)
                 digestSection(settings)
@@ -38,6 +39,8 @@ struct NotificationsSection: View {
                 SettingsSection("Notifications") {
                     Text(problem ?? "Loading…").font(Theme.small).foregroundStyle(problem == nil ? Theme.secondary : Theme.danger)
                 }
+                // Kept on this device, so it can be changed whether or not the server answered.
+                BadgeSection()
             }
         }
         .task(id: session.revision) { await load() }
@@ -312,6 +315,44 @@ struct NotificationsSection: View {
     private func open(_ item: NotificationItem) {
         router.showSettings = false
         NotificationOpener.open(item.url)
+    }
+}
+
+/// Settings → Notifications → App icon: whether Needs Me's count is on pm's icon, and on the Mac whether as a number (SDC-317).
+struct BadgeSection: View {
+    @Environment(AppSession.self) private var session
+    @AppStorage(AppBadge.key) private var badged = true
+    @AppStorage(AppBadge.numberKey) private var numbered = true
+    private let push = PushRegistration.shared
+
+    var body: some View {
+        SettingsSection("App icon") {
+            Picker("Needs Me badge", selection: $badged) {
+                Text("Off").tag(false)
+                Text("Badged").tag(true)
+            }
+            #if os(macOS)
+            if badged { Toggle("Show the number", isOn: $numbered) }
+            #else
+            note("iOS badges always show the number.")
+            if badged, push.allowed == false {
+                note("Notifications are off for pm, so no badge.", warn: true)
+                Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
+            }
+            #endif
+        }
+        .onChange(of: badged) {
+            AppBadge.apply(count: session.attention.count)
+            #if !os(macOS)
+            // The server is told whether to keep sending the number.
+            Task { await push.refresh(session: session) }
+            #endif
+        }
+        .onChange(of: numbered) { AppBadge.apply(count: session.attention.count) }
+    }
+
+    private func note(_ text: String, warn: Bool = false) -> some View {
+        Text(text).font(Theme.small).foregroundStyle(warn ? Theme.danger : Theme.secondary).fixedSize(horizontal: false, vertical: true)
     }
 }
 

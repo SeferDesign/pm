@@ -61,7 +61,8 @@ enum NotificationOpener {
     }
 }
 
-/// Keeps this iPhone or iPad known to the server as a place to push to, for as long as the person's channel is push or both. The Mac
+/// Keeps this iPhone or iPad known to the server as a place to push to, for as long as the person's channel is push or both, or its
+/// icon is badged (`AppBadge`: the server then pushes the number alone). The Mac
 /// never registers with APNs: while the app runs it collects its notifications from the server and shows them itself (`MacNotifications`).
 @MainActor
 @Observable
@@ -75,13 +76,18 @@ final class PushRegistration {
     private(set) var allowed: Bool?
 
     /// Reads this person's choices and brings this device in line: registers it (asking iOS's permission first) for push or both,
-    /// and takes it back for anything else. Does nothing on the Mac or while signed out.
+    /// or for a badged icon, and takes it back otherwise. The Mac only asks its permission, for push. Does nothing while signed out.
     func refresh(session: AppSession, settings: NotificationSettings? = nil) async {
         guard !session.needsSignIn else { return }
         var found = settings
         if found == nil { found = try? await session.get("/notifications/settings") }
         guard let found else { return }
-        if found.wantsPush {
+        #if os(macOS)
+        let wanted = found.wantsPush
+        #else
+        let wanted = found.wantsPush || AppBadge.isOn()
+        #endif
+        if wanted {
             await register()
         } else {
             await forget(session: session)
@@ -104,7 +110,7 @@ final class PushRegistration {
     func received(_ data: Data, session: AppSession) async {
         let hex = PushToken.hex(data)
         do {
-            let _: APIClient.Empty = try await session.client().send("POST", "/notifications/devices", body: DeviceRegistration(token: hex, environment: PushToken.environment, label: Platform.deviceName))
+            let _: APIClient.Empty = try await session.client().send("POST", "/notifications/devices", body: DeviceRegistration(token: hex, environment: PushToken.environment, label: Platform.deviceName, badge: AppBadge.isOn()))
             token = hex
             UserDefaults.standard.set(hex, forKey: Self.tokenKey)
         } catch {

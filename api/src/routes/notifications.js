@@ -97,7 +97,7 @@ export function notificationsRoutes({ agentStatus, notifier, store, v1 }) {
     const token = text(req.body?.token)?.toLowerCase();
     if (!token || !/^[0-9a-f]{32,200}$/.test(token)) fail(400, 'token must be the device token as hexadecimal');
     const environment = req.body?.environment === 'sandbox' ? 'sandbox' : 'production';
-    await store.savePushDevice(userId, { token, platform: 'ios', environment, label: text(req.body?.label) });
+    await store.savePushDevice(userId, { token, platform: 'ios', environment, label: text(req.body?.label), badge: req.body?.badge === true });
     res.status(201).json({ registered: true, environment });
   });
   v1.delete('/notifications/devices/:token', async (req, res) => {
