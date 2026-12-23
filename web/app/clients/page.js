@@ -11,7 +11,7 @@ import { Button, PageHeading } from '@seferdesign/ui';
 export const metadata = { title: 'Clients' };
 
 const statuses = { active: 'Active', paused: 'Paused', done: 'Done', all: 'All' };
-const statusIcons = { active: <CircleDot className="text-amber-500" />, paused: <CirclePause className="text-muted-foreground" />, done: <CircleCheck className="text-emerald-500" />, all: <Layers /> };
+const statusIcons = { active: <CircleDot className="text-warning" />, paused: <CirclePause className="text-muted-foreground" />, done: <CircleCheck className="text-success" />, all: <Layers /> };
 
 export default async function ClientsPage({ searchParams }) {
   const params = await searchParams;

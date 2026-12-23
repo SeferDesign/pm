@@ -370,8 +370,8 @@ private struct ThemeSample: View {
             }
             .frame(width: 160, height: 92)
             .background(Theme.canvas)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(chosen ? Theme.accent : Theme.divider, lineWidth: chosen ? 2 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMedium))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).stroke(chosen ? Theme.accent : Theme.divider, lineWidth: chosen ? 2 : 1))
             .environment(\.colorScheme, scheme)
             Text(scheme == .dark ? "Dark" : "Light").font(Theme.small).foregroundStyle(Theme.secondary)
         }
@@ -402,8 +402,8 @@ private struct TaskSample: View {
         // The two-line layout, whatever the width: the chips wrap instead of squeezing the title away in a settings pane.
         TaskRow(task: task, narrowBelow: .infinity)
             .background(Theme.canvas)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.divider))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMedium))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).stroke(Theme.divider))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

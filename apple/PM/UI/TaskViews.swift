@@ -400,7 +400,7 @@ struct TaskDetailBody: View {
                 Button { Task { await session.markAssignmentSeen(task) } } label: { Label("Got it", icon: "check") }.buttonStyle(.quiet)
             }
             .padding(10)
-            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
         }
     }
 
@@ -451,8 +451,8 @@ struct TaskDetailBody: View {
                     TaskRow(task: subtask, showClient: false, showProject: false, showParent: false).onTapGesture { router.select(subtask) }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
         }
     }
 
@@ -462,7 +462,7 @@ struct TaskDetailBody: View {
             assignedBanner
             VStack(alignment: .leading, spacing: 12) {
                 ParentLink(task: task)
-                Text(task.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
+                Text(task.title).font(BrandFont.sized(20, .title3, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !sidebar { summary }
                 actionBar
@@ -651,7 +651,7 @@ private struct TaskProperties: View {
 
 extension Theme {
     /// The properties list is one size: the monospaced ids and folder names match the text beside them.
-    fileprivate static let propertyMono = Font.system(size: 12 * scale, design: .monospaced)
+    fileprivate static let propertyMono = Theme.mono
 }
 
 /// One line of the properties: its name in grey, its value beside it.
@@ -743,7 +743,7 @@ private struct DoneBadge: View {
             .padding(.horizontal, 10)
             .frame(height: 26)
             .fixedSize()
-            .background(notPlanned ? Theme.secondary.opacity(0.15) : Theme.success, in: RoundedRectangle(cornerRadius: 6))
+            .background(notPlanned ? Theme.secondary.opacity(0.15) : Theme.success, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
             .transition(.scale(scale: 0.85).combined(with: .opacity))
             .accessibilityElement(children: .combine)
     }

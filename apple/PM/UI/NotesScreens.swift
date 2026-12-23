@@ -220,7 +220,7 @@ struct NotesScreen: View {
                 Hairline()
                 if !showDeleted { NotesSyncBar() }
                 FilterBar(isActive: filtered || showDeleted, onClear: { search = ""; searched = ""; client = ""; project = 0; showDeleted = false }) {
-                    SearchField(prompt: "Search titles, text, clients and projects", text: $search).frame(maxWidth: 360)
+                    SearchField("Search titles, text, clients and projects", text: $search).frame(maxWidth: 360)
                 } chips: {
                     RichMenuPicker(selection: $showDeleted, collapsedAt: false, label: "Show",
                                    options: [.init(false, "Notes", mark: .symbol("notebook-pen")), .init(true, "Recently deleted", mark: .symbol("trash-2"))])
@@ -311,8 +311,8 @@ struct TaskNotesBlock: View {
                     if note.id != notes.last?.id { Hairline() }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
         }
     }
 }

@@ -126,7 +126,7 @@ private struct LunchRow: View {
         }
         .padding(.horizontal, 20)
         .frame(height: Theme.rowHeight)
-        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).padding(.horizontal, 4).padding(.vertical, 3) }
+        .overlay { RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).padding(.horizontal, 4).padding(.vertical, 3) }
         .contentShape(Rectangle())
         .onTapGesture { open() }
         .help("Kept clear because nothing on your calendar says lunch. Change when and for how long in Settings → Planning.")

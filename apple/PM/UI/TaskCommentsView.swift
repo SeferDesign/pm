@@ -87,8 +87,8 @@ struct TaskCommentsSection: View {
                 }
             }
             .frame(minHeight: 100)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
             .accessibilityLabel("New comment")
             HStack {
                 PreviewEye(on: $previewing, what: "the comment")
@@ -175,8 +175,8 @@ private struct TaskCommentRow: View {
             if editing {
                 MarkdownTextEditor(text: $draft, selection: $selection)
                     .frame(minHeight: 80)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
                     .accessibilityLabel("Edit the comment")
                 HStack {
                     Spacer()
@@ -193,8 +193,8 @@ private struct TaskCommentRow: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(comment.isAi ? Theme.accent.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(comment.isAi ? Theme.accent.opacity(0.5) : Theme.divider))
+        .background(comment.isAi ? Theme.accent.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(comment.isAi ? Theme.accent.opacity(0.5) : Theme.divider))
         .accessibilityElement(children: .contain)
         .confirmationDialog("Delete this comment?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete comment", role: .destructive) { remove() }
@@ -263,7 +263,7 @@ private struct TaskCommentRow: View {
 
     /// Their picture where the source gave one, else their first letter.
     @ViewBuilder private var avatar: some View {
-        let initial = Text(String(comment.authorName.prefix(1)).uppercased()).font(.caption2.weight(.medium)).foregroundStyle(Theme.secondary)
+        let initial = Text(String(comment.authorName.prefix(1)).uppercased()).font(BrandFont.sized(10, .caption2, weight: .medium)).foregroundStyle(Theme.secondary)
         Group {
             if let address = comment.avatarUrl, let url = URL(string: address) {
                 AsyncImage(url: url) { phase in

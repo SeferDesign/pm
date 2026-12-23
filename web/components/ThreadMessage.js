@@ -6,8 +6,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { sendThreadMessage } from '../lib/launch.js';
 import { matchSkills, skillToken, applySkill } from '../lib/skills.js';
 import { cn } from '../lib/utils.js';
-import { Button, Kbd, Textarea } from '@seferdesign/ui';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { Button, Kbd, Textarea, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
 
 /**
  * A button that writes to an agent thread that is already open, from the task's page. Type whatever you like; a `/` starts the name of a

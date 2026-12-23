@@ -183,7 +183,7 @@ struct PullRequestsWidgetView: View {
             ZStack {
                 AccessoryWidgetBackground()
                 VStack(spacing: 0) {
-                    Text("\(pulls.waiting)").font(.title2.weight(.semibold)).monospacedDigit()
+                    Text("\(pulls.waiting)").font(BrandFont.sized(20, .title2, weight: .semibold)).monospacedDigit()
                     Text("PRs").font(BrandFont.tiny)
                 }
             }

@@ -178,7 +178,7 @@ struct HandoffSteps: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(task.title).font(.system(size: 13, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+                    Text(task.title).font(BrandFont.sized(13, .footnote, weight: .medium)).fixedSize(horizontal: false, vertical: true)
                     if task.isWaiting { Text("Waiting on \(task.holdNote ?? "someone")\(task.followUpOn.map { " · follow up \(Day.label($0))" } ?? "")").font(Theme.small).foregroundStyle(Theme.secondary) }
                 }
                 Spacer()
@@ -194,8 +194,8 @@ struct HandoffSteps: View {
             }
         }
         .padding(10)
-        .background(Theme.hover, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(chosen == "drop" ? Theme.danger.opacity(0.5) : Theme.divider, lineWidth: 1))
+        .background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(chosen == "drop" ? Theme.danger.opacity(0.5) : Theme.divider, lineWidth: 1))
     }
 
     private static func label(_ action: String) -> String {
@@ -233,10 +233,10 @@ struct HandoffSteps: View {
             if changes.isEmpty { Text("No tasks change.").font(Theme.small).foregroundStyle(Theme.secondary) }
             ForEach(changes, id: \.taskId) { item in
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(tasks.first { $0.id == item.taskId }?.title ?? "Task \(item.taskId)").font(.system(size: 13, weight: .medium))
+                    Text(tasks.first { $0.id == item.taskId }?.title ?? "Task \(item.taskId)").font(BrandFont.sized(13, .footnote, weight: .medium))
                     Text(Self.describe(item, cover)).font(Theme.small).foregroundStyle(Theme.secondary)
                 }
-                .padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Theme.hover, in: RoundedRectangle(cornerRadius: 6))
+                .padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
             }
             if count("drop") > 0 {
                 Toggle("Close \(count("drop")) task\(count("drop") == 1 ? "" : "s") at their source (GitHub: as not planned)", isOn: $confirmDrops).foregroundStyle(Theme.danger)

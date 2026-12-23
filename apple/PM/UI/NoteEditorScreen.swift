@@ -581,7 +581,7 @@ struct NoteEditorScreen: View {
                 Text("and \(diff.count - shown.count) more lines").font(Theme.small).foregroundStyle(Theme.secondary).padding(.top, 4)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
     }
 
     /// Keeps one of the two versions (what is typed is saved first, so "the Mac's version" is what is on screen), then shows the note that is left.

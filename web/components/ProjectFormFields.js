@@ -8,10 +8,9 @@ import { apiFetch } from '../lib/client-api.js';
 import { targetLabel } from '../lib/format.js';
 import { pickPath } from '../lib/pick.js';
 import BrandIcon from './BrandIcon.js';
-import Combobox from './Combobox.js';
+import SourcePicker from './SourcePicker.js';
 import NewRepoDialog from './NewGithubRepo.js';
-import { RichSelect, Button, Input } from '@seferdesign/ui';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@seferdesign/ui';
+import { RichSelect, Button, Chip, Input, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@seferdesign/ui';
 
 export const kindLabels = { list: 'List', folder: 'Folder', space: 'Space', team: 'Team', project: 'Project' };
 
@@ -20,61 +19,41 @@ export const kindLabels = { list: 'List', folder: 'Folder', space: 'Space', team
  * accounts can see, or typed (the API checks typed ones when the form is saved).
  */
 export function TargetsField({ provider, label, placeholder, help, targets, onChange, tie = null }) {
-  const [draft, setDraft] = useState('');
-  const add = () => {
-    const value = draft.trim();
-    if (!value) return;
-    onChange([...targets, value]);
-    setDraft('');
-  };
   const followed = new Set(targets.filter((target) => typeof target === 'object').map((target) => `${target.kind}:${target.id}`));
   const choose = (location) => {
     if (!followed.has(`${location.kind}:${location.id}`)) onChange([...targets, { kind: location.kind, id: location.id, name: location.name }]);
-    setDraft('');
   };
   return (
     <div className="form-field form-field-wide">
       <span className="form-label">{label}</span>
       {targets.length ? (
-        <ul className="flex flex-wrap gap-2">
+        <ul className="flex min-w-0 flex-wrap gap-2">
           {targets.map((target, index) => (
-            <li key={typeof target === 'string' ? `new-${target}-${index}` : `${target.kind}-${target.id}`} className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pl-2 pr-1 text-sm">
-              {targetLabel(target)}
-              <button type="button" className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={`Remove ${targetLabel(target)}`}
-                onClick={() => onChange(targets.filter((_, position) => position !== index))}>
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
+            <li key={typeof target === 'string' ? `new-${target}-${index}` : `${target.kind}-${target.id}`} className="flex min-w-0 max-w-full">
+              <Chip onRemove={() => onChange(targets.filter((_, position) => position !== index))}>{targetLabel(target)}</Chip>
             </li>
           ))}
         </ul>
       ) : null}
-      <div className="flex gap-2">
-        <div className="min-w-0 flex-1">
-          <Combobox
-            value={draft}
-            onValueChange={setDraft}
-            placeholder={placeholder}
-            load={async (refresh) => {
-              const { locations, problems } = await apiFetch(`/accounts/${provider}/locations${refresh ? '?refresh=true' : ''}`);
-              if (!tie) return { items: locations, problems };
-              // What the client is tied to comes first, marked as such.
-              const inside = await tie.belongs(locations);
-              const tagged = locations.map((item) => (inside.has(`${item.kind}:${item.id}`) ? { ...item, tied: tie.name } : item));
-              return { items: [...tagged.filter((item) => item.tied), ...tagged.filter((item) => !item.tied)], problems };
-            }}
-            matches={(item, query) => !followed.has(`${item.kind}:${item.id}`) && (!query || `${item.name} ${item.path}`.toLowerCase().includes(query))}
-            itemKey={(item) => `${item.kind}:${item.id}`}
-            renderItem={(item) => (
-              <div className="min-w-0">
-                <div className="truncate"><span className="text-muted-foreground">{kindLabels[item.kind]}</span> {item.name}</div>
-                <div className="truncate text-xs text-muted-foreground">{item.tied ? `In ${item.tied} · ` : ''}{item.path}</div>
-              </div>
-            )}
-            onSelect={choose}
-          />
-        </div>
-        <Button type="button" variant="outline" onClick={add} disabled={!draft.trim()}>Add</Button>
-      </div>
+      <SourcePicker
+        aria-label={label}
+        placeholder={placeholder}
+        load={async (refresh) => {
+          const { locations, problems } = await apiFetch(`/accounts/${provider}/locations${refresh ? '?refresh=true' : ''}`);
+          if (!tie) return { items: locations, problems };
+          // What the client is tied to comes first, marked as such.
+          const inside = await tie.belongs(locations);
+          const tagged = locations.map((item) => (inside.has(`${item.kind}:${item.id}`) ? { ...item, tied: tie.name } : item));
+          return { items: [...tagged.filter((item) => item.tied), ...tagged.filter((item) => !item.tied)], problems };
+        }}
+        itemKey={(item) => `${item.kind}:${item.id}`}
+        toOption={(item) => (followed.has(`${item.kind}:${item.id}`) ? null : {
+          label: item.name,
+          description: [kindLabels[item.kind], item.tied ? `In ${item.tied}` : null, item.path].filter(Boolean).join(' · ')
+        })}
+        onSelect={choose}
+        onCreate={(typed) => onChange([...targets, typed])}
+      />
       <span className="form-help">{help}</span>
     </div>
   );
@@ -86,60 +65,53 @@ export function TargetsField({ provider, label, placeholder, help, targets, onCh
  */
 export function GithubReposField({ repos, onChange, projectName, provider = 'github' }) {
   const bitbucket = provider === 'bitbucket';
-  const [draft, setDraft] = useState('');
   const has = (name) => repos.some((repo) => repo.toLowerCase() === name.toLowerCase());
   const add = (name) => {
     const value = name.trim();
     if (value && !has(value)) onChange([...repos, value]);
-    setDraft('');
   };
   return (
     <div className="form-field form-field-wide">
       <label className="form-label" htmlFor={`project-${provider}-repo`}>Repositories</label>
       {repos.length ? (
-        <ul className="flex flex-wrap gap-2">
+        <ul className="flex min-w-0 flex-wrap gap-2">
           {repos.map((repo, index) => (
-            <li key={repo} className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pl-2 pr-1 text-sm">
-              <BrandIcon source={provider} className="size-3.5" />{repo}
-              <button type="button" className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={`Remove ${repo}`}
-                onClick={() => onChange(repos.filter((_, position) => position !== index))}>
-                <X className="size-3.5" aria-hidden="true" />
-              </button>
+            <li key={repo} className="flex min-w-0 max-w-full">
+              <Chip icon={<BrandIcon source={provider} />} onRemove={() => onChange(repos.filter((_, position) => position !== index))}>{repo}</Chip>
             </li>
           ))}
         </ul>
       ) : null}
-      <div className="flex gap-2">
+      <div className="flex min-w-0 gap-2">
         <div className="min-w-0 flex-1">
-          <Combobox
+          <SourcePicker
             id={`project-${provider}-repo`}
-            value={draft}
-            onValueChange={setDraft}
             placeholder={bitbucket ? 'Search your repositories, or workspace/repo' : 'Search your repositories, or owner/name'}
             load={async (refresh) => {
               const { repos: found, problems } = await apiFetch(`/accounts/${provider}/repos${refresh ? '?refresh=true' : ''}`);
               return { items: found, problems };
             }}
-            matches={(repo, query) => !has(repo.full_name) && (!query || repo.full_name.toLowerCase().includes(query))}
             itemKey={(repo) => repo.full_name}
-            renderItem={(repo) => (
-              <div className="flex min-w-0 items-center gap-2">
-                <BrandIcon source={provider} className="size-3.5" />
-                <span className="truncate">{repo.full_name}</span>
-                {repo.private ? <Lock className="size-3 shrink-0 text-muted-foreground" aria-label="Private" /> : null}
-                <span className="ml-auto shrink-0 text-xs text-muted-foreground">{repo.account}</span>
-              </div>
-            )}
+            toOption={(repo) => (has(repo.full_name) ? null : {
+              label: repo.full_name,
+              description: repo.account,
+              icon: (
+                <span className="flex shrink-0 items-center gap-1">
+                  <BrandIcon source={provider} className="size-3.5" />
+                  {repo.private ? <Lock className="size-3 text-muted-foreground" aria-label="Private" /> : null}
+                </span>
+              )
+            })}
             onSelect={(repo) => add(repo.full_name)}
+            onCreate={add}
           />
         </div>
-        <Button type="button" variant="outline" onClick={() => add(draft)} disabled={!draft.trim()}>Add</Button>
         {bitbucket ? null : <NewRepoDialog projectName={projectName} onCreated={add} />}
       </div>
       <span className="form-help">
         {bitbucket
-          ? 'Pick one, or type workspace/repo or paste a link and press Add.'
-          : 'Pick one, type owner/name and press Add, or make a new one.'}
+          ? 'Pick one, or type workspace/repo or paste a link.'
+          : 'Pick one, type owner/name, or make a new one.'}
       </span>
     </div>
   );

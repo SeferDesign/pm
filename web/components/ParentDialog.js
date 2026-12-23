@@ -5,8 +5,7 @@ import { CornerDownRight } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { sourceLabels } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
-import { RichSelect, Button } from '@seferdesign/ui';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { RichSelect, Button, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
 
 /**
  * Make a task a subtask of another. The source keeps subtasks with their parent, so only the open tasks of the same source and

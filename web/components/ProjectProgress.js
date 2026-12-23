@@ -1,3 +1,4 @@
+import { ProgressBar } from '@seferdesign/ui';
 import { progressText } from '../lib/timeline.js';
 
 /**
@@ -9,10 +10,7 @@ export default function ProjectProgress({ progress, className = '' }) {
   if (!text) return null;
   return (
     <div className={`grid gap-1 ${className}`}>
-      <div role="progressbar" aria-label="Progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent} aria-valuetext={`${text}, ${progress.percent}%`}
-        className="h-1.5 overflow-hidden rounded-full bg-muted">
-        <div className="h-full rounded-full bg-success" style={{ width: `${progress.percent}%` }} />
-      </div>
+      <ProgressBar value={progress.percent / 100} tone="success" label="Progress" valueText={`${text}, ${progress.percent}%`} />
       <p className="text-xs text-muted-foreground">{text} · {progress.percent}%</p>
     </div>
   );

@@ -6,8 +6,7 @@ import { Rocket } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { launch } from '../lib/launch.js';
 import { agentAppLabels, agentAppOptions } from './agentApps.js';
-import { RichSelect, Button, Input, Textarea } from '@seferdesign/ui';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { RichSelect, Button, Input, Textarea, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
 
 /**
  * Start an agent with the prompt edited first: the task as a prompt (with the client's and project's standing

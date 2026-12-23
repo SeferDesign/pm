@@ -34,7 +34,7 @@ struct AttentionScreen: View {
                             }
                             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
                         } else if sections.isEmpty {
-                            Text("Nothing is waiting on you.").font(.system(size: 20 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.primary)
+                            Text("Nothing is waiting on you.").font(BrandFont.sized(20, .title3, weight: .semibold)).foregroundStyle(Theme.primary)
                                 .padding(20).frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             LazyVStack(spacing: 0) {

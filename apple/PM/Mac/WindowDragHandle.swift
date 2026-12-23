@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import SeferBrand
 
 /// A strip along the top edge of a floating window (the launcher, the New task form) that moves the window when it is dragged. The
 /// windows have no title bar, so this is their "top chunk": a small grip shows under the pointer, and the strip is out of the way of
@@ -16,7 +17,7 @@ struct WindowDragHandle: View {
         }
         .frame(height: Self.height)
         .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovering)
+        .animation(BrandMotion.quickFade, value: hovering)
         .help("Drag to move")
         .accessibilityHidden(true)
     }

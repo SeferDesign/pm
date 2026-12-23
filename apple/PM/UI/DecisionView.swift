@@ -53,14 +53,7 @@ struct DecisionView: View {
             }
             Text(queue.left == 0 ? "Every item has been decided." : "\(queue.left) of \(queue.total) left. Skipped items come back at the end.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
-            GeometryReader { box in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.hover)
-                    Capsule().fill(Theme.success).frame(width: queue.total == 0 ? 0 : box.size.width * CGFloat(queue.decidedCount) / CGFloat(queue.total))
-                }
-            }
-            .frame(height: 4)
-            .accessibilityElement().accessibilityLabel("Decided").accessibilityValue("\(queue.decidedCount) of \(queue.total)")
+            ProgressBar(value: queue.total == 0 ? 0 : Double(queue.decidedCount) / Double(queue.total), tint: Theme.success, height: 4, label: "Decided", valueText: "\(queue.decidedCount) of \(queue.total)")
         }
         .padding(.horizontal, 18).padding(.vertical, 14)
     }
@@ -179,7 +172,7 @@ struct CardHeading<Meta: View>: View {
             Chip(reason)
             HStack(alignment: .top, spacing: 8) {
                 if PriorityIcon.level(of: priority) > 0 { PriorityIcon(priority: priority).padding(.top, 5) }
-                Text(title).font(.system(size: 20 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.primary).multilineTextAlignment(.leading)
+                Text(title).font(BrandFont.sized(20, .title3, weight: .semibold)).foregroundStyle(Theme.primary).multilineTextAlignment(.leading)
                 if let open {
                     Spacer(minLength: 0)
                     Button(action: open) { Lucide("external-link", size: 13).frame(width: 26, height: 26).contentShape(Rectangle()) }

@@ -106,7 +106,7 @@ struct TaskDetailsView: View {
                 VStack(alignment: .leading, spacing: 6) { content() }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
             }
             .frame(maxHeight: 140)
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
             .disabled(saving)
         }
     }

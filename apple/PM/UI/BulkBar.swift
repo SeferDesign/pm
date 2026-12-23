@@ -95,8 +95,8 @@ struct BulkBar: View {
         }
         .disabled(bulk.busy)
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.radius))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.divider))
         .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
         .frame(maxWidth: 640)
         .padding(.horizontal, 12)

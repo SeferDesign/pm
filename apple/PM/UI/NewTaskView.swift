@@ -272,12 +272,12 @@ struct NewTaskView: View {
     @ViewBuilder private var titleField: some View {
         #if os(macOS)
         TextField(writingTitle ? "Writing a title…" : "Task title", text: $title)
-            .textFieldStyle(.plain).font(.system(size: 17, weight: .medium)).focused($titleFocused)
+            .textFieldStyle(.plain).font(BrandFont.sized(17, weight: .medium)).focused($titleFocused)
             .padding(.horizontal, 4)
         #else
         // A shared page's title can be long: it wraps over a few lines rather than running off the edge.
         TextField(writingTitle ? "Writing a title…" : "Task title", text: $title, axis: .vertical)
-            .lineLimit(1...4).font(.system(size: 20, weight: .medium)).focused($titleFocused)
+            .lineLimit(1...4).font(BrandFont.sized(20, .title3, weight: .medium)).focused($titleFocused)
             .padding(.horizontal, 4)
         #endif
     }

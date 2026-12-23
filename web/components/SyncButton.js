@@ -47,7 +47,7 @@ export default function SyncButton({ source, label = 'Sync', variant = 'outline'
       <SidebarMenuButton type="button" size="sm" tooltip={busy ? 'Syncing…' : status} onClick={sync} disabled={busy} aria-busy={busy} aria-label={busy ? 'Syncing' : status} className="text-muted-foreground">
         <span className="relative flex size-4 shrink-0 items-center justify-center">
           <RefreshCw className={busy ? 'size-3 animate-spin text-info' : 'size-3'} aria-hidden="true" />
-          {failing.length && !busy ? <span className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-amber-500" aria-hidden="true" /> : null}
+          {failing.length && !busy ? <span className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-warning" aria-hidden="true" /> : null}
         </span>
         <span>{text}</span>
       </SidebarMenuButton>

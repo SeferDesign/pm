@@ -365,8 +365,8 @@ struct MarkdownImageThumb: View {
                         let fit = Self.fit(size, small: small, within: within)
                         image.resizable()
                             .frame(width: fit.width, height: fit.height)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
                     case .failed:
                         Label(alt.isEmpty ? address : alt, icon: "external-link").font(Theme.body).foregroundStyle(Theme.accent).lineLimit(1)
                     case .loading:
@@ -481,7 +481,7 @@ struct ImageLightbox: View {
                     Text(current.caption).font(Theme.body).foregroundStyle(.white).multilineTextAlignment(.center).lineLimit(4)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         // A zoomed picture passes under the words, which stay readable.
-                        .background(Color.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 6))
+                        .background(Color.black.opacity(0.7), in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
                         .padding([.horizontal, .bottom], 12)
                 }
             }
@@ -539,13 +539,13 @@ private struct CodeBlock: View {
     @State private var copied = false
 
     var body: some View {
-        Text(text).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.primary)
+        Text(text).font(BrandFont.sized(11, .caption, design: .monospaced)).foregroundStyle(Theme.primary)
             .padding(8).padding(.trailing, language.isEmpty ? 22 : 0).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 2) {
-                    if !language.isEmpty { Text(language).font(.system(size: 10, design: .monospaced)).foregroundStyle(Theme.tertiary) }
+                    if !language.isEmpty { Text(language).font(BrandFont.sized(10, .caption2, design: .monospaced)).foregroundStyle(Theme.tertiary) }
                     Button {
                         Pasteboard.copy(text)
                         copied = true
@@ -687,7 +687,7 @@ struct MarkdownView: View {
     private func view(for block: MarkdownBlock) -> some View {
         switch block {
         case .heading(let level, let text):
-            Text(inline(text)).font(level == 1 ? Theme.heading : .system(size: level == 2 ? 14 : 13, weight: .semibold)).padding(.top, 4)
+            Text(inline(text)).font(level == 1 ? Theme.heading : BrandFont.sized(level == 2 ? 14 : 13, weight: .semibold)).padding(.top, 4)
         case .paragraph(let text):
             if let targets = chips(in: text) { chipRow(targets) } else {
                 Text(inline(text)).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
@@ -757,7 +757,7 @@ struct MarkdownView: View {
         // The edge is a Rectangle, which would take all the height it is offered.
         .fixedSize(horizontal: false, vertical: true)
         .background(Theme.raised)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
         .accessibilityElement(children: .combine)
     }
 
@@ -783,8 +783,8 @@ struct MarkdownView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
     }
 
     private func inline(_ text: String) -> AttributedString {

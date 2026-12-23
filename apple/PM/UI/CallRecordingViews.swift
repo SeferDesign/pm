@@ -182,14 +182,8 @@ struct CallRecordingPanel: View {
         var body: some View {
             HStack(spacing: 6) {
                 Lucide(icon, size: 12).foregroundStyle(Theme.secondary)
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Theme.divider)
-                        Capsule().fill(Theme.accent).frame(width: proxy.size.width * CGFloat(min(1, level)))
-                    }
-                }
-                .frame(height: 4)
-                .animation(.linear(duration: 0.1), value: level)
+                ProgressBar(value: Double(level), height: 4, label: help)
+                    .animation(.linear(duration: 0.1), value: level)
             }
             .help(help)
         }

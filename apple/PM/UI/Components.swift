@@ -478,7 +478,7 @@ struct PageTitle<Actions: View>: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(title).font(Theme.title).tracking(-0.5).foregroundStyle(Theme.primary)
-                if let detail { Text(detail).font(.system(size: 15 * Theme.scale)).foregroundStyle(Theme.tertiary) }
+                if let detail { Text(detail).font(BrandFont.sized(15, .subheadline)).foregroundStyle(Theme.tertiary) }
             }
             if let subtitle { Text(subtitle).font(Theme.body).foregroundStyle(Theme.secondary) }
         }
@@ -690,7 +690,7 @@ struct NeedsYouStrip: View {
                 Button { router.show(.attention) } label: { Label("Decide", icon: "chevron-right") }.buttonStyle(.quiet)
             }
             .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 7)
-            .background(Theme.danger.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+            .background(Theme.danger.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
             .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 12)
             .accessibilityElement(children: .contain)
         }

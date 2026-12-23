@@ -33,8 +33,8 @@ struct WorkflowStepper: View {
                         Text(step.title).font(Theme.small).foregroundStyle(index == at ? Theme.primary : Theme.secondary)
                     }
                     .padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(index == at ? Theme.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(index == at ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 1))
+                    .background(index == at ? Theme.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(index == at ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .disabled(index > furthest)
@@ -108,8 +108,8 @@ struct DraftEditor: View {
             if showsSubject { TextField("Subject", text: $subject).textFieldStyle(.roundedBorder) }
             TextEditor(text: $text)
                 .font(Theme.body).scrollContentBackground(.hidden).padding(6).frame(minHeight: 150)
-                .background(Theme.hover, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider, lineWidth: 1))
+                .background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(Theme.divider, lineWidth: 1))
                 .accessibilityLabel(title)
             if let error { Label(error, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
         }

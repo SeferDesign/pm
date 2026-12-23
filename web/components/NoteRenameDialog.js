@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Button, Input } from '@seferdesign/ui';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { Button, Input, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
 
 /**
  * A note's file name. The title shown is the text's first heading, so this starts from it: a note begun as "Untitled" and then headed

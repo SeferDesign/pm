@@ -35,8 +35,8 @@ struct ThreadMessageView: View {
                 .scrollContentBackground(.hidden)
                 .padding(6)
                 .frame(minHeight: 140)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
                 .accessibilityLabel("Message")
             if !suggestions.isEmpty { suggestionList }
             if let skills, skills.isEmpty {
@@ -95,7 +95,7 @@ struct ThreadMessageView: View {
                 if skill.id != suggestions.last?.id { Hairline() }
             }
         }
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(Theme.divider))
     }
 
     private func send() {

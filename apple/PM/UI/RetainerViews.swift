@@ -21,10 +21,11 @@ struct ClientRetainerLine: View {
         if retainer.available, let used = retainer.usedMinutes, let total = retainer.retainerMinutes {
             HStack(spacing: 10) {
                 Text("\(Retainer.duration(used)) of \(Retainer.duration(total))").font(Theme.small).monospacedDigit().lineLimit(1).frame(width: 96, alignment: .leading)
-                PaceBar(fill: Double(used) / Double(max(total, 1)), elapsedPercent: retainer.elapsedPercent ?? 0, tint: retainer.over == true ? Theme.danger : Theme.accent, barHeight: 8, labelled: false)
+                // No "Pace" label here: the chip beside it says behind, on or ahead.
+                ProgressBar(value: Double(used) / Double(max(total, 1)), tint: retainer.over == true ? Theme.danger : Theme.accent, height: 8,
+                            marker: Double(retainer.elapsedPercent ?? 0) / 100, label: "Retainer used",
+                            valueText: "\(retainer.percent ?? 0) percent of the retainer used, \(retainer.elapsedPercent ?? 0) percent of the \(retainer.periodName) gone")
                     .frame(minWidth: 60)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(retainer.percent ?? 0) percent of the retainer used, \(retainer.elapsedPercent ?? 0) percent of the \(retainer.periodName) gone")
                 RetainerPaceChip(retainer: retainer).fixedSize().frame(width: 132, alignment: .trailing)
             }
         } else {

@@ -17,12 +17,12 @@ export const metadata = { title: 'Tasks' };
 
 // `done` is every finished task; completed and not planned (closed without doing it) split it.
 const states = { open: 'Open', active: 'In progress', waiting: 'Waiting', snoozed: 'Snoozed', in_review: 'In review', done: 'Closed', completed: 'Completed', not_planned: 'Not planned', all: 'All' };
-const stateIcons = { open: <Circle />, waiting: <Hourglass className="text-amber-500" />, snoozed: <Moon className="text-sky-500" />, in_review: <Eye className="text-sky-500" />, active: <CircleDot className="text-amber-500" />, done: <CircleCheck className="text-emerald-500" />, completed: <CircleCheck className="text-emerald-500" />, not_planned: <CircleX className="text-muted-foreground" />, all: <Layers /> };
+const stateIcons = { open: <Circle />, waiting: <Hourglass className="text-warning" />, snoozed: <Moon className="text-info" />, in_review: <Eye className="text-info" />, active: <CircleDot className="text-warning" />, done: <CircleCheck className="text-success" />, completed: <CircleCheck className="text-success" />, not_planned: <CircleX className="text-muted-foreground" />, all: <Layers /> };
 
 const dues = { overdue: 'Overdue', today: 'Due today', week: 'Due this week', none: 'No due date' };
-const dueIcons = { '': <CalendarClock />, overdue: <CalendarX2 className="text-red-500" />, today: <CalendarCheck />, week: <CalendarRange />, none: <CalendarOff /> };
+const dueIcons = { '': <CalendarClock />, overdue: <CalendarX2 className="text-danger" />, today: <CalendarCheck />, week: <CalendarRange />, none: <CalendarOff /> };
 const priorities = { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low', none: 'No priority' };
-const priorityIcons = { '': <SignalHigh />, urgent: <Siren className="text-red-500" />, high: <SignalHigh className="text-amber-500" />, medium: <SignalMedium />, low: <SignalLow />, none: <SignalZero className="text-muted-foreground" /> };
+const priorityIcons = { '': <SignalHigh />, urgent: <Siren className="text-danger" />, high: <SignalHigh className="text-warning" />, medium: <SignalMedium />, low: <SignalLow />, none: <SignalZero className="text-muted-foreground" /> };
 /** `sort` replaces the usual order (in progress and focus first, then soonest due). */
 const sorts = { due: 'Due date', updated: 'Last updated', priority: 'Priority', title: 'Title' };
 const sortIcons = { '': <ArrowUpDown />, due: <CalendarClock />, updated: <Clock />, priority: <SignalHigh />, title: <ArrowDownAZ /> };

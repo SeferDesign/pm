@@ -477,7 +477,7 @@ private struct ResultView: View {
                     }
                 }
                 .padding(14)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
                 if !result.unblocked.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Now unblocked").font(Theme.heading).foregroundStyle(Theme.primary)

@@ -9,13 +9,7 @@ struct ProjectProgressView: View {
     var body: some View {
         if let text = Timeline.progressText(progress), let progress, let percent = progress.percent {
             VStack(alignment: .leading, spacing: 4) {
-                GeometryReader { box in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Theme.hover)
-                        Capsule().fill(Theme.success).frame(width: box.size.width * Double(percent) / 100)
-                    }
-                }
-                .frame(height: 6)
+                ProgressBar(value: Double(percent) / 100, tint: Theme.success)
                 Text("\(text) · \(percent)%").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             .accessibilityElement(children: .ignore)

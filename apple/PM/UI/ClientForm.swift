@@ -69,7 +69,7 @@ struct ClientFormView: View {
                             Text(weekday.short).font(Theme.small).frame(minWidth: 34)
                                 .padding(.horizontal, 6).padding(.vertical, 5)
                                 .foregroundStyle(on ? Color.white : Theme.secondary)
-                                .background(RoundedRectangle(cornerRadius: 6).fill(on ? Theme.accent : Theme.raised))
+                                .background(RoundedRectangle(cornerRadius: Theme.radiusSmall).fill(on ? Theme.accent : Theme.raised))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(weekday.name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)

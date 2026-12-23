@@ -58,7 +58,7 @@ struct ProjectsScreen: View {
                 Hairline()
                 Loaded(load: { session in try await session.get("/projects", query: ["status": "all"]) as [Project] }) { all, _ in
                     HStack(spacing: 10) {
-                        SearchField(prompt: "Search projects", text: $search)
+                        SearchField("Search projects", text: $search)
                         RichMenuPicker(selection: $clientSlug, options: clientOptions(of: all)).fixedSize()
                         RichMenuPicker(selection: $status, options: [
                             .init("active", "Active", mark: .symbol("circle-dot", Theme.inProgress)),
@@ -270,10 +270,10 @@ private struct ClientCard: View {
             Circle().trim(from: 0, to: fill).stroke(ringTint, style: StrokeStyle(lineWidth: 8, lineCap: .butt)).rotationEffect(.degrees(-90))
             VStack(spacing: 1) {
                 if let retainer, retainer.available, let used = retainer.usedMinutes, let total = retainer.retainerMinutes {
-                    Text(Retainer.halfHours(used)).font(.system(size: 19, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.primary)
+                    Text(Retainer.halfHours(used)).font(BrandFont.sized(19, .title3, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.primary)
                     Text("of \(Retainer.halfHours(total))").font(Theme.tiny).foregroundStyle(Theme.tertiary)
                 } else {
-                    Text("\(client.openCount ?? 0)").font(.system(size: 19, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.primary)
+                    Text("\(client.openCount ?? 0)").font(BrandFont.sized(19, .title3, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.primary)
                     Text("open").font(Theme.tiny).foregroundStyle(Theme.tertiary)
                 }
             }
@@ -304,7 +304,7 @@ private struct ClientCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     Circle().fill(Color(hex: client.color) ?? Theme.tertiary).frame(width: 8, height: 8)
-                    Text(client.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.primary).lineLimit(1)
+                    Text(client.name).font(BrandFont.sized(17, .headline, weight: .semibold)).foregroundStyle(Theme.primary).lineLimit(1)
                     if let status = client.status, status != "active" { Text(status.capitalized).font(Theme.small).foregroundStyle(Theme.secondary) }
                 }
                 pace
@@ -314,9 +314,9 @@ private struct ClientCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(hovering ? Theme.hover : Theme.canvas, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider, lineWidth: 1))
-        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .background(hovering ? Theme.hover : Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radius))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.divider, lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: Theme.radius))
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
     }

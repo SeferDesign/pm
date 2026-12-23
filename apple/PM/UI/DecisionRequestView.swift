@@ -49,7 +49,7 @@ struct DecisionRequestView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.divider))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Your answer")
     }
@@ -96,7 +96,7 @@ struct DecisionRequestView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.divider))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("The agent asks")
     }
@@ -134,8 +134,8 @@ private struct ChoiceButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(configuration.isPressed ? Theme.hover : recommended ? Theme.accent.opacity(0.1) : Theme.canvas, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(recommended ? Theme.accent : Theme.divider))
-            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .background(configuration.isPressed ? Theme.hover : recommended ? Theme.accent.opacity(0.1) : Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(recommended ? Theme.accent : Theme.divider))
+            .contentShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
     }
 }

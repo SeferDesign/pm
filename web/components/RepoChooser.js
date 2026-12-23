@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Folder } from 'lucide-react';
 import { registerRepoChooser, repoName } from '../lib/launch.js';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
 
 /**
  * Asks which folder to start work in, for a project that has several. Mounted once; `launch` (lib/launch.js) opens it and

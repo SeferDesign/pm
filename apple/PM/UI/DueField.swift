@@ -33,6 +33,6 @@ struct DueField: View {
         .font(Theme.small)
         .foregroundStyle(value == nil ? Theme.secondary : tint)
         .padding(.horizontal, bordered ? 8 : 0).padding(.vertical, bordered ? 4 : 0)
-        .overlay { if bordered { RoundedRectangle(cornerRadius: 6).strokeBorder(task.isOverdue ? Theme.danger.opacity(0.6) : Theme.divider, style: StrokeStyle(lineWidth: 1, dash: value == nil ? [3, 2] : [])) } }
+        .overlay { if bordered { RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(task.isOverdue ? Theme.danger.opacity(0.6) : Theme.divider, style: StrokeStyle(lineWidth: 1, dash: value == nil ? [3, 2] : [])) } }
     }
 }

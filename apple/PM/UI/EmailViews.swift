@@ -57,7 +57,7 @@ private struct EmailMessageView: View {
             }
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.hover))
+        .background(RoundedRectangle(cornerRadius: Theme.radiusMedium).fill(Theme.hover))
     }
 }
 
@@ -305,7 +305,7 @@ struct EmailThreadView: View {
                 TextEditor(text: $text)
                     .font(Theme.body).scrollContentBackground(.hidden).padding(6)
                     .frame(minHeight: fill ? 72 : 90, maxHeight: fill ? 120 : nil)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(Theme.hover))
+                    .background(RoundedRectangle(cornerRadius: Theme.radiusMedium).fill(Theme.hover))
                     .accessibilityLabel("Your reply")
                 if let going = all ? thread.replyAll : thread.reply, !going.to.isEmpty {
                     Text("Replying to \(EmailAddress.list(going.to))\(going.cc.isEmpty ? "" : ", copying \(EmailAddress.list(going.cc))")").font(Theme.small).foregroundStyle(Theme.secondary)

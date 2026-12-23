@@ -67,14 +67,7 @@ struct WaitingSweepScreen: View {
     private var progress: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("\(index + 1) of \(queue.count)").font(Theme.small).foregroundStyle(Theme.secondary)
-            GeometryReader { box in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.hover)
-                    Capsule().fill(Theme.success).frame(width: queue.isEmpty ? 0 : box.size.width * CGFloat(index) / CGFloat(queue.count))
-                }
-            }
-            .frame(height: 4)
-            .accessibilityElement().accessibilityLabel("Swept").accessibilityValue("\(index) of \(queue.count)")
+            ProgressBar(value: queue.isEmpty ? 0 : Double(index) / Double(queue.count), tint: Theme.success, height: 4, label: "Swept", valueText: "\(index) of \(queue.count)")
         }
         .padding(.horizontal, 18).padding(.vertical, 12)
     }
@@ -147,7 +140,7 @@ private struct SweepCard: View {
             if let details, !details.isEmpty {
                 MarkdownView(source: String(details.prefix(600)), taskChips: false)
                     .frame(maxHeight: 120, alignment: .top).clipped()
-                    .padding(10).background(Theme.hover, in: RoundedRectangle(cornerRadius: 6))
+                    .padding(10).background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
             }
             ActionGrid(actions: actions)
             if nudging {
@@ -228,7 +221,7 @@ private struct NudgeEditor: View {
                     .disabled(phase == .drafting).accessibilityLabel("Message")
                 if phase == .drafting { Text("The AI is writing a draft…").font(Theme.body).foregroundStyle(Theme.tertiary).padding(.horizontal, 5).padding(.vertical, 8).allowsHitTesting(false) }
             }
-            .padding(6).background(Theme.hover, in: RoundedRectangle(cornerRadius: 6))
+            .padding(6).background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
             if let note { Text(note).font(Theme.small).foregroundStyle(Theme.secondary) }
             FlowLayout(spacing: 8) {
                 Button { round += 1 } label: { Label("Draft again", icon: "refresh-cw") }.buttonStyle(.quiet).disabled(phase == .drafting)
@@ -246,7 +239,7 @@ private struct NudgeEditor: View {
             Button { Task { await copyAndWait() } } label: { Label(busy ? "Saving…" : "Copy & wait again", icon: "send") }
                 .buttonStyle(.prominent).disabled(busy || phase == .drafting || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .padding(12).background(Theme.hover.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .padding(12).background(Theme.hover.opacity(0.5), in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
         .task(id: round) { await draft() }
     }
 

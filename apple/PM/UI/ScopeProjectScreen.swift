@@ -135,8 +135,8 @@ struct ScopeProjectScreen: View {
                 Label("AI proposal for \(chosenClient?.name ?? "the client"). Edit or untick, then create at the bottom.", icon: "ruler")
                     .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.hover, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider, lineWidth: 1))
+                    .background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(Theme.divider, lineWidth: 1))
                 projectCard
                 milestonesCard
                 tasksSection
@@ -157,12 +157,12 @@ struct ScopeProjectScreen: View {
 
     private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary)
+            Text(title).font(BrandFont.sized(13, .footnote, weight: .semibold)).foregroundStyle(Theme.primary)
             content()
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider, lineWidth: 1))
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radius))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.divider, lineWidth: 1))
     }
 
     private func field<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -245,7 +245,7 @@ struct ScopeProjectScreen: View {
 
     private var tasksSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Tasks · \(drafts.summary)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary)
+            Text("Tasks · \(drafts.summary)").font(BrandFont.sized(13, .footnote, weight: .semibold)).foregroundStyle(Theme.primary)
             if !dueAllowed { Text("GitHub issues ignore due dates.").font(Theme.small).foregroundStyle(Theme.secondary) }
             ForEach(drafts.groups, id: \.milestone?.id) { group in
                 VStack(alignment: .leading, spacing: 8) {
@@ -274,7 +274,7 @@ struct ScopeProjectScreen: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 includeButton(draft.include, what: "this task")
-                TextField("Title", text: draft.title).textFieldStyle(.plain).font(.system(size: 14, weight: .medium)).disabled(!on || busy)
+                TextField("Title", text: draft.title).textFieldStyle(.plain).font(Theme.rowTitle).disabled(!on || busy)
                 if on { PreviewEye(on: draft.preview) }
             }
             if on {
@@ -300,8 +300,8 @@ struct ScopeProjectScreen: View {
             }
         }
         .padding(10)
-        .background(Theme.hover.opacity(on ? 1 : 0.5), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider, lineWidth: 1))
+        .background(Theme.hover.opacity(on ? 1 : 0.5), in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(Theme.divider, lineWidth: 1))
         .opacity(on ? 1 : 0.7)
     }
 

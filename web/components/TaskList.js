@@ -484,7 +484,7 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
           <DoneButton task={task} onChange={change} />
           {task.state === 'done' ? null : (
             <Button type="button" variant="outline" size="sm" aria-pressed={Boolean(task.focus)} onClick={() => change({ focus: !task.focus })}
-              title={task.focus ? 'Remove from focus' : 'Add to focus'} className={task.focus ? 'border-amber-500/50 bg-amber-500/10 text-amber-600' : 'text-muted-foreground'}>
+              title={task.focus ? 'Remove from focus' : 'Add to focus'} className={task.focus ? 'border-warning/50 bg-warning/10 text-warning' : 'text-muted-foreground'}>
               <Target aria-hidden="true" /> {task.focus ? 'Focused' : 'Focus'}
             </Button>
           )}
@@ -638,7 +638,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
         {closed ? null : (
           <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => change({ focus: !current.focus })}
             aria-label={current.focus ? 'Remove from focus' : 'Add to focus'} title={current.focus ? 'Remove from focus' : 'Add to focus'}>
-            <Target className={current.focus ? 'text-amber-500' : 'text-muted-foreground'} aria-hidden="true" />
+            <Target className={current.focus ? 'text-warning' : 'text-muted-foreground'} aria-hidden="true" />
           </Button>
         )}
         <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />

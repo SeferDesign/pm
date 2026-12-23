@@ -101,7 +101,7 @@ struct PullRequestBody: View {
             if let head = details.headRef, let base = details.baseRef {
                 HStack(spacing: 6) {
                     Lucide("git-branch", size: 13).accessibilityHidden(true)
-                    Text("\(head) → \(base)").font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    Text("\(head) → \(base)").font(BrandFont.sized(11, .caption, design: .monospaced)).textSelection(.enabled)
                 }
                 .foregroundStyle(Theme.secondary)
                 .accessibilityElement(children: .combine)
@@ -171,14 +171,14 @@ struct PullRequestBody: View {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(threads.prefix(5).enumerated()), id: \.offset) { _, thread in
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(thread.place).font(.system(.caption, design: .monospaced)).foregroundStyle(Theme.secondary)
+                        Text(thread.place).font(BrandFont.sized(11, .caption, design: .monospaced)).foregroundStyle(Theme.secondary)
                         if let first = thread.comments?.first {
                             (Text(first.author).fontWeight(.medium) + Text(" \(first.body)")).font(Theme.body).lineLimit(3)
                         }
                     }
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider, lineWidth: 1))
                 }
                 if threads.count > 5 { Text("And \(threads.count - 5) more on GitHub.").font(Theme.small).foregroundStyle(Theme.secondary) }
             }

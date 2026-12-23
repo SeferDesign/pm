@@ -308,7 +308,7 @@ struct TodayPlanCard: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
         }
         .frame(minHeight: 0)
     }
@@ -422,8 +422,8 @@ struct TasksScreen: View {
             // Drawn as the pickers beside it are, a hairline box.
             .font(Theme.body).foregroundStyle(Theme.primary)
             .padding(.horizontal, 8).frame(minHeight: 24)
-            .background(current != nil ? Theme.accent.opacity(0.12) : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(current != nil ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 1))
+            .background(current != nil ? Theme.accent.opacity(0.12) : Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(current != nil ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 1))
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).menuIcons().fixedSize()
         .accessibilityLabel("Saved views")
@@ -464,7 +464,7 @@ struct TasksScreen: View {
     /// Every filter, as chips of the `FilterBar`: a filter with nothing chosen is just its icon and opens into its value once one is chosen; the
     /// search is one too, and opens into its field.
     @ViewBuilder private var chips: some View {
-        SearchChip(prompt: "Filter tasks", text: $filters.query)
+        SearchChip("Filter tasks", text: $filters.query)
         statePicker
         sourcePicker
         clientPicker
