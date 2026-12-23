@@ -118,8 +118,8 @@ struct AccountsScreen: View {
                     HStack(spacing: 8) {
                         Text("Open in").font(Theme.small).foregroundStyle(Theme.secondary)
                         RichMenuPicker(selection: Binding(get: { use.emailClient ?? "web" }, set: { client in Task { await session.setGoogleUse(use, emailClient: client) } }),
-                                       label: "Open email in", options: GoogleAccountUse.emailClients.map { .init($0.value, $0.title, mark: .symbol($0.icon)) })
-                            .frame(maxWidth: 220)
+                                       label: "Open email in", options: GoogleAccountUse.emailClients.map { .init($0.value, $0.title, mark: .app($0.icon)) })
+                            .frame(maxWidth: 220, alignment: .leading)
                     }
                 }
             }

@@ -310,7 +310,7 @@ nonisolated struct GoogleAccountUse: Decodable, Hashable, Identifiable, Sendable
     var emailClient: String?
     var id: Int { accountId }
 
-    static let emailClients = [(value: "web", title: "Gmail on the web", icon: "globe"), (value: "apple_mail", title: "Mail", icon: "mail"), (value: "mimestream", title: "Mimestream", icon: "mails")]
+    static let emailClients = [(value: "web", title: "Gmail on the web", icon: "AppGmail"), (value: "apple_mail", title: "Mail", icon: "AppMail"), (value: "mimestream", title: "Mimestream", icon: "AppMimestream")]
 }
 
 nonisolated struct GoogleUseChange: Encodable, Sendable {
