@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Bot, CalendarClock, Eye, Palette, Repeat, Rocket, Search, X } from 'lucide-react';
+import { Bot, CalendarClock, Eye, Palette, Repeat2, Rocket, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import { Input, RichSelect } from '@seferdesign/ui';
@@ -21,7 +21,8 @@ const repoName = (path) => String(path).replace(/\/+$/, '').split('/').pop() || 
 /** The repeat of a task, with how often for a custom one or one that counts from when it is done. */
 export function RepeatSelect({ rule, due, onChange, compact = false }) {
   const key = repeatKey(rule);
-  const options = [{ value: 'none', label: 'Does not repeat', icon: <X /> }, ...repeatChoices(due || today()).map(({ value, label, brief }) => ({ value, label, icon: <Repeat />, ...(!compact && { triggerLabel: brief }) }))];
+  // The compact chip is only its chosen row's icon, so there "Does not repeat" carries the field's own.
+  const options = [{ value: 'none', label: 'Does not repeat', icon: compact ? <Repeat2 /> : <X /> }, ...repeatChoices(due || today()).map(({ value, label, brief }) => ({ value, label, icon: <Repeat2 />, ...(!compact && { triggerLabel: brief }) }))];
   return (
     <>
       <RichSelect aria-label="Repeat" {...(compact && { compactValue: 'none' })} value={key} options={options} className={chip} onValueChange={(next) => onChange(ruleFor(next, rule))} />

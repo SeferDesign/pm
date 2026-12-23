@@ -1,5 +1,5 @@
 <svg
-  class="lucide lucide-repeat"
+  class="lucide lucide-repeat-2"
   xmlns="http://www.w3.org/2000/svg"
   width="16"
   height="16"
@@ -10,8 +10,8 @@
   stroke-linecap="round"
   stroke-linejoin="round"
 >
-  <path d="m17 2 4 4-4 4" />
-  <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
-  <path d="m7 22-4-4 4-4" />
-  <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+  <path d="m2 9 3-3 3 3" />
+  <path d="M13 18H7a2 2 0 0 1-2-2V6" />
+  <path d="m22 15-3 3-3-3" />
+  <path d="M11 6h6a2 2 0 0 1 2 2v10" />
 </svg>
