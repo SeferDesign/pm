@@ -41,7 +41,7 @@ final class NewRepoDraft {
             let found: GithubOwners = try await session.get("/accounts/github/owners")
             owners = found.owners
             if let first = found.owners.first, chosen == nil { owner = first.key }
-            if found.owners.isEmpty { problem = found.problems?.first ?? "Connect GitHub in the web app, under Accounts." }
+            if found.owners.isEmpty { problem = found.problems?.first ?? "Connect GitHub under Accounts." }
         } catch {
             problem = error.localizedDescription
         }
@@ -84,7 +84,7 @@ struct NewRepoSection: View {
             if draft.on && connected { NewRepoFields(draft: draft, project: project) }
         } footer: {
             if draft.on && !connected {
-                Text("Connect GitHub in the web app, under Accounts.").foregroundStyle(Theme.danger)
+                Text("Connect GitHub under Accounts.").foregroundStyle(Theme.danger)
             } else {
                 Text("Starts empty and is added to the project.")
             }

@@ -208,9 +208,37 @@ const answered = {
 - I assumed the clinic keeps its consent wording as it is; [the form accessibility guidance](https://example.com/forms-guide) suggests a plainer version.`
 };
 
+// Made-up connected accounts and how each source last synced, so Accounts and Sources have something on them. Their tokens are not real
+// (nothing is read from a source in demo mode anyway).
+const accounts = [
+  { provider: 'github', external_id: 'demo-github', login: 'example-dev', name: 'Demo Person' },
+  { provider: 'github', external_id: 'token:demo-acme', login: 'example-dev', name: 'Acme Corp' },
+  { provider: 'clickup', external_id: 'demo-clickup', login: 'demo@example.com', name: 'Demo Person' },
+  { provider: 'linear', external_id: 'demo-linear', login: 'demo@example.com', name: 'Harbor & Pine' },
+  { provider: 'jira', external_id: 'demo-jira', login: 'demo@example.com', name: 'example.atlassian.net', broken: 'Jira refused the API token. Give a new one.' }
+];
+const syncs = [
+  { source: 'github', ok: true, count: 14, rate: { remaining: 4812, limit: 5000 } },
+  { source: 'clickup', ok: true, count: 8 },
+  { source: 'linear', ok: true, count: 6 },
+  { source: 'jira', ok: false, count: 0, message: 'Jira refused the API token. Give a new one.' }
+];
+
+async function seedConnections(store) {
+  for (const { broken, ...account } of accounts) {
+    const saved = await store.saveAccount({ ...account, avatar_url: null, scopes: null, token_encrypted: 'demo', refresh_token_encrypted: null, token_expires_at: null });
+    if (broken) await store.setAccountStatus(saved.id, 'needs_reconnect', broken);
+  }
+  for (const { source, ...result } of syncs) {
+    await store.syncStarted(source);
+    await store.syncFinished(source, result);
+  }
+}
+
 /** Makes the demo clients, projects, tasks and notes when there are no clients yet. Returns what it made, or null when it did nothing. */
 export async function seedDemo(store, { today = new Date().toISOString().slice(0, 10), apiUrl = (process.env.PUBLIC_API_URL || 'http://localhost:3000').replace(/\/+$/, '') } = {}) {
   if ((await store.listClients({ status: 'all' })).length) return null;
+  await seedConnections(store);
   const clientIds = new Map();
   for (const client of clients) clientIds.set(client.slug, (await store.createClient({ ...client, status: 'active' })).id);
   const projectIds = new Map();

@@ -457,6 +457,9 @@ struct DestinationView: View {
         case .task(let id): TaskDetailView(id: id, pushed: true).taskPane().macNewTaskToolbar()
         // Pages the sidebar does not list, opened from a button on another page (Onboard Client, New Meeting, Linear).
         case .route(let route): RoutePage(route: route)
+        case .account(let id): AccountScreen(id: id).id(id).macNewTaskToolbar()
+        case .addAccount(let provider): AddAccountScreen(provider: provider).id(provider).macNewTaskToolbar()
+        case .source(let source): SourceScreen(source: source).id(source).macNewTaskToolbar()
         }
     }
 }

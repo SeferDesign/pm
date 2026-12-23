@@ -57,7 +57,7 @@ export function query(params) {
 }
 
 /**
- * How links to things outside pm open: whether ClickUp and Linear links go to their apps or the browser. Set on the Sources page.
+ * How links to things outside pm open: whether ClickUp and Linear links go to their apps or the browser. Set on each source's page.
  */
 export async function getLinks() {
   const { data } = await getApiData('/session');

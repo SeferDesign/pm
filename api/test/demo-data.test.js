@@ -14,6 +14,8 @@ test('the demo data fills an empty pm with clients, projects, tasks and notes, o
   assert.deepEqual(made, { clients: 3, projects: 7, tasks: 28, notes: 3 });
   assert.equal(await seedDemo(store), null, 'a pm that has clients is left alone');
   assert.equal((await store.listClients({ status: 'all' })).length, 3);
+  assert.equal((await store.listAccounts()).filter((account) => account.status === 'needs_reconnect').length, 1, 'one account to reconnect');
+  assert.equal((await store.listSyncRuns()).length, 4);
 });
 
 test('its days count from today, and it reaches the screens that matter', async () => {

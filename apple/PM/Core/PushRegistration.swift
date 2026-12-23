@@ -39,6 +39,8 @@ enum NotificationOpener {
         switch target {
         case .task(let id): MainWindow.show(); router.openTask(id)
         case .route(let route): MainWindow.show(); router.show(route)
+        case .account(let id): MainWindow.show(); router.open(.account(id))
+        case .source(let source): MainWindow.show(); router.open(.source(source))
         case .settings:
             #if os(macOS)
             MainWindow.show()

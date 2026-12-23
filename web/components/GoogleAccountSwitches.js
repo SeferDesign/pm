@@ -33,8 +33,7 @@ export default function GoogleAccountSwitches({ accountId, calendar, email, emai
     }
   }
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
-      <span className="text-xs text-muted-foreground">Use for you:</span>
+    <div className="grid gap-3">
       <label className="flex items-center gap-2">
         <input type="checkbox" className="size-4" checked={value.calendar} onChange={(event) => change('calendar', event.target.checked)} />
         Calendar
@@ -44,9 +43,9 @@ export default function GoogleAccountSwitches({ accountId, calendar, email, emai
         Email
       </label>
       {value.email ? (
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">Open in</span>
-          <RichSelect className="w-48" aria-label="Open email in" value={value.email_client} onValueChange={(next) => change('email_client', next)}
+        <div className="form-field max-w-xs">
+          <span className="form-label">Open email in</span>
+          <RichSelect aria-label="Open email in" value={value.email_client} onValueChange={(next) => change('email_client', next)}
             options={Object.entries(clients).map(([option, { label, icon }]) => ({ value: option, label, icon }))} />
         </div>
       ) : null}

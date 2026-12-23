@@ -13,7 +13,7 @@ Tasks made in pm itself (the `pm` source) need no account: they live in pm's own
   read with that account only.
 - Otherwise pm tries each connected account, oldest first, then the fallback token (`GITHUB_TOKEN` / `gh auth token`,
   `CLICKUP_API_TOKEN`), and uses the first one that can see the repository or the lists. An account that gets "not found" or
-  "forbidden" is skipped; any other error is reported on the Sources tab.
+  "forbidden" is skipped; any other error is reported on the source's page.
 
 The account that reads a project is also who "assigned to me" means: with the project set to pull only your issues
 and tasks (the default), pm asks GitHub or ClickUp for those assigned to that account. For a fallback token, pm asks
@@ -23,7 +23,7 @@ Pin a project when more than one account can see it and you care which one reads
 
 ## Connect, reconnect, disable and delete
 
-Each connected account on **Accounts** shows its status and has four actions:
+**Accounts** lists the connected accounts with their status, and each opens its own page. **Add account** there picks a service and opens its form. It is the same in the web app and in the Mac, iPhone and iPad apps (which sign in at GitHub, ClickUp, Linear, Google or Biz in a sheet, and come back to the app). An account's page has four actions:
 
 - **Status**: *Connected* (the last test of its token worked), *Needs reconnecting* (the provider refuses the token, or pm
   cannot read it, with the reason underneath), *Disabled*, or *Not checked yet*. Connecting an account tests it, and **Check**
@@ -36,7 +36,7 @@ Each connected account on **Accounts** shows its status and has four actions:
 - **Disable / Enable**: a disabled account is kept but pm stops using it: no sync, pinned project, pull request check or
   calendar reads or writes with it, and the sources it was the only account for show as not connected. **Enable** tests it
   first. If it no longer works it stays off and takes you straight into reconnecting it.
-- **Delete** (the trash icon): pm forgets the account and the encrypted token. Projects pinned to it go back to any connected
+- **Delete**: pm forgets the account and the encrypted token. Projects pinned to it go back to any connected
   account. Nothing is revoked at the provider; do that there (see [How tokens are kept](#how-tokens-are-kept)).
 
 ## One-time setup
@@ -74,7 +74,7 @@ callbacks go to the web app, which hands the code to the API.
 5. **Google** (calendars for planning, and Gmail for [email on Needs Me](email.md); each account has **Calendar** and **Email** switches, per person): see [planning.md](planning.md#one-time-setup-google). Google accepts only
    `localhost` and real domains as callbacks, so its callback is `http://localhost:9102/connect/google/callback` (and
    your Tailscale address), never `pm.loc`; the sign-in page picks the right one for the address you use.
-6. `npm run restart`, then **Accounts → Connect** in the web app.
+6. `npm run restart`, then **Accounts → Add account**.
 
 For the cloud pm, register the same apps again (or add a second callback) with the address
 `https://pm.example.com/connect/<provider>/callback` and set their ids and secrets as cloud secrets; see
@@ -86,7 +86,7 @@ Connect.
 
 ## Jira
 
-Jira has no app to register. Under **Accounts → Jira**, give the
+Jira has no app to register. Under **Accounts → Add account → Jira**, give the
 site, the email you sign in to Atlassian with and an API token (id.atlassian.com → Security → API tokens → Create API token). pm asks
 Jira who the token belongs to, and keeps the three together, encrypted, like every other token. Use a token from an account that can see
 the projects you want; to read as someone else, connect their token as another account. Pinning a project to an account works as it does
@@ -98,7 +98,7 @@ Some organisations switch on OAuth app restrictions, and an owner has to approve
 you are only a member (say a client's organisation) you cannot do that, and GitHub sign-in shows nothing of theirs. A personal access
 token is not an OAuth app, so those restrictions do not apply to it: it can read what the token was given and you can already see.
 
-Under **Accounts → GitHub → Or connect with a personal access token**, paste a token and, if you like, a name for it ("Acme Corp").
+Under **Accounts → Add account → GitHub → Or use a personal access token**, paste a token and, if you like, a name for it ("Acme Corp").
 pm asks GitHub who the token belongs to, and keeps it, encrypted, like every other token. At github.com → Settings → Developer
 settings → Personal access tokens there are two kinds:
 
@@ -120,11 +120,11 @@ when you choose a project's repositories. **Reconnect** gives that account a new
 tokens expire, so **Check** will say when one stops working. A token never renews itself.
 
 A pull request's checks and review are read with the token too. A token that cannot read them still syncs its pull requests, and the
-**Sources** page names the project and what is missing.
+source's page under **Sources** names the project and what is missing.
 
 ## Bitbucket
 
-**Accounts → Bitbucket**, with the email of your Atlassian account and an API token with scopes (id.atlassian.com → Security → API
+**Accounts → Add account → Bitbucket**, with the email of your Atlassian account and an API token with scopes (id.atlassian.com → Security → API
 tokens → **Create API token with scopes**, choose the Bitbucket app). Give it all four scopes, since pm reads a repository's pull
 requests and its issues together:
 
@@ -147,11 +147,11 @@ them and can be pinned to one account. pm only ever reads Bitbucket.
 ## Biz (optional)
 
 Connect Biz (your time-tracking and invoicing app) to bring its clients into pm, or tie the pm clients you have to
-theirs. On **Accounts → Biz → Connect**. There is nothing to register: pm signs itself up with
+theirs. On **Accounts → Add account → Biz**. There is nothing to register: pm signs itself up with
 Biz's own OAuth server the first time and asks only to read; you approve it on Biz's page.
 
 **Which Biz:** the live one (named by `BIZ_LIVE_WEB_URL` and `BIZ_LIVE_API_URL` in `.env`; without them there is only the local one) unless you choose the local one (`biz.loc`, which has to be running)
-in the "Connect to" menu on that card. Biz's client ids differ
+in the "Which Biz" menu on that page. Biz's client ids differ
 between the two, so switching asks first and then disconnects your Biz account and unties the pm clients you had tied;
 connect again afterwards. pm registers itself separately with each.
 
@@ -205,7 +205,7 @@ Linear send you back to the callback registered in their apps (`https://pm.loc:9
 
 Tokens are encrypted (AES-256-GCM) in the database. The key, `TOKEN_ENCRYPTION_KEY`, is made on first `npm start` and
 kept in the macOS Keychain as "pm token encryption key"; set it in `.env` to override. If the key changes, connected
-accounts stop working until you connect them again (the Sources tab says so). Tokens never leave the API: the
+accounts stop working until you connect them again (the source's page says so). Tokens never leave the API: the
 accounts list shows only the login, name and picture.
 
 ClickUp tokens do not expire. A personal access token (GitHub, Bitbucket, Jira) lasts as long as you set at the provider and is never
@@ -216,7 +216,7 @@ straight away if the provider turns a token down early, so a sync, a write or a 
 Every renewal starts a new refresh token, so as long as pm syncs now and then it never lapses; pm renews each account
 one at a time, so two syncs at once cannot spend the same refresh token. If a renewal fails because the provider is
 down, pm keeps using the token while it still works and tries again at the next sync; if the provider refuses the
-refresh token, the Sources tab asks you to connect that account again. A GitHub account connected before pm kept refresh
+refresh token, the source's page asks you to connect that account again. A GitHub account connected before pm kept refresh
 tokens has none: connect it once more. A GitHub OAuth app with the expiry switched off gives a token that never
 expires, which is the simplest setup. Instead of an account you can also set `LINEAR_API_KEY` (a personal API key),
 tried after connected accounts like the other fallback tokens. Revoke one at the provider (GitHub: Settings → Applications;

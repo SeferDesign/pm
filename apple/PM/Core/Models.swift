@@ -633,9 +633,10 @@ nonisolated struct SyncRun: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
-/// Where a source sends webhooks, and whether one is working (the web app's Sources page sets them up).
+/// Where a source sends webhooks, and whether one is working.
 nonisolated struct Webhook: Codable, Hashable, Sendable {
     var source: String
+    var url: String?
     var secretSet: Bool
     var live: Bool
     var seenAt: String?
@@ -648,11 +649,8 @@ nonisolated struct Webhook: Codable, Hashable, Sendable {
 
 nonisolated struct WebhookList: Codable, Hashable, Sendable {
     var webhooks: [Webhook]
-}
-
-nonisolated struct SourcesData: Sendable {
-    var runs: [SyncRun]
-    var webhooks: [Webhook]
+    var intervalMinutes: Int?
+    var fallbackMinutes: Int?
 }
 
 nonisolated struct Counts: Codable, Hashable, Sendable {
@@ -720,6 +718,8 @@ nonisolated struct Account: Codable, Hashable, Identifiable, Sendable {
     var status: String?
     var statusMessage: String?
     var checkedAt: String?
+    /// Holds a pasted token rather than an OAuth sign-in, so reconnecting asks for a new one.
+    var token: Bool?
 
     /// How the account is shown: switched off, working, needing a new sign-in, or never tested.
     var state: State {
@@ -732,6 +732,7 @@ nonisolated struct Account: Codable, Hashable, Identifiable, Sendable {
 
 nonisolated struct Accounts: Decodable, Sendable {
     var accounts: [Account]
+    var providers: [String: ProviderStatus]?
 }
 
 /// What testing, disabling or enabling an account answers: its new state, and for a test or an enable whether it works.

@@ -2,10 +2,88 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
-// The web app's Sources and Accounts pages (SDC-281; they were the two tabs of Connections): the sources tasks come from, and the accounts
-// connected to them.
+// The web app's Sources pages: a list of the sources tasks come from (and pm agent), each opening a page of its own.
 
-// MARK: Sources
+/// A row that opens a page of its own: a mark, a name with a quieter line under it, what state it is in, and a chevron.
+struct ConnectionRow<Mark: View, Status: View>: View {
+    var destination: AppRouter.Destination
+    var title: String
+    var detail: String?
+    @ViewBuilder var mark: Mark
+    @ViewBuilder var status: Status
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavigationLink(value: destination) {
+                HStack(spacing: 12) {
+                    mark.frame(width: 24)
+                    // The state goes under the name where there is no room beside it (a phone), so nothing is cut off.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            names.fixedSize()
+                            Spacer(minLength: 8)
+                            status.fixedSize()
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            names
+                            status.fixedSize()
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Lucide("chevron-right", size: 12).foregroundStyle(Theme.tertiary)
+                }
+                .padding(.horizontal, 24).padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            Hairline()
+        }
+    }
+
+    private var names: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(Theme.body.weight(.medium)).foregroundStyle(Theme.primary)
+            if let detail { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary) }
+        }
+    }
+}
+
+private struct SourceStateChip: View {
+    var configured: Bool
+    var run: SyncRun?
+
+    var body: some View {
+        if !configured { Chip("Not set up", icon: "circle-dashed", tint: Theme.inProgress) }
+        else if run?.ok == false { Chip("Problem", icon: "triangle-alert", tint: Theme.danger) }
+        else { Chip("Ready", icon: "circle-check", tint: Theme.success) }
+    }
+}
+
+private nonisolated struct SourcesData: Sendable {
+    var session: SourceSession
+    var runs: [SyncRun]
+    var agent: AgentStatus?
+
+    static func read(_ session: AppSession) async throws -> SourcesData {
+        async let flags: SourceSession = session.get("/session")
+        async let runs: [SyncRun] = session.get("/sync")
+        async let agent: AgentStatus? = try? session.get("/agent")
+        return try await SourcesData(session: flags, runs: runs, agent: agent)
+    }
+}
+
+private func synced(_ run: SyncRun?) -> String {
+    guard let run else { return "Not synced yet" }
+    let count = run.itemCount ?? 0
+    let tasks = "\(count) \(count == 1 ? "task" : "tasks")"
+    guard let moment = run.finishedAt.flatMap(ISO8601DateFormatter.moment) else { return tasks }
+    return "Synced \(moment.formatted(.relative(presentation: .named))) · \(tasks)"
+}
+
+private func seen(_ agent: AgentStatus?) -> String {
+    guard let moment = agent?.seenAt.flatMap(ISO8601DateFormatter.moment) else { return "Never seen" }
+    return "Last seen \(moment.formatted(.relative(presentation: .named)))" + (agent?.host.map { " on \($0)" } ?? "")
+}
 
 struct SourcesScreen: View {
     @Environment(AppSession.self) private var session
@@ -13,44 +91,26 @@ struct SourcesScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             PageTitle(title: "Sources") {
-                Button { Task { await session.sync() } } label: { Label("Sync now", icon: "refresh-cw") }.buttonStyle(.quiet)
+                Button { Task { await session.sync() } } label: { Label("Sync all", icon: "refresh-cw") }.buttonStyle(.quiet)
             }
             Hairline()
-            list
-        }
-    }
-
-    private var list: some View {
-        Loaded(load: { session in
-            SourcesData(runs: try await session.get("/sync") as [SyncRun], webhooks: (try? await session.get("/webhooks") as WebhookList)?.webhooks ?? [])
-        }) { data, _ in
-            let runs = data.runs
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(runs) { run in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Lucide(run.ok ? "circle-check" : "triangle-alert").foregroundStyle(run.ok ? Theme.success : Theme.danger)
-                                Text(run.source.capitalized).font(Theme.body.weight(.medium))
-                                Spacer()
-                                Text("\(run.itemCount ?? 0) items").font(Theme.small).foregroundStyle(Theme.secondary)
-                            }
-                            if let problems = run.problems, !problems.isEmpty {
-                                ForEach(problems, id: \.scope) { problem in
-                                    Text("\(problem.name ?? problem.scope): \(problem.message ?? "failed")").font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled)
-                                }
-                            } else if let message = run.message, !message.isEmpty {
-                                Text(message).font(Theme.small).foregroundStyle(run.ok ? Theme.secondary : Theme.danger).textSelection(.enabled)
-                            }
-                            if let hook = data.webhooks.first(where: { $0.source == run.source }) {
-                                Text("Live updates: \(hook.stateText)").font(Theme.small).foregroundStyle(hook.live ? Theme.success : Theme.secondary)
-                            }
-                            if let allowance = run.allowanceText {
-                                Text("API allowance: \(allowance)").font(Theme.small).foregroundStyle(Theme.secondary)
+            Loaded(load: SourcesData.read) { data, _ in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(TaskSource.all, id: \.self) { source in
+                            let run = data.runs.first { $0.source == source }
+                            ConnectionRow(destination: .source(source), title: TaskSource.name(source), detail: synced(run)) {
+                                SourceLogo(source: source, size: 20)
+                            } status: {
+                                SourceStateChip(configured: data.session.sources[source] ?? false, run: run)
                             }
                         }
-                        .padding(14)
-                        Hairline()
+                        ConnectionRow(destination: .source("agent"), title: "pm agent", detail: seen(data.agent)) {
+                            Lucide("bot", size: 20).foregroundStyle(Theme.secondary)
+                        } status: {
+                            if data.agent?.online == true { Chip("Running", icon: "circle-check", tint: Theme.success) }
+                            else { Chip("Not running", icon: "triangle-alert", tint: Theme.inProgress) }
+                        }
                     }
                 }
             }
@@ -58,148 +118,218 @@ struct SourcesScreen: View {
     }
 }
 
-struct AccountsScreen: View {
+/// One source's page, or pm agent's.
+struct SourceScreen: View {
+    var source: String
+
+    var body: some View {
+        if source == "agent" { AgentSourcePage() } else { SourcePage(source: source) }
+    }
+}
+
+private struct AgentSourcePage: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            PageTitle("pm agent", subtitle: "Runs agents, the terminal and the editor on your Mac.")
+            Hairline()
+            Loaded(load: SourcesData.read) { data, _ in
+                Form {
+                    Section("Status") {
+                        LabeledContent(data.agent?.online == true ? "Running" : "Not running", value: seen(data.agent))
+                        if data.agent?.seenAt == nil { Text("Install with `pm agent install`.").font(Theme.small).foregroundStyle(Theme.secondary) }
+                    }
+                    // The same choices as Settings → Apps and Agents.
+                    AgentAppSection()
+                }
+                .pageForm()
+            }
+        }
+    }
+}
+
+private nonisolated struct SourcePageData: Sendable {
+    var all: SourcesData
+    var accounts: [Account]
+    var webhooks: WebhookList?
+}
+
+private struct SourcePage: View {
+    var source: String
     @Environment(AppSession.self) private var session
-    @Environment(\.openURL) private var openURL
-    @State private var deleting: Account?
-    @State private var busy: Int?
+    @State private var syncing = false
+    /// The secret or webhooks just made, shown once.
+    @State private var made: WebhookMade?
+    @State private var pasted = ""
+    @State private var busy = false
+
+    private var name: String { TaskSource.name(source) }
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle("Accounts")
+            PageTitle(title: name) {
+                Button { Task { await sync() } } label: { Label(syncing ? "Syncing…" : "Sync", icon: "refresh-cw") }.buttonStyle(.quiet).disabled(syncing)
+            }
             Hairline()
-            list
-        }
-    }
-
-    private var list: some View {
-        Loaded(load: { session in try await session.get("/accounts") as Accounts }) { accounts, reload in
-            ScrollView {
-                if accounts.accounts.isEmpty { EmptyNote(text: "No accounts connected. Connect one in the web app, under Accounts.") }
-                LazyVStack(spacing: 0) {
-                    ForEach(accounts.accounts) { account in
-                        row(account, reload: reload)
-                        Hairline()
+            Loaded(load: { [source] session in
+                SourcePageData(all: try await SourcesData.read(session),
+                               accounts: (try await session.get("/accounts") as Accounts).accounts.filter { $0.provider == source },
+                               webhooks: try? await session.get("/webhooks") as WebhookList)
+            }) { data, reload in
+                let run = data.all.runs.first { $0.source == source }
+                Form {
+                    syncSection(run, configured: data.all.session.sources[source] ?? false)
+                    accountsSection(data.accounts)
+                    if let links = data.all.session.links(source) { linksSection(links, reload: reload) }
+                    if let hook = data.webhooks?.webhooks.first(where: { $0.source == source }), let help = WebhookHelp.of(source) {
+                        liveSection(hook, help: help, list: data.webhooks, reload: reload)
                     }
                 }
-            }
-            .confirmationDialog("Delete \(deleting?.login ?? "this account")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-                Button("Delete account", role: .destructive) {
-                    if let account = deleting { Task { await remove(account, reload: reload) } }
-                }
-            } message: {
-                Text("Projects pinned to it will use any account. Access isn’t revoked at \(deleting?.provider.capitalized ?? "the provider").")
+                .pageForm()
             }
         }
     }
 
-    private func row(_ account: Account, reload: @escaping () async -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                Chip(account.provider.capitalized)
-                Text(account.login).font(Theme.body.weight(.medium))
-                if let name = account.name, name != account.login { Text(name).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+    private func syncSection(_ run: SyncRun?, configured: Bool) -> some View {
+        Section("Sync") {
+            HStack(spacing: 8) {
+                SourceLogo(source: source, size: 20)
+                Text(synced(run)).font(Theme.body)
                 Spacer()
-                statusChip(account)
+                SourceStateChip(configured: configured, run: run)
             }
-            if account.state == .needsReconnect, let message = account.statusMessage {
-                Text(message).font(Theme.small).foregroundStyle(Theme.danger)
-            } else if account.state == .disabled {
-                Text("Disabled. Enable it to use it again.").font(Theme.small).foregroundStyle(Theme.secondary)
+            if !configured { Text("Connect a \(name) account, then add to it from a project.").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if let run, !run.ok, let worked = run.lastOkAt.flatMap(ISO8601DateFormatter.moment) {
+                LabeledContent("Last worked", value: worked.formatted(.relative(presentation: .named)))
             }
-            // What you use this Google account for: yours alone, so two accounts can serve email while one serves calendars.
-            if account.provider == "google", account.state != .disabled, let use = session.googleAccounts.first(where: { $0.accountId == account.id }) {
-                HStack(spacing: 16) {
-                    Text("Use for you:").font(Theme.small).foregroundStyle(Theme.secondary)
-                    Toggle("Calendar", isOn: Binding(get: { use.calendar }, set: { on in Task { await session.setGoogleUse(use, calendar: on) } }))
-                    Toggle("Email", isOn: Binding(get: { use.email }, set: { on in Task { await session.setGoogleUse(use, email: on) } }))
+            if let problems = run?.problems, !problems.isEmpty {
+                ForEach(problems, id: \.scope) { problem in
+                    Text("\(problem.name ?? problem.scope): \(problem.message ?? "failed")").font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled)
                 }
-                if use.email {
-                    HStack(spacing: 8) {
-                        Text("Open in").font(Theme.small).foregroundStyle(Theme.secondary)
-                        RichMenuPicker(selection: Binding(get: { use.emailClient ?? "web" }, set: { client in Task { await session.setGoogleUse(use, emailClient: client) } }),
-                                       label: "Open email in", options: GoogleAccountUse.emailClients.map { .init($0.value, $0.title, mark: .app($0.icon)) })
-                            .frame(maxWidth: 220, alignment: .leading)
-                    }
+            } else if let message = run?.message, !message.isEmpty {
+                Text(message).font(Theme.small).foregroundStyle(run?.ok == true ? Theme.secondary : Theme.danger).textSelection(.enabled)
+            }
+            if let allowance = run?.allowanceText { LabeledContent("API allowance", value: allowance) }
+        }
+    }
+
+    private func accountsSection(_ accounts: [Account]) -> some View {
+        Section("Accounts") {
+            ForEach(accounts) { account in
+                NavigationLink(value: AppRouter.Destination.account(account.id)) {
+                    HStack { Text(account.login); Spacer(); AccountStateChip(account: account) }
                 }
             }
-            // Wraps under the name on a phone.
-            FlowLayout(spacing: 4) {
-                Button { Task { await check(account, reload: reload) } } label: { Label("Check", icon: "shield-check") }.buttonStyle(.quiet)
-                Button { Task { await reconnect() } } label: { Label("Reconnect", icon: "refresh-cw") }.buttonStyle(.quiet)
-                Button { Task { await toggle(account, reload: reload) } } label: { Label(account.disabled == true ? "Enable" : "Disable", icon: account.disabled == true ? "power" : "power-off") }.buttonStyle(.quiet)
-                Button { deleting = account } label: { Lucide("trash-2") }.buttonStyle(.quiet).help("Delete").accessibilityLabel("Delete \(account.login)")
+            NavigationLink(value: AppRouter.Destination.addAccount(source)) { Label("Add account", icon: "plus") }
+        }
+    }
+
+    private func linksSection(_ chosen: String, reload: @escaping () async -> Void) -> some View {
+        Section("Links") {
+            LabeledContent("Open \(name) links in") {
+                RichMenuPicker(selection: Binding(get: { chosen }, set: { value in Task { await chooseLinks(value, reload: reload) } }),
+                               options: [.init("app", "\(name) app", mark: .source(source)), .init("web", "Browser", mark: .symbol("app-window"))])
             }
-            .disabled(busy == account.id)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-    }
-
-    @ViewBuilder private func statusChip(_ account: Account) -> some View {
-        switch account.state {
-        case .connected: Chip("Connected", icon: "circle-check", tint: Theme.success)
-        case .needsReconnect: Chip("Needs reconnecting", icon: "triangle-alert", tint: Theme.danger)
-        case .disabled: Chip("Disabled", icon: "ban")
-        case .notChecked: Chip("Not checked yet", icon: "circle-dashed")
+            Text("In the web app.").font(Theme.small).foregroundStyle(Theme.secondary)
         }
     }
 
-    private func check(_ account: Account, reload: () async -> Void) async {
-        busy = account.id
-        defer { busy = nil }
-        do {
-            let result: AccountCheck = try await session.client().send("POST", "/accounts/\(account.id)/check")
-            switch result.status {
-            case "ok": session.show(.success, "\(account.login) works")
-            case "needs_reconnect": session.show(.failure, result.message ?? "\(account.login) needs connecting again")
-            default: session.show(.failure, result.message ?? "Could not check \(account.login)")
+    private func liveSection(_ hook: Webhook, help: WebhookHelp, list: WebhookList?, reload: @escaping () async -> Void) -> some View {
+        Section("Live updates") {
+            HStack {
+                Text(hook.live ? "Changes show in seconds. The backup sync runs every \(list?.fallbackMinutes ?? 60) minutes."
+                     : "Optional. Without a webhook, \(name) is read every \(list?.intervalMinutes ?? 10) minutes.")
+                    .font(Theme.small).foregroundStyle(Theme.secondary)
+                Spacer()
+                if hook.live { Chip("Live", icon: "circle-check", tint: Theme.success) }
+                else if hook.secretSet { Chip("Waiting", icon: "hourglass", tint: Theme.inProgress) }
+                else { Chip("Not set up", icon: "circle-dashed") }
             }
-            await reload()
-        } catch {
-            session.show(.failure, error.localizedDescription)
-        }
-    }
-
-    /// Off keeps the account but stops pm using it. On tests it first; one that no longer works stays off, and signing in again (on the web app) turns it on.
-    private func toggle(_ account: Account, reload: () async -> Void) async {
-        busy = account.id
-        defer { busy = nil }
-        do {
-            if account.disabled != true {
-                let _: AccountCheck = try await session.client().send("POST", "/accounts/\(account.id)/disable")
-                session.show(.success, "Disabled \(account.login)")
+            if let url = hook.url {
+                if isLocalAddress(url) { Text("\(name) can’t reach this address. Set up webhooks on the cloud pm.").font(Theme.small).foregroundStyle(Theme.inProgress) }
+                copyRow("Webhook URL", url)
+            }
+            if source == "clickup" || source == "linear" {
+                Button("Create in \(name)", icon: "plus") { Task { await create(reload: reload) } }.disabled(busy)
             } else {
-                let result: AccountCheck = try await session.client().send("POST", "/accounts/\(account.id)/enable")
-                if result.working == true {
-                    session.show(.success, "Enabled \(account.login)")
-                } else {
-                    session.show(.failure, "\(account.login) no longer works. Reconnect it in the web app, under Accounts.")
-                    await reload()
-                    await reconnect()
-                    return
+                Button(hook.secretSet ? "New secret" : "Set up live updates", icon: "key-round") { Task { await secret(nil, reload: reload) } }.disabled(busy)
+            }
+            if let made {
+                if let list = made.made {
+                    Text((list.isEmpty ? "Nothing was created." : "Created for: \(list.joined(separator: ", ")).") + ((made.problems?.isEmpty == false) ? " Could not: \(made.problems!.joined(separator: "; "))." : "")).font(Theme.small)
+                }
+                if let secret = made.secret {
+                    copyRow("Secret", secret)
+                    Text("Shown once.").font(Theme.small).foregroundStyle(Theme.secondary)
                 }
             }
+            if source == "linear" {
+                SecureField("Signing secret from Linear", text: $pasted)
+                Button(hook.secretSet ? "Replace secret" : "Save secret", icon: "check") { Task { await secret(pasted.trimmingCharacters(in: .whitespacesAndNewlines), reload: reload) } }
+                    .disabled(busy || pasted.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            DisclosureGroup("How to set it up") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Who can do it: \(help.who)").foregroundStyle(Theme.secondary)
+                    ForEach(Array(help.steps.enumerated()), id: \.offset) { Text("\($0.offset + 1). \($0.element)") }
+                    Text(help.note).foregroundStyle(Theme.secondary)
+                }
+                .font(Theme.small).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func copyRow(_ title: String, _ value: String) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Theme.small).foregroundStyle(Theme.secondary)
+                Text(value).font(Theme.mono).textSelection(.enabled)
+            }
+            Spacer(minLength: 0)
+            Button { Pasteboard.copy(value); session.show(.success, "Copied") } label: { Lucide("copy") }
+                .buttonStyle(.quiet).help("Copy").accessibilityLabel("Copy \(title)")
+        }
+    }
+
+    private func sync() async {
+        syncing = true
+        defer { syncing = false }
+        do {
+            let _: APIClient.Empty = try await session.client().send("POST", "/sync", body: ["source": source])
             session.didChangeData()
+            await session.loadOverview()
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
+    }
+
+    private func chooseLinks(_ value: String, reload: () async -> Void) async {
+        do {
+            let body = source == "clickup" ? LinkSettingBody(clickupLinks: value) : LinkSettingBody(linearLinks: value)
+            let _: APIClient.Empty = try await session.client().send("PATCH", "/settings", body: body)
             await reload()
         } catch {
             session.show(.failure, error.localizedDescription)
         }
     }
 
-    /// Signing in to an account happens in the browser: the provider sends it back to the web app, not to this one.
-    private func reconnect() async {
-        guard let web = await session.webURL(), let url = URL(string: "\(web)/connections/accounts") else {
-            session.show(.failure, "pm does not know the web app's address. Set PUBLIC_APP_URL on the server")
-            return
+    private func secret(_ value: String?, reload: () async -> Void) async {
+        busy = true
+        defer { busy = false }
+        do {
+            made = try await session.client().send("POST", "/webhooks/\(source)/secret", body: WebhookSecretBody(secret: value))
+            // A secret pasted from the source is already known to whoever pasted it.
+            if value != nil { made = nil; pasted = ""; session.show(.success, "Secret saved") }
+            await reload()
+        } catch {
+            session.show(.failure, error.localizedDescription)
         }
-        openURL(url)
     }
 
-    private func remove(_ account: Account, reload: () async -> Void) async {
+    private func create(reload: () async -> Void) async {
+        busy = true
+        defer { busy = false }
         do {
-            let _: APIClient.Empty = try await session.client().send("DELETE", "/accounts/\(account.id)")
-            session.show(.success, "Deleted \(account.login)")
-            session.didChangeData()
+            made = try await session.client().send("POST", "/webhooks/\(source)/create", body: [String: String]())
             await reload()
         } catch {
             session.show(.failure, error.localizedDescription)

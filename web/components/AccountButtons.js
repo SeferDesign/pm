@@ -6,12 +6,13 @@ import { Power, PowerOff, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { accountState } from '../lib/accounts.js';
 import { apiFetch } from '../lib/client-api.js';
+import { providerInfo } from '../lib/providers.js';
 import BrandIcon from './BrandIcon.js';
 import JiraConnectForm from './JiraConnectForm.js';
 import TokenConnectForm from './TokenConnectForm.js';
 import { Badge, Button } from '@seferdesign/ui';
 
-const labels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', bitbucket: 'Bitbucket', google: 'Google', biz: 'Biz' };
+const labels = Object.fromEntries(Object.entries(providerInfo).map(([provider, info]) => [provider, info.label]));
 
 /** Sends the browser to the provider's sign-in page; it sends it back to /connect/<provider>/callback. False if it could not start. */
 async function startSignIn(provider, returnTo = '/connections/accounts') {
@@ -52,10 +53,10 @@ export function AccountStatus({ account }) {
 }
 
 /**
- * What can be done to a connected account: check that it still works, reconnect it (sign in again; for Jira, give a new API
- * token; likewise for a GitHub token account and Bitbucket), switch it off and on (switching on tests it first, and starts the reconnect when it no longer works), or delete it.
+ * A connected account's connection: check that it still works, reconnect it (sign in again; for Jira, give a new API
+ * token; likewise for a GitHub token account and Bitbucket), or switch it off and on (switching on tests it first, and starts the reconnect when it no longer works).
  */
-export function AccountActions({ account }) {
+export function AccountConnection({ account }) {
   const router = useRouter();
   const [busy, setBusy] = useState(null);
   const [tokenForm, setTokenForm] = useState(false);
@@ -65,7 +66,7 @@ export function AccountActions({ account }) {
   async function reconnect() {
     if (account.token) return setTokenForm(true);
     setBusy('reconnect');
-    if (!(await startSignIn(account.provider))) setBusy(null);
+    if (!(await startSignIn(account.provider, `/connections/accounts/${account.id}`))) setBusy(null);
   }
 
   async function run(action, work) {
@@ -104,35 +105,54 @@ export function AccountActions({ account }) {
     return reconnect();
   });
 
-  async function remove() {
-    if (!window.confirm(`Delete ${label}? Projects pinned to it will use any account. Access isn’t revoked at ${labels[account.provider]}.`)) return;
-    await run('delete', async () => {
-      await apiFetch(`/accounts/${account.id}`, { method: 'DELETE' });
-      toast.success(`Deleted ${label}`);
-      router.refresh();
-    });
-  }
-
   return (
-    <div className="grid gap-2">
-      <div className="flex flex-wrap items-center gap-1">
-        <Button type="button" variant="ghost" size="sm" className="px-2" onClick={check} disabled={Boolean(busy)}>
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={check} disabled={Boolean(busy)}>
           <ShieldCheck aria-hidden="true" /> {busy === 'check' ? 'Checking…' : 'Check'}
         </Button>
-        <Button type="button" variant="ghost" size="sm" className="px-2" onClick={reconnect} disabled={Boolean(busy)}>
+        <Button type="button" variant="outline" size="sm" onClick={reconnect} disabled={Boolean(busy)}>
           <RefreshCw aria-hidden="true" /> {busy === 'reconnect' ? 'Opening…' : 'Reconnect'}
         </Button>
-        <Button type="button" variant="ghost" size="sm" className="px-2" onClick={toggle} disabled={Boolean(busy)}>
+        <Button type="button" variant="outline" size="sm" onClick={toggle} disabled={Boolean(busy)}>
           {account.disabled ? <Power aria-hidden="true" /> : <PowerOff aria-hidden="true" />}
           {busy === 'enable' ? 'Testing…' : account.disabled ? 'Enable' : 'Disable'}
         </Button>
-        <Button type="button" variant="ghost" size="icon" className="size-9 shrink-0 text-danger hover:text-danger" onClick={remove} disabled={Boolean(busy)} aria-label={`Delete ${label}`} title="Delete">
-          <Trash2 aria-hidden="true" />
-        </Button>
       </div>
-      {tokenForm ? (account.provider === 'jira'
-        ? <JiraConnectForm account={account} onClose={() => setTokenForm(false)} />
-        : <TokenConnectForm provider={account.provider} account={account} onClose={() => setTokenForm(false)} />) : null}
+      {tokenForm ? (
+        <div className="border-t border-border pt-3">
+          {account.provider === 'jira'
+            ? <JiraConnectForm account={account} onClose={() => setTokenForm(false)} />
+            : <TokenConnectForm provider={account.provider} account={account} onClose={() => setTokenForm(false)} />}
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+/** Forgets an account, after asking, and goes back to the list. */
+export function DeleteAccount({ account }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const label = `${labels[account.provider]} ${account.login}`;
+
+  async function remove() {
+    if (!window.confirm(`Delete ${label}? Projects pinned to it will use any account. Access isn’t revoked at ${labels[account.provider]}.`)) return;
+    setBusy(true);
+    try {
+      await apiFetch(`/accounts/${account.id}`, { method: 'DELETE' });
+      toast.success(`Deleted ${label}`);
+      router.push('/connections/accounts');
+      router.refresh();
+    } catch (error) {
+      toast.error(`Could not delete ${account.login}`, { description: error.message });
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Button type="button" variant="outline" size="sm" className="text-danger hover:text-danger" onClick={remove} disabled={busy}>
+      <Trash2 aria-hidden="true" /> {busy ? 'Deleting…' : 'Delete'}
+    </Button>
   );
 }
