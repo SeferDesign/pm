@@ -98,7 +98,7 @@ struct ScopeProjectScreen: View {
                         .disabled(phase == .asking)
                 }
             } footer: {
-                Text(fromNote ? "One of your pm notes, such as a recorded call." : "A brief, an email, or a call transcript: up to 100,000 characters, about an hour of a call.")
+                Text(fromNote ? "One of your pm notes, such as a recorded call." : "Up to 100,000 characters.")
             }
             Section {
                 LabeledContent("Client") {
@@ -111,7 +111,7 @@ struct ScopeProjectScreen: View {
                         .disabled(client.isEmpty || phase == .asking)
                 }
             } footer: {
-                Text("AI reads it through pm agent on your Mac and proposes the project. You review and edit that before anything is created.")
+                Text("Nothing is created until you review it.")
             }
             Section {
                 if phase == .asking { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Asking AI through pm agent on your Mac…").font(Theme.small).foregroundStyle(Theme.secondary) } }
@@ -132,7 +132,7 @@ struct ScopeProjectScreen: View {
     private var review: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Label("This is AI's proposal for \(chosenClient?.name ?? "the client"). Edit it, untick what you do not want, and nothing is created until you press the button at the bottom.", icon: "ruler")
+                Label("AI proposal for \(chosenClient?.name ?? "the client"). Edit or untick, then create at the bottom.", icon: "ruler")
                     .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                     .padding(10).frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.hover, in: RoundedRectangle(cornerRadius: 8))
@@ -176,7 +176,7 @@ struct ScopeProjectScreen: View {
         Group {
             if let made {
                 card("Project") {
-                    Text("\(made.name) was made. Fix what went wrong, and add the rest of its tasks.").font(Theme.body)
+                    Text("\(made.name) was made. Fix the problem, then add the remaining tasks.").font(Theme.body)
                     placeFields
                 }
             } else if let existing {
@@ -192,7 +192,7 @@ struct ScopeProjectScreen: View {
                     field("Where its tasks live") {
                         RichMenuPicker(selection: $place, options: placeOptions).disabled(busy)
                         if place == "pm" {
-                            Text("The tasks are kept in pm. Connect a source to the project in its settings whenever you want one.").font(Theme.small).foregroundStyle(Theme.secondary)
+                            Text("Tasks are kept in pm.").font(Theme.small).foregroundStyle(Theme.secondary)
                         }
                         if place == "github" { Form { NewRepoFields(draft: repo, project: drafts.name.trimmingCharacters(in: .whitespaces)) }.pageForm().frame(minHeight: 180).scrollDisabled(true) }
                         if place.hasPrefix("same:") { placeFields }
@@ -234,7 +234,7 @@ struct ScopeProjectScreen: View {
                 }
                 .opacity(mark.include ? 1 : 0.6)
             }
-            Text("Milestones are kept in pm, on the project's timeline.").font(Theme.small).foregroundStyle(Theme.secondary)
+            Text("Milestones are kept in pm.").font(Theme.small).foregroundStyle(Theme.secondary)
         }
     }
 
@@ -246,7 +246,7 @@ struct ScopeProjectScreen: View {
     private var tasksSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Tasks · \(drafts.summary)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary)
-            if !dueAllowed { Text("GitHub issues have no due date, so the dates are not used.").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if !dueAllowed { Text("GitHub issues ignore due dates.").font(Theme.small).foregroundStyle(Theme.secondary) }
             ForEach(drafts.groups, id: \.milestone?.id) { group in
                 VStack(alignment: .leading, spacing: 8) {
                     Label(group.milestone.map { "\($0.name) · \(Day.string($0.date))" } ?? "No milestone", icon: "flag").font(Theme.small).foregroundStyle(Theme.secondary).padding(.top, 4)
@@ -413,7 +413,7 @@ struct ScopeProjectScreen: View {
                     return
                 }
                 if proposal.tasks.isEmpty && proposal.milestones.isEmpty {
-                    notice = "AI found no tasks or milestones in that. Try more detail, or a different text."
+                    notice = "No tasks or milestones found. Add more detail."
                     phase = .brief
                     return
                 }
@@ -424,7 +424,7 @@ struct ScopeProjectScreen: View {
                 phase = .review
                 return
             }
-            notice = "AI did not answer within four minutes. Is pm agent running?"
+            notice = "No answer from AI. Is pm agent running?"
             phase = .brief
         } catch is CancellationError {
             phase = .brief

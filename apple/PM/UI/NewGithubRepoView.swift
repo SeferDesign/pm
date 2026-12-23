@@ -41,7 +41,7 @@ final class NewRepoDraft {
             let found: GithubOwners = try await session.get("/accounts/github/owners")
             owners = found.owners
             if let first = found.owners.first, chosen == nil { owner = first.key }
-            if found.owners.isEmpty { problem = found.problems?.first ?? "No GitHub account is connected. Connect one in the web app, under Accounts, first." }
+            if found.owners.isEmpty { problem = found.problems?.first ?? "Connect GitHub in the web app, under Accounts." }
         } catch {
             problem = error.localizedDescription
         }
@@ -84,9 +84,9 @@ struct NewRepoSection: View {
             if draft.on && connected { NewRepoFields(draft: draft, project: project) }
         } footer: {
             if draft.on && !connected {
-                Text("No GitHub account is connected. Connect one in the web app, under Accounts, first.").foregroundStyle(Theme.danger)
+                Text("Connect GitHub in the web app, under Accounts.").foregroundStyle(Theme.danger)
             } else {
-                Text("The repository starts empty, and the project follows it as soon as it is made.")
+                Text("Starts empty and is added to the project.")
             }
         }
         .task(id: draft.on && connected) { if draft.on && connected { await draft.loadOwners(session) } }
@@ -110,7 +110,7 @@ struct NewRepoSheet: View {
                 Section {
                     NewRepoFields(draft: draft, project: project)
                 } footer: {
-                    Text("Makes an empty repository at GitHub and adds it to this project. Save the project to keep it.")
+                    Text("Creates an empty GitHub repository. Save the project to keep it.")
                 }
                 if let error { Section { Text(error).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) } }
             }

@@ -71,7 +71,7 @@ export default function EventDetails({ event, day, open, onOpenChange }) {
                 </a>
               ) : null}
               {wantsMeetingNote(event) ? (
-                <Link href={meetingNoteHref(event, day)} className="inline-flex h-9 w-fit items-center gap-2 rounded-md border border-border px-3 text-sm font-medium hover:bg-accent" title={event.place?.reason ? `${event.place.reason}. Starts a note for it, tied to that client, with the guests listed.` : 'Starts a note for it, with the guests listed'}>
+                <Link href={meetingNoteHref(event, day)} className="inline-flex h-9 w-fit items-center gap-2 rounded-md border border-border px-3 text-sm font-medium hover:bg-accent" title={event.place?.reason ? `${event.place.reason}. Starts a meeting note for this client.` : 'Starts a note for it, with the guests listed'}>
                   <NotebookPen className="size-4" aria-hidden="true" />Make a note
                 </Link>
               ) : null}

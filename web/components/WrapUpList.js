@@ -55,7 +55,7 @@ export default function WrapUpList({ items }) {
 
   /** Every task in `targets`, in batches (each marks its task done at its source, which rations writes), then one message for the lot. */
   async function sendAll(skip) {
-    if (!skip && !window.confirm(`Wrap up ${everyone ? 'all ' : ''}${plural(targets.length, 'task')}? Each one that is not done is marked done in pm, or at its source (GitHub, ClickUp, Linear or Jira), where others will see it. Nothing is said about what shipped.`)) return;
+    if (!skip && !window.confirm(`Wrap up ${everyone ? 'all ' : ''}${plural(targets.length, 'task')}? Each one that is not done is marked done in pm, or at its source (GitHub, ClickUp, Linear or Jira), where others will see it. No update is written.`)) return;
     setBulk(true);
     setProgress({ done: 0, total: targets.length, skip });
     const finished = [];
@@ -91,7 +91,7 @@ export default function WrapUpList({ items }) {
           </Button>
           <span className="text-muted-foreground" aria-live="polite">{progress ? `${progress.skip ? 'Skipping' : 'Wrapping up'} ${Math.min(progress.done + 1, progress.total)} of ${progress.total}…` : chosen.length ? `${chosen.length} selected` : `${shown.length} to wrap up`}</span>
           <div className="ml-auto flex flex-wrap items-center gap-1">
-            <Button type="button" size="sm" disabled={bulk} onClick={() => sendAll(false)} title="Mark each done where pm can and wrap it up, with nothing said">
+            <Button type="button" size="sm" disabled={bulk} onClick={() => sendAll(false)} title="Mark done and wrap up, with no update">
               {bulk ? <Spinner /> : <PackageCheck aria-hidden="true" />} {everyone ? 'Wrap up all' : `Wrap up ${chosen.length}`}
             </Button>
             <Button type="button" size="sm" variant="ghost" disabled={bulk} onClick={() => sendAll(true)} title="Take them off this list, with nothing said">

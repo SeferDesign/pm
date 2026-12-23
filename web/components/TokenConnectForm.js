@@ -15,15 +15,15 @@ import { Button, Input } from '@seferdesign/ui';
 const forms = {
   github: {
     label: 'GitHub',
-    fields: [{ name: 'name', label: 'GitHub token name', placeholder: 'What it is for, such as the organisation (optional)', required: false }],
+    fields: [{ name: 'name', label: 'GitHub token name', placeholder: 'Label, such as the organisation (optional)', required: false }],
     token: { label: 'GitHub personal access token', placeholder: 'github_pat_…' },
-    help: 'For repositories whose organisation does not let pm\'s app in. Make a token at github.com → Settings → Developer settings → Personal access tokens. A fine-grained token is tighter: choose the organisation as resource owner, its repositories, and read access to Issues, Pull requests, Commit statuses and Checks (plus write access to Issues and Pull requests to start and finish them). If the organisation is not offered, or its repositories are not listed under Select repositories (it has not allowed fine-grained tokens, or you are an outside collaborator), make a Tokens (classic) token with the repo scope instead. The organisation may need to approve it, or you to authorize it for SSO. It is kept encrypted.'
+    help: 'For organisations that block pm’s app. At github.com → Settings → Developer settings → Personal access tokens, make a fine-grained token for the organisation with read access to Issues, Pull requests, Commit statuses and Checks (write for Issues and Pull requests to start and finish them). If that isn’t possible, use a classic token with the repo scope. It may need the organisation’s approval or SSO authorization. Kept encrypted.'
   },
   bitbucket: {
     label: 'Bitbucket',
     fields: [{ name: 'email', label: 'Bitbucket email', type: 'email', placeholder: 'Your Atlassian email', required: true }],
     token: { label: 'Bitbucket API token', placeholder: 'API token' },
-    help: 'At id.atlassian.com → Security → API tokens → Create API token with scopes, choose Bitbucket and give it read:user:bitbucket, read:repository:bitbucket, read:pullrequest:bitbucket and read:issue:bitbucket. It sees every workspace you belong to, including ones you do not own. pm only reads with it (it never writes to Bitbucket), and keeps it encrypted.'
+    help: 'At id.atlassian.com → Security → API tokens → Create API token with scopes, choose Bitbucket and give it read:user:bitbucket, read:repository:bitbucket, read:pullrequest:bitbucket and read:issue:bitbucket. pm only reads with it. Kept encrypted.'
   }
 };
 

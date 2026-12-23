@@ -69,7 +69,7 @@ struct ProjectFormView: View {
                 TextField("Name", text: $draft.name)
                 TextField("Description", text: $draft.description, axis: .vertical).lineLimit(1...4)
                 TextField("Task key", text: $draft.taskKey, prompt: Text("Made from the name, e.g. SDC")).autocorrectionDisabled()
-                    .help("The letters tasks made in pm are numbered with: SDC-1, SDC-2…")
+                    .help("Prefix for pm task ids: SDC-1, SDC-2…")
                     .onChange(of: draft.taskKey) { _, key in
                         let cleaned = String(key.uppercased().filter { $0.isLetter || $0.isNumber }.prefix(10))
                         if cleaned != key { draft.taskKey = cleaned }
@@ -84,7 +84,7 @@ struct ProjectFormView: View {
                 if let editing { MilestonesField(project: editing) }
                 else { Text("Milestones can be added once the project is saved.").font(Theme.small).foregroundStyle(Theme.secondary) }
             } header: { Text("Timeline") } footer: {
-                Text("When the project is due and the dates along the way, drawn on its page and its client's. Only dates: pm does not judge whether it is on track. A date set here wins over the one Linear gives a project. Milestones are kept in pm only; nothing is written to GitHub or Linear.")
+                Text("A date set here overrides Linear’s. Milestones stay in pm.")
             }
 
             Section {
@@ -103,12 +103,12 @@ struct ProjectFormView: View {
                 LabeledContent("T3 Code provider") { textField("T3's default", $draft.agentProvider) }
                 LabeledContent("T3 Code model") { textField("T3's default", $draft.agentModel) }
             } header: { Text("Code and agents") } footer: {
-                Text("The folders are on the Mac `pm agent` runs on: where it starts agents and opens the editor. With more than one, starting work asks which. Start Agent runs in the coding agent app (Claude Code and Codex start in a terminal tab); Research with AI runs in the research agent app. The instructions are added to every prompt for this project. Leave the T3 Code provider and model blank to use T3's default. Merge when done is off unless turned on: an agent with nothing more to ask you waits for the pull request's checks to pass and merges it, or merges into the default branch when no pull request is opened; you can change it for one task when you make it. Move to In Review when merged then moves the task to In Review in pm, or to its In Review status at Linear, ClickUp or Jira (when the team or list has one) once its pull request is merged; GitHub issues have no statuses, so nothing changes there. Mark the task done when merged is off unless turned on too, and takes the place of In Review: once the pull request is merged the task is marked done at its source (a GitHub issue is closed), and it stays on Needs Me under Merged, to wrap up, where you record what shipped and tell the client.")
+                Text("Folders are on the Mac `pm agent` runs on. Merge when done: the agent merges once checks pass, or straight to the default branch without a pull request. Mark done replaces Move to In Review; GitHub issues have no In Review status.")
             }
 
             Section {
                 if !shown.isEmpty { Toggle("Only tasks assigned to me", isOn: $draft.assignedOnly) }
-                if shown.isEmpty { Text("No task sources yet: this project reads no tasks until you add one.").font(Theme.small).foregroundStyle(Theme.secondary) }
+                if shown.isEmpty { Text("No task sources yet. Add one.").font(Theme.small).foregroundStyle(Theme.secondary) }
                 if !hidden.isEmpty {
                     Menu {
                         ForEach(hidden, id: \.self) { source in
@@ -117,7 +117,7 @@ struct ProjectFormView: View {
                     } label: { Label("Add a source", icon: "plus") }
                 }
             } header: { Text("Task sources") } footer: {
-                Text(shown.isEmpty ? "Where this project reads its tasks from." : "Where this project reads its tasks from, below. The setting applies to all of them.")
+                Text(shown.isEmpty ? "Where this project reads its tasks from." : "Applies to all sources below.")
             }
             if shown.contains("github") {
                 Section {
@@ -155,7 +155,7 @@ struct ProjectFormView: View {
                     AccountPicker(provider: "bitbucket", label: "Bitbucket", accounts: accounts, selection: $draft.bitbucketAccountId)
                     removeButton("bitbucket")
                 } header: { sourceHeader("bitbucket", "Bitbucket") } footer: {
-                    Text("pm reads the open pull requests and issues of each repository (a repository with its issue tracker off has only pull requests). It never writes to Bitbucket.")
+                    Text("Bitbucket is read-only.")
                 }
             }
             #if !os(macOS)

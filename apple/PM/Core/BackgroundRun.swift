@@ -45,7 +45,7 @@ nonisolated struct BackgroundRun: Codable, Hashable, Identifiable, Sendable {
     /// What the run says it is doing now (its latest step), or why it ended.
     var nowText: String {
         switch status {
-        case "queued": "pm agent has not picked it up yet. Is it running on your Mac?"
+        case "queued": "Waiting for pm agent. Is it running on your Mac?"
         case "expired": "pm agent did not pick it up within ten minutes, so it was dropped."
         case "failed": message ?? steps?.last?.text ?? "It failed."
         case "done": message ?? "Done."

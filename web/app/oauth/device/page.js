@@ -11,7 +11,7 @@ function CodeForm() {
     <Card className="w-full max-w-[460px]">
       <CardHeader>
         <CardTitle>Connect a device</CardTitle>
-        <CardDescription>Enter the code your terminal is showing, for example when you ran <code>pm login --device</code>.</CardDescription>
+        <CardDescription>Enter the code from your terminal, such as after <code>pm login --device</code>.</CardDescription>
       </CardHeader>
       <CardContent>
         <form className="grid gap-4" action="/oauth/device" method="get">

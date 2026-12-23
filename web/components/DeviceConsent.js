@@ -46,7 +46,7 @@ export default function DeviceConsent({ userCode, client, availableScopes, selec
       <CardHeader>
         <CardTitle>Connect {client.client_name}?</CardTitle>
         <CardDescription>
-          Check that this code matches the one on your screen: <strong className="font-mono tracking-widest">{userCode}</strong>. Only continue if you just started this yourself.
+          Check this code matches your screen: <strong className="font-mono tracking-widest">{userCode}</strong>. Continue only if you started this.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3">

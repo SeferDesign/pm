@@ -42,7 +42,7 @@ struct TodayScreen: View {
         }
         .pickerStyle(.segmented).labelsHidden().fixedSize()
         .disabled(!combinable)
-        .help(combinable ? "Tasks and the plan side by side, or the plan in a sidebar" : "Plan the day to see the tasks and the plan side by side")
+        .help(combinable ? "Tasks and the plan side by side, or the plan in a sidebar" : "Plan the day to see tasks beside it")
     }
 
     #if !os(macOS)
@@ -143,7 +143,7 @@ struct TodayScreen: View {
         let eventsInSidebar = !phone && planned && layout == TodayLayout.separate.rawValue
         let sections = Self.agendaSections(content, withEvents: !eventsInSidebar) + Self.waitingSections(content.waiting)
         let list = TaskSections(sections: sections, empty: content.day == Day.today()
-            ? "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out."
+            ? "Nothing overdue or due by tomorrow. See Upcoming."
             : "Nothing is planned, due or on your calendar for \(Day.label(content.day)).")
         let sidebar = TodaySidebar(day: content.day, agenda: TodayAgenda(events: content.events, plan: content.plan, problem: content.problem), showEvents: eventsInSidebar, inline: phone)
         // Combined: the tasks and the plan's blocks in two columns, for a day that has a plan (never on the iPhone, which has one column).
@@ -519,7 +519,7 @@ struct TasksScreen: View {
             Button("Save") { Task { await saveView() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Keeps these filters and this sort under a name, here, in the launcher and on the web. A name you already use is replaced.")
+            Text("Saves these filters and sort. An existing name is replaced.")
         }
     }
 }

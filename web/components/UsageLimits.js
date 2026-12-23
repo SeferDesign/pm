@@ -52,7 +52,7 @@ export default function UsageLimits({ limits }) {
           <>
             <Meter label="5-hour window" window={claude.five_hour} />
             <Meter label="Weekly window" window={claude.seven_day} />
-            <p className="text-xs text-muted-foreground">Read {timeAgo(new Date(Date.parse(claude.as_of)).toISOString())} from {claude.source || 'the logs on your Mac'}. It updates when Claude runs in T3 Code.</p>
+            <p className="text-xs text-muted-foreground">Read {timeAgo(new Date(Date.parse(claude.as_of)).toISOString())} from {claude.source || 'the logs on your Mac'}.</p>
           </>
         ) : <p className="text-sm text-muted-foreground">{claude?.reason || 'Limit not available'}</p>}
       </div>

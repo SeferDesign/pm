@@ -25,7 +25,7 @@ struct PMRepoField: View {
                     #endif
                 }
             }
-            Text("Where pm itself is checked out on your Mac. With it set, Update available checks out main, pulls and installs from there (make install-mac, or make install-iphone from an iPhone or iPad) through pm agent, asking first if the folder is on another branch. Without it, it opens the release.")
+            Text("Your pm checkout. With it set, Update installs from main via pm agent, asking first if on another branch. Without it, the release opens.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .onChange(of: focused) { _, now in if !now { Task { await save() } } }

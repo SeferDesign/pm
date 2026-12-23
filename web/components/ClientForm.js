@@ -50,7 +50,7 @@ export default function ClientForm({ client, initial = {} }) {
             { value: 'paused', label: 'Paused', icon: <ColorDot color="var(--status-paused)" /> },
             { value: 'done', label: 'Done', icon: <ColorDot color="var(--status-done)" /> }
           ]} />
-        <span className="form-help">The Clients page lists active clients unless you pick another status. A done client, with its projects and tasks, is hidden everywhere else.</span>
+        <span className="form-help">Done clients are hidden, with their projects and tasks.</span>
       </div>
       <div className="form-field form-field-wide">
         <span className="form-label" id="client-color-label">Color</span>
@@ -59,7 +59,7 @@ export default function ClientForm({ client, initial = {} }) {
       </div>
       <TieField label="ClickUp workspace" placeholder="Search your ClickUp workspaces" endpoint="/accounts/clickup/workspaces" listKey="workspaces"
         value={values.clickup_workspace} onChange={(tie) => setValues((previous) => ({ ...previous, clickup_workspace: tie }))}
-        help="Ties this client to a ClickUp workspace. Its spaces, folders and lists are then offered first when you pick ClickUp lists for one of this client's projects." />
+        help="Lists from this workspace are offered first." />
       {client?.biz_client_id ? (
         <p className="form-field-wide flex items-center gap-2 text-sm text-muted-foreground">
           Tied to Biz client #{client.biz_client_id}.
@@ -71,12 +71,12 @@ export default function ClientForm({ client, initial = {} }) {
       <label className="form-field form-field-wide">
         <span className="form-label">Standing instructions for agents</span>
         <Textarea value={values.instructions} onChange={set('instructions')} rows={3} placeholder="Our branches go through review. Never touch the staging database." />
-        <span className="form-help">Added to every prompt for this client&apos;s projects and tasks.</span>
+        <span className="form-help">Added to every agent prompt for this client.</span>
       </label>
       <div className="form-field form-field-wide">
         <span className="form-label">Planned on</span>
         <RhythmField value={values.rhythm} onChange={(rhythm) => setValues((previous) => ({ ...previous, rhythm }))} />
-        <span className="form-help">The weekdays (and, if you like, only the mornings or afternoons) this client&apos;s work is planned on, such as Tuesdays and Thursdays. The day and week planners suggest those days and group its tasks there, but use other days when those are full, and for anything late, due before the next such day, or planned by you for another day. None chosen: any day.</span>
+        <span className="form-help">Preferred planning days. Full, late or urgent work may use others. None: any day.</span>
       </div>
       <div className="form-field form-field-wide">
         <label className="form-label" htmlFor="client-retainer">Retainer</label>
@@ -86,13 +86,13 @@ export default function ClientForm({ client, initial = {} }) {
           <RichSelect className="w-36" aria-label="Retainer period" value={values.retainer_period} onValueChange={(period) => setValues((previous) => ({ ...previous, retainer_period: period }))}
             options={[{ value: 'weekly', label: 'week', icon: <CalendarDays /> }, { value: 'monthly', label: 'month', icon: <CalendarRange /> }, { value: 'quarterly', label: 'quarter', icon: <CalendarClock /> }]} />
         </div>
-        <span className="form-help">The hours this client pays for each period. With the client tied to Biz, its page shows the time logged in Biz and not yet on an invoice against them: hours used, the share of the retainer, and whether that is ahead of, on or behind how far through the period it is. Leave empty for none.</span>
+        <span className="form-help">Hours per period, tracked against Biz’s uninvoiced time. Empty for none.</span>
       </div>
       <label className="form-field form-field-wide flex-row items-center gap-2">
         <input type="checkbox" checked={values.auto_pr} onChange={set('auto_pr')} />
         <span className="form-label">Open a pull request when an agent finishes a task</span>
       </label>
-      <span className="form-help form-field-wide -mt-4">Off: agents are told not to push or open a pull request unless you ask. Each project can follow this or set its own.</span>
+      <span className="form-help form-field-wide -mt-4">Off: agents don’t push or open one unless asked. Projects can override.</span>
       {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
       <div className="form-actions">
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : client ? 'Save' : 'Add Client'}</Button>

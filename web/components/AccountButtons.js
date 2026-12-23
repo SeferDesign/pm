@@ -105,7 +105,7 @@ export function AccountActions({ account }) {
   });
 
   async function remove() {
-    if (!window.confirm(`Delete ${label}? pm forgets it, and projects pinned to it go back to using any account. This does not revoke its access at ${labels[account.provider]}.`)) return;
+    if (!window.confirm(`Delete ${label}? Projects pinned to it will use any account. Access isn’t revoked at ${labels[account.provider]}.`)) return;
     await run('delete', async () => {
       await apiFetch(`/accounts/${account.id}`, { method: 'DELETE' });
       toast.success(`Deleted ${label}`);

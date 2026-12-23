@@ -26,7 +26,7 @@ export default async function OverviewPage() {
 
   return (
     <>
-      <PageHeading title="In Progress" description={`Everything you're working on across clients. Last synced ${timeAgo(lastSync)}.`}>
+      <PageHeading title="In Progress" description={`Last synced ${timeAgo(lastSync)}.`}>
         <NewTaskDialog />
       </PageHeading>
       {failing.length ? (
@@ -52,21 +52,21 @@ export default async function OverviewPage() {
         <p className="text-sm"><Link href="/plan" className="font-medium underline-offset-4 hover:underline">Plan {dayLabel(today())}</Link> from your calendar and tasks.</p>
       ) : null}
       {data.agents?.length ? (
-        <CollapsibleSection id="in-progress.agents" title="Agents" note="Threads pm started that are working or waiting for you.">
+        <CollapsibleSection id="in-progress.agents" title="Agents" note="Agents working or waiting for you.">
           <TaskList tasks={[...data.agents].sort((left, right) => Number(right.thread_status === 'needs_you') - Number(left.thread_status === 'needs_you'))} links={links} />
         </CollapsibleSection>
       ) : null}
 
       <CollapsibleSection id="in-progress.focus" title="Focus" note="Focus a task to pin it here.">
-        <TaskList tasks={focus} links={links} empty="No focus tasks. Focus the ones you want in front of you." />
+        <TaskList tasks={focus} links={links} empty="No focus tasks." />
       </CollapsibleSection>
 
-      <CollapsibleSection id="in-progress.active" title="In progress" note="Open pull requests, and tasks in pm, ClickUp, Linear and Jira in a working status.">
+      <CollapsibleSection id="in-progress.active" title="In progress" note="Open pull requests and tasks in progress.">
         <TaskList tasks={active.filter((task) => !task.focus)} links={links} empty="Nothing in progress." />
       </CollapsibleSection>
 
       {sleeping.length ? (
-        <CollapsibleSection id="in-progress.sleeping" title="Sleeping" note="Snoozed until a later day, the soonest to wake first.">
+        <CollapsibleSection id="in-progress.sleeping" title="Sleeping" note="Soonest to wake first.">
           <TaskList tasks={sleeping} links={links} />
         </CollapsibleSection>
       ) : null}

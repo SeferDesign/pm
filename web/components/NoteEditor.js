@@ -86,7 +86,7 @@ export default function NoteEditor({ note: initial }) {
         failures.current += 1;
         setStatus('failed');
         // Said once; the tries that follow are quiet.
-        if (failures.current === 1) toast.error(`Not saved: ${failure.message}. pm keeps trying, and the text is kept in this browser.`);
+        if (failures.current === 1) toast.error(`Not saved: ${failure.message}. Retrying; your text is kept in this browser.`);
       }
     } finally {
       saving.current = false;
@@ -279,11 +279,11 @@ export default function NoteEditor({ note: initial }) {
   }
 
   async function remove() {
-    if (!window.confirm(`Delete “${note.title}”? pm agent deletes its file on your Mac too. You can bring it back from Notes → Recently deleted for 30 days.`)) return;
+    if (!window.confirm(`Delete “${note.title}”? Its Mac file goes too. Restore it from Recently deleted within 30 days.`)) return;
     try {
       await apiFetch(`/notes/pm/${initial.id}?base_version=${version.current}`, { method: 'DELETE' });
       clearDraft(initial.id);
-      toast.success('Note deleted', { description: 'It stays under Recently deleted on the Notes page for 30 days.' });
+      toast.success('Note deleted', { description: 'Restore it from Recently deleted within 30 days.' });
       router.push(backHref(note));
     } catch (failure) {
       toast.error(failure.message);
@@ -328,7 +328,7 @@ export default function NoteEditor({ note: initial }) {
 
       {theirs ? (
         <div className="grid gap-2 rounded-lg border border-warning bg-warning-soft px-4 py-3 text-sm" role="alert">
-          <p><strong>This note changed somewhere else</strong> (on your Mac, or in another window) while you were writing. Your text is still here, unsaved.</p>
+          <p><strong>This note changed somewhere else</strong> (on your Mac, or in another window) while you were writing. Your text is unsaved.</p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" onClick={keepMine}>Keep mine</Button>
             <Button type="button" size="sm" variant="outline" onClick={useTheirs}>Use the other version</Button>

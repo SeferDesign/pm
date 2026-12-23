@@ -133,7 +133,7 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
       <Card>
         <CardHeader>
           <CardTitle>Create API key</CardTitle>
-          <CardDescription>Create a bearer key for scripts and integrations, with full or read-only access.</CardDescription>
+          <CardDescription>For scripts and integrations.</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="grid gap-4" onSubmit={createKey}>
@@ -162,7 +162,7 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
             <label className="form-field">
               <span className="form-label">Access</span>
               <AccessSelect name="scope" value={newScope} onChange={(event) => setNewScope(event.target.value)} />
-              <span className="text-sm text-muted-foreground">Read only keys can view records but cannot create, change, delete or send anything.</span>
+              <span className="text-sm text-muted-foreground">Read only keys can’t change or send anything.</span>
             </label>
             {message && <Alert role="status" variant="info"><AlertDescription>{message}</AlertDescription></Alert>}
             <div className="flex flex-wrap gap-2">
@@ -176,7 +176,7 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
       <Card>
         <CardHeader>
           <CardTitle>MCP server</CardTitle>
-          <CardDescription>Add this URL to an MCP client so an AI can read your tasks and plans, and change them when you allow it. Clients that support OAuth, such as claude.ai, sign you in and ask what they may do. Others can send an API key as a bearer token.</CardDescription>
+          <CardDescription>Add this URL to an MCP client. Sign in with OAuth, or use an API key as a bearer token.</CardDescription>
         </CardHeader>
         <CardContent>
           {mcpUrl ? (
@@ -192,7 +192,7 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
         <Card>
           <CardHeader>
             <CardTitle>Connected apps</CardTitle>
-            <CardDescription>Apps you have allowed to use your account with OAuth. Disconnecting one revokes its access straight away.</CardDescription>
+            <CardDescription>Disconnecting revokes access immediately.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="table-wrap">
@@ -235,7 +235,7 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
         <Card>
           <CardHeader>
             <CardTitle>Existing API keys</CardTitle>
-            <CardDescription>Rename, rotate, change the access of, or remove keys used by your integrations.</CardDescription>
+            <CardDescription>Rename, rotate or remove keys, or change their access.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="table-wrap">

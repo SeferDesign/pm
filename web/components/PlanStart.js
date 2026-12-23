@@ -27,7 +27,7 @@ export default function PlanStart({ kind, date, claudeEnabled, defaultBy = 'proj
 
   return (
     <div className="grid max-w-xl gap-3 rounded-lg border border-border bg-card p-4">
-      <p className="text-sm text-muted-foreground">Fits your tasks around your calendar. Nothing is booked until you approve it.</p>
+      <p className="text-sm text-muted-foreground">Nothing is booked until you approve.</p>
       {past ? <p className="text-sm text-danger" role="status">Plans cannot be made for {kind === 'week' ? 'a week' : 'a day'} before today.</p> : null}
       <label className="grid gap-1 text-sm">
         <span className="form-label">Anything to keep in mind?</span>

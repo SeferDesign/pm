@@ -11,19 +11,17 @@ export default function WebhookHelp({ url, intervalMinutes, fallbackMinutes }) {
       <CardHeader className="px-4">
         <CardTitle className="text-base">How to set up live updates</CardTitle>
         <CardDescription>
-          A webhook is how GitHub, Linear, ClickUp or Jira tells pm that something changed, so tasks update within seconds instead of on the next sync
-          (every {intervalMinutes} minutes, or every {fallbackMinutes} once a source is sending webhooks). They are optional: if you cannot set one up, the timed sync keeps working.
-          pm only believes a webhook that is signed with a secret it knows: it makes one for GitHub and Jira, and keeps the ones it gets when it makes ClickUp's and Linear's webhooks for you (or takes the one Linear shows if you add the webhook by hand).
+          Optional. Webhooks update tasks within seconds instead of on the next sync (every {intervalMinutes} minutes, or every {fallbackMinutes} once a source is sending webhooks).
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3 px-4 text-sm">
         {local ? (
           <p className="flex gap-2 rounded-md border border-warning/40 bg-warning-soft p-3 text-warning">
             <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>This pm is at <code>{new URL(url).origin}</code>, which GitHub, Linear, ClickUp and Jira cannot reach from the internet, so they cannot send it webhooks. Set them up on the cloud pm, whose API has a public address. Here, the timed sync does the job.</span>
+            <span>pm is at <code>{new URL(url).origin}</code>, which sources can’t reach, so set up webhooks on the cloud pm. Timed sync works here.</span>
           </p>
         ) : null}
-        <p>Webhooks go to <code className="break-all">{url.replace(/\/github$/, '/<source>')}</code>. Each source&apos;s card has the exact address and a copy button (GitHub and Jira show their secret once you press <strong>Set up live updates</strong>; ClickUp and Linear have a <strong>Create in</strong> button).</p>
+        <p>Webhooks go to <code className="break-all">{url.replace(/\/github$/, '/<source>')}</code>. Copy each source’s address from its card (GitHub and Jira show their secret once you press <strong>Set up live updates</strong>; ClickUp and Linear have a <strong>Create in</strong> button).</p>
         <div className="grid gap-2">
           {Object.entries(webhookHelp).map(([source, help]) => (
             <details key={source} className="rounded-md border border-border px-3 py-2">

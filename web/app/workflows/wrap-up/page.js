@@ -15,7 +15,7 @@ export default async function WrapUpPage({ searchParams }) {
     if (error) return <Notice>{error}</Notice>;
     return (
       <>
-        <PageHeading title="Wrap Up" description="Close the loop on a task whose pull request merged: finish it, record what shipped, tell the client and see what it frees." />
+        <PageHeading title="Wrap Up" description="Finish a merged task, record what shipped and tell the client." />
         <WrapUpForm key={data.task.id} data={data} />
       </>
     );
@@ -24,10 +24,10 @@ export default async function WrapUpPage({ searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Wrap Up" description={data.count ? `${plural(data.count, 'task')} whose pull request merged in the last 30 days and that you have not wrapped up. Choose one.` : 'Close the loop on a task whose pull request merged: finish it, record what shipped, tell the client and see what it frees.'} />
+      <PageHeading title="Wrap Up" description={data.count ? `${plural(data.count, 'task')} merged in the last 30 days, not wrapped up.` : 'Finish a merged task, record what shipped and tell the client.'} />
       {data.count ? <WrapUpList items={data.items} /> : (
         <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-          Nothing to wrap up. A task shows here once its pull request merges. To wrap up any other task, use <em>Wrap up…</em> in its <Link href="/tasks" className="underline underline-offset-4">More menu</Link>.
+          Nothing to wrap up. Tasks show here once their pull request merges. For others, use <em>Wrap up…</em> in its <Link href="/tasks" className="underline underline-offset-4">More menu</Link>.
         </p>
       )}
     </>

@@ -56,7 +56,7 @@ struct RecordMeetingView: View {
                         Label("Tell everyone on the call that you are recording. Recording laws vary by place, and some need everyone's consent.", icon: "info")
                             .font(Theme.small).foregroundStyle(Theme.primary)
                     }
-                    Text("Your mic and the call's audio are recorded and transcribed on this Mac. The note appears when you stop and fills in when transcription finishes\(model.summarize ? ", with an AI summary above it" : "").")
+                    Text("Recorded and transcribed on this Mac. The note fills in after you stop\(model.summarize ? ", with an AI summary above it" : "").")
                         .font(Theme.small).foregroundStyle(Theme.secondary)
                 } else {
                     Label("Recording needs setting up first: allow the microphone and system audio, and install the engine and models.", icon: "triangle-alert")
@@ -156,7 +156,7 @@ struct CallRecordingPanel: View {
                 if let warning = model.recorder.warning {
                     Label(warning, icon: "triangle-alert").font(Theme.tiny).foregroundStyle(Theme.danger)
                         .fixedSize(horizontal: false, vertical: true)
-                        .help("pm is still recording and is trying to put this right. The audio already recorded is safe.")
+                        .help("Still recording; trying to fix this. Recorded audio is safe.")
                 }
                 HStack(spacing: 6) {
                     Button(model.recorder.isPaused ? "Resume" : "Pause") {
@@ -249,7 +249,7 @@ struct RenameSpeakersView: View {
                         if asking { Label("Asking AI…", icon: "hourglass") } else { Label("Suggest names with AI", icon: "sparkles") }
                     }
                     .buttonStyle(.quiet).disabled(asking)
-                    .help("AI guesses from how people address each other. It only suggests: check each name before renaming.")
+                    .help("AI guesses. Check names before renaming.")
                 }
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()
@@ -327,7 +327,7 @@ struct SpeakerSuggestionsBar: View {
                             .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary).help("Not them: dismiss this guess")
                     }
                 }
-                Text("AI's guesses from how people address each other. Check before confirming.").font(Theme.tiny).foregroundStyle(Theme.tertiary)
+                Text("AI guesses. Check before confirming.").font(Theme.tiny).foregroundStyle(Theme.tertiary)
             }
             .padding(.horizontal, 20).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)

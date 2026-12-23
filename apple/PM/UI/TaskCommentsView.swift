@@ -95,7 +95,7 @@ struct TaskCommentsSection: View {
                 Spacer()
                 Button { send() } label: { Label(sending ? "Sending…" : "Comment", icon: "message-square") }
                     .buttonStyle(.prominent)
-                    .help("Start a comment with \(task.source == "pm" ? "@ai" : "/ai") to ask the AI about this task")
+                    .help("Start a comment with \(task.source == "pm" ? "@ai" : "/ai") to ask AI about this task")
                     .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }

@@ -32,7 +32,7 @@ export default function WaitingDialog({ task, open, onOpenChange, onSave, count 
       <DialogContent>
         <DialogTitle>{count ? `Mark ${plural(count, 'task')} as waiting` : task.hold === 'waiting' ? 'Waiting on…' : 'Mark as waiting'}</DialogTitle>
         <DialogDescription>
-          Waiting means the next move is someone else's. The task leaves Today and your plans until the follow-up day, and comes back then with a reminder.
+          Leaves Today and your plans until the follow-up day.
         </DialogDescription>
         <form onSubmit={save} className="grid gap-4">
           <label className="grid gap-1.5 text-sm font-medium">

@@ -115,7 +115,7 @@ export default function WrapUpForm({ data }) {
           return;
         }
         if (answer.status === 'failed' || answer.status === 'expired') throw new Error(answer.message || 'AI could not answer');
-        if (Date.now() - started > giveUpAfter) throw new Error('AI has not answered in four minutes. Is pm agent running on your Mac?');
+        if (Date.now() - started > giveUpAfter) throw new Error('No answer from AI yet. Is pm agent running?');
       }
     } catch (failure) {
       if (alive.current) setDraft({ phase: 'idle', problem: failure.message });
@@ -170,7 +170,7 @@ export default function WrapUpForm({ data }) {
         <p className="text-sm text-muted-foreground">{[task.client_name, task.project_name, task.state === 'done' ? 'Done' : null].filter(Boolean).join(' · ')}</p>
         <TaskArtifactsProvider task={task} enabled={mayHaveArtifacts(task)}>
           {pulls.length ? <ul className="grid gap-2">{pulls.map((pull) => <Pull key={pull.url} pull={pull} />)}</ul> : (
-            <p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">pm has no merged pull request for this task. You can still record how it ended.</p>
+            <p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">No merged pull request. You can still record the outcome.</p>
           )}
         </TaskArtifactsProvider>
       </section>
@@ -182,7 +182,7 @@ export default function WrapUpForm({ data }) {
           Mark the task done{sourceLabels[task.source] ? ` at ${sourceLabels[task.source]}` : ''}
         </label>
         <p className="form-help">
-          {task.state === 'done' ? 'It is already done.' : !data.can_finish ? 'pm cannot finish this kind of task at its source.' : data.finish_on_merge ? 'This project finishes a task when its pull request merges, so this is already done unless that failed.' : 'This project does not finish tasks when their pull request merges (Project settings → Mark the task done when the pull request is merged).'}
+          {task.state === 'done' ? 'It is already done.' : !data.can_finish ? 'pm cannot finish this kind of task at its source.' : data.finish_on_merge ? 'Already done on merge, unless that failed.' : 'Not done on merge (see project settings).'}
         </p>
       </section>
 
@@ -193,7 +193,7 @@ export default function WrapUpForm({ data }) {
             {draft.phase === 'asking' ? <Spinner /> : <Sparkles aria-hidden="true" />}{draft.phase === 'asking' ? 'Drafting…' : 'Draft with AI'}
           </Button>
         </div>
-        <MarkdownField key={editorKey} value={outcome} onChange={setOutcome} ariaLabel="What shipped" placeholder="A short note of what shipped and anything left to watch…" minHeight="8rem" />
+        <MarkdownField key={editorKey} value={outcome} onChange={setOutcome} ariaLabel="What shipped" placeholder="What shipped, and anything to watch…" minHeight="8rem" />
         {draft.problem ? <p className="text-sm text-danger" role="alert">{draft.problem}</p> : null}
       </section>
 
@@ -214,7 +214,7 @@ export default function WrapUpForm({ data }) {
         <div className="section-heading"><h2>{task.state === 'done' ? 'Unblocked' : 'Unblocked once it is done'}</h2></div>
         {data.unblocked.length ? (
           <ul className="task-list">{data.unblocked.map((item) => <li key={item.id} className="task-row"><Link href={`/tasks/${item.id}`} className="task-title hover:underline">{item.title}</Link><span className="task-meta">{item.external_id}</span></li>)}</ul>
-        ) : <p className="text-sm text-muted-foreground">Nothing was waiting on this task. pm reads what blocks a task from Linear and from tasks in pm.</p>}
+        ) : <p className="text-sm text-muted-foreground">Nothing was waiting on this task.</p>}
         {data.still_blocked.length ? <p className="text-sm text-muted-foreground">{plural(data.still_blocked.length, 'more task')} also {data.still_blocked.length === 1 ? 'waits' : 'wait'} on something else: {data.still_blocked.map((item) => item.title).join(', ')}.</p> : null}
       </section>
 

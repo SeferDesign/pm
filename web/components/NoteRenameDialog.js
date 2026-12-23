@@ -25,7 +25,7 @@ export default function NoteRenameDialog({ note, open, onOpenChange, onRename })
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogTitle>Rename note</DialogTitle>
-        <DialogDescription>Changes the file name in ~/.pm/notes. The note keeps its client, project and task.</DialogDescription>
+        <DialogDescription>Changes the file name in ~/.pm/notes.</DialogDescription>
         <form className="grid gap-3" onSubmit={submit}>
           <label className="grid gap-1 text-sm">
             <span className="form-label">File name</span>

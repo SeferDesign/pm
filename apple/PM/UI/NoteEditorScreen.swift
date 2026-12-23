@@ -207,7 +207,7 @@ struct NoteEditorScreen: View {
     }
 
     private var deleteMessage: String {
-        var text = "pm agent removes the deleted files from ~/.pm/notes on your Mac too. You can bring it back from Notes → Recently deleted for 30 days."
+        var text = "Its Mac files go too. Restore from Recently deleted within 30 days."
         #if os(macOS)
         if let meeting {
             text = "Notes.md is what you wrote; Transcript.md is what pm recorded. " + text
@@ -736,7 +736,7 @@ struct NoteEditorScreen: View {
                 }
                 return
             }
-            aiError = "AI did not answer within four minutes. Is pm agent running?"
+            aiError = "No answer from AI. Is pm agent running?"
         } catch is CancellationError {
         } catch {
             aiError = error.localizedDescription
@@ -784,7 +784,7 @@ struct NoteRenameView: View {
     private var form: some View {
         Form {
             TextField("File name", text: $name)
-            Text("Changes the file name in ~/.pm/notes. The note keeps its client, project and task. Now: \(note.path)")
+            Text("Changes the file name in ~/.pm/notes. Now: \(note.path)")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .formStyle(.grouped)

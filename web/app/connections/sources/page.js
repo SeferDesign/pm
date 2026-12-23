@@ -16,11 +16,11 @@ import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from
 export const metadata = { title: 'Sources' };
 
 const setup = {
-  github: 'Connect a GitHub account under Accounts (or set GITHUB_TOKEN). Add a repository to a project to follow its issues and pull requests.',
-  clickup: 'Connect a ClickUp account under Accounts (or set CLICKUP_API_TOKEN). Add lists, folders or spaces to a project to follow their tasks.',
-  linear: 'Connect a Linear account under Accounts (or set LINEAR_API_KEY). Add teams or projects to a project to follow their issues.',
-  jira: 'Connect a Jira account (a site, email and API token) under Accounts. Add Jira projects to a project to follow their issues.',
-  bitbucket: 'Connect a Bitbucket account (your Atlassian email and an API token with scopes) under Accounts. Add repositories to a project to follow their pull requests and issues. pm only reads Bitbucket.'
+  github: 'Connect GitHub under Accounts (or set GITHUB_TOKEN), then add repositories to projects.',
+  clickup: 'Connect ClickUp under Accounts (or set CLICKUP_API_TOKEN), then add lists to projects.',
+  linear: 'Connect Linear under Accounts (or set LINEAR_API_KEY), then add teams to projects.',
+  jira: 'Connect Jira under Accounts, then add Jira projects to projects.',
+  bitbucket: 'Connect Bitbucket under Accounts, then add repositories to projects. Read-only.'
 };
 
 export default async function SourcesPage() {
@@ -31,7 +31,7 @@ export default async function SourcesPage() {
   const hooks = Object.fromEntries((webhookData.data?.webhooks || []).map((hook) => [hook.source, hook]));
   return (
     <>
-      <PageHeading title="Sources" description="Where tasks come from (GitHub, ClickUp, Linear, Jira and Bitbucket). Sources tell pm when something changes (live updates) and pm also refreshes them on a timer; sync now to refresh straight away." />
+      <PageHeading title="Sources" description="Sources refresh automatically. Sync to refresh now." />
       <div className="project-grid">
         {Object.entries(sourceLabels).map(([source, label]) => {
           const run = runs[source];
@@ -88,20 +88,20 @@ export default async function SourcesPage() {
             <CardDescription>{agent?.seen_at ? `Last seen ${timeAgo(agent.seen_at)}${agent.host ? ` on ${agent.host}` : ''}` : 'Never seen'}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3 px-4 text-sm">
-            <p className="text-muted-foreground">Runs agents (coding, in T3 Code, Claude Code or Codex; research, in Claude), opens a terminal and the editor on your Mac. Install it with <code>pm agent install</code>.</p>
+            <p className="text-muted-foreground">Runs agents, the terminal and the editor on your Mac. Install with <code>pm agent install</code>.</p>
             <SettingSelect name="agent_app" label="Coding agents in" value={session.data.agent_app || 't3'} options={agentAppLabels}
               icons={Object.fromEntries(agentAppOptions().map((option) => [option.value, option.icon]))} />
-            <p className="text-muted-foreground">Where Start Agent runs. Claude Code and Codex start in your terminal, and pm does not follow them afterwards the way it follows T3 Code.</p>
+            <p className="text-muted-foreground">Where Start Agent runs. pm only follows T3 Code.</p>
             <SettingSelect name="research_app" label="Research agents in" value={session.data.research_app || 'claude'} options={researchAppLabels}
               icons={Object.fromEntries(researchAppOptions().map((option) => [option.value, option.icon]))} />
-            <p className="text-muted-foreground">Where Research with AI runs. It looks the task up on the web and comments the answer on it. A project can use other apps: change them in the project&apos;s settings.</p>
+            <p className="text-muted-foreground">Where Research with AI runs. Projects can override it.</p>
             <DesignTools tools={settings.data?.design_tools} servers={settings.data?.design_tool_servers} />
-            <p className="text-muted-foreground">What Design runs in: the AI works in these through their MCP servers on your Mac (Claude Code uses the ones you already set up there, so a local Doop or the Figma connector works as is), then comments what it made on the task and moves it to In Review. It cannot touch your files or run commands.</p>
+            <p className="text-muted-foreground">Design uses these through Claude Code’s MCP servers. It can’t touch your files or run commands.</p>
             <SettingSelect name="terminal_app" label="Open terminal in" endpoint="/preferences" value={preferences.data?.terminal_app || 'rex'} options={terminalAppLabels} icons={terminalAppIcons} />
             <SettingSelect name="editor_app" label="Open editor in" endpoint="/preferences" value={preferences.data?.editor_app || 'zed'} options={editorAppLabels} icons={editorAppIcons} />
-            <p className="text-muted-foreground">Your own choices, used by Open in terminal and Open in editor on every task and project. Ghostty, iTerm 2 and Terminal open a new window or tab each time; Rex keeps one session per project.</p>
+            <p className="text-muted-foreground">Used by Open in terminal and Open in editor.</p>
             <RepoPathSetting value={settings.data?.pm_repo} />
-            <p className="text-muted-foreground">Where pm itself is checked out on your Mac. With it set, <em>Update available</em> in the Mac and iPhone apps checks out main, pulls and installs from there (<code>make install-mac</code>, or <code>make install-iphone</code> from the iPhone) through pm agent, asking first if the folder is on another branch. Without it, they open the release.</p>
+            <p className="text-muted-foreground">Your pm checkout. With it set, <em>Update available</em> in the Mac and iPhone apps installs from main (<code>make install-mac</code>, or <code>make install-iphone</code> from the iPhone) via pm agent, asking first if on another branch. Without it, they open the release.</p>
           </CardContent>
         </Card>
       </div>

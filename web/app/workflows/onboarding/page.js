@@ -12,7 +12,7 @@ export default async function OnboardingPage() {
   if (clients.error) return <Notice>{clients.error}</Notice>;
   return (
     <>
-      <PageHeading title="Onboard Client" description="Set up a new client, or a new project for a client you already have, in pm. A GitHub repository can be made for the project as well." />
+      <PageHeading title="Onboard Client" description="Add a client or project, with an optional GitHub repository." />
       <OnboardingForm githubConnected={Boolean(data.sources?.github)} clients={clients.data.filter((client) => client.status !== 'done')} />
     </>
   );

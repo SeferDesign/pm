@@ -67,7 +67,7 @@ export async function launch({ taskId, projectId, action = 'agent', app, newThre
     if (!agent.online) {
       toast.warning('Queued, but pm agent is not running', {
         id,
-        description: 'Run `pm agent` on your Mac (or `pm agent install` to keep it running). Launches wait 10 minutes.'
+        description: 'Run `pm agent install` on your Mac. Launches wait 10 minutes.'
       });
       return;
     }
@@ -122,7 +122,7 @@ export async function research({ taskId, onStarted }) {
     if (!agent.online) {
       toast.warning('Queued, but pm agent is not running', {
         id,
-        description: 'Run `pm agent` on your Mac (or `pm agent install` to keep it running). Launches wait 10 minutes.'
+        description: 'Run `pm agent install` on your Mac. Launches wait 10 minutes.'
       });
       return;
     }
@@ -148,7 +148,7 @@ export async function design({ taskId, onStarted }) {
     if (!agent.online) {
       toast.warning('Queued, but pm agent is not running', {
         id,
-        description: 'Run `pm agent` on your Mac (or `pm agent install` to keep it running). Launches wait 10 minutes.'
+        description: 'Run `pm agent install` on your Mac. Launches wait 10 minutes.'
       });
       return;
     }
@@ -216,7 +216,7 @@ export async function readLastMessage({ taskId, threadId, label, link }) {
   show({ loading: true });
   try {
     const { agent, launch } = await apiFetch('/launches', { method: 'POST', body: { action: 'read-thread', task_id: taskId, thread_id: threadId } });
-    if (!agent.online) return show({ error: 'pm agent is not running. Run `pm agent` on your Mac (or `pm agent install` to keep it running), then try again.' });
+    if (!agent.online) return show({ error: 'pm agent is not running. Run `pm agent install` on your Mac, then try again.' });
     // pm agent answers within a second or two; it gives up on a launch nobody took after ten minutes, so this stops sooner.
     for (let tries = 0; tries < 40 && mine === readNumber; tries += 1) {
       await wait(tries ? 750 : 400);
@@ -243,7 +243,7 @@ export async function sendThreadMessage({ taskId, threadId, text, waitForReply =
     if (!agent.online) {
       toast.warning('Queued, but pm agent is not running', {
         id,
-        description: 'Run `pm agent` on your Mac (or `pm agent install` to keep it running). Messages wait 10 minutes.'
+        description: 'Run `pm agent install` on your Mac. Messages wait 10 minutes.'
       });
       return 'queued';
     }

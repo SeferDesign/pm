@@ -32,7 +32,7 @@ export function ForgotPasswordForm() {
 
   return (
     <AuthPanel title="Forgot your password">
-      <p className="auth-description">Enter the email address on your account. If it matches, we’ll send a reset link.</p>
+      <p className="auth-description">We’ll email a reset link if the address matches.</p>
       <form className="login-form" onSubmit={submit}>
         <label className="form-field">
           <span className="form-label">Email</span>

@@ -88,7 +88,7 @@ struct AccountsScreen: View {
                     if let account = deleting { Task { await remove(account, reload: reload) } }
                 }
             } message: {
-                Text("pm forgets it, and projects pinned to it go back to using any account. This does not revoke its access at \(deleting?.provider.capitalized ?? "the provider").")
+                Text("Projects pinned to it will use any account. Access isn’t revoked at \(deleting?.provider.capitalized ?? "the provider").")
             }
         }
     }
@@ -105,7 +105,7 @@ struct AccountsScreen: View {
             if account.state == .needsReconnect, let message = account.statusMessage {
                 Text(message).font(Theme.small).foregroundStyle(Theme.danger)
             } else if account.state == .disabled {
-                Text("pm is not using this account. Enable it to test it and start using it again.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("Disabled. Enable it to use it again.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             // What you use this Google account for: yours alone, so two accounts can serve email while one serves calendars.
             if account.provider == "google", account.state != .disabled, let use = session.googleAccounts.first(where: { $0.accountId == account.id }) {
@@ -230,7 +230,7 @@ struct RetainerSection: View {
                 PaceBar(fill: Double(used) / Double(max(total, 1)), elapsedPercent: retainer.elapsedPercent ?? 0, tint: retainer.over == true ? Theme.danger : Theme.accent)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(retainer.percent ?? 0) percent of the retainer used, \(retainer.elapsedPercent ?? 0) percent of the \(retainer.periodName) gone")
-                Text("\(retainer.elapsedPercent ?? 0)% of the \(retainer.periodName) is gone, so about \(Retainer.duration(retainer.expectedMinutes ?? 0)) is where it should be. At this pace the \(retainer.periodName) ends at \(Retainer.duration(retainer.projectedMinutes ?? 0)). Time logged in Biz and not yet on an invoice.")
+                Text("\(retainer.elapsedPercent ?? 0)% of the \(retainer.periodName) is gone, so about \(Retainer.duration(retainer.expectedMinutes ?? 0)) is where it should be. At this pace the \(retainer.periodName) ends at \(Retainer.duration(retainer.projectedMinutes ?? 0)). Uninvoiced time in Biz.")
                     .font(Theme.small).foregroundStyle(Theme.secondary)
             }
         } else if let retainer {

@@ -52,13 +52,13 @@ struct NotificationsSection: View {
                 RichMenuPicker(selection: Binding(get: { settings.channel }, set: { value in edit({ $0.channel = value }, NotificationSettingsChange(channel: value)) }),
                                options: settings.channels.map { .init($0, NotificationSettings.channelTitles[$0] ?? $0, mark: .symbol("bell")) })
             }
-            Text("Nothing is sent until you choose. pm decides what is worth telling you; you choose how, and about what.").font(Theme.small).foregroundStyle(Theme.secondary)
+            Text("Nothing is sent until you choose how.").font(Theme.small).foregroundStyle(Theme.secondary)
             if settings.wantsEmail {
                 note(settings.emailAvailable ? "Email goes to \(settings.email ?? "your address")." : "Email is not set up on the server (it needs SMTP), so none can be sent yet.", warn: !settings.emailAvailable)
             }
             if settings.wantsPush {
                 #if os(macOS)
-                note("On this Mac, pm shows them as notifications while it is running (it stays in the menu bar when its window is closed). iPhones and iPads get a push.")
+                note("This Mac needs pm running (menu bar is enough). iPhones and iPads get a push.")
                 #endif
                 if push.allowed == false {
                     #if os(macOS)
@@ -69,7 +69,7 @@ struct NotificationsSection: View {
                     Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
                     #endif
                 }
-                if !settings.pushAvailable { note("The server has no push key yet (APNS_KEY), so a push cannot reach an iPhone or iPad until it does. Email and a Mac do not need one.", warn: true) }
+                if !settings.pushAvailable { note("iPhone and iPad push needs APNS_KEY on the server.", warn: true) }
                 if !settings.devices.isEmpty {
                     LabeledContent("Devices") {
                         VStack(alignment: .trailing, spacing: 2) {
@@ -79,7 +79,7 @@ struct NotificationsSection: View {
                         }
                     }
                 } else if settings.pushAvailable {
-                    note("No iPhone or iPad is registered yet. Open pm on one, signed in as you, with this on.")
+                    note("No iPhone or iPad yet. Sign in there and allow notifications.")
                 }
             }
             if let error = settings.deliveryError { note("The last delivery failed: \(error)", warn: true) }
@@ -108,7 +108,7 @@ struct NotificationsSection: View {
             let shown = (Set(settings.skippedProjectIds).union(addedProjects)).sorted()
             let projects = session.projects
             SettingsSection("Skip for a project") {
-                Text("Turn off some kinds of notification for one project and keep hearing about the rest.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("Mute kinds of notification per project.").font(Theme.small).foregroundStyle(Theme.secondary)
                 ForEach(shown, id: \.self) { id in
                     let project = projects.first { $0.id == id }
                     VStack(alignment: .leading, spacing: 4) {
@@ -153,7 +153,7 @@ struct NotificationsSection: View {
                         .labelsHidden().notificationTimeStyle()
                 }
             }
-            Text("Today's plan, what is overdue, pull requests waiting on you and what changed overnight, in the time zone of your planning settings\(settings.timezone.map { " (\($0))" } ?? ""). A morning with nothing in it sends nothing.")
+            Text("Today’s plan, overdue work, pull requests and overnight changes, in your planning time zone\(settings.timezone.map { " (\($0))" } ?? ""). A morning with nothing in it sends nothing.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             HStack {
                 Button("Preview") { Task { await previewDigest() } }
@@ -181,7 +181,7 @@ struct NotificationsSection: View {
                         .labelsHidden().notificationTimeStyle()
                 }
             }
-            Text("\(settings.quietSummary()). What comes in meanwhile is sent when they end (not if it is a day old by then).").font(Theme.small).foregroundStyle(Theme.secondary)
+            Text("\(settings.quietSummary()). Held until then; day-old ones are dropped.").font(Theme.small).foregroundStyle(Theme.secondary)
         }
     }
 
@@ -214,7 +214,7 @@ struct NotificationsSection: View {
                     .buttonStyle(.plain)
                 }
             } else {
-                Text("Nothing yet. Review requests, your pull requests, overdue tasks, agents and failing sources show up here.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("Nothing yet.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
         }
     }

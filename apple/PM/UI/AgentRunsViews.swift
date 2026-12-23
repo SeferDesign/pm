@@ -182,8 +182,8 @@ struct TaskThreadsSection: View {
         let noFolder = "Set a repository folder on the project first (on the web: project settings)."
         AgentSplitButton(
             title: type.title, icon: type.icon,
-            help: type == .research ? "The AI looks this task up on the web, comments the answer on it and moves it to In Review"
-                : type == .design ? "The AI works in your connected design tools (Doop, Figma…), comments what it made on the task and moves it to In Review"
+            help: type == .research ? "AI researches it, comments the answer and moves it to In Review"
+                : type == .design ? "AI designs it in your design tools, comments the result and moves it to In Review"
                 : canCode ? "\(threads.isEmpty ? "Starts an agent" : "Starts another agent") for this task in the app chosen in Settings or for the project" : noFolder,
             prominent: threads.isEmpty,
             groups: [
@@ -247,7 +247,7 @@ struct TaskThreadsSection: View {
         }
         if thread.adopted == true {
             HStack(spacing: 4) { Lucide("git-branch", size: 12).accessibilityHidden(true); Text("Found by its branch").lineLimit(1) }
-                .foregroundStyle(Theme.tertiary).help("pm found this thread by its branch, which names the task. Disconnect it if it is not this task's")
+                .foregroundStyle(Theme.tertiary).help("Found by its branch name. Disconnect if it’s wrong")
         }
         HStack(spacing: 5) {
             Circle().fill(tone(thread.status)).frame(width: 7, height: 7).accessibilityHidden(true)
@@ -305,7 +305,7 @@ struct TaskThreadsSection: View {
                         Button("All skills…", icon: "search") { pickingSkill = thread }
                     }
                 } else {
-                    Text(skills == nil ? "Loading…" : "No skills yet: pm agent lists the ones on your Mac a minute after it starts.")
+                    Text(skills == nil ? "Loading…" : "No skills yet. pm agent lists them after starting.")
                 }
             } label: { Lucide("slash").frame(width: 26, height: 22).contentShape(Rectangle()) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).menuIcons().fixedSize()
@@ -374,7 +374,7 @@ struct AgentRunStatsContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Only T3 Code threads are followed after they start, so runs in other apps count as not followed.")
+            Text("Only T3 Code runs are followed.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             Text(stats.summary).font(Theme.body)
             group("By app", stats.byApp) { AgentRun.appName($0.app ?? "") }

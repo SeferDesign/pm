@@ -37,8 +37,8 @@ export default function NoteConflict({ note, original, text, disabled = false })
       <p>
         <strong>This is a conflict copy.</strong>{' '}
         {original
-          ? 'This note changed on your Mac and in pm at the same time. pm kept its version, and your Mac’s text is here. Pick the one to keep.'
-          : 'This note changed on your Mac and in pm at the same time, and the note it was copied from is gone. Make this the note, or delete it.'}
+          ? 'Changed on your Mac and in pm at once. This is the Mac text; pick one.'
+          : 'Mac copy of a note that’s gone. Keep it or delete it.'}
       </p>
       {original && changes === null ? <p className="text-muted-foreground">These notes are too long to compare here. Open both and keep the one you want.</p> : null}
       {original && changes?.length ? (

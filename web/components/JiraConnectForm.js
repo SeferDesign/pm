@@ -38,7 +38,7 @@ export default function JiraConnectForm({ account = null, onClose = null }) {
       {account ? null : <Input aria-label="Jira site" placeholder="acme.atlassian.net" value={values.site} onChange={set('site')} required autoComplete="off" />}
       {account ? null : <Input aria-label="Jira email" type="email" placeholder="Your Atlassian email" value={values.email} onChange={set('email')} required autoComplete="off" />}
       <Input aria-label="Jira API token" type="password" placeholder={account ? `New API token for ${account.login}` : 'API token'} value={values.token} onChange={set('token')} required autoComplete="off" />
-      <p className="text-xs text-muted-foreground">Make a token at id.atlassian.com → Security → API tokens. pm reads and moves issues with it; it is kept encrypted.</p>
+      <p className="text-xs text-muted-foreground">Make a token at id.atlassian.com → Security → API tokens. It is kept encrypted.</p>
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={busy}><BrandIcon source="jira" /> {busy ? 'Checking…' : account ? 'Reconnect Jira account' : 'Connect Jira account'}</Button>
         {onClose ? <Button type="button" variant="ghost" size="sm" onClick={onClose}>Cancel</Button> : null}

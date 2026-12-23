@@ -68,7 +68,7 @@ export default function NoteTasksDialog({ note, selection, lines = null, onClose
           setProblem(answer.message || 'AI could not answer');
           setPhase('failed');
         } else if (Date.now() - started > giveUpAfter) {
-          setProblem('AI has not answered in four minutes. Is pm agent running on your Mac?');
+          setProblem('No answer from AI yet. Is pm agent running?');
           setPhase('failed');
         } else {
           timer = setTimeout(() => poll(id), pollEvery);
@@ -131,7 +131,7 @@ export default function NoteTasksDialog({ note, selection, lines = null, onClose
     <Dialog open={open} onOpenChange={(next) => { if (!next && phase !== 'creating') onClose(); }}>
       <DialogContent className="max-h-[90dvh] gap-3 overflow-y-auto sm:max-w-2xl">
         <DialogTitle className="flex items-center gap-2">{lines ? <ListPlus className="size-4" aria-hidden="true" /> : <Sparkles className="size-4" aria-hidden="true" />} {lines ? 'Tasks from your checklist' : 'Tasks from your note'}</DialogTitle>
-        <DialogDescription>{lines ? 'Each unticked item you chose is a task. Nothing is created until you say so, and the items link to their tasks afterwards.' : 'AI suggests tasks from the text you highlighted, or the whole note. Nothing is created until you say so.'}</DialogDescription>
+        <DialogDescription>{lines ? 'Each chosen item becomes a task, linked from the note.' : 'Suggested from your selection or the whole note.'}</DialogDescription>
 
         {phase === 'asking' ? (
           <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Spinner /> Asking AI through pm agent on your Mac…</p>

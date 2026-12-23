@@ -75,7 +75,7 @@ export default function TaskDetailsDialog({ task, open, onOpenChange, onSave }) 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogTitle>Labels, assignees and blockers</DialogTitle>
-        <DialogDescription>{task.external_id} lives in pm, so pm keeps these. A blocker leaves the list when it is finished.</DialogDescription>
+        <DialogDescription>{task.external_id} lives in pm. Finished blockers drop off.</DialogDescription>
         <form onSubmit={save} className="grid gap-4">
           {error ? <p className="text-sm text-danger">{error}</p> : null}
           <label className="grid gap-1.5 text-sm font-medium">

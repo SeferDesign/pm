@@ -18,7 +18,7 @@ struct ProjectNotificationsSection: View {
                     GroupHeader(title: "Your notifications", count: skipped.isEmpty ? nil : skipped.count, icon: "bell", collapsed: $folded)
                     if !folded {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Tick what to skip for \(project.name). You still hear about everything else. This is your choice alone.")
+                            Text("Tick what to mute for \(project.name). Only affects you.")
                                 .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                             ForEach(types) { type in
                                 Toggle(isOn: Binding(get: { skipped.contains(type.key) }, set: { on in

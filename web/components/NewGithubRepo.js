@@ -31,7 +31,7 @@ export function useNewRepo(projectName, wanted) {
     apiFetch('/accounts/github/owners').then((found) => {
       if (!live) return;
       setOwners(found.owners);
-      if (!found.owners.length) setProblem(found.problems?.[0] || 'No GitHub account is connected. Connect one under Accounts first.');
+      if (!found.owners.length) setProblem(found.problems?.[0] || 'Connect GitHub under Accounts first.');
     }).catch((failure) => live && setProblem(failure.message));
     return () => { live = false; };
   }, [wanted, owners]);
@@ -90,8 +90,8 @@ export function NewRepoSection({ repo, on, onChange, connected }) {
         <BrandIcon source="github" className="size-3.5" />
         Make a GitHub repository for it
       </label>
-      <span className="form-help">The project follows the repository as soon as it is made.</span>
-      {on && !connected ? <span className="form-error text-sm text-danger">No GitHub account is connected. Connect one under Accounts first.</span> : null}
+      <span className="form-help">The repository is added to the project.</span>
+      {on && !connected ? <span className="form-error text-sm text-danger">Connect GitHub under Accounts first.</span> : null}
       {on && connected ? <div className="mt-2 rounded-md border border-border p-3"><NewRepoFields repo={repo} /></div> : null}
     </fieldset>
   );
@@ -131,7 +131,7 @@ export default function NewRepoDialog({ projectName = '', onCreated }) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">
           <DialogTitle>New GitHub repository</DialogTitle>
-          <DialogDescription>Makes an empty repository at GitHub and adds it to this project. Save the project to keep it.</DialogDescription>
+          <DialogDescription>Creates an empty GitHub repository. Save the project to keep it.</DialogDescription>
           <form onSubmit={submit} className="space-y-4">
             <NewRepoFields repo={repo} />
             {error ? <p className="form-error text-sm text-danger">{error}</p> : null}

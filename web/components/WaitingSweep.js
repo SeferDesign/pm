@@ -48,7 +48,7 @@ function NudgePanel({ task, onWait }) {
       while (answer.status !== 'done') {
         if (stale()) return;
         if (Date.now() - started > giveUpAfter) {
-          setNote('AI has not answered in four minutes. Is pm agent running on your Mac? Write the message yourself, or draft it again.');
+          setNote('No answer from AI yet. Is pm agent running? Write it yourself or draft again.');
           setPhase('ready');
           return;
         }
@@ -158,7 +158,7 @@ function SweepCard({ task, onDone }) {
       </div>
       {nudging ? <NudgePanel task={current} onWait={(day) => waitAgain(day, 'nudged')} /> : null}
       <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
-        <p className="text-xs text-muted-foreground">Nudge and Snooze change only pm: nothing is sent, and nothing changes in {where}.</p>
+        <p className="text-xs text-muted-foreground">Nudge and Snooze send nothing and don’t change {where}.</p>
         <Button type="button" variant="ghost" size="sm" data-sweep-skip onClick={() => onDone('skipped')} title="Leave it for now (⌘→)"><Kbd>⌘→</Kbd> Skip<ChevronRight aria-hidden="true" /></Button>
       </div>
       <Dialog open={dropping} onOpenChange={setDropping}>

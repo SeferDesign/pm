@@ -130,7 +130,7 @@ struct WrapUpRows: View {
             Text(progress.map { "\($0.skip ? "Skipping" : "Wrapping up") \(min($0.done + 1, $0.total)) of \($0.total)…" } ?? (chosen.isEmpty ? "\(items.count) to wrap up" : "\(chosen.count) selected")).font(Theme.small).foregroundStyle(Theme.secondary)
             Spacer(minLength: 8)
             Button(everyone ? "Wrap up all" : "Wrap up \(chosen.count)", icon: "package-check") { confirming = true }
-                .buttonStyle(.prominent).help("Mark each done where pm can and wrap it up, with nothing said")
+                .buttonStyle(.prominent).help("Mark done and wrap up, with no update")
             Button(everyone ? "Skip all" : "Skip \(chosen.count)", icon: "skip-forward") { run(skip: true) }
                 .buttonStyle(.quiet).help("Take them off this list, with nothing said")
         }
@@ -142,7 +142,7 @@ struct WrapUpRows: View {
             Button("Wrap up") { run(skip: false) }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Each one that is not done is marked done at its source (pm itself, GitHub, ClickUp, Linear or Jira), where others will see it. Nothing is said about what shipped.")
+            Text("Each one that is not done is marked done at its source (pm itself, GitHub, ClickUp, Linear or Jira), where others will see it. No update is written.")
         }
     }
 
@@ -178,12 +178,12 @@ private struct WrapUpQueueView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle("Wrap Up", subtitle: "Tasks whose pull request merged in the last 30 days and that you have not wrapped up. Choose one.")
+            PageTitle("Wrap Up", subtitle: "Tasks merged in the last 30 days, not wrapped up.")
             Hairline()
             Loaded(load: { session in try await session.get("/wrap-ups") as WrapUpQueue }) { queue, _ in
                 ScrollView {
                     if queue.items.isEmpty {
-                        EmptyNote(text: "Nothing to wrap up. A task shows here once its pull request merges. To wrap up any other task, use Wrap up… in its menu.")
+                        EmptyNote(text: "Nothing to wrap up. Tasks show here once their pull request merges; others via Wrap up… in their menu.")
                     } else {
                         LazyVStack(spacing: 0) {
                             WrapUpRows(items: queue.items, open: open)
@@ -220,7 +220,7 @@ private struct WrapUpFlow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Wrap Up", subtitle: "Finish the task, record what shipped, tell the client and see what it frees.") {
+            PageTitle(title: "Wrap Up", subtitle: "Finish it, record what shipped and tell the client.") {
                 Button(action: back) { Label("All merged work", icon: "chevron-left") }.buttonStyle(.quiet)
             }
             Hairline()
@@ -251,7 +251,7 @@ private struct WrapUpFlow: View {
                     Text([task.clientName, task.projectName, task.isDone ? "Done" : nil].compactMap { $0 }.joined(separator: " · ")).font(Theme.small).foregroundStyle(Theme.secondary)
                 }
                 if details.pulls.isEmpty {
-                    Text("pm has no merged pull request for this task. You can still record how it ended.").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Text("No merged pull request. You can still record the outcome.").font(Theme.small).foregroundStyle(Theme.secondary)
                 }
                 ForEach(details.pulls) { pull in PullView(pull: pull, pictures: pictures) }
                 if let note = TaskArtifactsNote.text(pictures) { Text(note).font(Theme.small).foregroundStyle(Theme.secondary) }
@@ -264,7 +264,7 @@ private struct WrapUpFlow: View {
             }
 
             Section {
-                TextField("A short note of what shipped and anything left to watch…", text: $outcome, axis: .vertical).lineLimit(4...14)
+                TextField("What shipped, and anything to watch…", text: $outcome, axis: .vertical).lineLimit(4...14)
                     .accessibilityLabel("What shipped")
                 if let draftProblem { Text(draftProblem).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
                 Button { draft() } label: { Label(drafting ? "Drafting…" : "Draft with AI", icon: "sparkles") }
@@ -280,12 +280,12 @@ private struct WrapUpFlow: View {
                 Toggle("Add it to \(details.client.map { "\($0.name)'s notes" } ?? "the client's notes")", isOn: Binding(get: { addNote && hasUpdate && details.client != nil }, set: { addNote = $0 }))
                     .disabled(!hasUpdate || details.client == nil)
             } header: { Text("Tell the client") } footer: {
-                Text(details.client == nil ? "This task has no client." : "One line for \(details.client?.name ?? "the client"), optional. It goes at the top of the client's “Client updates” note, with today's date.")
+                Text(details.client == nil ? "This task has no client." : "One line for \(details.client?.name ?? "the client"), optional. Added to the client’s “Client updates” note.")
             }
 
             Section {
                 if details.unblocked.isEmpty {
-                    Text("Nothing was waiting on this task. pm reads what blocks a task from pm and Linear.").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Text("Nothing was waiting on this task.").font(Theme.small).foregroundStyle(Theme.secondary)
                 }
                 ForEach(details.unblocked) { item in
                     Button { router.openTask(item.id) } label: { Label(item.title, icon: "circle-dot") }.buttonStyle(.plain)
@@ -312,8 +312,8 @@ private struct WrapUpFlow: View {
     private func finishNote(_ details: WrapUpDetails) -> String {
         if details.task.isDone { return "It is already done." }
         if !details.canFinish { return "pm cannot finish this kind of task at its source." }
-        if details.finishOnMerge { return "This project finishes a task when its pull request merges, so this is already done unless that failed." }
-        return "This project does not finish tasks when their pull request merges (Project settings → Mark the task done when merged)."
+        if details.finishOnMerge { return "Already done on merge, unless that failed." }
+        return "Not done on merge (see project settings)."
     }
 
     // MARK: Doing it
@@ -353,7 +353,7 @@ private struct WrapUpFlow: View {
                         draftProblem = answer.message ?? "AI could not answer"
                         return
                     default:
-                        if Date().timeIntervalSince(began) > 240 { draftProblem = "AI has not answered in four minutes. Is pm agent running on your Mac?"; return }
+                        if Date().timeIntervalSince(began) > 240 { draftProblem = "No answer from AI yet. Is pm agent running?"; return }
                     }
                 }
             } catch is CancellationError {

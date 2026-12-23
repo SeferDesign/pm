@@ -536,7 +536,7 @@ test('lunch: 30 minutes are kept clear at noon unless an event named lunch is al
   assert.deepEqual([plan.days[0].lunch.start_local, plan.days[0].lunch.end_local], [`${DAY}T12:00`, `${DAY}T12:30`]);
   assert.ok(plan.days[0].free.every((slot) => slot.end_local <= `${DAY}T12:00` || slot.start_local >= `${DAY}T12:30`));
   assert.ok(plan.blocks.every((block) => block.end_local <= `${DAY}T12:00` || block.start_local >= `${DAY}T12:30`));
-  assert.match(plan.rules.find((rule) => rule.id === 'lunch').text, /"lunch" in its name falls between 10 AM and 2 PM, 30 minutes/);
+  assert.match(plan.rules.find((rule) => rule.id === 'lunch').text, /30 minutes are kept for lunch between 10 AM and 2 PM/);
 
   // Lunch on the calendar (even marked free) means the day keeps nothing extra clear.
   const lunchEvent = { ...meeting, id: 'e3', ical_uid: 'u3', title: 'Lunch with Sam', start: at('13:00'), end: at('14:00'), busy: false, free: true };
@@ -562,7 +562,7 @@ test('the rules in force are listed with the settings and with each plan', async
   assert.match(british.rules[0].text, /from 8:30 to 16:30/);
   const changed = (await call('PATCH', '/planning/settings', { breaks: [{ label: 'School run', start: '15:00', end: '15:30' }], buffer_minutes: 5 })).json();
   assert.match(changed.rules.find((rule) => rule.id === 'breaks').text, /School run 3 PM to 3:30 PM/);
-  assert.match(changed.rules.find((rule) => rule.id === 'meetings').text, /5 minutes of room/);
+  assert.match(changed.rules.find((rule) => rule.id === 'meetings').text, /plus 5 minutes around them/);
 });
 
 test('the wrap-up lists what is still open from the day, and carrying it over only moves the day pm keeps', async () => {

@@ -11,7 +11,7 @@ import Markdown from './Markdown.js';
 import MarkdownField from './MarkdownField.js';
 import { Button } from '@seferdesign/ui';
 
-const notSaved = 'The server did not keep the change. It may be running an older version of pm.';
+const notSaved = 'Not saved. The server may be out of date.';
 
 /**
  * A task's description: read as Markdown, and written as Markdown after Edit. The change is made at the source (GitHub,

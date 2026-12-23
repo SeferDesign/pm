@@ -52,7 +52,7 @@ export default async function AgentRunsPage({ searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Agent Runs" description="What was tried with an agent, and how it ended. Only T3 Code threads are followed after they start, so runs in other apps count as not followed.">
+      <PageHeading title="Agent Runs" description="Agent runs and how they ended. Only T3 Code runs are followed.">
         <div className="flex gap-1 text-sm">
           {windows.map(([value, label]) => (
             <Link key={value} href={`/agents?days=${value}`} className={value === days ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}>{label}</Link>
@@ -60,7 +60,7 @@ export default async function AgentRunsPage({ searchParams }) {
         </div>
       </PageHeading>
       {data.runs === 0 ? (
-        <p className="text-sm text-muted-foreground">No agent has been started in this time. Start one from a task.</p>
+        <p className="text-sm text-muted-foreground">No agent runs in this time. Start one from a task.</p>
       ) : (
         <>
           <p className="text-sm text-muted-foreground">

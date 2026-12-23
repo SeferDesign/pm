@@ -47,7 +47,7 @@ struct UpdateFromMacRows: View {
                 if !editing { Task { await updates.check() } }
             }
         }
-        Text("Run make send-iphone on your Mac and pm tells you here, and by notification, when a build is ready. This device needs Tailscale on.")
+        Text("Run make send-iphone on your Mac, with Tailscale on here.")
             .font(Theme.small).foregroundStyle(Theme.secondary)
     }
 }

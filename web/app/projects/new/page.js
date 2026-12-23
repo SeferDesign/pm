@@ -12,7 +12,7 @@ export default async function NewProjectPage({ searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Add Project" description="Add one to keep its tasks in pm, or to follow a GitHub repository, a ClickUp list, a Linear project, a Jira project or a Bitbucket repository." />
+      <PageHeading title="Add Project" description="Keep its tasks in pm, or connect a source." />
       <ProjectForm clients={data} defaultClient={client} accounts={accounts.data?.accounts || []} />
     </>
   );

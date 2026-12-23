@@ -31,7 +31,7 @@ struct ModelTests {
         #expect(running.duration(now: now) == "3m 20s")
         #expect(!failed.isOpen && failed.kindText == "Design" && failed.nowText == "Claude took longer than forty minutes" && failed.duration() == "40m 00s")
         let queued = BackgroundRun(id: 1, action: "research", status: "queued", createdAt: "2026-12-20T10:00:00.000Z")
-        #expect(queued.duration(now: now) == nil && queued.nowText.hasPrefix("pm agent has not picked it up"))
+        #expect(queued.duration(now: now) == nil && queued.nowText.hasPrefix("Waiting for pm agent"))
         // A task from an older API has none.
         let older = try decoder.decode(TaskDetail.self, from: Data(#"{"id":2,"title":"Old","source":"github","state":"open","focus":false}"#.utf8))
         #expect(older.backgroundRuns.isEmpty)

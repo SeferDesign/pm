@@ -305,7 +305,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       <Dialog open={open} onOpenChange={changeOpen}>
         <DialogContent draggable className="max-w-2xl gap-0 p-0">
           <DialogTitle className="sr-only">{parent ? 'New Subtask' : 'New Task'}</DialogTitle>
-          <DialogDescription className="sr-only">{parent ? 'Created at the same source as the task, next to it, as its subtask.' : 'Created in pm, or at GitHub, ClickUp or Linear, wherever you choose.'}</DialogDescription>
+          <DialogDescription className="sr-only">{parent ? 'Created as a subtask at the task’s source.' : 'Choose where to create it.'}</DialogDescription>
           <form ref={formRef} className={cn('grid', !ready && 'pointer-events-none opacity-0')} onSubmit={(event) => create(event, mainType)}>
             <div className="grid gap-3 px-4 pb-3 pt-4">
               <div className="flex flex-wrap items-center gap-1.5 pr-6">
@@ -347,7 +347,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                 <MarkdownField key={bodyKey} value={body} onChange={setBody} ariaLabel="Description" placeholder="Add a description…" minHeight="min(12rem, 35vh)" compact preview={previewing} />
               </div>
               {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
-              {open && !parent && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Add a client with a project first, and it will be listed here.</p> : null}
+              {open && !parent && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Add a client with a project first.</p> : null}
               <div className="flex flex-wrap items-center gap-1.5">
                 <RichSelect aria-label="Assign to" compactValue="me" value={assignToMe ? 'me' : 'nobody'} onValueChange={(next) => setAssignToMe(next === 'me')} className={chip}
                   options={[{ value: 'me', label: meName ? `Me (${meName})` : 'Me', triggerLabel: 'Me', icon: <UserRound /> }, { value: 'nobody', label: 'Nobody', icon: <UserRoundX /> }]} />
@@ -372,8 +372,8 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                 {parent || mainType !== 'coding' ? null : <>
                   <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
                   <span className="text-xs text-muted-foreground">When done:</span>
-                  <label className="flex items-center gap-1.5 px-1 text-xs" title="Open a pull request when an agent finishes this task. It starts as the project's setting."><input type="checkbox" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a PR</label>
-                  <label className="flex items-center gap-1.5 px-1 text-xs" title="Merge when an agent finishes this task. It starts as the project's setting."><input type="checkbox" checked={autoMerge} onChange={(event) => setAutoMerge(event.target.checked)} /> Merge</label>
+                  <label className="flex items-center gap-1.5 px-1 text-xs" title="Open a pull request when an agent finishes this task. Defaults to the project setting."><input type="checkbox" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a PR</label>
+                  <label className="flex items-center gap-1.5 px-1 text-xs" title="Merge when an agent finishes this task. Defaults to the project setting."><input type="checkbox" checked={autoMerge} onChange={(event) => setAutoMerge(event.target.checked)} /> Merge</label>
                 </>}
                 <PreviewToggle preview={previewing} onChange={setPreviewing} className="ml-auto" />
               </div>

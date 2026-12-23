@@ -59,7 +59,7 @@ struct ClientFormView: View {
                 }
                 LabeledContent("Color") { ColorField(hex: $draft.color) }
             } footer: {
-                Text("The Clients page lists active clients unless you pick another status. A done client, with its projects and tasks, is hidden everywhere else. The color marks the client's tasks and projects across pm.")
+                Text("Done clients are hidden, with their projects and tasks.")
             }
             Section {
                 FlowLayout(spacing: 6) {
@@ -85,7 +85,7 @@ struct ClientFormView: View {
             } header: {
                 Text("Planned on")
             } footer: {
-                Text("The weekdays (and, if you like, only the mornings or afternoons) this client's work is planned on. The day and week planners suggest those days and group its tasks there, but use other days when those are full, and for anything late, due before the next such day, or planned for another day. None chosen: any day.")
+                Text("Preferred planning days. Full, late or urgent work may use others. None: any day.")
             }
             Section {
                 LabeledContent("Hours") {
@@ -103,7 +103,7 @@ struct ClientFormView: View {
             } header: {
                 Text("Retainer")
             } footer: {
-                Text("The hours this client pays for each period. With the client tied to Biz, its page shows the time logged there and not yet on an invoice against them. Leave the hours empty for none.")
+                Text("Hours per period, tracked against Biz’s uninvoiced time. Empty for none.")
             }
             #if !os(macOS)
             if let error { Section { Text(error).font(Theme.small).foregroundStyle(Theme.danger) } }

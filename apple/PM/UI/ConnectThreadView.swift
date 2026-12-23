@@ -17,7 +17,7 @@ struct ConnectThreadView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Add an existing thread").font(Theme.heading)
-            Text("Connect an agent thread you already have in T3 Code to this task. pm follows it as if it had started it: what it is doing, its pull request and its screenshots, and a notification when it needs you.")
+            Text("pm follows the thread’s status, pull request and screenshots.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Thread id or link").font(Theme.small).foregroundStyle(Theme.secondary)

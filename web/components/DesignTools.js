@@ -32,7 +32,7 @@ function ToolDialog({ tool, servers, onSave, onOpenChange }) {
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogTitle>{tool.id ? 'Edit design tool' : 'Add a design tool'}</DialogTitle>
-        <DialogDescription>The Design agent works in the tools you connect here, through their MCP servers in Claude Code. pm keeps no logins.</DialogDescription>
+        <DialogDescription>Connected through Claude Code’s MCP servers. pm keeps no logins.</DialogDescription>
         <form onSubmit={save} className="grid gap-3">
           <label className="grid gap-1 text-sm">
             <span className="form-label">Tool</span>
@@ -50,7 +50,7 @@ function ToolDialog({ tool, servers, onSave, onOpenChange }) {
           <label className="grid gap-1 text-sm">
             <span className="form-label">Address (optional)</span>
             <Input value={draft.url} onChange={set('url')} placeholder={draft.kind === 'doop' ? 'http://localhost:3100' : 'https://…'} />
-            <span className="form-help">Where your instance is (a local Doop&apos;s address, say). The agent is told it.</span>
+            <span className="form-help">Your instance’s address, such as a local Doop.</span>
           </label>
           <label className="grid gap-1 text-sm">
             <span className="form-label">Notes for the agent (optional)</span>
@@ -107,7 +107,7 @@ export default function DesignTools({ tools: initial, servers }) {
             </li>
           ))}
         </ul>
-      ) : <p className="text-muted-foreground">None connected yet: add Doop, Figma or another design app to offer Design on tasks.</p>}
+      ) : <p className="text-muted-foreground">Add a design app to offer Design on tasks.</p>}
       <div><Button type="button" size="sm" variant="outline" onClick={() => setEditing({})}><Plus aria-hidden="true" /> Connect a design tool</Button></div>
       {editing ? <ToolDialog tool={editing} servers={servers || {}} onSave={save} onOpenChange={(open) => { if (!open) setEditing(null); }} /> : null}
     </div>

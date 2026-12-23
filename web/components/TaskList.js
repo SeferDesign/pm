@@ -323,7 +323,7 @@ export function useTaskChange(task, { leaveOnDone = false } = {}) {
     try {
       const updated = await apiFetch(`/tasks/${current.id}`, { method: 'PATCH', body });
       // A server that does not know a field leaves it alone and answers as if nothing was asked.
-      if (body.project !== undefined && updated.project_id !== Number(body.project)) throw new Error('The server did not move the task. It may be running an older version of pm.');
+      if (body.project !== undefined && updated.project_id !== Number(body.project)) throw new Error('Not moved. The server may be out of date.');
       if (updated.deleted) toast.info('That task is no longer at its source');
       else setCurrent((previous) => ({ ...previous, ...updated }));
       // A change made in GitHub, ClickUp or Linear says what it did, and can be taken back.
@@ -446,7 +446,7 @@ function TaskProperties({ task, links, change, className = '' }) {
           <dd className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-sm">
             {task.project_repos?.length
               ? task.project_repos.map((repo) => <span key={repo} className="inline-flex items-center gap-1" title={repo}><Folder className="size-3" aria-hidden="true" />{repoName(repo)}<CopyButton text={repo} label={`Copy the path of ${repoName(repo)}`} iconOnly /></span>)
-              : <span className="font-sans text-muted-foreground">No repository set. Add one on the project to launch work.</span>}
+              : <span className="font-sans text-muted-foreground">Add a repository to the project to launch work.</span>}
           </dd>
         </div>
       </dl>

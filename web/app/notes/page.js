@@ -31,7 +31,7 @@ export default async function NotesPage({ searchParams }) {
   const more = new URLSearchParams(Object.entries({ ...params, limit: String(shown + pageSize) }).filter(([, value]) => value));
   return (
     <>
-      <PageHeading title="Notes" description="Notes you write in pm. pm agent keeps each one as a file in ~/.pm/notes on your Mac, and brings back what you change there.">
+      <PageHeading title="Notes" description="Synced with ~/.pm/notes on your Mac.">
         <Button asChild size="sm" variant="outline"><Link href="/workflows/meeting"><Handshake aria-hidden="true" /> New Meeting</Link></Button>
         <NewNoteButton />
       </PageHeading>
@@ -45,7 +45,7 @@ export default async function NotesPage({ searchParams }) {
         <FilterSelect name="project" defaultValue={params.project || ''} className="w-44" aria-label="Project"
           options={[{ value: '', label: 'All projects', icon: <Layers /> }, ...(projects || []).map((project) => ({ value: String(project.id), label: project.name, description: params.client ? undefined : project.client_name }))]} />
       </FilterBar>
-      {deleted ? <p className="text-sm text-muted-foreground">Notes deleted in the last 30 days. Restoring one puts it back where it was, and pm agent brings its file back to your Mac.</p> : null}
+      {deleted ? <p className="text-sm text-muted-foreground">Deleted in the last 30 days.</p> : null}
       <PmNotesList notes={notes} deleted={deleted}
         empty={deleted ? 'Nothing deleted in the last 30 days.' : filtered ? 'No notes match.' : "No notes yet. Start one here, or on a client's or project's Notes tab."} />
       {data.length > shown ? <div className="flex justify-center"><Button asChild variant="outline" size="sm"><Link href={`/notes?${more}`}>Show more</Link></Button></div> : null}

@@ -14,8 +14,7 @@ export default function NotFound() {
           <EmptyMedia variant="icon"><Compass /></EmptyMedia>
           <EmptyTitle>Page Not Found</EmptyTitle>
           <EmptyDescription>
-            There is nothing at this address. It may have moved, or the task, project or client it pointed at may have been deleted.
-            Search for it with <Kbd>⌘K</Kbd>, or pick up where you left off.
+            It may have moved or been deleted. Search with <Kbd>⌘K</Kbd>, or pick up where you left off.
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="flex flex-row flex-wrap items-center justify-center gap-2">

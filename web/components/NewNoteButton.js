@@ -30,7 +30,7 @@ export function NewNoteDialog({ client = null, project = null, task = null, open
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogTitle>New note</DialogTitle>
-        <DialogDescription>pm agent keeps a copy in ~/.pm/notes on your Mac too.</DialogDescription>
+        <DialogDescription>Also saved to ~/.pm/notes on your Mac.</DialogDescription>
         <form className="grid gap-3" onSubmit={create}>
           <label className="grid gap-1 text-sm">
             <span className="form-label">Title</span>

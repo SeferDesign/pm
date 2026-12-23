@@ -90,8 +90,8 @@ export default function PlanSettings({ settings, calendars, target }) {
               ))}
             </div>
           </div>
-          {field('Breaks', <Input value={values.breaks} onChange={set('breaks')} placeholder="12pm-12:45pm" />, 'Time that is never planned over, as start-end, separated by commas.')}
-          {field('Lunch (minutes)', <Input type="number" min={0} max={180} value={values.lunch_minutes} onChange={number('lunch_minutes')} />, 'Kept clear when nothing on your calendar says "lunch" in the window below. 0 turns it off.')}
+          {field('Breaks', <Input value={values.breaks} onChange={set('breaks')} placeholder="12pm-12:45pm" />, 'Never planned over. start-end, comma-separated.')}
+          {field('Lunch (minutes)', <Input type="number" min={0} max={180} value={values.lunch_minutes} onChange={number('lunch_minutes')} />, 'Used when your calendar has no “lunch”. 0 is off.')}
           {field('Lunch window', (
             <div className="flex items-center gap-2">
               <Input type="time" aria-label="Lunch window starts" value={values.lunch_start} onChange={set('lunch_start')} required />
@@ -101,7 +101,7 @@ export default function PlanSettings({ settings, calendars, target }) {
           ))}
           <div className="form-field form-field-wide">
             <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={values.show_free_time !== false} onChange={set('show_free_time')} /> Show free time</label>
-            <span className="form-help">Today&apos;s combined view fills in the stretches of the working day with nothing scheduled (not drawn to scale), so you can see where there is room.</span>
+            <span className="form-help">Show unscheduled stretches in Today’s combined view.</span>
           </div>
           {field('Time zone', <Input value={values.timezone} onChange={set('timezone')} placeholder="America/Chicago" />, 'Blank uses the server’s time zone.')}
         </div>
@@ -113,15 +113,15 @@ export default function PlanSettings({ settings, calendars, target }) {
           {field('Plan by', (
             <RichSelect aria-label="Plan by" value={values.plan_by || 'project'} onValueChange={(value) => setValues((previous) => ({ ...previous, plan_by: value }))}
               options={[{ value: 'project', label: 'Project', icon: <FolderKanban /> }, { value: 'task', label: 'Task', icon: <ListTodo /> }]} />
-          ), 'The default for new plans. You can pick the other when you make a plan.')}
+          ), 'Default for new plans.')}
           {field('Gap between blocks (minutes)', <Input type="number" min={0} max={120} value={values.buffer_minutes} onChange={number('buffer_minutes')} />)}
-          {field('Time for a task without an estimate (minutes)', <Input type="number" min={5} max={480} value={values.default_task_minutes} onChange={number('default_task_minutes')} />, 'For a task with no estimate and no subtasks. It can stretch or shrink to fit a gap, within the limits below.')}
+          {field('Time for a task without an estimate (minutes)', <Input type="number" min={5} max={480} value={values.default_task_minutes} onChange={number('default_task_minutes')} />, 'For tasks with no estimate or subtasks.')}
           {field('Shortest (minutes)', <Input type="number" min={5} max={480} value={values.task_minutes_min} onChange={number('task_minutes_min')} />)}
           {field('Longest (minutes)', <Input type="number" min={5} max={480} value={values.task_minutes_max} onChange={number('task_minutes_max')} />)}
           {field('Shortest block (minutes)', <Input type="number" min={5} max={240} value={values.min_block_minutes} onChange={number('min_block_minutes')} />)}
           {field('Longest block (minutes)', <Input type="number" min={15} max={480} value={values.max_block_minutes} onChange={number('max_block_minutes')} />)}
           {field('Most planned in a day (minutes)', <Input type="number" min={30} max={1440} value={values.max_focus_minutes} onChange={number('max_focus_minutes')} />, 'Keeps a day from being packed solid.')}
-          {field('pm address for event links', <Input value={values.app_url || ''} onChange={set('app_url')} placeholder="https://your-mac.tailnet.ts.net:8443" />, 'Planned by project, an event’s description has an App link and a Web link to the project in pm. Blank uses your pm’s public address, never localhost.')}
+          {field('pm address for event links', <Input value={values.app_url || ''} onChange={set('app_url')} placeholder="https://your-mac.tailnet.ts.net:8443" />, 'Used for project links in planned events. Blank uses pm’s public address.')}
           {field('Prefix for events', <Input value={values.event_prefix} onChange={set('event_prefix')} placeholder="pm: " />, 'Added to the title of events pm creates.')}
         </div>
       </section>
@@ -129,7 +129,7 @@ export default function PlanSettings({ settings, calendars, target }) {
       <section className="form-section" id="plan-ahead">
         <h2>Plan ahead</h2>
         <div className="record-form">
-          <span className="form-help form-field-wide">pm can make the plan for you on a schedule, as a proposal to review: nothing reaches your calendar until you book it. A day you planned yourself is left alone. A plan pm made earlier is adjusted (what is new is added, what no longer fits or is done is taken out) rather than replaced.</span>
+          <span className="form-help form-field-wide">Proposals only; nothing is booked until you approve. Days you planned yourself are left alone.</span>
           <label className="form-field form-field-wide flex-row items-center gap-2">
             <input type="checkbox" checked={values.auto_day} onChange={set('auto_day')} />
             <span className="form-label">Plan the next working day automatically</span>
@@ -141,7 +141,7 @@ export default function PlanSettings({ settings, calendars, target }) {
                 <label key={day} className="flex items-center gap-1.5 text-sm"><input type="checkbox" disabled={!values.auto_day} checked={values.auto_day_days.includes(day)} onChange={() => toggleAutoDay(day)} /> {weekdayNames[index]}</label>
               ))}
             </div>
-            <span className="form-help">The evening before is typical: Friday plans Monday.</span>
+            <span className="form-help">Friday plans Monday.</span>
           </div>
           {field('Time of day', <Input type="time" aria-label="Time to plan the next day" value={values.auto_day_time} onChange={set('auto_day_time')} disabled={!values.auto_day} required />)}
           <label className="form-field form-field-wide flex-row items-center gap-2">
@@ -154,7 +154,7 @@ export default function PlanSettings({ settings, calendars, target }) {
             </select>
           ))}
           {field('Time of day', <Input type="time" aria-label="Time to plan next week" value={values.auto_week_time} onChange={set('auto_week_time')} disabled={!values.auto_week} required />, 'Next week starts on the next Monday.')}
-          <span className="form-help form-field-wide">To be told when a plan is ready (a notification, an email, or both), choose how in <Link href="/settings/account/notifications" className="underline underline-offset-4">Settings → Notifications</Link> and keep “Plans made ahead” on. The AI plans it when it is on and <code>pm agent</code> is running; otherwise the rules do.</span>
+          <span className="form-help form-field-wide">To hear when a plan is ready, set up <Link href="/settings/account/notifications" className="underline underline-offset-4">Settings → Notifications</Link> with “Plans made ahead” on. AI plans need <code>pm agent</code> running; otherwise your rules are used.</span>
         </div>
       </section>
 
@@ -165,8 +165,8 @@ export default function PlanSettings({ settings, calendars, target }) {
             <input type="checkbox" checked={values.use_claude} onChange={set('use_claude')} />
             <span className="form-label">Let AI propose plans</span>
           </label>
-          <span className="form-help form-field-wide -mt-4">The AI is Claude, run through your Claude subscription with <code>claude -p</code> on your Mac (<code>pm agent</code> must be running). It sees your event titles and times, and the titles and dates of tasks. Off: pm plans with its own rules.</span>
-          {field('Model', <Input value={values.model} onChange={set('model')} placeholder="Default" />, 'A Claude model name or alias such as sonnet or opus. Blank uses the default.')}
+          <span className="form-help form-field-wide -mt-4">Claude, via your subscription and <code>claude -p</code> on your Mac (<code>pm agent</code> must be running). It sees event and task titles and times. Off: rules only.</span>
+          {field('Model', <Input value={values.model} onChange={set('model')} placeholder="Default" />, 'Such as sonnet or opus. Blank for default.')}
           <label className="form-field form-field-wide">
             <span className="form-label">Your preferences</span>
             <Textarea rows={3} value={values.preferences} onChange={set('preferences')} placeholder="Deep work in the morning. Keep Friday afternoon light. Never start before 9 on Mondays." />

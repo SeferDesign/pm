@@ -135,7 +135,7 @@ struct HandoffSteps: View {
 
     private var tasksStep: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Decide each one. Nothing changes until the last step. Setting a task aside, or handing it over, is only in pm; dropping closes it at its source.")
+            Text("Nothing changes until the last step. Dropping closes the task at its source.")
                 .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             if list == nil { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Reading what is open…").font(Theme.small).foregroundStyle(Theme.secondary) } }
             if let list {
@@ -146,7 +146,7 @@ struct HandoffSteps: View {
                 if !list.events.isEmpty {
                     Text("Meetings that may involve \(client?.name ?? "the client")").font(Theme.heading).foregroundStyle(Theme.primary)
                     ForEach(list.events) { event in Text("\(event.title) · \(Day.label(event.days.first ?? ""))").font(Theme.small).foregroundStyle(Theme.secondary) }
-                    Text("Matched by name, so only a guess. pm does not change your calendar.").font(Theme.small).foregroundStyle(Theme.tertiary)
+                    Text("Matched by name, so only a guess.").font(Theme.small).foregroundStyle(Theme.tertiary)
                 }
             }
         }
@@ -210,7 +210,7 @@ struct HandoffSteps: View {
 
     private var noteStep: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("A status note for whoever covers, or for you when you are back. It is saved as a note on \(client?.name ?? "the client") when you apply, if you leave the box on.")
+            Text("For whoever covers, or for you. Saved as a note on \(client?.name ?? "the client") when you apply, if on.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             TextField("\(client?.name ?? "Client"): status note", text: $noteTitle).textFieldStyle(.roundedBorder)
             DraftEditor(title: "Status note", path: "/workflows/client-pause/\(slug)/draft", body: draftBody("handoff-note"), text: $note)
@@ -220,7 +220,7 @@ struct HandoffSteps: View {
 
     private var awayStep: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Optional. A message to the client to say you are away. pm does not send it: copy it into your own mail.").font(Theme.small).foregroundStyle(Theme.secondary)
+            Text("Optional. Copy it into your mail; pm doesn’t send it.").font(Theme.small).foregroundStyle(Theme.secondary)
             DraftEditor(title: "Away message", path: "/workflows/client-pause/\(slug)/draft", body: draftBody("away-message"), showsSubject: true, subject: $awaySubject, text: $away)
         }
     }
@@ -230,7 +230,7 @@ struct HandoffSteps: View {
             if let client {
                 Text("\(client.name) from \(Day.label(fromDay))\(toDay.map { " to \(Day.label($0))" } ?? "")\(cover.map { ", covered by \($0)" } ?? "").").font(Theme.body)
             }
-            if changes.isEmpty { Text("No task is changed. Every open task stays as it is.").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if changes.isEmpty { Text("No tasks change.").font(Theme.small).foregroundStyle(Theme.secondary) }
             ForEach(changes, id: \.taskId) { item in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tasks.first { $0.id == item.taskId }?.title ?? "Task \(item.taskId)").font(.system(size: 13, weight: .medium))
@@ -317,7 +317,7 @@ struct ResumePanel: View {
                 if let first = outcome.handedOver.first { Text("Still handed to \(first.handedTo ?? "someone"): \(outcome.handedOver.compactMap(\.title).joined(separator: ", ")).").font(Theme.small).foregroundStyle(Theme.secondary) }
                 ForEach(outcome.skipped, id: \.taskId) { item in Text("\(item.title ?? "Task \(item.taskId)"): \(item.why ?? "")").font(Theme.small).foregroundStyle(Theme.secondary) }
             } else {
-                Text("\(client.name) \(pause.kind == "handoff" ? "was handed to \(pause.handedTo ?? "someone")" : pause.kind == "away" ? "is away" : "is paused") from \(Day.label(pause.startsOn))\(pause.endsOn.map { " until \(Day.label($0))" } ?? ""). Resuming plans it again and wakes what this set aside.").font(Theme.body)
+                Text("\(client.name) \(pause.kind == "handoff" ? "was handed to \(pause.handedTo ?? "someone")" : pause.kind == "away" ? "is away" : "is paused") from \(Day.label(pause.startsOn))\(pause.endsOn.map { " until \(Day.label($0))" } ?? ""). Resume to plan it again.").font(Theme.body)
                 if !dropped.isEmpty {
                     Text("Dropped, open again?").font(Theme.heading)
                     ForEach(dropped, id: \.taskId) { item in

@@ -229,7 +229,7 @@ struct NotesScreen: View {
                 }
                 Hairline()
                 if showDeleted {
-                    Text("Notes deleted in the last 30 days. Restoring one puts it back where it was, and pm agent brings its file back to your Mac.")
+                    Text("Deleted in the last 30 days.")
                         .font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 14).padding(.vertical, 8)
                 }
                 Loaded(load: { [query] session in try await session.get("/notes/pm", query: query) as [PMNote] }) { notes, reload in

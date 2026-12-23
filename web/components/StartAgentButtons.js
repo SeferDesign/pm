@@ -31,9 +31,9 @@ export default function StartAgentButtons({ task }) {
   const canDesignHere = canDesign(task);
   const type = suggestedAgentType({ last: task.last_agent_type, canCode, canResearch: canResearchHere, canDesign: canDesignHere }) || 'coding';
   const noFolder = 'Set the project\'s repository folder first';
-  const code = { label: hasThread ? 'Open agent' : 'Code', title: canCode ? 'An agent in a new worktree, in the app chosen in Settings or for this project' : noFolder, run: () => launch({ taskId: task.id, repos, hasThread }) };
-  const look = { label: 'Research', title: 'The AI looks the task up on the web, comments the answer on it and moves it to In Review', run: () => research({ taskId: task.id, onStarted: () => router.refresh() }) };
-  const make = { label: 'Design', title: 'The AI works in your connected design tools (Doop, Figma…), comments what it made on the task and moves it to In Review', run: () => design({ taskId: task.id, onStarted: () => router.refresh() }) };
+  const code = { label: hasThread ? 'Open agent' : 'Code', title: canCode ? 'Start an agent in a new worktree' : noFolder, run: () => launch({ taskId: task.id, repos, hasThread }) };
+  const look = { label: 'Research', title: 'AI researches it, comments the answer and moves it to In Review', run: () => research({ taskId: task.id, onStarted: () => router.refresh() }) };
+  const make = { label: 'Design', title: 'AI designs it in your design tools, comments the result and moves it to In Review', run: () => design({ taskId: task.id, onStarted: () => router.refresh() }) };
   const main = type === 'research' ? look : type === 'design' ? make : code;
   const icon = type === 'research' ? <Search aria-hidden="true" /> : type === 'design' ? <Palette aria-hidden="true" /> : <Rocket aria-hidden="true" />;
   return (

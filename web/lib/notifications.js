@@ -61,9 +61,9 @@ export function testLines(result) {
 /** What is not set up on the server for the channel chosen, or null when it is fine. */
 export function setupProblem(settings) {
   const problems = [];
-  if (wantsEmail(settings.channel) && !settings.email_available) problems.push('Email is not set up on this pm (the server has no SMTP settings), so nothing can be emailed.');
+  if (wantsEmail(settings.channel) && !settings.email_available) problems.push('Email isn’t set up (the server needs SMTP).');
   if (wantsPush(settings.channel) && !settings.push_available) {
-    problems.push('Push to iPhone and iPad is not set up on this pm (it needs an Apple push key). On a Mac, the PM app shows them while it is running.');
+    problems.push('iPhone and iPad push needs an Apple push key. The Mac app still shows them.');
   }
   return problems.length ? problems : null;
 }

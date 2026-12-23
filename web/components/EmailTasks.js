@@ -69,7 +69,7 @@ function LinkTaskDialog({ email, onClose, onLinked }) {
       <DialogContent className="max-w-lg">
         <div className="grid gap-1 pr-6">
           <DialogTitle>Connect to a task</DialogTitle>
-          <DialogDescription>Find the task “{email.subject}” belongs to. It then shows on the task, and the next email from these people suggests its client.</DialogDescription>
+          <DialogDescription>Find the task “{email.subject}” belongs to. It will show on the task.</DialogDescription>
         </div>
         <Input value={query} onChange={(event) => setQuery(event.target.value)} autoFocus aria-label="Search tasks" placeholder="Search tasks by title or id…" />
         <ul className="grid max-h-72 gap-1 overflow-y-auto">

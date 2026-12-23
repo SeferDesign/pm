@@ -90,7 +90,7 @@ export default function StartOfWeek({ kickoff, links, retainers, review = null }
       {step === 'sofar' ? review : null}
       {step === 'decide' ? (
         <>
-          <p className="text-sm text-muted-foreground">{settled ? `${plural(settled, 'thing')} to settle before the week is planned.` : 'Nothing is behind, and nothing is waiting for you.'} Each row has its own menu: finish it, snooze it, plan it for a day.</p>
+          <p className="text-sm text-muted-foreground">{settled ? `${plural(settled, 'thing')} to settle before the week is planned.` : 'Nothing is behind, and nothing is waiting for you.'}</p>
           <section className="grid gap-2">
             <Heading count={kickoff.overdue.length}>Overdue</Heading>
             <TaskList tasks={kickoff.overdue} links={links} highlight empty="Nothing is overdue." />
@@ -114,10 +114,10 @@ export default function StartOfWeek({ kickoff, links, retainers, review = null }
         <section className="grid max-w-2xl gap-3 text-sm">
           <p>
             {kickoff.plan
-              ? `A plan for this week exists (${kickoff.plan.status === 'locked' ? 'booked on your calendar' : 'a draft, not booked yet'}). Open it to look it over, change it or book it.`
-              : 'The planner makes the week\'s plan from your calendars and tasks, around the meetings above. You approve it, or edit it first; nothing reaches your calendar until you book it.'}
+              ? `This week is planned (${kickoff.plan.status === 'locked' ? 'booked on your calendar' : 'a draft, not booked yet'}). Open it to change or book it.`
+              : 'Plans around these meetings. Nothing is booked until you approve.'}
           </p>
-          {kickoff.capacity.warnings.length ? <p className="flex items-center gap-2 text-amber-700 dark:text-amber-400"><TriangleAlert className="size-4" aria-hidden="true" /> {plural(kickoff.capacity.warnings.length, 'day')} still booked past what it holds. The planner will work around that, or go back and push the work out.</p> : null}
+          {kickoff.capacity.warnings.length ? <p className="flex items-center gap-2 text-amber-700 dark:text-amber-400"><TriangleAlert className="size-4" aria-hidden="true" /> {plural(kickoff.capacity.warnings.length, 'day')} still overbooked. Plan around it, or push work out.</p> : null}
         </section>
       ) : null}
     </WorkflowSteps>

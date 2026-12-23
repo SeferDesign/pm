@@ -77,7 +77,7 @@ private struct BirthdayChip: View {
                 if let contact = event.birthdayContact { query["contact"] = contact }
                 let found: BirthdayContact = try await session.get("/calendar/birthday-contact", query: query)
                 phone = found.phone
-                if found.reconnect == true { session.show(.failure, "Reconnect Google (Accounts) to message them directly") }
+                if found.reconnect == true { session.show(.failure, "Reconnect Google in Accounts to message them") }
                 else if let problem = found.problem { session.show(.failure, "Could not read your contacts: \(problem)") }
             } catch {}
             if let url = event.birthdayMessageURL(phone: phone) { openURL(url) }

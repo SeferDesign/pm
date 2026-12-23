@@ -436,10 +436,10 @@ struct NewTaskView: View {
                     Text("When done:").font(Theme.small).foregroundStyle(Theme.tertiary).frame(minHeight: 24)
                     // The system's own switches, small, in the accent color when on.
                     Toggle("Open a PR", isOn: $openPr).toggleStyle(.switch).controlSize(.mini).font(Theme.small).tint(Theme.accent)
-                        .help("Open a pull request when an agent finishes this task. It starts as the project's setting.")
+                        .help("Open a pull request when an agent finishes this task. Defaults to the project setting.")
                         .padding(.leading, 4).frame(minHeight: 24)
                     Toggle("Merge", isOn: $autoMerge).toggleStyle(.switch).controlSize(.mini).font(Theme.small).tint(Theme.accent)
-                        .help("Merge when an agent finishes this task. It starts as the project's setting.")
+                        .help("Merge when an agent finishes this task. Defaults to the project setting.")
                         .padding(.leading, 4).frame(minHeight: 24)
                     #else
                     // A finger wants chips it can tap, lit when on, rather than two small switches.
@@ -453,7 +453,7 @@ struct NewTaskView: View {
                 if parent == nil && !details.isBlank {
                     OptionChip(title: nil, icon: splitting ? "hourglass" : "sparkles", on: splitting, label: "Detect Tasks") { Task { await makeTasks() } }
                         .disabled(splitting || saving)
-                        .help(splitting ? "Asking AI…" : "Detect Tasks: ask AI to split the highlighted text, or the whole description when nothing is highlighted, into separate tasks to review, instead of making this one")
+                        .help(splitting ? "Asking AI…" : "Detect Tasks: AI splits the selection or description into tasks to review")
                 }
                 PreviewEye(on: $previewDetails)
             }
@@ -494,7 +494,7 @@ struct NewTaskView: View {
                 }
                 return
             }
-            splitProblem = "AI did not answer within four minutes. Is pm agent running?"
+            splitProblem = "No answer from AI. Is pm agent running?"
         } catch is CancellationError {
         } catch {
             splitProblem = error.localizedDescription

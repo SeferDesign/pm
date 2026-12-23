@@ -19,32 +19,32 @@ export function describeRules(settings, locale = 'en-US') {
     { id: 'hours', text: `Work is planned on ${dayList(settings.workdays)}, from ${at(settings.work_start)} to ${at(settings.work_end)}.` }
   ];
   if (settings.breaks.length) rules.push({ id: 'breaks', text: `Never planned over: ${settings.breaks.map((item) => `${item.label} ${at(item.start)} to ${at(item.end)}`).join(', ')}.` });
-  rules.push({ id: 'meetings', text: `A calendar event blocks its time, with ${settings.buffer_minutes} minutes of room around it and between blocks. Calendars you set to ignore are never read.` });
-  rules.push({ id: 'free', text: 'An event marked Free does not block time: it still shows on the calendar, but work can be booked over it. Declined events, all-day notes (holidays, birthdays) and events pm created do not block either; out-of-office days do.' });
+  rules.push({ id: 'meetings', text: `Events block their time, plus ${settings.buffer_minutes} minutes around them and between blocks. Ignored calendars are never read.` });
+  rules.push({ id: 'free', text: 'Free, declined and all-day events (holidays, birthdays) and pm’s own events don’t block time. Out-of-office does.' });
   rules.push({
     id: 'lunch',
     text: settings.lunch_minutes > 0
-      ? `If no event with "lunch" in its name falls between ${at(settings.lunch_start)} and ${at(settings.lunch_end)}, ${settings.lunch_minutes} minutes are kept clear for lunch, as near the middle of that time as your calendar allows.`
+      ? `${settings.lunch_minutes} minutes are kept for lunch between ${at(settings.lunch_start)} and ${at(settings.lunch_end)}, unless an event named "lunch" is there.`
       : 'No time is kept clear for lunch.'
   });
-  rules.push({ id: 'blocks', text: `Blocks are ${settings.min_block_minutes} to ${settings.max_block_minutes} minutes; longer work is split. A task with no estimate and no subtasks is given ${settings.default_task_minutes} minutes, stretched to as many as ${settings.task_minutes_max} or squeezed to as few as ${settings.task_minutes_min} to fit the gap it goes in. At most ${settings.max_focus_minutes} minutes of tasks go in a day.` });
-  rules.push({ id: 'rank', text: 'Tasks are ranked: overdue or missed plans first, then tasks planned for or due in the range, tasks in progress, and focus tasks, with a bonus for priority. Tasks blocked by an open task rank lower, and are left out unless they would score well anyway. Done tasks and pull requests are left out.' });
-  rules.push({ id: 'due', text: 'A task is never planned after its due day unless it is already late.' });
-  rules.push({ id: 'plan_by', text: settings.plan_by === 'task' ? 'Each task gets its own block.' : 'A block is time on a client project, named "Client - project", with its tasks listed under it.' });
-  rules.push({ id: 'valid', text: 'A block outside free time, or overlapping another, is dropped, whoever proposed it.' });
+  rules.push({ id: 'blocks', text: `Blocks are ${settings.min_block_minutes} to ${settings.max_block_minutes} minutes; longer work is split. Unestimated tasks get ${settings.default_task_minutes} minutes (${settings.task_minutes_min} to ${settings.task_minutes_max} to fit a gap). At most ${settings.max_focus_minutes} minutes of tasks a day.` });
+  rules.push({ id: 'rank', text: 'Ranked: overdue, then planned or due, in progress and focus, with a priority bonus. Blocked tasks rank lower; done tasks and pull requests are left out.' });
+  rules.push({ id: 'due', text: 'Nothing is planned after its due day unless already late.' });
+  rules.push({ id: 'plan_by', text: settings.plan_by === 'task' ? 'Each task gets its own block.' : 'Blocks are per project ("Client - project"), listing their tasks.' });
+  rules.push({ id: 'valid', text: 'Blocks outside free time or overlapping are dropped.' });
   rules.push({
     id: 'ai',
     text: settings.use_claude
-      ? `AI proposes the plan within these rules${settings.preferences ? `, and follows your preferences: "${settings.preferences.length > 160 ? `${settings.preferences.slice(0, 160)}…` : settings.preferences}"` : ''}. If it is not available, or its plan does not fit, the rule-based plan stays.`
-      : 'AI is off: pm plans with these rules alone.'
+      ? `AI proposes the plan within these rules${settings.preferences ? `, and follows your preferences: "${settings.preferences.length > 160 ? `${settings.preferences.slice(0, 160)}…` : settings.preferences}"` : ''}. Otherwise the rules’ plan stays.`
+      : 'AI is off: rules only.'
   });
   if (settings.auto_day || settings.auto_week) {
     const parts = [
       settings.auto_day && settings.auto_day_days.length ? `plans the next working day on ${dayList(settings.auto_day_days)} at ${at(settings.auto_day_time)}` : null,
       settings.auto_week ? `plans next week on ${dayNames[settings.auto_week_day]} at ${at(settings.auto_week_time)}` : null
     ].filter(Boolean);
-    if (parts.length) rules.push({ id: 'auto', text: `pm ${parts.join(' and ')}, as a proposal for you to review: a day or week that already has a plan is adjusted, never replaced.` });
+    if (parts.length) rules.push({ id: 'auto', text: `pm ${parts.join(' and ')}, as a proposal. Existing plans are adjusted, not replaced.` });
   }
-  rules.push({ id: 'booking', text: 'Nothing reaches your calendar until you approve and book the plan.' });
+  rules.push({ id: 'booking', text: 'Nothing is booked until you approve.' });
   return rules;
 }

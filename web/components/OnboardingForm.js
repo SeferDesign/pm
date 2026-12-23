@@ -51,7 +51,7 @@ function ScopeNext({ on, onChange }) {
         <Ruler className="size-3.5" aria-hidden="true" />
         Scope the work next
       </label>
-      <span className="form-help">Opens Scope a Project when this is done: paste a brief, an email or a call, and AI proposes tasks and milestones for you to review. Nothing is made until you confirm.</span>
+      <span className="form-help">Opens Scope a Project next, where AI proposes tasks and milestones.</span>
     </fieldset>
   );
 }
@@ -93,7 +93,7 @@ function ProjectOnboarding({ githubConnected, clients }) {
         <span className="form-label">Client</span>
         <RichSelect aria-label="Client" value={client} onValueChange={setClient} placeholder="Choose a client…"
           options={clients.map((item) => ({ value: item.slug, label: item.name, icon: <ColorDot color={item.color} /> }))} />
-        <span className="form-help">{clients.length ? 'The project keeps its tasks in pm until you add a source in its settings.' : 'No client yet. Onboard a client first.'}</span>
+        <span className="form-help">{clients.length ? 'Tasks stay in pm until you add a source.' : 'No client yet. Onboard a client first.'}</span>
       </div>
       <label className="form-field form-field-wide">
         <span className="form-label">Project name</span>
@@ -152,7 +152,7 @@ function ClientOnboarding({ githubConnected }) {
       <label className="form-field form-field-wide">
         <span className="form-label">First project (optional)</span>
         <Input value={values.project_name} onChange={set('project_name')} placeholder="Website redesign" />
-        <span className="form-help">It keeps its tasks in pm. Connect a repository or task lists in the project’s settings afterwards, or make a GitHub repository below.</span>
+        <span className="form-help">Tasks stay in pm unless you add a source later or a repository below.</span>
       </label>
       {values.project_name.trim() ? <NewRepoSection repo={repo} on={repoOn} onChange={setRepoOn} connected={githubConnected} /> : null}
       <ScopeNext on={scopeNext} onChange={setScopeNext} />

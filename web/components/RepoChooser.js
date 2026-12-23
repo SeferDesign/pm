@@ -28,7 +28,7 @@ export default function RepoChooser() {
     <Dialog open={Boolean(request)} onOpenChange={(open) => { if (!open) close(null); }}>
       <DialogContent className="max-w-md">
         <DialogTitle>Which folder?</DialogTitle>
-        <DialogDescription>This project has more than one. Choose which one to work in.</DialogDescription>
+        <DialogDescription>Choose a folder to work in.</DialogDescription>
         <ul className="grid gap-1">
           {(request?.repos || []).map((repo) => (
             <li key={repo}>

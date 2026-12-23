@@ -45,9 +45,9 @@ struct MeetingScreen: View {
                     TextField("Attendees (optional)", text: $attendees, prompt: Text("Dana Lee, Sam Roe"))
                 } footer: {
                     #if os(macOS)
-                    Text("Start a note for the meeting, tied to the client or project, with room for an agenda, notes and action items. Or record it: the call is transcribed on this Mac into a Transcript beside your own Notes, starting now (the date is for the note).")
+                    Text("Start a meeting note, or record now to add a transcript beside your notes.")
                     #else
-                    Text("pm starts a note for the meeting, tied to the client or project, and opens it.")
+                    Text("Starts a meeting note and opens it.")
                     #endif
                     if let suggestion, suggestion.client == client {
                         Label("Filled in from your calendar: \(suggestion.reason). Change it if that is wrong.", icon: "sparkles").font(Theme.small)

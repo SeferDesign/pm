@@ -127,11 +127,11 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
         <label className="form-field">
           <span className="form-label">Task key</span>
           <Input value={values.task_key} onChange={(event) => setValues((previous) => ({ ...previous, task_key: event.target.value.toUpperCase() }))} maxLength={10} placeholder="Chosen from the name" className="w-44" />
-          <span className="form-help">The front of the identifiers of tasks made in pm (SDC-12). Projects that share a key share its numbering.</span>
+          <span className="form-help">Prefix for pm task ids (SDC-12). Shared keys share numbering.</span>
         </label>
       </FormSection>
 
-      <FormSection title="Timeline" description="When the project is due and the dates along the way, drawn on its page and its client's. Only dates: pm does not judge whether it is on track.">
+      <FormSection title="Timeline" description="Due date and milestones, shown on the project and client pages.">
         <label className="form-field">
           <span className="form-label">Target date</span>
           <div className="flex items-center gap-2">
@@ -140,7 +140,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
           </div>
           {project && !values.target_date && project.target_date && project.target_date_source !== 'pm' ? (
             <span className="form-help">{sourceLabels[project.target_date_source] || project.target_date_source} says {formatDate(project.target_date)}, which is used until you set a date here.</span>
-          ) : <span className="form-help">Optional. A date set here wins over the one Linear gives a project.</span>}
+          ) : <span className="form-help">Optional. Overrides Linear’s date.</span>}
         </label>
         <span aria-hidden="true" className="hidden sm:block" />
         {project ? <ProjectMilestones project={project} /> : (
@@ -148,19 +148,19 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
         )}
       </FormSection>
 
-      <FormSection title="Code and agents" description="Where agents work on this project, and how they start and finish.">
+      <FormSection title="Code and agents">
         <ReposField repos={values.repos} projectName={values.name} onChange={(repos) => setValues((previous) => ({ ...previous, repos }))} />
         <div className="form-field">
           <span className="form-label">Coding agent app</span>
           <RichSelect aria-label="Coding agent app" value={values.agent_app} onValueChange={pick('agent_app')}
             options={agentAppOptions({ value: '', label: 'Default (chosen in Settings)', icon: <Users /> })} />
-          <span className="form-help">Where Start Agent runs. Claude Code and Codex start in your terminal.</span>
+          <span className="form-help">Where Start Agent runs.</span>
         </div>
         <div className="form-field">
           <span className="form-label">Research agent app</span>
           <RichSelect aria-label="Research agent app" value={values.research_app} onValueChange={pick('research_app')}
             options={researchAppOptions({ value: '', label: 'Default (chosen in Settings)', icon: <Users /> })} />
-          <span className="form-help">Where Research with AI runs. It looks the task up and comments the answer on it.</span>
+          <span className="form-help">Where Research with AI runs.</span>
         </div>
         <div className="form-field">
           <span className="form-label">Pull requests</span>
@@ -176,7 +176,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
             <input type="checkbox" checked={Boolean(values.auto_merge)} onChange={(event) => setValues((previous) => ({ ...previous, auto_merge: event.target.checked }))} />
             Merge when an agent finishes
           </span>
-          <span className="form-help">Off by default. An agent that has nothing more to ask you waits for the pull request&apos;s checks to pass and merges it, or merges straight into the default branch when no pull request is opened. You can change it for one task when you make it.</span>
+          <span className="form-help">Agents merge once checks pass, or straight to the default branch without a pull request. Can be changed per new task.</span>
         </label>
         <label className="form-field form-field-wide">
           <span className="flex items-center gap-2 text-sm">
@@ -184,7 +184,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
               onChange={(event) => setValues((previous) => ({ ...previous, review_on_merge: event.target.checked }))} />
             Move to In Review when the pull request is merged
           </span>
-          <span className="form-help">Off by default, and for tasks that merge when done. Once the agent&apos;s pull request is merged, the task moves to its In Review status at Linear, ClickUp or Jira (when the team or list has one). GitHub issues have no statuses, so nothing changes there.</span>
+          <span className="form-help">For merge-when-done tasks. Not applied to GitHub issues.</span>
         </label>
         <label className="form-field form-field-wide">
           <span className="flex items-center gap-2 text-sm">
@@ -192,12 +192,12 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
               onChange={(event) => setValues((previous) => ({ ...previous, finish_on_merge: event.target.checked }))} />
             Mark the task done when the pull request is merged
           </span>
-          <span className="form-help">Off by default, and for tasks that merge when done. Once the agent&apos;s pull request is merged, the task is marked done at its source (a GitHub issue is closed). It takes the place of moving the task to In Review. The task stays on Needs Me under <em>Merged, to wrap up</em>, where you can record what shipped and tell the client.</span>
+          <span className="form-help">For merge-when-done tasks. Marks it done at its source instead of In Review. It stays on Needs Me under <em>Merged, to wrap up</em> until wrapped up.</span>
         </label>
         <label className="form-field form-field-wide">
           <span className="form-label">Standing instructions for agents</span>
           <Textarea value={values.instructions} onChange={set('instructions')} rows={3} placeholder="Run the tests before finishing. Use pnpm." />
-          <span className="form-help">Added to every prompt for this project, after the client&apos;s own instructions.</span>
+          <span className="form-help">Added to every agent prompt, after the client’s.</span>
         </label>
         <details className="form-field-wide col-span-full rounded-md border border-border px-3 py-2">
           <summary className="cursor-pointer text-sm font-medium">More agent options</summary>
@@ -215,12 +215,12 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
               <span className="form-label">T3 Code model</span>
               <Input value={values.agent_model} onChange={set('agent_model')} placeholder="claude-opus-5-5" />
             </label>
-            <span className="form-help sm:col-span-2">For T3 Code, which needs both: the provider instance id (see `t3 thread start --help`) and a model slug. Leave both empty to use T3&apos;s default.</span>
+            <span className="form-help sm:col-span-2">T3 Code only. Set both (see `t3 thread start --help`) or neither.</span>
           </div>
         </details>
       </FormSection>
 
-      <FormSection title="Task sources" description="The places this project reads its tasks from. Add a source to start reading from it.">
+      <FormSection title="Task sources">
         {shownSources.map((source) => (
           <SourceGroup key={source.key} source={source.key} name={source.name} onRemove={() => removeSource(source)}>
             {source.key === 'github' ? (
@@ -232,7 +232,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
             {source.key === 'clickup' ? (
               <>
                 <TargetsField key={`clickup-${workspace?.id || 'none'}`} provider="clickup" tie={clickupTie} label="Lists, folders and spaces" placeholder="Search spaces, folders and lists, or paste a ClickUp URL"
-                  help={`Pick from your connected ClickUp accounts, or paste a URL or id and press Add. A folder or space includes every list in it.${workspace ? ` Places in ${workspace.name || 'the client’s workspace'} are listed first.` : ' Tie the client to a ClickUp workspace (in its settings) to see its places first.'}`}
+                  help={`Pick one, or paste a URL or id and press Add. Folders and spaces include all lists.${workspace ? ` Places in ${workspace.name || 'the client’s workspace'} are listed first.` : ' Set the client’s ClickUp workspace to list its places first.'}`}
                   targets={values.clickup_targets} onChange={(targets) => setValues((previous) => ({ ...previous, clickup_targets: targets }))} />
                 <AccountSelect provider="clickup" label="ClickUp" accounts={accounts} value={values.clickup_account_id} onChange={pick('clickup_account_id')} />
               </>
@@ -240,7 +240,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
             {source.key === 'linear' ? (
               <>
                 <TargetsField provider="linear" label="Teams and projects" placeholder="Search teams and projects, or paste a Linear URL"
-                  help="Pick from your connected Linear accounts, or type a team key (ENG) or paste a team or project URL and press Add."
+                  help="Pick one, or type a team key (ENG) or paste a URL and press Add."
                   targets={values.linear_targets} onChange={(targets) => setValues((previous) => ({ ...previous, linear_targets: targets }))} />
                 <AccountSelect provider="linear" label="Linear" accounts={accounts} value={values.linear_account_id} onChange={pick('linear_account_id')} />
               </>
@@ -248,7 +248,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
             {source.key === 'jira' ? (
               <>
                 <TargetsField provider="jira" label="Projects" placeholder="Search Jira projects, or type a key (WEB) or paste a link"
-                  help="Pick from your connected Jira accounts, or type a project key or paste a link to the project or one of its issues and press Add."
+                  help="Pick one, or type a project key or paste a link and press Add."
                   targets={values.jira_targets} onChange={(targets) => setValues((previous) => ({ ...previous, jira_targets: targets }))} />
                 <AccountSelect provider="jira" label="Jira" accounts={accounts} value={values.jira_account_id} onChange={pick('jira_account_id')} />
               </>
@@ -261,7 +261,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
             ) : null}
           </SourceGroup>
         ))}
-        {!shownSources.length ? <p className="form-field-wide col-span-full text-sm text-muted-foreground">No task sources yet: this project reads no tasks until you add one.</p> : null}
+        {!shownSources.length ? <p className="form-field-wide col-span-full text-sm text-muted-foreground">No task sources yet. Add one.</p> : null}
         {hiddenSources.length ? <div className="form-field-wide col-span-full"><AddSource sources={hiddenSources} onAdd={(key) => setAddedSources((previous) => [...previous, key])} /></div> : null}
         {shownSources.length ? (
           <fieldset className="form-field form-field-wide border-t border-border pt-4">

@@ -18,7 +18,7 @@ export default function PageError({ error, retry }) {
           <EmptyMedia variant="icon"><TriangleAlert /></EmptyMedia>
           <EmptyTitle>Something went wrong on this page</EmptyTitle>
           <EmptyDescription>
-            pm could not draw it. Trying again often fixes it; if it does not, the details are in the log
+            Try again. If it keeps failing, check the log
             {error?.digest ? <> under <code className="text-xs">{error.digest}</code></> : null}.
           </EmptyDescription>
         </EmptyHeader>

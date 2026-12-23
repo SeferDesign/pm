@@ -181,7 +181,7 @@ private struct GeneralSection: View {
             Toggle("Open pm when you log in", isOn: Binding(get: { launchAtLogin }, set: { setLaunchAtLogin($0) }))
             Toggle("Show pm in the menu bar", isOn: $menuBarIcon)
             if let message { Text(message).font(Theme.small).foregroundStyle(Theme.danger) }
-            Text("The menu bar item opens the launcher and New task, and keeps pm's global shortcuts working while its window is closed. pm agent starts at login on its own (pm agent install).")
+            Text("Keeps global shortcuts working when the window is closed.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .onAppear { launchAtLogin = SMAppService.mainApp.status == .enabled }
@@ -208,14 +208,14 @@ private struct ShortcutsSections: View {
             ForEach(ShortcutAction.allCases.filter(\.isGlobal)) { action in
                 LabeledContent(action.title) { ShortcutRecorder(action: action) }
             }
-            Text("They work while pm is running; pm lives in the menu bar when its window is closed.").font(Theme.small).foregroundStyle(Theme.secondary)
-            Text("With text selected in another app, the New task shortcut starts the description with it. macOS asks once to let pm use Accessibility for that (System Settings → Privacy & Security → Accessibility); without it the form opens empty.").font(Theme.small).foregroundStyle(Theme.secondary)
+            Text("Work while pm is running.").font(Theme.small).foregroundStyle(Theme.secondary)
+            Text("New task starts with your selected text. This needs Accessibility access.").font(Theme.small).foregroundStyle(Theme.secondary)
         }
         SettingsSection("In pm") {
             ForEach(ShortcutAction.allCases.filter { !$0.isGlobal }) { action in
                 LabeledContent(action.title) { ShortcutRecorder(action: action) }
             }
-            Text("They work while pm is in front, and show beside their items in the File menu.").font(Theme.small).foregroundStyle(Theme.secondary)
+            Text("Work while pm is in front.").font(Theme.small).foregroundStyle(Theme.secondary)
         }
         Text("Click a shortcut, then press the keys you want (hold Control, Option or Command). Esc cancels.").font(Theme.small).foregroundStyle(Theme.secondary)
     }
@@ -238,7 +238,7 @@ private struct ConnectionSection: View {
                 Button("Test") { Task { await test() } }
                 Text(status).font(Theme.small).foregroundStyle(Theme.secondary)
             }
-            Text("The address of pm's API: http://127.0.0.1:9101 for the local stack, or the web app's address (with /api) from another device. The token is API_ACCESS_TOKEN from .env; the local stack's development token is the default.")
+            Text("Local: http://127.0.0.1:9101. Remote: the web address plus /api. Token: API_ACCESS_TOKEN.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .onAppear {
@@ -289,7 +289,7 @@ struct AppearanceSection: View {
                 Spacer(minLength: 0)
             }
             .accessibilityHidden(true)
-            Text("System follows your \(Self.device)'s light or dark setting. This is kept on this \(Self.device); the web app keeps its own in the browser.")
+            Text("System follows your \(Self.device)'s light or dark setting.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             AppIconPicker()
         }
@@ -337,9 +337,9 @@ private struct AppIconPicker: View {
 
     private static var note: String {
         #if os(macOS)
-        "System follows your Mac's light or dark setting. A fixed icon shows in the Dock while pm is open; Finder, and the Dock when pm is closed, keep the System one."
+        "System follows your Mac's light or dark setting. A fixed icon only applies in the Dock while pm is open."
         #else
-        "System follows your device's light or dark setting. iOS asks you to confirm a change of icon."
+        "System follows your device. iOS asks you to confirm an icon change."
         #endif
     }
 }
@@ -424,7 +424,7 @@ struct TaskPreviewSection: View {
                     }
                 }
             }
-            Text("What a task shows in a list. These are saved with you, so the web app and your other devices show the same.")
+            Text("Shown in task lists, on all your devices.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
     }
@@ -488,13 +488,13 @@ private struct TaskOpeningSection: View {
             LabeledContent("Open a task") {
                 RichMenuPicker(selection: $router.taskOpening, options: AppRouter.TaskOpening.allCases.map { .init($0, $0.title, mark: .symbol($0.icon)) })
             }
-            Text("In a sidebar: the task opens beside the list, which stays where it is. As a page: it fills the window, with Back (or Esc) to return to the list.")
+            Text("Sidebar: beside the list. Page: fills the window (Esc goes back).")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             LabeledContent("Stale after") {
                 RichMenuPicker(selection: Binding(get: { staleDays }, set: { value in Task { await chooseStale(value) } }),
                                options: (Self.staleChoices + (Self.staleChoices.contains(staleDays) ? [] : [staleDays])).sorted().map { .init($0, "\($0) days", mark: .symbol("hourglass")) })
             }
-            Text("An open task nobody has touched for this long is stale (the Tasks page's hourglass). One you focused, planned, started or put an agent on lately is not.")
+            Text("Open tasks untouched this long are marked stale.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .task { if let found: StaleSetting = try? await session.get("/settings") { staleDays = found.staleDays } }
@@ -536,14 +536,14 @@ private struct CalendarsSection: View {
                 .disabled(calendar.accountOff == true)
             }
             if !calendars.isEmpty {
-                Text("On: events on it are kept clear when planning. Off: it is ignored. Switch a whole Google account off for calendars under Accounts.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("Planning works around calendars that are on.").font(Theme.small).foregroundStyle(Theme.secondary)
                 LabeledContent("Add planned events to") {
                     RichMenuPicker(selection: targetBinding, options: [.init("", "Main calendar (automatic)", mark: .symbol("calendar"))]
                         + calendars.filter { ["owner", "writer"].contains($0.accessRole ?? "") && $0.accountOff != true }.map {
                             .init("\($0.accountId):\($0.googleId)", $0.name, detail: $0.accountLogin, mark: .color(Color(hex: $0.color)))
                         })
                 }
-                Text("Booking a plan puts its events on this existing calendar. pm never creates a calendar of its own.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("Booked plans go on this calendar.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
         }
         .task { await load() }
@@ -615,7 +615,7 @@ private struct AccountSection: View {
                     Button(working ? "Signing in…" : "Sign in…") { Task { await signIn() } }.disabled(working)
                     if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger) }
                 }
-                Text("Opens pm\u{2019}s sign-in page in a secure sheet. This Mac then appears under Account settings › API keys › Connected apps on the web, where you can disconnect it. A local stack needs no sign-in.")
+                Text("Opens pm\u{2019}s sign-in page in a secure sheet. Disconnect it on the web under API keys › Connected apps. Local stacks need no sign-in.")
                     .font(Theme.small).foregroundStyle(Theme.secondary)
             }
         }

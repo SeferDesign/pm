@@ -88,7 +88,7 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
           setProblem(answer.message || 'AI could not answer');
           setPhase('brief');
         } else if (Date.now() - started.current > giveUpAfter) {
-          setProblem('AI has not answered in four minutes. Is pm agent running on your Mac?');
+          setProblem('No answer from AI yet. Is pm agent running?');
           setPhase('brief');
         } else {
           timer = setTimeout(poll, pollEvery);
@@ -253,9 +253,9 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
               options={[{ value: newProject, label: 'A new project', icon: <Plus /> }, ...clientProjects.map((item) => ({ value: String(item.id), label: item.name, icon: <ColorDot color={client?.color} /> }))]} />
           </div>
         </div>
-        <p className="text-sm text-muted-foreground">AI reads it through pm agent on your Mac and proposes the project. You review and edit that before anything is created.</p>
+        <p className="text-sm text-muted-foreground">Nothing is created until you review it.</p>
         {phase === 'asking' ? <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Spinner /> Asking AI through pm agent on your Mac…</p> : null}
-        {phase === 'none' ? <p className="text-sm text-muted-foreground" role="status">AI found no tasks or milestones in that. Try more detail, or a different text.</p> : null}
+        {phase === 'none' ? <p className="text-sm text-muted-foreground" role="status">No tasks or milestones found. Add more detail.</p> : null}
         {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
         <div><Button type="submit" disabled={!ready || phase === 'asking'}><Sparkles aria-hidden="true" /> {phase === 'asking' ? 'Asking…' : 'Propose a project'}</Button></div>
       </form>
@@ -267,12 +267,12 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
     <div className="grid max-w-3xl gap-5">
       <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
         <Ruler className="mr-1.5 inline size-4 align-text-bottom" aria-hidden="true" />
-        This is AI&apos;s proposal for {client?.name}. Edit it, untick what you do not want, and nothing is created until you press the button at the bottom.
+        AI proposal for {client?.name}. Edit or untick, then create at the bottom.
       </p>
 
       {made ? (
         <Card title="Project">
-          <p className="text-sm">{made.name} was made. Fix what went wrong, and add the rest of its tasks.</p>
+          <p className="text-sm">{made.name} was made. Fix the problem, then add the remaining tasks.</p>
           <PlaceFields {...{ destinations, destination, setDestination }} />
         </Card>
       ) : existing ? (
@@ -315,12 +315,12 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
             ))}
           </ul>
         ) : <p className="text-sm text-muted-foreground">No milestones proposed.</p>}
-        <p className="text-xs text-muted-foreground">Milestones are kept in pm, on the project&apos;s timeline.</p>
+        <p className="text-xs text-muted-foreground">Milestones are kept in pm.</p>
       </Card>
 
       <section className="grid gap-3" aria-label="Tasks">
         <h2 className="text-sm font-semibold">Tasks · {summaryText(drafts.tasks)}</h2>
-        {!dueAllowed ? <p className="text-xs text-muted-foreground">GitHub issues have no due date, so the dates below are not used.</p> : null}
+        {!dueAllowed ? <p className="text-xs text-muted-foreground">GitHub issues ignore due dates.</p> : null}
         {groups.map((group) => (
           <div key={group.milestone?.id ?? 'none'} className="grid gap-2">
             <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">

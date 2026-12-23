@@ -69,7 +69,7 @@ function ProjectSkips({ settings, projects, onChange }) {
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       <span className="form-label">Skip for a project</span>
-      <p className="text-sm text-muted-foreground">Turn off some kinds of notification for one project (mentions on a noisy repository, say) and keep hearing about the rest.</p>
+      <p className="text-sm text-muted-foreground">Mute kinds of notification per project.</p>
       {ids.map((id) => {
         const project = byId.get(id);
         const skipped = skips[id] || [];
@@ -203,7 +203,7 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
       <Card>
         <CardHeader>
           <CardTitle>Notifications</CardTitle>
-          <CardDescription>pm tells you when something needs you. These choices are yours alone; nothing is sent until you pick a way to hear.</CardDescription>
+          <CardDescription>Pick a way to hear from pm. Nothing is sent until you do.</CardDescription>
         </CardHeader>
         <CardContent className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5">
@@ -211,7 +211,7 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
             <RichSelect className="w-full sm:w-72" aria-label="Notification channel" value={settings.channel}
               options={settings.channels.map((channel) => ({ value: channel, label: channelLabels[channel]?.label || channel, description: channelLabels[channel]?.description, icon: channelIcons[channel] }))}
               onValueChange={(channel) => save({ channel })} />
-            {none ? <p className="text-sm text-muted-foreground">Nothing is sent. You can still read recent notifications below, and turning a way on does not send what came before.</p> : null}
+            {none ? <p className="text-sm text-muted-foreground">Nothing is sent. Recent notifications are below.</p> : null}
             {settings.email && (settings.channel === 'email' || settings.channel === 'both') ? <p className="text-sm text-muted-foreground">Email goes to {settings.email}.</p> : null}
             {(problems || []).map((problem) => <Alert key={problem} variant="info"><AlertDescription>{problem}</AlertDescription></Alert>)}
             {settings.delivery_error ? <Alert variant="destructive"><AlertDescription>The last attempt to send failed: {settings.delivery_error}</AlertDescription></Alert> : null}
@@ -230,12 +230,12 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
           <ProjectSkips settings={settings} projects={projects} onChange={(project_skips) => save({ project_skips })} />
 
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
-            <Toggle label="Morning digest" description="One message with today's plan, what is overdue, pull requests waiting on you and what changed overnight. Nothing is sent on a morning with nothing in it."
+            <Toggle label="Morning digest" description="Today’s plan, overdue work, pull requests and overnight changes."
               checked={settings.digest} onChange={(digestOn) => save({ digest: digestOn })}>
               <span className="mt-1.5 block"><TimeField label="Send at" value={settings.digest_time} disabled={!settings.digest} onChange={(digest_time) => save({ digest_time })} /></span>
               <span className="mt-1 block text-xs text-muted-foreground">In your planning time zone ({settings.timezone}).</span>
             </Toggle>
-            <Toggle label="Quiet hours" description="Notifications wait until quiet hours end (the digest is held too). One that is a day old by then is dropped."
+            <Toggle label="Quiet hours" description="Notifications and the digest wait; day-old ones are dropped."
               checked={settings.quiet_hours} onChange={(quiet_hours) => save({ quiet_hours })}>
               <span className="mt-1.5 flex flex-wrap gap-x-4 gap-y-2">
                 <TimeField label="From" value={settings.quiet_start} disabled={!settings.quiet_hours} onChange={(quiet_start) => save({ quiet_start })} />
@@ -263,7 +263,7 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
                 <p key={line.channel} className={line.ok ? 'text-success' : 'text-danger'}>{line.channel}: {line.text}</p>
               ))}
               {!testLines(result).length ? <p className="text-muted-foreground">No channel is on, so nothing was sent.</p> : null}
-              {wantsPush(settings.channel) ? <p className="text-muted-foreground">The PM app on a Mac shows it within a few seconds while it is running.</p> : null}
+              {wantsPush(settings.channel) ? <p className="text-muted-foreground">The running Mac app shows it within seconds.</p> : null}
             </div>
           ) : null}
           {digest ? <div className="rounded-md border p-3"><DigestView digest={digest} /></div> : null}
@@ -273,13 +273,13 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
       <Card>
         <CardHeader>
           <CardTitle>Where push goes</CardTitle>
-          <CardDescription>Push reaches your iPhones and iPads, and your Mac through the PM app.</CardDescription>
+          <CardDescription>iPhone, iPad, and Mac through the PM app.</CardDescription>
         </CardHeader>
         <CardContent className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <Laptop className="size-4 text-muted-foreground" aria-hidden="true" />
             <span>Mac</span>
-            <span className="text-muted-foreground">On a Mac, the PM app shows them while it is running.</span>
+            <span className="text-muted-foreground">On a Mac, keep the PM app running.</span>
           </div>
           {settings.devices.length ? settings.devices.map((device) => (
             <div key={device.id} className="flex flex-wrap items-center gap-2">
@@ -288,26 +288,26 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
               <Badge variant="outline">{device.environment}</Badge>
               <span className="text-muted-foreground">{device.last_seen_at ? `last seen ${ago(device.last_seen_at)}` : ''}</span>
             </div>
-          )) : <p className="text-muted-foreground">No iPhone or iPad is registered. Sign in to the pm app on one and allow notifications.</p>}
-          {!settings.push_available ? <p className="text-muted-foreground">Push to iPhone and iPad is not set up on this pm: it needs an Apple push key (see docs/notifications.md).</p> : null}
+          )) : <p className="text-muted-foreground">No iPhone or iPad yet. Sign in there and allow notifications.</p>}
+          {!settings.push_available ? <p className="text-muted-foreground">iPhone and iPad push needs an Apple push key (docs/notifications.md).</p> : null}
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
           <CardTitle>In this browser</CardTitle>
-          <CardDescription>Separate from the choices above: this browser shows a notification while pm is open in it.</CardDescription>
+          <CardDescription>This browser only, while pm is open.</CardDescription>
         </CardHeader>
         <CardContent>
           <Toggle label="Show them in this browser" checked={browser.enabled} onChange={chooseBrowser}
-            description={permission === 'denied' ? 'The browser has blocked notifications for this site. Allow them in its settings first.' : permission === 'unsupported' ? 'This browser cannot show notifications.' : 'Only what you switched on above, and only while a pm tab is open.'} />
+            description={permission === 'denied' ? 'The browser has blocked notifications for this site. Allow them in its settings first.' : permission === 'unsupported' ? 'This browser cannot show notifications.' : 'Uses your choices above.'} />
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
           <CardTitle>Recent</CardTitle>
-          <CardDescription>The latest notifications, whether or not they were sent anywhere.</CardDescription>
+          <CardDescription>Sent or not.</CardDescription>
         </CardHeader>
         <CardContent>
           {inbox.notifications.length ? (

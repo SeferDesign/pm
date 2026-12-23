@@ -38,7 +38,7 @@ export default function BizClients({ biz, unlinked }) {
         <h2>Clients in Biz</h2>
         {waiting.length ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => importAll()}><Plus aria-hidden="true" /> Bring in all {waiting.length}</Button> : null}
       </div>
-      <p className="section-note">Bringing one in creates a pm client with its name, or ties the pm client of the same name that you already have. Nothing is changed in Biz.</p>
+      <p className="section-note">Creates or links a pm client with the same name.</p>
       <ul className="task-list">
         {biz.clients.map((client) => (
           <li key={client.id} className="task-row">
