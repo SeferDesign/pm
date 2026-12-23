@@ -2,13 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ChevronDown, Link2, ListPlus, Mail, X } from 'lucide-react';
+import { ChevronDown, Link2, ListPlus, Mail } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { plural, timeAgo } from '../lib/format.js';
 import NewTaskDialog from './NewTaskDialog.js';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger, Button, Input } from '@seferdesign/ui';
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger, Button, Input, Chip } from '@seferdesign/ui';
 
 /** Connect a conversation to a task that is already there. Returns whether it worked. */
 export async function linkTask(email, taskId) {
@@ -37,15 +36,12 @@ export async function unlinkTask(email, taskId) {
 export function EmailTaskChips({ email, tasks, onChange }) {
   if (!tasks?.length) return null;
   return (
-    <ul className="flex flex-wrap items-center gap-1.5" aria-label="Tasks connected to this email">
+    <ul className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label="Tasks connected to this email">
       {tasks.map((task) => (
-        <li key={task.id} className="flex max-w-full items-center rounded-full border border-border bg-muted/40 text-xs">
-          <Link href={`/tasks/${task.id}`} className="flex min-w-0 items-center gap-1.5 rounded-l-full py-1 pl-2.5 pr-1 hover:underline" title={task.client ? `${task.title} (${task.client})` : task.title}>
-            <ListPlus className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span className="truncate">{task.title}</span>
-          </Link>
-          <button type="button" className="rounded-r-full px-1.5 py-1 text-muted-foreground hover:text-foreground" aria-label={`Disconnect ${task.title}`} title="Disconnect: the task and the email stay"
-            onClick={async () => { if (await unlinkTask(email, task.id)) onChange(); }}><X className="size-3" aria-hidden="true" /></button>
+        <li key={task.id} className="flex min-w-0 max-w-full">
+          <Chip icon={<ListPlus />} removeLabel={`Disconnect ${task.title}`} onRemove={async () => { if (await unlinkTask(email, task.id)) onChange(); }}>
+            <Link href={`/tasks/${task.id}`} className="hover:underline" title={task.client ? `${task.title} (${task.client})` : task.title}>{task.title}</Link>
+          </Chip>
         </li>
       ))}
     </ul>

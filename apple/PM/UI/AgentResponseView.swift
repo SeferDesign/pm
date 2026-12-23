@@ -47,7 +47,7 @@ struct AgentResponseView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(12)
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.divider))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(Theme.divider))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

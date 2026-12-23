@@ -105,7 +105,7 @@ struct MeetingFollowUpContent: View {
             }
             if !info.attendees.isEmpty { Text("With \(info.attendees.joined(separator: ", "))").font(Theme.body).foregroundStyle(Theme.primary) }
             MarkdownPreview(source: info.note.content ?? "")
-                .padding(12).background(Theme.hover, in: RoundedRectangle(cornerRadius: 8))
+                .padding(12).background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
         }
     }
 
@@ -138,7 +138,7 @@ struct MeetingFollowUpContent: View {
             HStack(spacing: 8) {
                 Button { row.wrappedValue.include.toggle() } label: { Lucide(on ? "circle-check" : "circle", size: 16).foregroundStyle(on ? Theme.accent : Theme.tertiary) }
                     .buttonStyle(.plain).accessibilityLabel("Make this a task").accessibilityValue(on ? "On" : "Off").accessibilityAddTraits(.isToggle)
-                TextField("What needs doing", text: row.title).textFieldStyle(.plain).font(.system(size: 14, weight: .medium))
+                TextField("What needs doing", text: row.title).textFieldStyle(.plain).font(Theme.rowTitle)
             }
             if on {
                 TextField("Add a description…", text: row.body, axis: .vertical).textFieldStyle(.plain).font(Theme.body).lineLimit(1...6)
@@ -152,8 +152,8 @@ struct MeetingFollowUpContent: View {
             }
         }
         .padding(10)
-        .background(Theme.hover.opacity(on ? 1 : 0.5), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider, lineWidth: 1))
+        .background(Theme.hover.opacity(on ? 1 : 0.5), in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(Theme.divider, lineWidth: 1))
         .opacity(on ? 1 : 0.8)
     }
 
@@ -182,7 +182,7 @@ struct MeetingFollowUpContent: View {
                     case nil: Lucide("circle", size: 14).foregroundStyle(Theme.tertiary)
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(row.title).font(.system(size: 13, weight: .medium))
+                        Text(row.title).font(BrandFont.sized(13, .footnote, weight: .medium))
                         Text(summary(row)).font(Theme.small).foregroundStyle(Theme.secondary)
                         if case .failed(let why) = row.result { Text(why).font(Theme.small).foregroundStyle(Theme.danger) }
                         if case .made(_, let hold?) = row.result { Text("Made, but not marked waiting: \(hold)").font(Theme.small).foregroundStyle(Theme.danger) }

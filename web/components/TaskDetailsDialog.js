@@ -3,8 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
-import { Button, Input } from '@seferdesign/ui';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { Button, Input, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
 import { labelsOf } from '../lib/format.js';
 
 /** A list of choices, each a checkbox in a label, scrollable when long. */

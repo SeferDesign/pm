@@ -33,7 +33,7 @@ struct RepoChoiceView: View {
                     if repo != choice.repos.last { Hairline() }
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(Theme.divider))
             HStack { Spacer(); Button("Cancel") { session.answerRepoChoice(nil) }.keyboardShortcut(.cancelAction).buttonStyle(.cancel) }
         }
         .padding(18)

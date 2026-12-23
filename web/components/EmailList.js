@@ -8,8 +8,7 @@ import EmailSnoozeMenu from './EmailSnoozeMenu.js';
 import { snoozedUntilText } from './SnoozeMenu.js';
 import EmailTaskMenu from './EmailTasks.js';
 import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThread.js';
-import { Button } from '@seferdesign/ui';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
 
 /** Where the conversation lives and who it is from, as the line under its subject. A snooze that has ended says so. */
 export const emailMeta = (email) => [email.woke ? 'Snooze ended' : null, email.from_name, timeAgo(email.at), email.messages > 1 ? plural(email.messages, 'message') : null, email.account].filter(Boolean);

@@ -7,7 +7,7 @@ import { meetingNoteHref, wantsMeetingNote } from '../lib/meeting-events.js';
 import { eventTime } from './EventList.js';
 import { useClock } from './LocaleProvider.js';
 import Markdown from './LazyMarkdown.js';
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from './ui/sheet.js';
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@seferdesign/ui';
 
 /** The days an event covers, as text: "Dec 12, 2026", or "Dec 12, 2026 – Dec 14, 2026" for an all-day event that runs on (the day it is listed under for any other). */
 function eventDates(event, day) {

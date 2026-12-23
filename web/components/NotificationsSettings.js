@@ -314,7 +314,7 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
             <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] divide-y text-sm">
               {inbox.notifications.map((item) => (
                 <li key={item.id} className="flex items-start gap-3 py-2">
-                  <span className={`mt-1.5 size-2 shrink-0 rounded-full ${item.unseen ? 'bg-sky-500' : 'bg-transparent'}`} role={item.unseen ? 'img' : undefined} aria-label={item.unseen ? 'Not seen yet' : undefined} />
+                  <span className={`mt-1.5 size-2 shrink-0 rounded-full ${item.unseen ? 'bg-info' : 'bg-transparent'}`} role={item.unseen ? 'img' : undefined} aria-label={item.unseen ? 'Not seen yet' : undefined} />
                   <span className="min-w-0 flex-1">
                     {item.url ? <a className="font-medium hover:underline" href={item.url}>{item.title}</a> : <span className="font-medium">{item.title}</span>}
                     {item.body ? <span className="block truncate text-muted-foreground">{String(item.body).split('\n')[0]}</span> : null}

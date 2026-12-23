@@ -165,7 +165,7 @@ struct NoteOutlineView: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(task.id == currentTask || task.id == router.selectedTaskID ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .background(task.id == currentTask || task.id == router.selectedTaskID ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

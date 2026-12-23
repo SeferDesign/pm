@@ -247,8 +247,8 @@ private struct PlanningOverlay: View {
                 }
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.radius))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.divider))
             .shadow(color: .black.opacity(0.15), radius: 10, y: 3)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Planning, \(seconds) seconds")
@@ -321,7 +321,7 @@ struct PlanBody: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(plan.problems, id: \.self) { Text(Clock.localize($0)).font(Theme.small).foregroundStyle(Theme.secondary) }
                 }
-                .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
+                .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
             }
             if !plan.isLocked && !plan.isDrafting && ignoredCount > 0 {
                 Text("Ignoring \(ignoredCount) \(ignoredCount == 1 ? "event" : "events"). Re-run to use the free time.")
@@ -337,8 +337,8 @@ struct PlanBody: View {
                 }
                 .foregroundStyle(Theme.inProgress)
                 .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.inProgress.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.inProgress.opacity(0.4)))
+                .background(Theme.inProgress.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.inProgress.opacity(0.4)))
                 .accessibilityElement(children: .combine)
             }
             if let rules = plan.rules, !rules.isEmpty {
@@ -357,7 +357,7 @@ struct PlanBody: View {
                 } label: {
                     Text("Rules this plan follows (\(rules.count))").font(Theme.small.weight(.medium))
                 }
-                .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
+                .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
             }
             if plan.isDrafting { Text(plan.deviceRequest == nil ? "AI is planning: \(shown.isEmpty ? "the blocks" : "the other blocks") appear when it is done. It needs `pm agent` running." : "The AI model on this device is planning: \(shown.isEmpty ? "the blocks" : "the other blocks") appear when it is done.").font(Theme.small).foregroundStyle(Theme.secondary) }
             if current.isEmpty && !plan.isDrafting { Text("Nothing fits. Add a task, or free up time and re-run.").font(Theme.body).foregroundStyle(Theme.secondary) }
@@ -475,7 +475,7 @@ struct PlanBody: View {
                 .overlay(alignment: .center) { if plan.isDrafting { PlanningOverlay(engine: plan.deviceRequest == nil ? "Claude, through pm agent" : "Apple FM, on this device", compact: plan.kind == "week" && !phone) } }
         }
         .padding(phone ? 10 : 12)
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
         .frame(maxWidth: plan.kind == "week" && !phone ? nil : .infinity)
     }
 
@@ -728,7 +728,7 @@ private struct BlockRow: View {
             }
         }
         .padding(10)
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
     }
 
     /// The start time as a `Date` on an arbitrary day, so the time picker can edit it; only the hour and minute are used.
@@ -810,7 +810,7 @@ struct MiniCalendar: View {
                 .frame(maxWidth: .infinity, minHeight: Theme.scale > 1 ? 38 : 30)
                 .background {
                     // A week is Monday to Sunday (as plans count it), so on a grid that starts on Sunday it can run over into the next row.
-                    if chosen { (week ? AnyShape(RoundedRectangle(cornerRadius: 8)) : AnyShape(Circle())).fill(Theme.accent).padding(2) }
+                    if chosen { (week ? AnyShape(RoundedRectangle(cornerRadius: Theme.radiusMedium)) : AnyShape(Circle())).fill(Theme.accent).padding(2) }
                     else if day == today && !chosen { Circle().strokeBorder(Theme.accent, lineWidth: 1.5).padding(2) }
                 }
                 .contentShape(Rectangle())

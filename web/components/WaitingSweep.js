@@ -13,8 +13,7 @@ import CopyButton from './CopyButton.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import SnoozeMenu from './SnoozeMenu.js';
 import { HoldBadge, SourceBadge, useTaskChange } from './TaskList.js';
-import { Badge, Button, Input, Kbd, Textarea } from '@seferdesign/ui';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { Badge, Button, Input, Kbd, Textarea, Dialog, DialogContent, DialogDescription, DialogTitle, ProgressBar } from '@seferdesign/ui';
 
 // The actions as a grid of equal buttons, numbered ⌘1, ⌘2… by the same CSS counter Decision mode uses.
 const actions = 'decision-actions grid grid-cols-2 gap-2 [&>*]:w-full [&>*]:justify-start';
@@ -229,9 +228,7 @@ export default function WaitingSweep({ tasks }) {
     <div className="grid max-w-2xl gap-4">
       <div className="grid gap-1">
         <p className="text-sm text-muted-foreground" aria-live="polite">{finished ? `${plural(total, 'follow-up')} swept.` : `${index + 1} of ${total}`}</p>
-        <div className="h-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Swept" aria-valuemin={0} aria-valuemax={total} aria-valuenow={index}>
-          <div className="h-full bg-success transition-[width] motion-reduce:transition-none" style={{ width: `${(index / total) * 100}%` }} />
-        </div>
+        <ProgressBar size="sm" tone="success" value={index / total} label="Swept" valueText={`${index} of ${total}`} />
       </div>
       {front ? (
         <div className="rounded-lg border border-border p-4 sm:p-5" key={front.id}><SweepCard task={front} onDone={done} /></div>

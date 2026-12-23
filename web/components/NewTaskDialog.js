@@ -10,14 +10,13 @@ import { estimateSizes, priorityChoices } from '../lib/task-facts.js';
 import { design, launch, research } from '../lib/launch.js';
 import { cn } from '../lib/utils.js';
 import BrandIcon from './BrandIcon.js';
-import { ColorDot, DropdownMenuItem, RichSelect, Button, Kbd, Input } from '@seferdesign/ui';
+import { ColorDot, DropdownMenuItem, RichSelect, Button, Kbd, Input, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
 import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../lib/destinations.js';
 import AgentSplitButton from './AgentSplitButton.js';
 import { AgentSchedule, RepeatSelect, ShowSelect } from './ScheduleFields.js';
 import { zone } from '../lib/repeat.js';
 import { PriorityMark } from './PriorityMenu.js';
 import { suggestedAgentType } from '../lib/agent-types.js';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
 import { clearDraft, readDraft, saveDraft } from '../lib/task-draft.js';
 

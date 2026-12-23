@@ -33,8 +33,8 @@ private struct QuickLinkChip: View {
                 Text(link.label).font(Theme.small).foregroundStyle(Theme.primary).lineLimit(1)
             }
             .padding(.horizontal, 8).frame(minHeight: 26)
-            .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1))
+            .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -57,7 +57,7 @@ struct ClientLinkChip: View {
                     Text(name).font(Theme.small).foregroundStyle(Theme.primary).lineLimit(1)
                 }
                 .padding(.horizontal, 8).frame(minHeight: 26)
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider, lineWidth: 1))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.hover).help("Open \(name)").accessibilityLabel("Client: \(name)")

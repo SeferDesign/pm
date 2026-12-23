@@ -74,7 +74,7 @@ struct CaptionedPictures: View {
                         VStack(alignment: .leading, spacing: 8) { ForEach(group, id: \.self) { figure($0) } }
                     }
                     .padding(8)
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.divider))
                 } else if let only = group.first {
                     figure(only)
                 }
@@ -159,9 +159,9 @@ struct FileRow: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
-                .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
-                .contentShape(RoundedRectangle(cornerRadius: 10))
+                .background(Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radius))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.divider))
+                .contentShape(RoundedRectangle(cornerRadius: Theme.radius))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(file.title ?? "File"), \(detail), opens in the browser")
@@ -203,10 +203,10 @@ struct LinkCard: View {
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 10))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
-                .contentShape(RoundedRectangle(cornerRadius: 10))
+                .background(Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radius))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.divider))
+                .contentShape(RoundedRectangle(cornerRadius: Theme.radius))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(heading), opens \(link.host)")

@@ -15,7 +15,7 @@ struct SignInView: View {
     var body: some View {
         VStack(spacing: 18) {
             Lucide("list-todo", size: 34).foregroundStyle(Theme.accent)
-            Text("Sign in to pm").font(.system(size: 20, weight: .semibold))
+            Text("Sign in to pm").font(BrandFont.sized(20, .title3, weight: .semibold))
             Text("Opens pm’s sign-in page.")
                 .font(Theme.small).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
             TextField("Server address", text: $server, prompt: Text(Connection.defaultServer)).textFieldStyle(.roundedBorder).frame(maxWidth: 340)

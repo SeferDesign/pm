@@ -6,8 +6,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { sendThreadMessage } from '../lib/launch.js';
 import { matchSkills } from '../lib/skills.js';
 import { cn } from '../lib/utils.js';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, Button, Input } from '@seferdesign/ui';
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, Button, Input } from '@seferdesign/ui';
 
 /**
  * Runs a skill in an agent thread in two clicks, without opening it: the skills you ran lately first, then all of them in a menu of their

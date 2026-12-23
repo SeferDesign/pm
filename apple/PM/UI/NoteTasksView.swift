@@ -165,7 +165,7 @@ struct NoteTasksView: View {
                 Button { draft.wrappedValue.include.toggle() } label: { Lucide(on ? "circle-check" : "circle", size: 16).foregroundStyle(on ? Theme.accent : Theme.tertiary) }
                     .buttonStyle(.plain).accessibilityLabel("Create this task").accessibilityValue(on ? "On" : "Off").accessibilityAddTraits(.isToggle)
                 TextField("Title", text: draft.title)
-                    .textFieldStyle(.plain).font(.system(size: 14, weight: .medium)).disabled(!on)
+                    .textFieldStyle(.plain).font(Theme.rowTitle).disabled(!on)
                 if on { PreviewEye(on: draft.preview) }
             }
             if on {
@@ -200,8 +200,8 @@ struct NoteTasksView: View {
             }
         }
         .padding(10)
-        .background(Theme.hover.opacity(on ? 1 : 0.5), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider, lineWidth: 1))
+        .background(Theme.hover.opacity(on ? 1 : 0.5), in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(Theme.divider, lineWidth: 1))
         .opacity(on ? 1 : 0.7)
     }
 

@@ -29,8 +29,7 @@ import { HoldBadge, SourceBadge, useTaskChange } from './TaskList.js';
 import WorkLeftBadge from './WorkLeftBadge.js';
 import { taskWorkLeft } from '../lib/agent-runs.js';
 import WaitingDialog from './WaitingDialog.js';
-import { Badge, Button, Kbd } from '@seferdesign/ui';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { Badge, Button, Kbd, Dialog, DialogContent, DialogDescription, DialogTitle, ProgressBar } from '@seferdesign/ui';
 
 // The actions as a grid of equal buttons, two to a row: the label on the left, its ⌘ number on the right.
 // Each child is numbered by a CSS counter (`.decision-actions` in globals.css), and ⌘1, ⌘2… press them in that order (`keys` below).
@@ -322,9 +321,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
             <DialogDescription>
               {left ? `${left} of ${total.current} left. Skipped items come back at the end.` : 'Every item has been decided.'}
             </DialogDescription>
-            <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Decided" aria-valuemin={0} aria-valuemax={total.current} aria-valuenow={done}>
-              <div className="h-full bg-success transition-[width] motion-reduce:transition-none" style={{ width: `${total.current ? (done / total.current) * 100 : 0}%` }} />
-            </div>
+            <ProgressBar className="mt-1" size="sm" tone="success" value={total.current ? done / total.current : 0} label="Decided" valueText={`${done} of ${total.current}`} />
           </div>
           {front ? (
             <>

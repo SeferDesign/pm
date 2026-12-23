@@ -204,7 +204,7 @@ struct PhoneRoot: View {
             Button(action: action) {
                 HStack(spacing: 12) {
                     Lucide(image, size: 16).foregroundStyle(Theme.secondary).frame(width: 22)
-                    Text(title).font(.system(size: 16)).foregroundStyle(Theme.primary)
+                    Text(title).font(BrandFont.sized(16, .callout)).foregroundStyle(Theme.primary)
                     Spacer()
                     Lucide("chevron-right", size: 12).foregroundStyle(Theme.tertiary)
                 }

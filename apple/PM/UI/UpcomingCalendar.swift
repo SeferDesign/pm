@@ -44,8 +44,8 @@ struct UpcomingCalendar: View {
                         }
                     }
                 }
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.divider))
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).stroke(Theme.divider))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMedium))
                 .padding(14)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 TaskSections(sections: [TaskSection(title: Day.label(selected) + (selected == today ? " (today)" : ""), tasks: byDay[selected] ?? [], tint: selected < today ? Theme.danger : Theme.secondary,

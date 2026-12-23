@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { displaySrc, stepIndex } from '../lib/images.js';
 import { captionOf } from '../lib/pictures.js';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
 
 const labelOf = (alt) => (alt && alt !== 'image' ? alt : 'Picture');
 

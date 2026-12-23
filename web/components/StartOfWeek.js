@@ -11,7 +11,7 @@ import { useClock } from './LocaleProvider.js';
 import CapacityWarning from './CapacityWarning.js';
 import NoDueDateList from './NoDueDateList.js';
 import TaskList from './TaskList.js';
-import { Button } from '@seferdesign/ui';
+import { Button, ProgressBar } from '@seferdesign/ui';
 import WorkflowSteps from './workflow/WorkflowSteps.js';
 
 const defaultSteps = [{ key: 'ahead', title: 'The week ahead' }, { key: 'decide', title: 'Decisions' }, { key: 'plan', title: 'Plan the week' }];
@@ -31,11 +31,11 @@ function DayColumn({ day, events }) {
   const today = day.day === day.today;
   return (
     <li className="grid min-w-0 content-start gap-2" data-testid="week-day" data-overbooked={day.overbooked || undefined}>
-      <div className={cn('grid gap-1 rounded-md border bg-card px-3 py-2 text-sm', day.overbooked ? 'border-amber-500/60' : today ? 'border-primary/60' : 'border-border', !day.working && 'opacity-60')}>
+      <div className={cn('grid gap-1 rounded-md border bg-card px-3 py-2 text-sm', day.overbooked ? 'border-warning/60' : today ? 'border-primary/60' : 'border-border', !day.working && 'opacity-60')}>
         <div className="flex items-center justify-between gap-2"><h3 className="font-medium">{weekday(day.day)}</h3><span className="text-xs text-muted-foreground">{dayLabel(day.day).split(', ')[1]}</span></div>
         {day.working ? (
           <>
-            <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><div className={cn('h-full rounded-full', day.overbooked ? 'bg-amber-500' : 'bg-primary/70')} style={{ width: `${share}%` }} /></div>
+            <ProgressBar value={share / 100} tone={day.overbooked ? 'warning' : 'primary'} aria-hidden="true" />
             <div className="text-xs text-muted-foreground tabular-nums">{hoursText(day.planned_minutes)} of {hoursText(day.capacity_minutes)}{day.overbooked ? ' · over' : ''}</div>
           </>
         ) : <div className="text-xs text-muted-foreground">Day off</div>}
@@ -117,7 +117,7 @@ export default function StartOfWeek({ kickoff, links, retainers, review = null }
               ? `This week is planned (${kickoff.plan.status === 'locked' ? 'booked on your calendar' : 'a draft, not booked yet'}). Open it to change or book it.`
               : 'Plans around these meetings. Nothing is booked until you approve.'}
           </p>
-          {kickoff.capacity.warnings.length ? <p className="flex items-center gap-2 text-amber-700 dark:text-amber-400"><TriangleAlert className="size-4" aria-hidden="true" /> {plural(kickoff.capacity.warnings.length, 'day')} still overbooked. Plan around it, or push work out.</p> : null}
+          {kickoff.capacity.warnings.length ? <p className="flex items-center gap-2 text-warning"><TriangleAlert className="size-4" aria-hidden="true" /> {plural(kickoff.capacity.warnings.length, 'day')} still overbooked. Plan around it, or push work out.</p> : null}
         </section>
       ) : null}
     </WorkflowSteps>

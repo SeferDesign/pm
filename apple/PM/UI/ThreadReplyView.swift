@@ -29,8 +29,8 @@ struct ThreadReplyView: View {
                 .padding(10)
             }
             .frame(minHeight: 160, maxHeight: 420)
-            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
             HStack {
                 if let link = reply.link {
                     Button { AgentLinks.open(link) } label: { Label("Open thread", icon: "external-link") }

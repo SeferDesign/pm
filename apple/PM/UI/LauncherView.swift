@@ -721,7 +721,7 @@ struct LauncherView: View {
             HStack(spacing: 10) {
                 Lucide("search").foregroundStyle(Theme.secondary)
                 TextField(model.prompt, text: $model.query)
-                    .textFieldStyle(.plain).font(.system(size: 17)).focused($focused)
+                    .textFieldStyle(.plain).font(BrandFont.sized(17)).focused($focused)
                     .onSubmit { if let item = model.selected { Task { await model.run(item, close: close) } } }
                 if session.overviewError != nil { Chip("API not reachable", tint: Theme.danger) }
             }

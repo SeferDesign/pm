@@ -3,12 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bookmark, BookmarkPlus, Check, X } from 'lucide-react';
+import { Bookmark, BookmarkPlus, Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { cn } from '@/lib/utils';
-import { Button, Input } from '@seferdesign/ui';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { Button, Input, Dialog, DialogContent, DialogDescription, DialogTitle, Chip } from '@seferdesign/ui';
 
 /** Keeps the whole list of views (the API replaces it as sent) and returns what it saved, or null with the reason shown. */
 async function saveViews(list) {
@@ -57,16 +55,12 @@ export default function SavedViews({ views, activeId, filters }) {
 
   if (!views.length && !canSave) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2" aria-label="Saved views" role="group">
+    <div className="flex min-w-0 flex-wrap items-center gap-2" aria-label="Saved views" role="group">
       {views.map((view) => (
-        <span key={view.id} className={cn('inline-flex items-center rounded-full border text-sm', view.id === activeId ? 'border-primary bg-accent' : 'border-border')}>
-          <Link href={`/tasks?view=${view.id}`} className="inline-flex items-center gap-1.5 rounded-l-full py-1 pl-2.5 pr-1.5 hover:underline" aria-current={view.id === activeId ? 'page' : undefined}>
-            <Bookmark className="size-3.5 text-muted-foreground" aria-hidden="true" /> {view.name}
-          </Link>
-          <button type="button" onClick={() => remove(view)} aria-label={`Delete the view ${view.name}`} className="rounded-r-full py-1 pl-0.5 pr-2 text-muted-foreground hover:text-foreground">
-            <X className="size-3.5" aria-hidden="true" />
-          </button>
-        </span>
+        <Chip key={view.id} className={view.id === activeId ? 'border-primary bg-accent text-foreground' : undefined} icon={<Bookmark />}
+          removeLabel={`Delete the view ${view.name}`} onRemove={() => remove(view)}>
+          <Link href={`/tasks?view=${view.id}`} className="hover:underline" aria-current={view.id === activeId ? 'page' : undefined}>{view.name}</Link>
+        </Chip>
       ))}
       {canSave ? <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}><BookmarkPlus aria-hidden="true" /> Save view</Button> : null}
       <Dialog open={open} onOpenChange={setOpen}>

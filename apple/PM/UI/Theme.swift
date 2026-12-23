@@ -49,4 +49,8 @@ enum Theme {
     static let rowHeight = BrandLayout.rowHeight
     static let touchHeight = BrandLayout.touchHeight
     static let headerHeight = BrandLayout.headerHeight
+    /// Corners: a card or panel, something set in a card, a row or a button.
+    static let radius = BrandLayout.radius
+    static let radiusMedium = BrandLayout.radiusMedium
+    static let radiusSmall = BrandLayout.radiusSmall
 }

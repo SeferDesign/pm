@@ -36,7 +36,7 @@ struct UsageContent: View {
             if let limits = summary.limits { LimitsView(limits: limits) }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(summary.totals.costText).font(.system(size: 26, weight: .semibold)).monospacedDigit()
+                    Text(summary.totals.costText).font(BrandFont.sized(26, .title, weight: .semibold)).monospacedDigit()
                     Text("estimated cost, \(summary.from) to \(summary.to)").font(Theme.small).foregroundStyle(Theme.secondary)
                 }
                 Text("\(summary.totals.tokensText) tokens: \(Usage.tokens(summary.totals.inputTokens)) in, \(Usage.tokens(summary.totals.outputTokens)) out, \(Usage.tokens(summary.totals.cachedTokens)) cached." + (summary.totals.unpricedTokens > 0 ? " \(Usage.tokens(summary.totals.unpricedTokens)) tokens are for models with no price, so the cost leaves them out." : ""))
@@ -120,7 +120,7 @@ struct LimitsView: View {
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
     }
 
     @ViewBuilder private func meter(_ name: String, _ window: LimitWindow?) -> some View {
@@ -136,15 +136,8 @@ struct LimitsView: View {
                 }
                 if let percent = window.percent {
                     let tint = percent >= 90 ? Theme.danger : percent >= 70 ? Theme.inProgress : Theme.accent
-                    Group {
-                        if let elapsed = window.elapsedPercent {
-                            PaceBar(fill: Double(percent) / 100, elapsedPercent: elapsed, tint: tint, barHeight: 8)
-                        } else {
-                            ProgressView(value: Double(min(percent, 100)), total: 100).tint(tint)
-                        }
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(name): \(percent) percent used" + (window.elapsedPercent.map { ", \($0) percent of the window gone" } ?? ""))
+                    ProgressBar(value: Double(percent) / 100, tint: tint, height: 8, marker: window.elapsedPercent.map { Double($0) / 100 }, markerLabel: "Pace", label: name,
+                                valueText: "\(percent) percent used" + (window.elapsedPercent.map { ", \($0) percent of the window gone" } ?? ""))
                     if let text = window.paceText { Text(text).font(Theme.small).foregroundStyle(Theme.secondary) }
                 }
             }
@@ -165,7 +158,7 @@ struct ClientUsageSection: View {
                     GroupHeader(title: "Agent usage", icon: "bot")
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(usage.totals.costText).font(.system(size: 22, weight: .semibold)).monospacedDigit()
+                            Text(usage.totals.costText).font(BrandFont.sized(22, .title2, weight: .semibold)).monospacedDigit()
                             Text("estimated cost in the last 90 days · \(usage.totals.tokensText) tokens").font(Theme.small).foregroundStyle(Theme.secondary)
                         }
                         ForEach((usage.topTasks ?? []).prefix(5)) { item in

@@ -42,8 +42,8 @@ struct TaskDescription: View {
                     }
                 }
                 .frame(minHeight: 200)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
             } else if source.isEmpty {
                 Button { edit() } label: { Label("Add a description", icon: "pencil") }
                     .buttonStyle(.quiet)

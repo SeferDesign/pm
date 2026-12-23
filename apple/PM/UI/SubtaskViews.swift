@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferUI
 
 /// Chooses the task to make `task` a subtask of: the open tasks of its own source and project (the source keeps subtasks with
 /// their parent). The change is made at the source, and the task is listed under its new parent.
@@ -28,7 +29,7 @@ struct ParentPickerView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Make a subtask of…").font(Theme.heading)
             Text(task.title).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(2)
-            SearchField(prompt: "Search \(task.projectName ?? "the project")", text: $search)
+            SearchField("Search \(task.projectName ?? "the project")", text: $search)
             Group {
                 if let error {
                     Text(error).font(Theme.small).foregroundStyle(Theme.danger)

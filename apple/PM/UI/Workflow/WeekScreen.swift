@@ -123,7 +123,7 @@ struct StartOfWeekContent: View {
                 Text("Nothing on your calendars this week: \(problem)").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             CapacityBanner(warnings: kickoff.capacity.warnings)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMedium))
             heading("Due this week", kickoff.due.count)
             TaskSections(sections: [TaskSection(title: "Due this week", tasks: kickoff.due, headerless: true)], empty: "Nothing is due this week.")
         }
@@ -182,18 +182,12 @@ struct StartOfWeekContent: View {
         let share = day.capacityMinutes == 0 ? 0 : min(1, Double(day.plannedMinutes) / Double(day.capacityMinutes))
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(Day.label(day.day).prefix(3)).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.primary)
+                Text(Day.label(day.day).prefix(3)).font(BrandFont.sized(13, .footnote, weight: .medium)).foregroundStyle(Theme.primary)
                 Spacer(minLength: 8)
                 Text(Day.short(day.day)).font(Theme.small).foregroundStyle(Theme.secondary)
             }
             if day.working {
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Theme.hover)
-                        Capsule().fill(day.overbooked ? Theme.inProgress : Theme.accent.opacity(0.7)).frame(width: proxy.size.width * share)
-                    }
-                }
-                .frame(height: 6).accessibilityHidden(true)
+                ProgressBar(value: share, tint: day.overbooked ? Theme.inProgress : Theme.accent.opacity(0.7)).accessibilityHidden(true)
                 Text("\(Clock.duration(day.plannedMinutes)) of \(Clock.duration(day.capacityMinutes))\(day.overbooked ? " · over" : "")").font(Theme.small).foregroundStyle(Theme.secondary)
             } else {
                 Text("Day off").font(Theme.small).foregroundStyle(Theme.secondary)
@@ -201,8 +195,8 @@ struct StartOfWeekContent: View {
             Text("\(day.due) due").font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.hover.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(day.overbooked ? Theme.inProgress : day.day == kickoff.today ? Theme.accent : Theme.divider, lineWidth: 1))
+        .background(Theme.hover.opacity(0.5), in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(day.overbooked ? Theme.inProgress : day.day == kickoff.today ? Theme.accent : Theme.divider, lineWidth: 1))
         .opacity(day.working ? 1 : 0.6)
         .accessibilityElement(children: .combine)
     }
@@ -226,7 +220,7 @@ struct StartOfWeekContent: View {
                 ForEach(needRetainers) { item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Circle().fill(Color(hex: item.clientColor) ?? Theme.secondary).frame(width: 9, height: 9)
-                        Text(item.clientName).font(.system(size: 13, weight: .medium))
+                        Text(item.clientName).font(BrandFont.sized(13, .footnote, weight: .medium))
                         Text(item.retainer.paceLabel).font(Theme.small).foregroundStyle(Theme.inProgress)
                         Text(item.retainer.message ?? "").font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                     }
@@ -255,8 +249,8 @@ struct StartOfWeekContent: View {
                     if let problem = problems[task.id] { Text(problem).font(Theme.small).foregroundStyle(Theme.danger) }
                 }
                 .padding(10)
-                .background(Theme.hover.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider, lineWidth: 1))
+                .background(Theme.hover.opacity(0.5), in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(Theme.divider, lineWidth: 1))
             }
         }
     }

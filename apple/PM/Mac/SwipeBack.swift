@@ -44,9 +44,9 @@ struct SwipeBackPeek: View {
     private let size: CGFloat = 38
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 10, style: .continuous)
+        RoundedRectangle(cornerRadius: Theme.radius, style: .continuous)
             .fill(armed ? Theme.primary : Theme.raised)
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(armed ? Color.clear : Theme.divider))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(armed ? Color.clear : Theme.divider))
             .overlay(Lucide("chevron-left", size: 18).foregroundStyle(armed ? Theme.canvas : Theme.primary))
             .frame(width: size, height: size)
             .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
@@ -54,7 +54,7 @@ struct SwipeBackPeek: View {
             .offset(x: -size + (size + 14) * progress)
             .opacity(Double(min(progress * 3, 1)))
             .scaleEffect(armed ? 1.06 : 1)
-            .animation(.easeOut(duration: 0.12), value: armed)
+            .animation(BrandMotion.quickFade, value: armed)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

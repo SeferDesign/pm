@@ -93,7 +93,7 @@ struct AgentSplitButton: View {
                 .accessibilityLabel(menuLabel)
             #endif
         }
-        .overlay { if !prominent { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1) } }
+        .overlay { if !prominent { RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider, lineWidth: 1) } }
     }
 }
 

@@ -48,30 +48,6 @@ nonisolated struct PlaceList: Sendable {
     var problems: [String]
 }
 
-/// A picked thing as a chip with a button to take it away.
-struct PickedChip<Leading: View>: View {
-    var title: String
-    var detail: String?
-    var onRemove: () -> Void
-    @ViewBuilder var leading: Leading
-
-    var body: some View {
-        HStack(spacing: 6) {
-            leading
-            // Never cut off: a long name wraps rather than running past the edge.
-            Text(title).fixedSize(horizontal: false, vertical: true)
-            if let detail { Text(detail).foregroundStyle(Theme.secondary) }
-            Button(action: onRemove) { Lucide("x", size: 11).foregroundStyle(Theme.secondary).frame(width: 18, height: 18).contentShape(Rectangle()) }
-                .buttonStyle(.hoverIcon)
-                .accessibilityLabel("Remove \(title)")
-        }
-        .font(Theme.small)
-        .foregroundStyle(Theme.primary)
-        .padding(.leading, 8).padding(.trailing, 3).padding(.vertical, 3)
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1))
-    }
-}
-
 /// A searchable list of what a connected account can see, in a sheet. Tapping a row follows it (or stops following it); anything
 /// the list does not have can be typed and added as it is.
 struct PlacePickerSheet: View {
@@ -192,7 +168,7 @@ struct PlacesField: View {
             if !places.isEmpty {
                 FlowLayout(spacing: 6) {
                     ForEach(places) { place in
-                        PickedChip(title: place.title, detail: place.kindLabel, onRemove: { places.removeAll { $0.reference == place.reference } }) { SourceLogo(source: source, size: 12) }
+                        Chip(place.title, source: source, detail: place.kindLabel, onRemove: { places.removeAll { $0.reference == place.reference } })
                     }
                 }
             }
@@ -233,7 +209,7 @@ struct GithubReposField: View {
             if !repos.isEmpty {
                 FlowLayout(spacing: 6) {
                     ForEach(repos, id: \.self) { repo in
-                        PickedChip(title: repo, detail: nil, onRemove: { repos.removeAll { $0 == repo } }) { SourceLogo(source: source, size: 12) }
+                        Chip(repo, source: source, onRemove: { repos.removeAll { $0 == repo } })
                     }
                 }
             }

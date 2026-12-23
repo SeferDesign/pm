@@ -5,8 +5,7 @@ import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import BrandIcon from './BrandIcon.js';
-import { RichSelect, Button, Input } from '@seferdesign/ui';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { RichSelect, Button, Input, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
 
 const ownerKey = (owner) => `${owner.account_id ?? ''}:${owner.login}`;
 const namePattern = /^[A-Za-z0-9._-]{1,100}$/;

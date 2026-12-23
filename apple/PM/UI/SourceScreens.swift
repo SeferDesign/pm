@@ -230,14 +230,14 @@ struct RetainerSection: View {
         if let retainer, retainer.available, let used = retainer.usedMinutes, let total = retainer.retainerMinutes {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(Retainer.duration(used)).font(.system(size: 22, weight: .semibold)).monospacedDigit()
+                    Text(Retainer.duration(used)).font(BrandFont.sized(22, .title2, weight: .semibold)).monospacedDigit()
                     Text("of \(Retainer.duration(total)) this \(retainer.periodName) (\(retainer.percent ?? 0)%)").font(Theme.small).foregroundStyle(Theme.secondary)
                     Spacer()
                     RetainerPaceChip(retainer: retainer)
                 }
-                PaceBar(fill: Double(used) / Double(max(total, 1)), elapsedPercent: retainer.elapsedPercent ?? 0, tint: retainer.over == true ? Theme.danger : Theme.accent)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(retainer.percent ?? 0) percent of the retainer used, \(retainer.elapsedPercent ?? 0) percent of the \(retainer.periodName) gone")
+                ProgressBar(value: Double(used) / Double(max(total, 1)), tint: retainer.over == true ? Theme.danger : Theme.accent, height: 20,
+                            marker: Double(retainer.elapsedPercent ?? 0) / 100, markerLabel: "Pace", label: "Retainer used",
+                            valueText: "\(retainer.percent ?? 0) percent of the retainer used, \(retainer.elapsedPercent ?? 0) percent of the \(retainer.periodName) gone")
                 Text("\(retainer.elapsedPercent ?? 0)% of the \(retainer.periodName) is gone, so about \(Retainer.duration(retainer.expectedMinutes ?? 0)) is where it should be. At this pace the \(retainer.periodName) ends at \(Retainer.duration(retainer.projectedMinutes ?? 0)). Uninvoiced time in Biz.")
                     .font(Theme.small).foregroundStyle(Theme.secondary)
             }
@@ -246,42 +246,5 @@ struct RetainerSection: View {
         } else {
             ProgressView().controlSize(.small)
         }
-    }
-}
-
-
-/// A bar with a "Pace" line over it at how far through the period (a retainer's, or one of Claude's limit windows) it is: the filled share
-/// (0 to 1) should reach the line.
-struct PaceBar: View {
-    var fill: Double
-    var elapsedPercent: Int
-    var tint: Color
-    var barHeight: CGFloat = 20
-    /// False for the Clients list's slim bar: just the pace line, no "Pace" label (a chip beside it says behind, on or ahead).
-    var labelled = true
-
-    private var labelHeight: CGFloat { labelled ? 16 : 0 }
-    /// How far the pace line reaches past the bar.
-    private var overhang: CGFloat { labelled ? 8 : 4 }
-
-    var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            let filled = width * min(max(CGFloat(fill), 0), 1)
-            let x = width * min(max(CGFloat(elapsedPercent) / 100, 0), 1)
-            ZStack(alignment: .topLeading) {
-                Capsule().fill(Theme.selected).frame(height: barHeight).offset(y: labelHeight)
-                Capsule().fill(tint).frame(width: filled, height: barHeight).offset(y: labelHeight)
-                if labelled {
-                    Text("Pace").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.primary).fixedSize()
-                        .position(x: min(max(x, 14), width - 14), y: labelHeight / 2 - 1)
-                }
-                Rectangle().fill(Theme.canvas).frame(width: 4, height: barHeight + overhang)
-                    .position(x: x, y: labelHeight + barHeight / 2 - (labelled ? 2 : 0))
-                Rectangle().fill(Theme.primary).frame(width: 2, height: barHeight + overhang)
-                    .position(x: x, y: labelHeight + barHeight / 2 - (labelled ? 2 : 0))
-            }
-        }
-        .frame(height: labelHeight + barHeight + (labelled ? 2 : overhang))
     }
 }

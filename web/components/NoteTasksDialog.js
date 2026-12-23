@@ -10,8 +10,7 @@ import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../l
 import { newTaskBody, proposalFrom } from '../lib/note-proposals.js';
 import { useTaskPlaces } from './workflow/useTaskPlaces.js';
 import BrandIcon from './BrandIcon.js';
-import { ColorDot, RichSelect, Button, Input, Spinner } from '@seferdesign/ui';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { ColorDot, RichSelect, Button, Input, Spinner, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
 import { cn } from '../lib/utils.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
 

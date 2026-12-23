@@ -4,8 +4,7 @@ import { useEffect, useState } from 'react';
 import { FolderInput } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { clientColor, plural } from '../lib/format.js';
-import { ColorDot, RichSelect, Button } from '@seferdesign/ui';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { ColorDot, RichSelect, Button, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
 
 /**
  * Move a Linear task to another project. The task moves in Linear itself (into the project's Linear project or team), so only

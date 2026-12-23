@@ -188,7 +188,7 @@ private struct ComponentRow: View {
                     StatusText("Not installed", icon: "circle-dashed", color: Theme.secondary)
                     Button("Install") { installer.install(component) }
                 case .downloading(let fraction):
-                    ProgressView(value: fraction).frame(width: 90)
+                    ProgressBar(value: fraction, label: "Installing").frame(width: 90)
                     Text("Installing \(Int(fraction * 100))%").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit()
                     Button("Cancel") { installer.cancel(component) }.buttonStyle(.cancel)
                 case .verifying:
@@ -266,13 +266,8 @@ private struct LevelRow: View {
 
     var body: some View {
         LabeledContent(title) {
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.divider)
-                    Capsule().fill(Theme.accent).frame(width: proxy.size.width * CGFloat(min(1, level)))
-                }
-            }
-            .frame(width: 160, height: 6)
+            ProgressBar(value: Double(level), label: title)
+            .frame(width: 160)
             .animation(.linear(duration: 0.1), value: level)
         }
     }
