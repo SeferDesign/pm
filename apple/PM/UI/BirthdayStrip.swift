@@ -10,13 +10,7 @@ struct BirthdayStrip: View {
     var showDay = false
 
     var body: some View {
-        if !entries.isEmpty {
-            FlowLayout(spacing: 6) {
-                ForEach(entries) { BirthdayChip(entry: $0, showDay: showDay) }
-            }
-            .padding(.horizontal, 20).padding(.vertical, 8)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
+        GroupStrip(entries) { BirthdayChip(entry: $0, showDay: showDay) }
     }
 }
 

@@ -6,7 +6,7 @@ import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import { NoteSyncBadge } from './NoteSyncBadge.js';
 import RestoreNoteButton from './RestoreNoteButton.js';
-import { Badge, badgeVariants } from '@seferdesign/ui';
+import { Badge, badgeVariants, Empty, EmptyDescription } from '@seferdesign/ui';
 
 const pill = `${badgeVariants({ variant: 'outline' })} px-1.5 py-0 text-[11px] font-normal text-muted-foreground hover:text-foreground`;
 
@@ -20,7 +20,7 @@ export function TaskPill({ task }) {
  * (a project's Notes tab lists its tasks' notes too).
  */
 export default function PmNotesList({ notes, pills = true, empty = 'No notes yet.', deleted = false }) {
-  if (!notes.length) return <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p>;
+  if (!notes.length) return <Empty className="flex-none border px-4 py-6 md:px-4 md:py-6"><EmptyDescription>{empty}</EmptyDescription></Empty>;
   return (
     <ul className="task-list">
       {notes.map((note) => (

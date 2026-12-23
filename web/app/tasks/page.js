@@ -8,9 +8,8 @@ import FilterBar from '../../components/FilterBar.js';
 import FilterSelect from '../../components/FilterSelect.js';
 import Notice from '../../components/Notice.js';
 import NewTaskDialog from '../../components/NewTaskDialog.js';
-import PageHeading from '../../components/PageHeading.js';
 import SavedViews from '../../components/SavedViews.js';
-import { ColorDot, Button } from '@seferdesign/ui';
+import { ColorDot, Button, PageHeading } from '@seferdesign/ui';
 import SettingSelect from '../../components/SettingSelect.js';
 import TaskList from '../../components/TaskList.js';
 

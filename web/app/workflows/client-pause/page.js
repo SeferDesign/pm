@@ -1,7 +1,7 @@
 import { getApiData } from '../../../lib/api.js';
 import ClientPause, { ResumePanel } from '../../../components/ClientPause.js';
 import Notice from '../../../components/Notice.js';
-import PageHeading from '../../../components/PageHeading.js';
+import { PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Hand Off or Pause a Client' };
 

@@ -4,7 +4,7 @@ import { getApiData } from '../../../../lib/api.js';
 import { timeAgo } from '../../../../lib/format.js';
 import { ClientPill } from '../../../../components/EntityPills.js';
 import Notice from '../../../../components/Notice.js';
-import PageHeading from '../../../../components/PageHeading.js';
+import { PageHeading, Empty, EmptyDescription } from '@seferdesign/ui';
 
 export const metadata = { title: 'Meeting Follow-up' };
 
@@ -28,7 +28,7 @@ export default async function MeetingFollowUpListPage() {
           ))}
         </ul>
       ) : (
-        <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">No meetings to follow up. Start one from <Link href="/workflows/meeting" className="underline">New Meeting</Link>, or open any note and choose Follow up.</p>
+        <Empty className="flex-none border px-4 py-6 md:px-4 md:py-6"><EmptyDescription>No meetings to follow up. Start one from <Link href="/workflows/meeting" className="underline">New Meeting</Link>, or open any note and choose Follow up.</EmptyDescription></Empty>
       )}
     </>
   );

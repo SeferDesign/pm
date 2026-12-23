@@ -4,7 +4,7 @@ import { targetSummary } from '../lib/timeline.js';
 import ProjectProgress from './ProjectProgress.js';
 import { quickLinks } from '../lib/quicklinks.js';
 import QuickLinks from './QuickLinks.js';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@seferdesign/ui';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, ColorDot } from '@seferdesign/ui';
 
 export default function ProjectCard({ project, links }) {
   const shortcuts = quickLinks([project], links);
@@ -12,7 +12,7 @@ export default function ProjectCard({ project, links }) {
     <Card className="gap-3 py-4">
       <CardHeader className="px-4">
         <CardTitle className="flex items-center gap-2 text-base">
-          <span className="client-dot" style={{ backgroundColor: clientColor(project) }} />
+          <ColorDot color={clientColor(project)} className="size-2" />
           <Link href={`/projects/${project.id}`} className="hover:underline">{project.name}</Link>
         </CardTitle>
         <CardDescription>

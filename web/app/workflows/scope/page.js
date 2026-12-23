@@ -1,6 +1,6 @@
 import { getApiData } from '../../../lib/api.js';
 import Notice from '../../../components/Notice.js';
-import PageHeading from '../../../components/PageHeading.js';
+import { PageHeading } from '@seferdesign/ui';
 import ScopeForm from '../../../components/ScopeForm.js';
 
 export const metadata = { title: 'Scope a Project' };

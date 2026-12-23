@@ -7,11 +7,10 @@ import { dayLabel } from '../../lib/plan.js';
 import { addDays, mondayOf } from '../../lib/schedule.js';
 import CopyButton from '../../components/CopyButton.js';
 import Notice from '../../components/Notice.js';
-import PageHeading from '../../components/PageHeading.js';
 import StartOfWeek from '../../components/StartOfWeek.js';
 import StartOfWeekRetainers from '../../components/StartOfWeekRetainers.js';
 import WeekReview from '../../components/WeekReview.js';
-import { Button } from '@seferdesign/ui';
+import { Button, PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Week' };
 

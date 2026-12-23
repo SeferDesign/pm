@@ -6,8 +6,7 @@ import ClientCard from '../../components/ClientCard.js';
 import FilterSelect from '../../components/FilterSelect.js';
 import FilterBar from '../../components/FilterBar.js';
 import Notice from '../../components/Notice.js';
-import PageHeading from '../../components/PageHeading.js';
-import { Button } from '@seferdesign/ui';
+import { Button, PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Clients' };
 

@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
+import { ColorDot } from '@seferdesign/ui';
 import { clientColor, halfHourText, plural } from '../lib/format.js';
 import { PaceBadge } from './ClientRetainer.js';
 
@@ -47,7 +48,7 @@ export default function ClientCard({ client, retainers }) {
       </Suspense>
       <div className="grid gap-1">
         <span className="flex items-center gap-2 text-[1.0625rem] font-semibold leading-snug">
-          <span className="client-dot" style={{ backgroundColor: clientColor(client) }} />{client.name}
+          <ColorDot color={clientColor(client)} className="size-2" />{client.name}
           {client.status !== 'active' ? <span className="text-sm font-normal capitalize text-muted-foreground"> · {client.status}</span> : null}
         </span>
         <span className="text-sm text-muted-foreground">{plural(Number(client.project_count), 'project')} · {client.open_count} open{client.active_count ? ` · ${client.active_count} in progress` : ''}</span>

@@ -3,7 +3,6 @@ import { rateLimitLow, rateLimitText, sourceLabels, timeAgo } from '../../../lib
 import { Globe } from 'lucide-react';
 import BrandIcon from '../../../components/BrandIcon.js';
 import Notice from '../../../components/Notice.js';
-import PageHeading from '../../../components/PageHeading.js';
 import { agentAppLabels, agentAppOptions, editorAppIcons, editorAppLabels, researchAppLabels, researchAppOptions, terminalAppIcons, terminalAppLabels } from '../../../components/agentApps.js';
 import DesignTools from '../../../components/DesignTools.js';
 import RepoPathSetting from '../../../components/RepoPathSetting.js';
@@ -11,7 +10,7 @@ import SettingSelect from '../../../components/SettingSelect.js';
 import SyncButton from '../../../components/SyncButton.js';
 import WebhookHelp from '../../../components/WebhookHelp.js';
 import WebhookSetup from '../../../components/WebhookSetup.js';
-import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@seferdesign/ui';
+import { Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Sources' };
 

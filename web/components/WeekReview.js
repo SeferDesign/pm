@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { plural } from '../lib/format.js';
 import { cn } from '../lib/utils.js';
 import CollapsibleSection from './CollapsibleSection.js';
-import { ColorDot } from '@seferdesign/ui';
+import { ColorDot, Empty, EmptyDescription } from '@seferdesign/ui';
 import TaskList from './TaskList.js';
 
 // What each kind is called, and which kinds a week in each place has (`mode`): a week that is over says what was done and what was planned
@@ -44,7 +44,7 @@ export default function WeekReview({ review, links, mode }) {
             </CollapsibleSection>
           ))}
         </section>
-      )) : <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{mode === 'past' ? 'Nothing was finished, and nothing planned or due in this week is still open.' : 'Nothing finished, late, under way or coming up yet.'}</p>}
+      )) : <Empty className="flex-none border px-4 py-6 md:px-4 md:py-6"><EmptyDescription>{mode === 'past' ? 'Nothing was finished, and nothing planned or due in this week is still open.' : 'Nothing finished, late, under way or coming up yet.'}</EmptyDescription></Empty>}
       <p className="text-xs text-muted-foreground">
         Done counts tasks completed since pm started watching.
         {mode === 'past' ? ' Not finished: planned or due this week, still open.' : ' Slipped: planned or due before today, still open.'}

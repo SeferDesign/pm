@@ -6,9 +6,8 @@ import NotesSyncStatus from '../../components/NotesSyncStatus.js';
 import FilterBar from '../../components/FilterBar.js';
 import FilterSelect from '../../components/FilterSelect.js';
 import Notice from '../../components/Notice.js';
-import PageHeading from '../../components/PageHeading.js';
 import PmNotesList from '../../components/PmNotesList.js';
-import { ColorDot, Button } from '@seferdesign/ui';
+import { ColorDot, Button, PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Notes' };
 

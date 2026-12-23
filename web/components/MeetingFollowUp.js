@@ -11,7 +11,7 @@ import { cn } from '../lib/utils.js';
 import BrandIcon from './BrandIcon.js';
 import Markdown from './Markdown.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
-import { ColorDot, RichSelect, Button, Input, Spinner } from '@seferdesign/ui';
+import { ColorDot, RichSelect, Button, Input, Spinner, Chip } from '@seferdesign/ui';
 import DraftBox from './workflow/DraftBox.js';
 import WorkflowSteps from './workflow/WorkflowSteps.js';
 import { useTaskPlaces } from './workflow/useTaskPlaces.js';
@@ -222,7 +222,7 @@ export default function MeetingFollowUp({ note, attendees, projects: allProjects
           <p className="text-sm text-muted-foreground">Optional. Copy the recap or open it in mail; pm doesn’t send it.</p>
           {attendees.length ? (
             <p className="flex flex-wrap items-center gap-1.5 text-sm"><span className="text-muted-foreground">For</span>
-              {attendees.map((name) => <span key={name} className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs">{name}</span>)}</p>
+              {attendees.map((name) => <Chip key={name}>{name}</Chip>)}</p>
           ) : null}
           <DraftBox label="Recap email" path={`/workflows/meeting-followup/${note.id}/recap`} subject subjectValue={recap.subject} onSubjectChange={(subject) => setRecap((now) => ({ ...now, subject }))}
             value={recap.body} onChange={(body) => { setRecapAsked(true); setRecap((now) => ({ ...now, body })); }}>

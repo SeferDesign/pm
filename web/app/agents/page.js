@@ -3,43 +3,43 @@ import { getApiData } from '../../lib/api.js';
 import AgentRuns from '../../components/AgentRuns.js';
 import { agentAppLabels } from '../../components/agentApps.js';
 import Notice from '../../components/Notice.js';
-import PageHeading from '../../components/PageHeading.js';
+import { PageHeading, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@seferdesign/ui';
 import { kindLabels, mergedText } from '../../lib/agent-runs.js';
 
 export const metadata = { title: 'Agent Runs' };
 
 const windows = [[30, '30 days'], [90, '90 days'], [365, 'A year']];
 
-function Table({ title, rows, name }) {
+function RunTable({ title, rows, name }) {
   if (!rows.length) return null;
   return (
     <section className="grid gap-2">
       <h2 className="text-lg font-semibold">{title}</h2>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs text-muted-foreground">
-              <th className="py-1 pr-4 font-normal">{title.replace('By a', 'A').replace('By m', 'M').replace('By k', 'K')}</th>
-              <th className="py-1 pr-4 text-right font-normal">Runs</th>
-              <th className="py-1 pr-4 text-right font-normal">Merged</th>
-              <th className="py-1 pr-4 text-right font-normal">Open</th>
-              <th className="py-1 pr-4 text-right font-normal">Closed or none</th>
-              <th className="py-1 text-right font-normal">Failed</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{title.replace('By a', 'A').replace('By m', 'M').replace('By k', 'K')}</TableHead>
+              <TableHead className="numeric-cell">Runs</TableHead>
+              <TableHead className="numeric-cell">Merged</TableHead>
+              <TableHead className="numeric-cell">Open</TableHead>
+              <TableHead className="numeric-cell">Closed or none</TableHead>
+              <TableHead className="numeric-cell">Failed</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {rows.map((row) => (
-              <tr key={row.id} className="border-t border-border">
-                <td className="py-1.5 pr-4">{name(row)}</td>
-                <td className="py-1.5 pr-4 text-right tabular-nums">{row.runs}</td>
-                <td className="py-1.5 pr-4 text-right tabular-nums">{mergedText(row)}</td>
-                <td className="py-1.5 pr-4 text-right tabular-nums">{row.pr_open + row.working + row.needs_you + row.open}</td>
-                <td className="py-1.5 pr-4 text-right tabular-nums">{row.closed + row.no_pr}</td>
-                <td className="py-1.5 text-right tabular-nums">{row.failed}</td>
-              </tr>
+              <TableRow key={row.id}>
+                <TableCell>{name(row)}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.runs}</TableCell>
+                <TableCell className="text-right tabular-nums">{mergedText(row)}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.pr_open + row.working + row.needs_you + row.open}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.closed + row.no_pr}</TableCell>
+                <TableCell className="text-right tabular-nums">{row.failed}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
     </section>
   );
@@ -66,9 +66,9 @@ export default async function AgentRunsPage({ searchParams }) {
           <p className="text-sm text-muted-foreground">
             {data.runs} {data.runs === 1 ? 'run' : 'runs'}, {data.merged} ended in a merged pull request{data.followed ? ` (${Math.round((data.merged / data.followed) * 100)}% of the ${data.followed} that were followed)` : ''}.
           </p>
-          <Table title="By app" rows={data.by_app} name={(row) => agentAppLabels[row.app] || row.app} />
-          <Table title="By model" rows={data.by_model} name={(row) => `${agentAppLabels[row.app] || row.app} · ${row.model || 'default model'}`} />
-          <Table title="By kind" rows={data.by_kind} name={(row) => kindLabels[row.kind] || row.kind} />
+          <RunTable title="By app" rows={data.by_app} name={(row) => agentAppLabels[row.app] || row.app} />
+          <RunTable title="By model" rows={data.by_model} name={(row) => `${agentAppLabels[row.app] || row.app} · ${row.model || 'default model'}`} />
+          <RunTable title="By kind" rows={data.by_kind} name={(row) => kindLabels[row.kind] || row.kind} />
           <section className="grid gap-2">
             <h2 className="text-lg font-semibold">Latest</h2>
             <AgentRuns runs={data.recent} showTask />

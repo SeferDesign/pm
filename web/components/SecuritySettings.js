@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { startRegistration } from '@simplewebauthn/browser';
 import { KeyRound, Trash2 } from 'lucide-react';
-import { Button, Input, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Alert, AlertDescription, Spinner } from '@seferdesign/ui';
+import { Button, Input, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Alert, AlertDescription, Spinner, Empty, EmptyDescription } from '@seferdesign/ui';
 
 export default function SecuritySettings({ initialSettings }) {
   const [settings, setSettings] = useState(initialSettings);
@@ -193,7 +193,7 @@ export default function SecuritySettings({ initialSettings }) {
               ))}
             </ul>
           ) : (
-            <p className="rounded-md border border-dashed px-3 py-4 text-sm text-muted-foreground">No passkeys registered.</p>
+            <Empty className="flex-none items-start border px-3 py-4 text-left md:px-3 md:py-4"><EmptyDescription>No passkeys registered.</EmptyDescription></Empty>
           )}
         </CardContent>
       </Card>
