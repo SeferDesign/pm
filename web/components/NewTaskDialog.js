@@ -13,6 +13,8 @@ import BrandIcon from './BrandIcon.js';
 import { ColorDot, DropdownMenuItem, RichSelect, Button, Kbd, Input } from '@seferdesign/ui';
 import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../lib/destinations.js';
 import AgentSplitButton from './AgentSplitButton.js';
+import { AgentSchedule, RepeatSelect, ShowSelect } from './ScheduleFields.js';
+import { zone } from '../lib/repeat.js';
 import { PriorityMark } from './PriorityMenu.js';
 import { suggestedAgentType } from '../lib/agent-types.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
@@ -73,6 +75,10 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   // What happens when an agent finishes this task: they start as the project's settings and can be changed for this one.
   const [openPr, setOpenPr] = useState(false);
   const [autoMerge, setAutoMerge] = useState(false);
+  // A repeat (tasks made in pm), when a task of the series shows, and the agent to start when it is due.
+  const [repeat, setRepeat] = useState(null);
+  const [showDays, setShowDays] = useState(0);
+  const [agent, setAgent] = useState(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
   // The form is drawn invisible until its fields are in place (the client, project and place, the pull request boxes), so nothing is
@@ -151,6 +157,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   // Tasks in pm, ClickUp and Linear have a priority pm can set; GitHub's have none (and pm cannot make Jira's).
   const priorityAllowed = ['clickup', 'linear', 'pm'].includes(parent ? parent.source : chosenDestination?.source);
   const dueDateAllowed = parent ? parent.source !== 'github' : destinations === null ? true : supportsDueDate(chosenDestination);
+  const repeatAllowed = !parent && chosenDestination?.source === 'pm';
 
   // The boxes follow the chosen project's settings (a project's own pull request choice, else its client's).
   useEffect(() => {
@@ -223,6 +230,9 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     setDueDate('');
     setEstimate(null);
     setPriority('none');
+    setRepeat(null);
+    setShowDays(0);
+    setAgent(null);
   }
 
   // The Cancel button throws the form away: nothing is kept for the next time. (Closing it any other way, with Esc or a click outside, keeps it.)
@@ -250,7 +260,10 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
         : {
           project: Number(projectId), title, ...(body.trim() && { body }), assign_to_me: assignToMe, open_pr: openPr, auto_merge: autoMerge,
           ...(dueDate && supportsDueDate(chosen) && { due_date: dueDate }), ...(estimate && { estimate_minutes: estimate }), ...(priorityAllowed && priority !== 'none' && { priority }),
-          ...(chosen && { destination: { source: chosen.source, kind: chosen.kind, id: chosen.id } })
+          ...(chosen && { destination: { source: chosen.source, kind: chosen.kind, id: chosen.id } }),
+          ...(((repeat && chosen?.source === 'pm') || agent) && { schedule: {
+            repeat: chosen?.source === 'pm' ? repeat : null, show_days: showDays, zone: zone(), agent: agent && (agent.type === 'coding' ? { ...agent, open_pr: openPr, auto_merge: autoMerge } : agent)
+          } })
         } });
       if (!parent) {
         try {
@@ -268,6 +281,8 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       clearFields();
       router.refresh();
       // The task is made either way: the launch reports its own result (and asks which folder, if the project has several).
+      // A scheduled agent starts when the task is due, not now.
+      if (agent) return;
       if (type === 'coding' && canStartAgent) launch({ taskId: made.id, repos });
       if (type === 'research' && !parent) research({ taskId: made.id });
       if (type === 'design' && !parent) design({ taskId: made.id });
@@ -368,8 +383,12 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                 {/* One small chip, "Estimate" until a size is chosen: the sizes stay in its menu. */}
                 <RichSelect aria-label="Estimate" compactValue="none" value={estimateSizes.find((item) => item.minutes === estimate)?.size ?? 'none'} onValueChange={(size) => setEstimate(estimateSizes.find((item) => item.size === size)?.minutes ?? null)} className={chip}
                   options={[{ value: 'none', label: 'No Estimate', icon: <Clock /> }, ...estimateSizes.map((item) => ({ value: item.size, label: item.size, description: durationText(item.minutes), icon: <Clock /> }))]} />
+                {repeatAllowed ? <RepeatSelect compact rule={repeat} due={dueDate} onChange={setRepeat} /> : null}
+                {repeatAllowed && repeat ? <ShowSelect days={showDays} onChange={setShowDays} /> : null}
+                {/* An agent needs a day to run on: a due date, or a repeat (which starts today without one). */}
+                {!parent && ((dueDate && dueDateAllowed) || (repeat && repeatAllowed) || agent) ? <AgentSchedule compact agent={agent} repos={chosenProject?.repos || []} designReady={designReady} onChange={setAgent} /> : null}
                 {/* What an agent does when it finishes only matters when one is started on the task (Create & Code). */}
-                {parent || mainType !== 'coding' ? null : <>
+                {parent || (mainType !== 'coding' && agent?.type !== 'coding') ? null : <>
                   <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
                   <span className="text-xs text-muted-foreground">When done:</span>
                   <label className="flex items-center gap-1.5 px-1 text-xs" title="Open a pull request when an agent finishes this task. Defaults to the project setting."><input type="checkbox" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a PR</label>
@@ -381,7 +400,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2">
               {hint ? <span className="mr-auto text-xs text-muted-foreground sm:mr-1">{hint}</span> : !cannotCreate ? <Kbd className="mr-1" title="Create from anywhere in the form">{mac ? '⌘↩' : 'Ctrl+↩'}</Kbd> : null}
               <Button type="button" variant="ghost" size="sm" onClick={cancel}>Cancel</Button>
-              {!parent ? (
+              {!parent && !agent ? (
                 <AgentSplitButton submit disabled={cannotCreate} className="" menuLabel="More ways to create"
                   label={busy ? 'Creating…' : mainType === 'coding' ? 'Create & Code' : mainType === 'research' ? 'Create & Research' : mainType === 'design' ? 'Create & Design' : 'Create'}
                   icon={mainType === 'coding' ? <Rocket aria-hidden="true" /> : mainType === 'research' ? <Search aria-hidden="true" /> : mainType === 'design' ? <Palette aria-hidden="true" /> : <Plus aria-hidden="true" />}
@@ -393,7 +412,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                     mainType ? <DropdownMenuItem key="plain" onSelect={(event) => create(event, null)}><Plus aria-hidden="true" /> Create <span className="ml-3 text-xs text-muted-foreground">No agent</span></DropdownMenuItem> : null
                   ]]} />
               ) : (
-                <Button type="submit" size="sm" disabled={cannotCreate}><Plus aria-hidden="true" /> {busy ? 'Creating…' : 'Create subtask'}</Button>
+                <Button type="submit" size="sm" disabled={cannotCreate}><Plus aria-hidden="true" /> {busy ? 'Creating…' : parent ? 'Create subtask' : 'Create'}</Button>
               )}
             </div>
           </form>

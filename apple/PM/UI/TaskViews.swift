@@ -622,7 +622,12 @@ private struct TaskProperties: View {
                 if !task.isDone { PropertyRow("Estimate", quiet: true) { EstimateField(task: task) } } else if let minutes = task.shownEstimate { PropertyRow("Estimate", quiet: true) { Text(Clock.duration(minutes)) } }
                 if let progress = task.progress { PropertyRow("Progress", quiet: true) { Text(progress.title) } }
                 if let blockers = task.blockedBy, !blockers.isEmpty { PropertyRow("Blocked by", quiet: true) { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
-                if task.recurring == true { PropertyRow("Repeats", quiet: true) { Text("On a schedule") } }
+                // A task made in pm can repeat, and any open task can start an agent when it is due; a source's own repeat is only said.
+                if task.isDone || task.kind == "pr" || task.source != "pm" {
+                    if task.recurring == true { PropertyRow("Repeats", quiet: true) { Text(task.recurringLabel ?? "On a schedule") } }
+                }
+                if !task.isDone && task.kind != "pr" { ScheduleRows(task: task) }
+                if !task.isDone, let show = task.showOn, show > Day.today() { PropertyRow("Shows from", quiet: true) { Text(Day.short(show)) } }
                 if let parent = task.parentTitle { PropertyRow("Part of", quiet: true) { ParentButton(task: task, title: parent) } }
                 if let start = task.startDate, start <= Day.today() { PropertyRow("Started", quiet: true) { Text(Day.short(start)) } }
                 if let author = task.author { PropertyRow("Opened by", quiet: true) { Text(author) } }
@@ -647,6 +652,61 @@ private struct TaskProperties: View {
 extension Theme {
     /// The properties list is one size: the monospaced ids and folder names match the text beside them.
     fileprivate static let propertyMono = Font.system(size: 12 * scale, design: .monospaced)
+}
+
+/// Repeats (tasks made in pm), Shows (a repeating one) and Agent, each saved as it is changed.
+private struct ScheduleRows: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
+    @State private var rule: RepeatRule?
+    @State private var days: Int? = 0
+    @State private var agent: ScheduleAgent?
+    @State private var designReady = false
+
+    private var repos: [String] { task.projectRepos ?? task.projectRepoPath.map { [$0] } ?? [] }
+    private var held: ScheduleBody { ScheduleBody(repeat: task.schedule?.repeat, showDays: task.schedule.map(\.showDays) ?? 0, agent: task.schedule?.agent, zone: task.schedule?.zone ?? TimeZone.current.identifier) }
+
+    private func adopt() {
+        rule = held.repeat
+        days = held.repeat == nil ? 0 : held.showDays
+        agent = held.agent
+    }
+
+    /// Sends what differs from the task's own, so adopting it saves nothing.
+    private func save() {
+        guard rule != held.repeat || agent != held.agent || (rule != nil && days != held.showDays) else { return }
+        let body = ScheduleBody(repeat: rule, showDays: days, agent: agent, zone: held.zone)
+        Task { if await session.setSchedule(task, body) == nil { adopt() } }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if task.source == "pm" {
+                PropertyRow("Repeats", quiet: true) { FlowLayout(spacing: 6) { RepeatField(rule: $rule, due: task.dueDate.flatMap(Day.date) ?? Date(), brief: true) } }
+            }
+            if rule != nil { PropertyRow("Shows", quiet: true) { ShowField(days: $days) } }
+            if task.source == "pm" || task.dueDate != nil || task.plannedFor != nil || agent != nil {
+                PropertyRow("Agent", quiet: true) {
+                    FlowLayout(spacing: 6) {
+                        AgentScheduleField(agent: $agent, repos: repos, designReady: designReady)
+                        if let current = agent, current.type == "coding" {
+                            Toggle("Open a PR", isOn: Binding(get: { current.openPr ?? task.openPr ?? false }, set: { agent?.openPr = $0 }))
+                            Toggle("Merge", isOn: Binding(get: { current.autoMerge ?? task.autoMerge ?? false }, set: { agent?.autoMerge = $0 }))
+                        }
+                    }
+                }
+                if let problem = task.schedule?.runError { Label(problem, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger) }
+            }
+        }
+        .onAppear(perform: adopt)
+        .onChange(of: task.schedule) { adopt() }
+        .onChange(of: rule) { save() }
+        .onChange(of: days) { save() }
+        .onChange(of: agent) { save() }
+        .task {
+            if let settings: DesignSettings = try? await session.get("/settings") { designReady = !(settings.designTools ?? []).isEmpty }
+        }
+    }
 }
 
 /// One line of the properties: its name in grey, its value beside it.

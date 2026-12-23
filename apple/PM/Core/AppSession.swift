@@ -443,6 +443,18 @@ final class AppSession {
         }
     }
 
+    /// Saves a task's repeat and scheduled agent (neither removes its schedule).
+    func setSchedule(_ task: PMTask, _ body: ScheduleBody) async -> PMTask? {
+        do {
+            let updated: PMTask = try await client().send("PUT", "/tasks/\(task.id)/schedule", body: body)
+            didChangeData()
+            return updated
+        } catch {
+            show(.failure, error.localizedDescription)
+            return nil
+        }
+    }
+
     /// Marks a task done from its own page, then leaves it for Today with a message saying so (and Undo).
     func markDone(_ task: PMTask, leaving router: AppRouter) async {
         guard let updated = await update(task, status: "done") else { return }

@@ -1,0 +1,125 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Bot, CalendarClock, Eye, Palette, Repeat, Rocket, Search, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { useRouter } from 'next/navigation';
+import { Input, RichSelect } from '@seferdesign/ui';
+import { apiFetch } from '../lib/client-api.js';
+import { today } from '../lib/format.js';
+import { repeatChoices, repeatKey, ruleFor, showChoices, showDays, showValue, units, zone } from '../lib/repeat.js';
+import { agentAppOptions } from './agentApps.js';
+
+const chip = 'h-7 w-auto max-w-56 gap-1.5 px-2 text-xs [&_svg]:size-3.5';
+const agentKinds = [
+  { value: 'coding', label: 'Coding agent', icon: <Rocket /> },
+  { value: 'research', label: 'Research', icon: <Search /> },
+  { value: 'design', label: 'Design', icon: <Palette /> }
+];
+const repoName = (path) => String(path).replace(/\/+$/, '').split('/').pop() || path;
+
+/** The repeat of a task, with how often for a custom one or one that counts from when it is done. */
+export function RepeatSelect({ rule, due, onChange, compact = false }) {
+  const key = repeatKey(rule);
+  const options = [{ value: 'none', label: 'Does not repeat', icon: <X /> }, ...repeatChoices(due || today()).map(({ value, label, brief }) => ({ value, label, icon: <Repeat />, ...(!compact && { triggerLabel: brief }) }))];
+  return (
+    <>
+      <RichSelect aria-label="Repeat" {...(compact && { compactValue: 'none' })} value={key} options={options} className={chip} onValueChange={(next) => onChange(ruleFor(next, rule))} />
+      {key === 'custom' || key === 'done' ? (
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          every
+          <Input type="number" min="1" max="365" aria-label="Repeat every" className="h-7 w-16 px-2 text-xs" key={`${key}-${rule.every}`} defaultValue={rule.every}
+            onBlur={(event) => { const every = Math.min(365, Math.max(1, Math.trunc(Number(event.target.value)) || 1)); if (every !== rule.every) onChange({ ...rule, every }); }}
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />
+          <select aria-label="Repeat unit" className="form-select h-7 w-auto py-0 text-xs" value={rule.unit} onChange={(event) => onChange({ ...rule, unit: event.target.value })}>
+            {units.map((unit) => <option key={unit} value={unit}>{rule.every === 1 ? unit : `${unit}s`}</option>)}
+          </select>
+          {key === 'done' ? 'after it’s done' : null}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+export function ShowSelect({ days, onChange }) {
+  return <RichSelect aria-label="Show in lists" value={showValue(days)} options={showChoices(days).map((item) => ({ ...item, icon: <Eye /> }))} className={chip} onValueChange={(next) => onChange(showDays(next))} />;
+}
+
+/**
+ * The agent to start when a task is due: which kind (coding needs a repository folder; design a connected tool), at what time, and for a
+ * coding agent its folder and app.
+ */
+export function AgentSchedule({ agent, repos = [], designReady = false, onChange, compact = false }) {
+  const kinds = agentKinds.filter((kind) => kind.value === agent?.type || (kind.value === 'coding' ? repos.length > 0 : kind.value === 'design' ? designReady : true));
+  const choose = (type) => onChange(type === 'none' ? null : { time: '09:00', ...agent, type, ...(type === 'coding' && repos.length > 1 && !agent?.repo && { repo: repos[0] }) });
+  return (
+    <>
+      <RichSelect aria-label="Run an agent when due" {...(compact && { compactValue: 'none' })} value={agent?.type ?? 'none'} className={chip} onValueChange={choose}
+        options={[{ value: 'none', label: 'No agent', icon: <Bot /> }, ...kinds]} />
+      {agent ? (
+        <>
+          <Input type="time" aria-label="Start the agent at" className="h-7 w-auto px-2 text-xs" key={agent.time} defaultValue={agent.time}
+            onBlur={(event) => { if (event.target.value && event.target.value !== agent.time) onChange({ ...agent, time: event.target.value }); }} />
+          {agent.type === 'coding' && repos.length > 1 ? (
+            <RichSelect aria-label="Folder" value={agent.repo ?? repos[0]} className={chip} onValueChange={(repo) => onChange({ ...agent, repo })}
+              options={repos.map((repo) => ({ value: repo, label: repoName(repo), icon: <CalendarClock /> }))} />
+          ) : null}
+          {agent.type === 'coding' ? (
+            <RichSelect aria-label="App" value={agent.app ?? 'default'} className={chip} onValueChange={(app) => onChange({ ...agent, app: app === 'default' ? undefined : app })}
+              options={agentAppOptions({ value: 'default', label: 'Default app', icon: <Bot /> })} />
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** A task page's rows for its schedule: Repeats (tasks made in pm), Shows (a repeating one) and Agent. Each change is saved at once. */
+export function ScheduleProperties({ task, Property }) {
+  const router = useRouter();
+  const [schedule, setSchedule] = useState(task.schedule ?? null);
+  const [designReady, setDesignReady] = useState(false);
+  useEffect(() => { setSchedule(task.schedule ?? null); }, [task.schedule]);
+  useEffect(() => {
+    let live = true;
+    apiFetch('/settings').then((found) => { if (live) setDesignReady(Boolean(found.design_tools?.length)); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
+
+  async function save(change) {
+    const before = schedule;
+    const next = { repeat: null, show_days: 0, agent: null, ...schedule, ...change };
+    if (change.repeat && !schedule?.repeat && change.show_days === undefined) next.show_days = 0;
+    setSchedule(next);
+    try {
+      const saved = await apiFetch(`/tasks/${task.id}/schedule`, { method: 'PUT', body: { repeat: next.repeat, show_days: next.show_days, agent: next.agent, zone: next.zone || zone() } });
+      setSchedule(saved.schedule);
+      router.refresh();
+    } catch (error) {
+      setSchedule(before);
+      toast.error('Could not save the schedule', { description: error.message });
+    }
+  }
+
+  const repeats = task.source === 'pm';
+  const canRun = task.kind !== 'pr' && (repeats || task.due_date || task.planned_for);
+  const agent = schedule?.agent ?? null;
+  return (
+    <>
+      {repeats ? <Property label="Repeats"><RepeatSelect rule={schedule?.repeat ?? null} due={task.due_date} onChange={(repeat) => save({ repeat })} /></Property> : null}
+      {schedule?.repeat ? <Property label="Shows"><ShowSelect days={schedule.show_days} onChange={(show_days) => save({ show_days })} /></Property> : null}
+      {canRun || agent ? (
+        <Property label="Agent">
+          <AgentSchedule agent={agent} repos={task.project_repos || []} designReady={designReady} onChange={(next) => save({ agent: next })} />
+          {agent?.type === 'coding' ? (
+            <>
+              <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={agent.open_pr ?? task.open_pr} onChange={(event) => save({ agent: { ...agent, open_pr: event.target.checked } })} /> Open a PR</label>
+              <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={agent.auto_merge ?? task.auto_merge} onChange={(event) => save({ agent: { ...agent, auto_merge: event.target.checked } })} /> Merge</label>
+            </>
+          ) : null}
+          {schedule?.run_error ? <span className="w-full text-xs text-danger" role="alert">{schedule.run_error}</span> : null}
+        </Property>
+      ) : null}
+    </>
+  );
+}

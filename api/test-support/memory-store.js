@@ -21,6 +21,7 @@ export class MemoryStore {
     this.marks = [];
     this.calendars = [];
     this.plans = [];
+    this.schedules = [];
     this.threads = [];
     this.clock = () => new Date().toISOString();
     this.settings = new Map();
@@ -220,12 +221,13 @@ export class MemoryStore {
     if (source === 'pm') return 0;
     this.tasks = this.tasks.filter((task) => task.source !== source || liveScopes.includes(task.scope));
   }
-  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, finishedBefore, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, workLeft = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), priority, assignee, unplanned = false, sort, activeClients = false } = {}) {
+  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, finishedBefore, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, workLeft = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), priority, assignee, unplanned = false, sort, activeClients = false, hidden = false } = {}) {
     const decorated = this.tasks.map((task) => this.decorate(task));
     const found = decorated.filter((task) => (!projectId || task.project_id === projectId) && (!clientId || task.client_id === clientId)
       && (!activeClients || (this.clients.find((client) => client.id === task.client_id)?.status ?? 'active') === 'active')
       && (state === 'all' || (state === 'open' ? task.state !== 'done' : task.state === state))
       && (!q || [task.title, task.external_id, task.section].some((value) => String(value || '').toLowerCase().includes(String(q).toLowerCase())))
+      && (hidden || q || scheduled || !['open', 'active'].includes(state) || !task.show_on || task.show_on <= today || task.state === 'active')
       && (!kind || task.kind === kind)
       && (!agents || ['needs_you', 'working'].includes(task.thread_status))
       && (!agentsWaiting || task.thread_asks || ['needs_you', 'idle'].includes(task.thread_status))
@@ -287,6 +289,39 @@ export class MemoryStore {
     const task = this.tasks.find((item) => item.source === source && item.external_id === externalId);
     return task ? this.getTask(task.id) : null;
   }
+  // Schedules of recurring tasks and timed agents (schedules.js).
+  async getSchedule(taskId) {
+    const row = this.schedules.find((item) => item.task_id === Number(taskId));
+    return row ? { ...row } : null;
+  }
+  async listSchedules() {
+    return this.schedules.map((row) => ({ ...row }));
+  }
+  async saveSchedule(taskId, input) {
+    const fields = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined));
+    const row = this.schedules.find((item) => item.task_id === Number(taskId));
+    if (row) Object.assign(row, fields);
+    else this.schedules.push({ task_id: Number(taskId), repeat: null, show_days: null, agent: null, zone: null, user_id: null, ran_at: null, launch_id: null, run_error: null, claimed: false, ...fields });
+  }
+  async moveSchedule(fromTaskId, toTaskId, input) {
+    await this.saveSchedule(fromTaskId, input);
+    Object.assign(this.schedules.find((item) => item.task_id === fromTaskId), { task_id: toTaskId, claimed: false });
+  }
+  async deleteSchedule(taskId) {
+    this.schedules = this.schedules.filter((item) => item.task_id !== Number(taskId));
+  }
+  async claimSchedule(taskId) {
+    const row = this.schedules.find((item) => item.task_id === Number(taskId));
+    if (!row || row.claimed) return false;
+    row.claimed = true;
+    return true;
+  }
+  async claimRun(taskId, at) {
+    const row = this.schedules.find((item) => item.task_id === Number(taskId));
+    if (!row || row.ran_at) return false;
+    row.ran_at = at;
+    return true;
+  }
   async updateTask(id, input) {
     const task = this.tasks.find((item) => item.id === id);
     Object.assign(task, input);
@@ -337,6 +372,7 @@ export class MemoryStore {
     this.taskCounters.set(taskKey, Math.max(this.taskCounters.get(taskKey) ?? 0, number));
   }
   async deleteTask(id) {
+    this.schedules = this.schedules.filter((item) => item.task_id !== Number(id));
     const before = this.tasks.length;
     this.tasks = this.tasks.filter((item) => item.id !== Number(id));
     this.taskComments = (this.taskComments ?? []).filter((comment) => comment.task_id !== Number(id));

@@ -56,6 +56,10 @@ struct NewTaskView: View {
     @State private var estimate: Int?
     /// urgent, high, medium, low or "none": set in pm, or at the source once the task is made (ClickUp and Linear).
     @State private var priority = "none"
+    /// A repeat (tasks made in pm), when a task of the series shows, and the agent to start when it is due.
+    @State private var repeatRule: RepeatRule?
+    @State private var showDays: Int? = 0
+    @State private var agentSchedule: ScheduleAgent?
     @State private var saving = false
     @State private var writingTitle = false
     @State private var error: String?
@@ -104,6 +108,15 @@ struct NewTaskView: View {
     private var meLabel: String { (parent.map { Optional($0.source) } ?? chosen?.source).flatMap { assignees[$0] }.map { "Me (\($0))" } ?? "Me" }
     /// pm, ClickUp and Linear tasks have a priority pm can set; GitHub's have none (and pm cannot make Jira's).
     private var priorityAllowed: Bool { ["clickup", "linear", "pm"].contains(parent?.source ?? chosen?.source ?? "") }
+    private var repeatAllowed: Bool { parent == nil && chosen?.source == "pm" }
+    /// What is sent with the task: nothing unless it repeats or has an agent to start.
+    private var schedule: ScheduleBody? {
+        guard parent == nil else { return nil }
+        let rule = repeatAllowed ? repeatRule : nil
+        var agent = agentSchedule
+        if agent?.type == "coding" { agent?.openPr = openPr; agent?.autoMerge = autoMerge }
+        return rule == nil && agent == nil ? nil : ScheduleBody(repeat: rule, showDays: showDays, agent: agent)
+    }
     private var dueDateAllowed: Bool { parent.map { $0.source != "github" } ?? chosen?.supportsDueDate ?? true }
     /// "Create & Code" needs a folder to work in: the chosen project's repository on this Mac. "Create & Research" needs none.
     private var chosenProject: Project? { projects.first { $0.id == project } }
@@ -326,7 +339,7 @@ struct NewTaskView: View {
 
     /// What the main button starts besides making the task: nil for nothing.
     private var mainType: AgentType? {
-        guard parent == nil else { return nil }
+        guard parent == nil, agentSchedule == nil else { return nil }
         let last = chosenProject?.lastAgentType
         return AgentType.suggested(last: last, canCode: canStartAgent, canResearch: last == "research" || last == "design", canDesign: designReady)
     }
@@ -338,7 +351,7 @@ struct NewTaskView: View {
                 title: saving ? "Creating…" : main.map { "Create & \($0.title)" } ?? "Create", icon: main?.icon ?? "plus",
                 help: main == .coding ? "Make the task and start a coding agent on it" : main == .research ? "Make the task and have the AI research it" : main == .design ? "Make the task and have the AI design it in your connected design tools" : "Make the task",
                 defaultAction: true,
-                groups: [[
+                groups: agentSchedule != nil ? [] : [[
                     .init(id: "code", title: "Create & Code", icon: "rocket", detail: "An agent in a worktree", enabled: true) { Task { await create(agent: .coding) } },
                     .init(id: "research", title: "Create & Research", icon: "search", detail: "The AI looks it up") { Task { await create(agent: .research) } },
                     .init(id: "design", title: "Create & Design", icon: "palette", detail: "The AI works in Doop or Figma") { Task { await create(agent: .design) } },
@@ -428,8 +441,16 @@ struct NewTaskView: View {
                                options: [.init(0, "No Estimate", mark: .symbol("clock"))]
                                    + EstimateSize.allCases.map { .init($0.minutes, $0.title, detail: Clock.duration($0.minutes), mark: .symbol("clock")) })
                     .help("How long it is expected to take. Only in pm.")
+                if repeatAllowed {
+                    RepeatField(rule: $repeatRule, due: due, compact: true)
+                    if repeatRule != nil { ShowField(days: $showDays) }
+                }
+                // An agent needs a day to run on: a due date, or a repeat (which starts today without one).
+                if parent == nil && ((hasDue && dueDateAllowed) || (repeatAllowed && repeatRule != nil) || agentSchedule != nil) {
+                    AgentScheduleField(agent: $agentSchedule, repos: chosenProject?.repos ?? [], designReady: designReady, compact: true)
+                }
                 // What an agent does when it finishes only matters when one is started on the task (Create & Code).
-                if parent == nil && mainType == .coding {
+                if parent == nil && (mainType == .coding || agentSchedule?.type == "coding") {
                     #if os(macOS)
                     // Set apart from the properties, with their own label.
                     Rectangle().fill(Theme.divider).frame(width: 1, height: 16).padding(.horizontal, 4)
@@ -618,7 +639,7 @@ struct NewTaskView: View {
             let made: CreatedTask = try await session.client().send("POST", "/tasks", body: NewTaskBody(
                 project: parent == nil ? project : nil, title: title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text,
                 dueDate: hasDue && dueDateAllowed ? Day.string(due) : nil,
-                destination: parent == nil ? chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) } : nil, assignToMe: assignToMe, openPr: parent == nil ? openPr : nil, autoMerge: parent == nil ? autoMerge : nil, parentId: parent?.id, estimateMinutes: estimate, priority: priorityAllowed && priority != "none" ? priority : nil))
+                destination: parent == nil ? chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) } : nil, assignToMe: assignToMe, openPr: parent == nil ? openPr : nil, autoMerge: parent == nil ? autoMerge : nil, parentId: parent?.id, estimateMinutes: estimate, priority: priorityAllowed && priority != "none" ? priority : nil, schedule: schedule))
             if keepsDraft { TaskDraft.clear() }
             await onCreated?(made.id)
             if parent == nil {

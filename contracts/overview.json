@@ -106,6 +106,7 @@
       "source_estimate_minutes": null,
       "due_date": "2026-12-20",
       "planned_for": null,
+      "show_on": null,
       "start_date": null,
       "source_created_at": null,
       "completed_at": null,

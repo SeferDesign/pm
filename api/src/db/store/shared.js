@@ -163,6 +163,7 @@ export function presentTask(row) {
     estimate_minutes: row.estimate_minutes ?? null,
     source_estimate_minutes: row.source_estimate_minutes ?? null,
     planned_for: row.planned_for ? String(row.planned_for).slice(0, 10) : null,
+    show_on: row.show_on ? String(row.show_on).slice(0, 10) : null,
     completed_at: isoTime(row.completed_at),
     labels: json(row.labels),
     assignees: json(row.assignees),

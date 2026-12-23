@@ -70,7 +70,7 @@ export const tasksMethods = {
    * or `none`), `unplanned` (no day planned for it) and `sort` (due, updated, priority or title, which replaces the usual order).
    * `activeClients` keeps only the tasks of clients that are active (not paused): what planning and the capacity warnings read.
    */
-  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, finishedBefore, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, workLeft = false, assigned = false, attention = null, stale = null, due, today = localToday(), priority, assignee, unplanned = false, sort, limit = 500, activeClients = false } = {}) {
+  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, finishedBefore, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, workLeft = false, assigned = false, attention = null, stale = null, due, today = localToday(), priority, assignee, unplanned = false, sort, limit = 500, activeClients = false, hidden = false } = {}) {
     const where = ["c.status <> 'done'", "(p.id IS NULL OR p.status <> 'done')"];
     const values = [];
     // Planning leaves out the tasks of a client that is paused (a holiday, a handed-over or wound-down retainer).
@@ -80,6 +80,8 @@ export const tasksMethods = {
       values.push(attention, attention, attention);
     }
     if (!linkedPullRequests) where.push(hideLinkedPullRequests);
+    // A task of a series stays out of the open lists until its day to show (show_on). A search and the dated views (`scheduled`) have it.
+    if (!hidden && !q && !scheduled && ['open', 'active'].includes(state)) { where.push("(t.show_on IS NULL OR t.show_on <= ? OR t.state = 'active')"); values.push(today); }
     if (agents) where.push("EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.status IN ('needs_you', 'working'))");
     // An agent that is waiting on you: a question or approval pending (needs_you), or its turn over and the thread idle until you reply.
     if (agentsWaiting) where.push("EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.status IN ('needs_you', 'idle'))");

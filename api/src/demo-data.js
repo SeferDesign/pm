@@ -3,6 +3,7 @@
 // It runs on the first start of an empty demo database and again after `npm run local -- demo reset`, with days counted from today, so
 // "overdue", "due today" and "next week" are always true. Nothing here is read from, or sent to, GitHub, ClickUp or Linear.
 
+import { saveSchedule, scheduleInput } from './schedules.js';
 import { deflateSync } from 'node:zlib';
 import { decisionFrom } from './decisions.js';
 import { newImageToken } from './images.js';
@@ -67,6 +68,9 @@ const tasks = [
   { project: 'intake-forms', source: 'pm', id: 'INT-2', title: 'Design the form as one question per screen', due: 6, priority: 'normal', status: 'Open', labels: ['design'], hours: 20, blocked: ['INT-1'] },
   { project: 'intake-forms', source: 'pm', id: 'INT-3', title: 'Prototype the consent step', due: 9, status: 'Open', labels: ['design', 'legal'], parent: 'INT-2', assignees: ['Demo Person'], hours: 20 },
   { project: 'intake-forms', source: 'pm', id: 'INT-4', title: 'Autosave answers so a patient can come back later', due: null, status: 'Open', labels: ['enhancement'], hours: 44 },
+  // A repeating task with a scheduled agent (SDC-320).
+  { project: 'intake-forms', source: 'pm', id: 'INT-5', title: 'Weekly check of the clinic privacy rules', due: 2, status: 'Open', assignees: ['Demo Person'], hours: 20,
+    body: 'Check whether the privacy rules for intake forms changed, and list what to update.', schedule: { repeat: { every: 1, unit: 'week' }, show_days: 3, agent: { type: 'research', time: '09:00' } } },
   { project: 'shop', source: 'github', scope: 'harborpine/shop', id: 'harborpine/shop#38', title: 'Product reviews on the catalog', state: 'done', due: -9, labels: ['enhancement'], hours: 80 },
   { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#101', title: 'Waiting list for full days', state: 'done', due: -12, hours: 70 }
 ];
@@ -236,6 +240,7 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
     taskIds.set(task.id, { id: saved.id, project_id: projectId });
     if (task.sleep && saved.id) await store.updateTask(saved.id, { hold: 'waiting', hold_status: task.status || 'open', hold_since: ago(1), follow_up_on: addDays(today, task.sleep), snoozed: true, snoozed_until: null });
     if (task.mine && saved.id) await store.markAssigned(saved.id, { by: task.by, at: ago(task.hours ?? 6) });
+    if (task.schedule && saved.id) await saveSchedule(store, await store.getTask(saved.id), scheduleInput(task.schedule));
     if (task.agent && saved.id) await seedAgent(store, saved.id, apiUrl);
     count += 1;
   }

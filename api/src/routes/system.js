@@ -8,7 +8,7 @@ import { planningRoutes } from '../planning/routes.js';
 import { providerLabels, readWithCredentials } from '../accounts.js';
 import { refreshOf, sourceNames } from '../sync.js';
 import { clearedHold } from '../holds.js';
-import { finishesOnMerge, finishTask, movesToReview, moveToReview } from '../review-on-merge.js';
+import { finishesOnMerge, finishTask, movesToReview, moveToReview, newlyMerged } from '../review-on-merge.js';
 import { hasMerged } from '../wrap-up.js';
 import { stateForStatus, writers } from '../writes.js';
 import { demoData, readOnlySources } from '../read-only.js';
@@ -64,7 +64,7 @@ const validTime = (value) => {
 // time a thread has been as it is only to the minute (the apps show no finer, and a working thread moves it all the time).
 const shownThreads = (threads) => JSON.stringify(threads.map(({ checked_at: _, status_since: since, ...thread }) => ({ ...thread, since: since && Math.floor(Date.parse(since) / 60_000) })));
 
-export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
+export function systemRoutes({ afterFinish = async () => null, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
   let agentHostWritten = null;
   let agentSeenWritten = 0;
   // ------------------------------------------------------------------------------------------------------------- biz
@@ -255,10 +255,15 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       await observeAgent(store, { task, previous, report }).catch(() => {});
       // Its pull request was merged: a project can finish the task, or move it to In Review, at its source. A failure here must not fail the report.
       const project = task.project_id ? await store.getProject(task.project_id) : null;
-      if (finishesOnMerge({ task, project, previous, report })) {
+      // A repeating task with an agent finishes when its pull request merges, however it was merged: that is what makes the next one.
+      const schedule = newlyMerged({ task, previous, report }) ? await store.getSchedule(task.id) : null;
+      if ((schedule?.repeat && schedule.agent) || finishesOnMerge({ task, project, previous, report })) {
         changed = true;
         const finished = await finishTask({ task, store, writeAtSource, fetch }).then(() => true, () => false);
-        if (finished) sync(refreshOf(task)).catch(() => {});
+        if (finished) {
+          await afterFinish(task.id).catch((error) => console.error(`next task after ${task.id} failed`, error));
+          sync(refreshOf(task)).catch(() => {});
+        }
       } else if (movesToReview({ task, project, previous, report })) {
         changed = true;
         const moved = await moveToReview({ task, store, writeAtSource, fetch }).catch(() => null);
@@ -385,13 +390,13 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     if (!body) fail(400, 'A comment to start from needs its text');
     return { body: body.slice(0, maxComment), author: text(value.author)?.slice(0, 100) || null };
   }
-  v1.post('/launches', async (req, res) => {
-    const body = req.body || {};
+  v1.post('/launches', async (req, res) => res.status(201).json(await queueLaunch(req.body || {}, req.authUserId)));
+  async function queueLaunch(body, userId) {
     if (!launchActions.includes(body.action)) fail(400, `Action must be one of ${launchActions.join(', ')}`);
-    if (body.action === 'message') return res.status(201).json(await queueMessage(body));
-    if (body.action === 'read-thread') return res.status(201).json(await queueRead(body));
-    if (body.action === 'research') return res.status(201).json(await queueResearch(body));
-    if (body.action === 'design') return res.status(201).json(await queueDesign(body));
+    if (body.action === 'message') return queueMessage(body);
+    if (body.action === 'read-thread') return queueRead(body);
+    if (body.action === 'research') return queueResearch(body);
+    if (body.action === 'design') return queueDesign(body);
     const comment = commentOf(body.comment);
     const task = body.task_id ? await findTask(body.task_id) : null;
     if (comment && (!task || body.action !== 'agent')) fail(400, 'Only an agent on a task can start from a comment');
@@ -425,7 +430,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       followupPrompt = await followUpFor(task || fail(400, 'A follow-up needs a task'), body.followup);
     }
     // Which terminal and editor open is the person's own choice, made here so the agent on the Mac needs no account of its own.
-    const preferences = await readPreferences(store, req.authUserId);
+    const preferences = await readPreferences(store, userId);
     const terminal = ['terminal', 'claude', 'codex'].includes(action) ? preferences.terminal_app : undefined;
     const options = isAgent
       ? Object.fromEntries(Object.entries({
@@ -441,8 +446,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action, title: task?.title || project.name, options });
     // An agent started for a task that is not started yet starts it too.
     const started = isAgent && task && body.followup === undefined ? await startAtSource(task) : null;
-    res.status(201).json({ launch, agent: await agentStatus(), ...(started && { message: started }) });
-  });
+    return { launch, agent: await agentStatus(), ...(started && { message: started }) };
+  }
   // A pick: asks `pm agent` to show a Finder dialog on the Mac, since a browser never tells a page the full path of a
   // folder or file you choose. The web app polls GET /picks/:id for the path.
   v1.post('/picks', async (req, res) => {
@@ -551,5 +556,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     }
     res.json(finished);
   });
-  return { researchReplies };
+  // A scheduled agent (schedules.js) starts as the Start agent button does, for whoever set it up.
+  const startScheduledAgent = async (task, agent, userId) => (await queueLaunch({ task_id: task.id, action: agent.type === 'coding' ? 'agent' : agent.type, app: agent.app, repo: agent.repo }, userId)).launch;
+  return { researchReplies, startScheduledAgent };
 }

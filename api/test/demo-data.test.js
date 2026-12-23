@@ -11,7 +11,7 @@ const auth = { authorization: `Bearer ${token}` };
 test('the demo data fills an empty pm with clients, projects, tasks and notes, once', async () => {
   const store = new MemoryStore();
   const made = await seedDemo(store, { today: '2026-12-18' });
-  assert.deepEqual(made, { clients: 3, projects: 7, tasks: 27, notes: 3 });
+  assert.deepEqual(made, { clients: 3, projects: 7, tasks: 28, notes: 3 });
   assert.equal(await seedDemo(store), null, 'a pm that has clients is left alone');
   assert.equal((await store.listClients({ status: 'all' })).length, 3);
 });

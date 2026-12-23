@@ -49,5 +49,21 @@ export const nativeMigrations = [
   // What an agent asked when its turn ended on a question, as a card to decide from (SDC-303, decisions.js): { title, body, options, images }.
   [117, 'ALTER TABLE task_threads ADD COLUMN question JSON NULL AFTER reason'],
   // Whether an iPhone or iPad wants the Needs Me count on pm's icon (SDC-317), and what it was last pushed and when.
-  [118, 'ALTER TABLE push_devices ADD COLUMN badge BOOLEAN NOT NULL DEFAULT FALSE, ADD COLUMN badge_count INT NULL, ADD COLUMN badge_sent_at DATETIME NULL']
+  [118, 'ALTER TABLE push_devices ADD COLUMN badge BOOLEAN NOT NULL DEFAULT FALSE, ADD COLUMN badge_count INT NULL, ADD COLUMN badge_sent_at DATETIME NULL'],
+  // Recurring tasks and timed agents (SDC-320, schedules.js): one row per open task that has either, which moves to the next task of a series.
+  [119, `CREATE TABLE IF NOT EXISTS task_schedules (
+    task_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    repeat_rule JSON NULL,
+    show_days SMALLINT UNSIGNED NULL,
+    agent JSON NULL,
+    zone VARCHAR(64) NULL,
+    user_id INT NULL,
+    ran_at DATETIME NULL,
+    launch_id BIGINT UNSIGNED NULL,
+    run_error VARCHAR(500) NULL,
+    claimed_at DATETIME NULL,
+    CONSTRAINT task_schedules_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // The day a task first shows in lists (a task of a series can stay out of them until near its due day).
+  [120, 'ALTER TABLE tasks ADD COLUMN show_on DATE NULL AFTER planned_for']
 ];

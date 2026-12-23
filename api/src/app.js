@@ -1,4 +1,4 @@
-import { MySqlStore, agentApps, defaultAgentApp, defaultResearchApp, researchApps } from './db/store.js';
+import { MySqlStore, agentApps, defaultAgentApp, defaultResearchApp, researchApps, sqlTime } from './db/store.js';
 import { readClickupArtifacts } from './clickup-artifacts.js';
 import { appVersion } from './version.js';
 import { apiLevel, clientLevelMiddleware, minClientLevel } from './client-level.js';
@@ -36,6 +36,7 @@ import { attentionRoutes } from './routes/attention.js';
 import { emailRoutes } from './routes/email.js';
 import { notificationsRoutes } from './routes/notifications.js';
 import { createNotifier } from './notifications/service.js';
+import { createScheduler } from './schedules.js';
 import { createAutoPlanner } from './planning/auto.js';
 import { tasksRoutes } from './routes/tasks.js';
 import { wrapUpRoutes } from './routes/wrap-up.js';
@@ -353,10 +354,17 @@ export function createApp({
   workflowsRoutes({ store, v1 });
   scopeRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, makeRepo, prepareRepo, repoLabel, store, sync, v1 });
   usageRoutes({ findClient, findTask, store, v1 });
-  const { changeTask } = tasksRoutes({ afterComment: (...args) => researchReplies?.afterComment(...args), agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, ownHosts, pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
+  // Recurring tasks and timed agents; made once the routes that start an agent are.
+  let scheduler = null;
+  const afterFinish = async (taskId) => scheduler.advance(taskId);
+  const { changeTask } = tasksRoutes({ afterFinish, afterComment: (...args) => researchReplies?.afterComment(...args), agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, ownHosts, pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
   clientPauseRoutes({ agentStatus, changeTask, credentialsNow, fetch, findClient, google, store, v1 });
   wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, store, sync, v1, writeAtSource });
-  ({ researchReplies } = systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }));
+  const system = systemRoutes({ afterFinish, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource });
+  ({ researchReplies } = system);
+  // The server runs its `tick` on a timer (jobs/schedule-worker.js).
+  scheduler = createScheduler({ store, startAgent: system.startScheduledAgent, agentOnline: async () => (await agentStatus()).online, sqlTime });
+  app.scheduler = scheduler;
 
   // Plans the next day or week on the schedules people set (planning/auto.js); the server runs its `tick` on a timer.
   app.autoPlanner = createAutoPlanner({

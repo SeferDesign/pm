@@ -249,7 +249,9 @@ export async function buildContext(deps, { kind, date, by = null, now = Date.now
   });
   // A paused client's work is not planned (Hand off / pause a client).
   const taken = new Set(own?.tasks);
-  const tasks = (await store.listTasks({ state: 'open', limit: 2000, activeClients: true })).filter((task) => !taken.has(task.id));
+  const tasks = (await store.listTasks({ state: 'open', limit: 2000, activeClients: true, hidden: true }))
+    // A task of a series that is not showing yet is planned only by a plan that reaches its day to show.
+    .filter((task) => !taken.has(task.id) && !(task.show_on && task.show_on > dayList.at(-1)));
   // A client's rhythm (the weekdays its work is planned on) goes with each of its tasks.
   const rhythms = new Map((await store.listClients({ status: 'all' })).filter((client) => client.rhythm?.length).map((client) => [client.id, client.rhythm]));
   const ranked = rankCandidates(tasks, { days: dayList, today }).map((task) => ({ ...task, rhythm: rhythms.get(task.client_id) ?? null }));

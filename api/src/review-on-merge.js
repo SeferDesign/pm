@@ -14,6 +14,9 @@ import { clearedHold } from './holds.js';
 // Wrap up workflow, where the task stays listed. A project with both on finishes the task.
 const merged = (state) => String(state || '').toLowerCase() === 'merged';
 
+/** Whether a thread's report is the first to say its pull request was merged, for a task still open. */
+export const newlyMerged = ({ task, previous, report }) => Boolean(task && task.kind !== 'pr' && task.state !== 'done' && merged(report?.pr_state) && !merged(previous?.pr_state) && writers[task.source]);
+
 /** Whether a thread's report is the first to say its pull request was merged, for a task that merges when done and whose source can be written to. */
 const firstMerge = ({ task, previous, report }) => Boolean(task?.auto_merge && task.kind !== 'pr' && task.state !== 'done'
   && merged(report?.pr_state) && !merged(previous?.pr_state) && writers[task.source]);

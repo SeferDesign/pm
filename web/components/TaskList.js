@@ -13,6 +13,7 @@ import { importance, urgencyOf } from '../lib/agenda.js';
 import { standing } from '../lib/pullrequest.js';
 import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel, priorityName, progressChip } from '../lib/task-facts.js';
 import { EstimateField } from './EstimateField.js';
+import { ScheduleProperties } from './ScheduleFields.js';
 import PullRequestLink from './PullRequestLink.js';
 import { useListSelection } from './BulkBar.js';
 import { markActed, useFold, useLeaving } from './useLeaving.js';
@@ -428,7 +429,10 @@ function TaskProperties({ task, links, change, className = '' }) {
         {progressChip(task) ? <Property label="Progress">{progressChip(task).title}</Property> : null}
         {held ? <Property label={task.hold === 'in_review' ? 'In review' : task.snoozed ? 'Snoozed' : 'Waiting'}><HoldBadge task={task} /></Property> : null}
         {task.blocked_by?.length ? <Property label="Blocked by"><span className="text-warning" title={`Waiting on ${task.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}`}>{task.blocked_by.map((blocker) => blocker.id).join(', ')}</span></Property> : null}
-        {task.recurring ? <Property label="Repeats">{task.recurring_label || 'On a schedule'}</Property> : null}
+        {/* A task made in pm can repeat, and any open task can start an agent when it is due; a source's own repeat is only said. */}
+        {task.state === 'done' || task.kind === 'pr' || task.source !== 'pm' ? (task.recurring ? <Property label="Repeats">{task.recurring_label || 'On a schedule'}</Property> : null) : null}
+        {task.state !== 'done' && task.kind !== 'pr' ? <ScheduleProperties task={task} Property={Property} /> : null}
+        {task.state !== 'done' && task.show_on > now ? <Property label="Shows from">{dayWord(task.show_on)}</Property> : null}
         {task.parent_title ? <Property label="Part of">{task.parent_id ? <Link href={`/tasks/${task.parent_id}`} className="hover:underline">{task.parent_title}</Link> : task.parent_title}</Property> : null}
         {task.section ? <Property label="Section">{task.section}</Property> : null}
         {(task.labels || []).length ? <Property label="Labels">{task.labels.slice(0, 6).map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}</Property> : null}

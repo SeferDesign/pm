@@ -61,6 +61,10 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var blockedBy: [Blocker]?
     var prStatus: PRStatus?
     var recurringLabel: String?
+    /// The day a task of a series first shows in lists (YYYY-MM-DD).
+    var showOn: String?
+    /// Its repeat and scheduled agent, when the page loads it.
+    var schedule: TaskSchedule?
     var prCount: Int?
     var prUrl: String?
     var threadStatus: String?
@@ -799,6 +803,8 @@ nonisolated struct NewTaskBody: Encodable, Sendable {
     var estimateMinutes: Int?
     /// urgent, high, medium or low, set in pm itself or at the source after the task is made (ClickUp and Linear); left out for none.
     var priority: String?
+    /// A repeat (pm) and the agent to start when it is due.
+    var schedule: ScheduleBody?
 }
 
 nonisolated struct CreatedTask: Decodable, Sendable {
