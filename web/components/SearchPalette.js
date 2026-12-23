@@ -1,19 +1,20 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, BellRing, Bookmark, CalendarClock, CircleDot, FolderKanban, ListTodo, Plus, Target, Terminal, Users } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { syncSources } from '../lib/client-sync.js';
 import { formatDate, today } from '../lib/format.js';
-import { attentionLists, paletteCommands, viewCommands } from '../lib/palette-commands.js';
+import { launch } from '../lib/launch.js';
+import { attentionLists, paletteCommands, taskItem, viewCommands } from '../lib/palette-commands.js';
 import NewTaskDialog from './NewTaskDialog.js';
 import { CommandPalette } from '@seferdesign/ui';
 
 const attentionIcons = { 'Needs you': BellRing, Focus: Target, 'Due or planned': CalendarClock, 'In progress': CircleDot };
 
 /**
- * ⌘K (or Ctrl-K): the Mac launcher, in the browser. Before you type it lists what needs you (agents waiting, focus, due or
+ * ⌘K (or Ctrl-K): the Mac launcher, in the browser. ↩ opens a line; ⌘↩ (or Ctrl-↩) on a task starts an agent. Before you type it lists what needs you (agents waiting, focus, due or
  * planned, in progress) and a few commands; typing finds tasks, projects, clients, commands and pages. It wraps the
  * shell; the box that opens it is the sidebar's (`CommandPaletteTrigger`).
  */
@@ -48,7 +49,7 @@ export default function SearchPalette({ children }) {
   const commands = paletteCommands(query);
   const typed = query.trim().length >= 2;
   const found = results && typed ? [
-    ['Tasks', ListTodo, results.tasks.map((task) => ({ key: `t${task.id}`, label: task.title, hint: [task.client_name, task.project_name].filter(Boolean).join(' · '), href: `/tasks/${task.id}` }))],
+    ['Tasks', ListTodo, results.tasks.map(taskItem('t'))],
     ['Projects', FolderKanban, results.projects.map((project) => ({ key: `p${project.id}`, label: project.name, hint: [project.client_name, project.target_date && `Target ${formatDate(project.target_date)}`].filter(Boolean).join(' · '), href: `/projects/${project.id}` }))],
     ['Clients', Users, results.clients.map((client) => ({ key: `c${client.id}`, label: client.name, hint: '', href: `/clients/${client.slug}` }))]
   ] : [];
@@ -59,6 +60,28 @@ export default function SearchPalette({ children }) {
     ...(query.trim() ? [['Go to', ArrowRight, commands['Go to']]] : attention.map(([title, items]) => [title, attentionIcons[title], items])),
     ...found
   ].filter(([, , items]) => items.length);
+  // The palette has one action a line, so ⌘↩ is taken here, before it reads the ↩.
+  const lines = groups.flatMap(([, , list]) => list);
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
+  useEffect(() => {
+    if (!open) return undefined;
+    function onKeyDown(event) {
+      if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.isComposing) return;
+      const key = document.querySelector('[data-slot="command-palette"] [cmdk-item][data-selected="true"]')?.getAttribute('data-value');
+      const agent = linesRef.current.find((item) => item.key === key)?.agent;
+      if (!agent) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      setQuery('');
+      setResults(null);
+      launch({ ...agent, onStarted: () => router.refresh() });
+    }
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [open, router]);
+
   async function go(item) {
     if (item.action === 'new-task') {
       setNewTask(true);
@@ -84,7 +107,7 @@ export default function SearchPalette({ children }) {
         onSelect={go}
         loading={typed && !results && !groups.length}
         placeholder="Search tasks, projects, clients…"
-        description="Find a task, project, client, or run a command. Use the up and down arrows to move and Enter to choose."
+        description="Find a task, project, client, or run a command. Use the up and down arrows to move, Enter to choose, and Command or Control with Enter to start an agent on a task."
       >
         {children}
       </CommandPalette>
