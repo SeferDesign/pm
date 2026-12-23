@@ -3,8 +3,11 @@
 //! same as `npm run cli:install`), which the agent restarts into once it has reported. It is queued by the Mac and iPhone apps' "Update
 //! available" (the repository is a setting, `pm_repo`) and runs here because only this Mac has the repository and the tools.
 
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use anyhow::{Result, bail};
 
@@ -16,7 +19,111 @@ pub enum Update {
     /// The repository is on this branch, not main. Nothing has been changed.
     NeedsSwitch(String),
     /// Checking out main, pulling and installing, with a thread of its own, so the agent goes on with other launches.
-    Running(Waiting),
+    Running(Waiting, Progress),
+}
+
+/// Printed by the script as it reaches a step, for `Progress`.
+const BUILD_MARK: &str = "@pm:build";
+const COMMAND_MARK: &str = "@pm:command";
+
+/// How long a build is taken to need when this Mac has not finished one yet.
+const BUILD_SECONDS: u64 = 150;
+
+#[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
+pub enum Stage {
+    Pull,
+    Build,
+    Install,
+    Command,
+}
+
+impl Stage {
+    pub fn text(self) -> &'static str {
+        match self {
+            Stage::Pull => "Pulling main…",
+            Stage::Build => "Building PM…",
+            Stage::Install => "Installing…",
+            Stage::Command => "Updating the pm command…",
+        }
+    }
+}
+
+struct Reached {
+    stage: Stage,
+    since: Instant,
+    /// How long the build took, once it has ended.
+    built: Option<u64>,
+}
+
+/// How far a running update is. The steps say which part it is in; a build, which says nothing until it ends, fills its part of the bar
+/// by the time the last one took on this Mac.
+#[derive(Clone)]
+pub struct Progress {
+    reached: Arc<Mutex<Reached>>,
+    expected: u64,
+}
+
+impl Progress {
+    fn new(expected: u64) -> Progress {
+        Progress { reached: Arc::new(Mutex::new(Reached { stage: Stage::Pull, since: Instant::now(), built: None })), expected: expected.max(1) }
+    }
+
+    /// Takes a line of the update's output, moving to the step it says has been reached. Never back: a second iPhone is built and
+    /// installed with the bar where it is.
+    fn read(&self, line: &str) {
+        let stage = if line == BUILD_MARK {
+            Stage::Build
+        } else if line == COMMAND_MARK {
+            Stage::Command
+        } else if line.starts_with("Building ") && line.ends_with(": done") {
+            // `run_quiet` (apple/scripts/quiet.sh) says when the build ends.
+            Stage::Install
+        } else {
+            return;
+        };
+        let mut reached = self.reached.lock().unwrap_or_else(|error| error.into_inner());
+        if stage <= reached.stage {
+            return;
+        }
+        if reached.stage == Stage::Build && stage == Stage::Install {
+            reached.built = Some(reached.since.elapsed().as_secs());
+        }
+        reached.stage = stage;
+        reached.since = Instant::now();
+    }
+
+    /// The step it is on and how much of the whole is done, from 0 to 1.
+    pub fn now(&self) -> (Stage, f64) {
+        let reached = self.reached.lock().unwrap_or_else(|error| error.into_inner());
+        (reached.stage, fraction(reached.stage, reached.since.elapsed().as_secs_f64(), self.expected as f64))
+    }
+
+    /// Remembers how long this build took, for the next one's bar.
+    pub fn remember(&self, target: &str) {
+        let built = self.reached.lock().unwrap_or_else(|error| error.into_inner()).built;
+        if let (Some(seconds), Some(path)) = (built, timing_file(target)) {
+            // Only the bar is the worse for it if this cannot be written.
+            let _ = std::fs::write(path, seconds.to_string());
+        }
+    }
+}
+
+fn fraction(stage: Stage, seconds: f64, expected: f64) -> f64 {
+    match stage {
+        Stage::Pull => 0.02,
+        // It waits short of the end for a build that runs longer than the last.
+        Stage::Build => 0.05 + 0.8 * (seconds / expected).min(0.97),
+        Stage::Install => 0.86,
+        Stage::Command => 0.92,
+    }
+}
+
+fn timing_file(target: &str) -> Option<PathBuf> {
+    Some(crate::config::home().ok()?.join(format!("update-{}-seconds", make_target(target).ok()?)))
+}
+
+fn expected_build(target: &str) -> u64 {
+    timing_file(target).and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| text.trim().parse().ok()).unwrap_or(BUILD_SECONDS)
 }
 
 /// What `make` is asked for, by where the app is to go. Nothing else is ever run.
@@ -31,7 +138,7 @@ pub fn make_target(target: &str) -> Result<&'static str> {
 /// The steps, run from the repository. A step that fails stops the rest. The last installs the `pm` command (and so `pm agent`, which
 /// the agent then restarts into), so it is never left behind the apps; a repository without `cli/` has nothing to install.
 fn script(target: &str) -> Result<String> {
-    Ok(format!("git checkout main && git pull --ff-only && make -C apple {} && {{ [ ! -f cli/Cargo.toml ] || cargo install --path cli --locked --force --quiet; }}", make_target(target)?))
+    Ok(format!("exec 2>&1; git checkout main && git pull --ff-only && echo {BUILD_MARK} && make -C apple {} && echo {COMMAND_MARK} && {{ [ ! -f cli/Cargo.toml ] || cargo install --path cli --locked --force --quiet; }}", make_target(target)?))
 }
 
 /// The repository as a folder, checked to be pm's (it has the Apple app's Makefile).
@@ -67,23 +174,34 @@ pub fn start(repo: &str, target: &str, switch: bool) -> Result<Update> {
     if branch != "main" && !switch {
         return Ok(Update::NeedsSwitch(branch));
     }
-    let child = Command::new("/bin/sh").args(["-c", &script]).current_dir(&path)
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())
+    let mut child = Command::new("/bin/sh").args(["-c", &script]).current_dir(&path)
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null())
         .spawn().map_err(|error| coded("launch_failed", format!("could not run the update: {error}")))?;
     let pid = child.id();
+    let progress = Progress::new(expected_build(target));
+    let seen = progress.clone();
     let (sender, reply) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let result = child.wait_with_output().map_err(anyhow::Error::from).map(|output| {
-            if output.status.success() {
+        let mut said = Vec::new();
+        if let Some(output) = child.stdout.take() {
+            for line in BufReader::new(output).split(b'\n').map_while(Result::ok) {
+                let line = String::from_utf8_lossy(&line).trim().to_string();
+                seen.read(&line);
+                if line != BUILD_MARK && line != COMMAND_MARK {
+                    said.push(line);
+                }
+            }
+        }
+        let result = child.wait().map_err(anyhow::Error::from).map(|status| {
+            if status.success() {
                 Reply { status: "completed".into(), reply: None, error: None }
             } else {
-                let both = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
-                Reply { status: "failed".into(), reply: None, error: Some(tail(&both)) }
+                Reply { status: "failed".into(), reply: None, error: Some(tail(&said.join("\n"))) }
             }
         });
         let _ = sender.send(result);
     });
-    Ok(Update::Running(Waiting { pid, reply, steps: None }))
+    Ok(Update::Running(Waiting { pid, reply, steps: None }, progress))
 }
 
 /// What a failed update said last, which is where the reason is: the last few lines, kept short.
@@ -133,7 +251,7 @@ mod tests {
         assert_eq!(make_target("mac").unwrap(), "install-mac");
         assert_eq!(make_target("iphone").unwrap(), "install-iphone");
         assert!(make_target("mac; rm -rf /").is_err());
-        assert_eq!(script("iphone").unwrap(), "git checkout main && git pull --ff-only && make -C apple install-iphone && { [ ! -f cli/Cargo.toml ] || cargo install --path cli --locked --force --quiet; }");
+        assert_eq!(script("iphone").unwrap(), "exec 2>&1; git checkout main && git pull --ff-only && echo @pm:build && make -C apple install-iphone && echo @pm:command && { [ ! -f cli/Cargo.toml ] || cargo install --path cli --locked --force --quiet; }");
     }
 
     #[test]
@@ -150,7 +268,7 @@ mod tests {
     #[test]
     fn main_is_pulled_and_installed() {
         let clone = repo("main");
-        let Update::Running(waiting) = start(clone.to_str().unwrap(), "mac", false).unwrap() else { panic!("it should run") };
+        let Update::Running(waiting, _) = start(clone.to_str().unwrap(), "mac", false).unwrap() else { panic!("it should run") };
         let reply = finished(waiting);
         assert_eq!((reply.status.as_str(), reply.error), ("completed", None));
         // The pull brought the newer commit.
@@ -165,7 +283,7 @@ mod tests {
         let Update::NeedsSwitch(branch) = start(clone.to_str().unwrap(), "mac", false).unwrap() else { panic!("it should ask") };
         assert_eq!(branch, "feature");
         assert_eq!(git(&clone, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap(), "feature");
-        let Update::Running(waiting) = start(clone.to_str().unwrap(), "mac", true).unwrap() else { panic!("it should run") };
+        let Update::Running(waiting, _) = start(clone.to_str().unwrap(), "mac", true).unwrap() else { panic!("it should run") };
         assert_eq!(finished(waiting).status, "completed");
         assert_eq!(git(&clone, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap(), "main");
         let _ = fs::remove_dir_all(clone.parent().unwrap());
@@ -178,11 +296,27 @@ mod tests {
         let error = start(clone.to_str().unwrap(), "mac", true).err().unwrap();
         assert!(format!("{error:#}").contains("uncommitted changes"));
         run(&clone, "git", &["checkout", "-q", "apple/Makefile"]);
-        let Update::Running(waiting) = start(clone.to_str().unwrap(), "iphone", false).unwrap() else { panic!("it should run") };
+        let Update::Running(waiting, _) = start(clone.to_str().unwrap(), "iphone", false).unwrap() else { panic!("it should run") };
         let reply = finished(waiting);
         assert_eq!(reply.status, "failed");
         assert!(reply.error.unwrap().contains("no phone"));
         let _ = fs::remove_dir_all(clone.parent().unwrap());
+    }
+
+    #[test]
+    fn progress_follows_the_steps_and_never_goes_back() {
+        let progress = Progress::new(100);
+        assert_eq!(progress.now(), (Stage::Pull, 0.02));
+        progress.read("@pm:build");
+        assert_eq!(progress.now().0, Stage::Build);
+        progress.read("Building PM (Release): done");
+        assert_eq!(progress.now(), (Stage::Install, 0.86));
+        progress.read("@pm:build");
+        assert_eq!(progress.now().0, Stage::Install);
+        progress.read("@pm:command");
+        assert_eq!(progress.now(), (Stage::Command, 0.92));
+        assert_eq!(fraction(Stage::Build, 50.0, 100.0), 0.45);
+        assert!(fraction(Stage::Build, 1000.0, 100.0) < fraction(Stage::Install, 0.0, 100.0));
     }
 
     #[test]

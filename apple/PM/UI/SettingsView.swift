@@ -461,7 +461,9 @@ private struct AboutSection: View {
                 } else {
                     Label(session.updatesFromRepo ? "This build is out of date. Update to \(release.version) from your pm repository." : "This build is out of date. Install \(release.version) from the release page.", icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.inProgress)
                 }
-                if session.updatesFromRepo {
+                if let step = session.updateProgress {
+                    StepProgressBar(step: step)
+                } else if session.updatesFromRepo {
                     Button(session.updating ? "Updating…" : session.buildStatus.isDevelopment ? "Install \(release.version)" : "Update now", icon: "download") { Task { await session.installUpdate() } }.disabled(session.updating)
                 }
             }

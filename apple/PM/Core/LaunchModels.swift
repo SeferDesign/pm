@@ -20,6 +20,13 @@ nonisolated struct LaunchState: Decodable, Sendable {
     var resultUrl: String?
     /// What the agent replied, for a message that waited for it.
     var output: LaunchReply?
+    /// The steps a running launch has reported; an update's say how far it is.
+    var progress: [LaunchStep]?
+}
+
+nonisolated struct LaunchStep: Decodable, Sendable {
+    var text: String?
+    var fraction: Double?
 }
 
 /// How an agent's run ended after a message that waited for its reply, and what it said: `completed`, `waiting` (for your answer) or a

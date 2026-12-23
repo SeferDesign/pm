@@ -70,12 +70,12 @@ export const launchesMethods = {
     return presentLaunch(row);
   },
 
-  /** Adds lines to what a running research or design has done (only while it runs); keeps the latest few. Returns the launch. */
-  async addLaunchProgress(id, lines) {
+  /** Adds lines to what a running research, design or update has done (only while it runs); keeps the latest few. Returns the launch. */
+  async addLaunchProgress(id, lines, fraction) {
     const launch = await this.getLaunch(id);
     if (!launch || launch.status !== 'running') return launch;
     const at = new Date().toISOString();
-    const added = lines.map((text) => ({ at, text: String(text).slice(0, progressChars) }));
+    const added = lines.map((text) => ({ at, text: String(text).slice(0, progressChars), ...(fraction !== undefined && { fraction }) }));
     const steps = [...(Array.isArray(launch.progress) ? launch.progress : []), ...added].slice(-progressKept);
     await this.pool.query("UPDATE launches SET progress = ? WHERE id = ? AND status = 'running'", [JSON.stringify(steps), launch.id]);
     return this.getLaunch(launch.id);

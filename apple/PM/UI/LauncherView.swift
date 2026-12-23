@@ -404,7 +404,10 @@ final class LauncherModel {
             if let line = session.retainers.flatMap(RetainerOverview.attention) {
                 list.append(LauncherItem(id: "retainers-attention", section: "Retainers", title: "Retainers: \(line)", subtitle: "Open clients", icon: "timer", tint: Theme.inProgress, kind: .command(.goTo(.clients))))
             }
-            if let release = session.buildStatus.installable {
+            if let step = session.updateProgress {
+                list.append(LauncherItem(id: "update-available", section: "Update", title: "Updating PM", subtitle: step.text,
+                                         icon: "download", tint: Theme.inProgress, kind: .command(.updateApp)))
+            } else if let release = session.buildStatus.installable {
                 let dev = session.buildStatus.isDevelopment
                 list.append(LauncherItem(id: "update-available", section: "Update", title: dev ? "Install the newest release: \(release.version)" : "Update available: \(release.version)",
                                          subtitle: "You have \(dev ? "a development build, " : "")\(BuildStatus.running). " + (session.updatesFromRepo ? "Install it from your pm repository" : "Open the release on GitHub"),

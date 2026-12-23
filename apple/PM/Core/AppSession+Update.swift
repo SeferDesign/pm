@@ -4,6 +4,14 @@ import Foundation
 // `make install-mac` (from the Mac app) or `make install-iphone` (from an iPhone or iPad). Without one it opens the release, as before.
 // The agent does it, not the app: it has the repository and the tools, and it goes on running while the Mac app is replaced.
 
+/// A step of something that takes a while, and how much of the whole is done (0 to 1).
+nonisolated struct StepProgress: Equatable, Sendable {
+    var fraction: Double
+    var text: String
+
+    static let starting = StepProgress(fraction: 0, text: "Starting…")
+}
+
 extension AppSession {
     /// Where an update installs, as `POST /updates` names it.
     nonisolated static var updateTarget: String {
@@ -83,16 +91,18 @@ extension AppSession {
             return
         }
         updating = true
-        defer { updating = false }
+        defer { updating = false; updateProgress = nil }
         var switching = false
         while true {
             do {
                 var body: [String: JSONValue] = ["target": .string(Self.updateTarget)]
                 if switching { body["switch"] = .bool(true) }
                 let queued: QueuedUpdate = try await client().send("POST", "/updates", body: body)
-                show(.progress, Self.updatingText, seconds: 1800)
+                updateProgress = .starting
+                show(.progress, Self.updatingText, seconds: 1800, isUpdate: true)
                 switch try await finish(update: queued.id) {
                 case .switchFrom(let branch):
+                    updateProgress = nil
                     guard await askToSwitch(from: branch) else {
                         banner = nil
                         return
@@ -122,8 +132,15 @@ extension AppSession {
             try await Task.sleep(for: .seconds(2))
             let state: LaunchState = try await get("/launches/\(id)")
             if let end = Self.end(of: state) { return end }
+            if let step = Self.step(of: state) { updateProgress = step }
         }
         return .ended(false, "The update is still running. See what pm agent says in its log.")
+    }
+
+    /// The step a running update last reported, or nil before it has (an older pm agent never does).
+    nonisolated static func step(of state: LaunchState) -> StepProgress? {
+        guard let last = state.progress?.last, let text = last.text, let fraction = last.fraction else { return nil }
+        return StepProgress(fraction: min(max(fraction, 0), 1), text: text)
     }
 
     /// How a launch's state reads as an update's end, or nil while it runs.

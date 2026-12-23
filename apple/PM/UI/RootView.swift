@@ -363,9 +363,9 @@ struct UpdateAvailableButton: View {
     var body: some View {
         switch session.buildStatus {
         case .behind(let release):
-            UpdateAvailableLine(release: release, fromRepo: session.updatesFromRepo, updating: session.updating) { Task { await session.installUpdate() } }
+            UpdateAvailableLine(release: release, fromRepo: session.updatesFromRepo, updating: session.updating, step: session.updateProgress) { Task { await session.installUpdate() } }
         case .development(let release):
-            DevelopmentBuildLine(release: release, fromRepo: session.updatesFromRepo, updating: session.updating) { Task { await session.installUpdate() } }
+            DevelopmentBuildLine(release: release, fromRepo: session.updatesFromRepo, updating: session.updating, step: session.updateProgress) { Task { await session.installUpdate() } }
         case .current, .unknown:
             BuildLabelLine()
         }
@@ -434,11 +434,15 @@ struct DevelopmentBuildLine: View {
     var release: LatestRelease?
     var fromRepo = false
     var updating = false
+    /// Takes the line's place while an update reports how far it is.
+    var step: StepProgress?
     var install: () -> Void
     @State private var asking = false
 
     var body: some View {
-        if let release {
+        if let step {
+            StepProgressBar(step: step).padding(.horizontal, 6).padding(.vertical, 4)
+        } else if let release {
             Button { asking = true } label: {
                 HStack(spacing: 6) {
                     Group {
@@ -476,11 +480,15 @@ struct UpdateAvailableLine: View {
     /// Whether a tap installs from pm's repository (else it opens the release).
     var fromRepo = false
     var updating = false
+    /// Takes the line's place while an update reports how far it is.
+    var step: StepProgress?
     /// What a tap does; the release opens when there is nothing else.
     var perform: (() -> Void)?
 
     var body: some View {
-        if let link = release.link {
+        if let step {
+            StepProgressBar(step: step).padding(.horizontal, 6).padding(.vertical, 4)
+        } else if let link = release.link {
             Button { if let perform { perform() } else { Platform.open(link) } } label: {
                 HStack(spacing: 6) {
                     Group {
@@ -534,7 +542,7 @@ struct BannerView: View {
 
     var body: some View {
         if let banner = session.banner {
-            BannerCard(kind: banner.kind, text: banner.text, action: banner.action, dismiss: { session.banner = nil })
+            BannerCard(kind: banner.kind, text: banner.text, action: banner.action, step: banner.isUpdate ? session.updateProgress : nil, dismiss: { session.banner = nil })
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
@@ -545,13 +553,17 @@ struct BannerCard: View {
     var kind: Banner.Kind
     var text: String
     var action: BannerAction?
+    var step: StepProgress?
     var dismiss: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
             Lucide(kind == .failure ? "triangle-alert" : kind == .success ? "circle-check" : "hourglass")
                 .foregroundStyle(kind == .failure ? Theme.danger : kind == .success ? Theme.success : Theme.inProgress)
-            Text(text).font(Theme.body).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(text).font(Theme.body).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                if let step { StepProgressBar(step: step) }
+            }
             if let action {
                 Button(action.label) { dismiss(); action.perform() }.buttonStyle(.quiet)
             }

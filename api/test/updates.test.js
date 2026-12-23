@@ -47,3 +47,16 @@ test('an update is queued for the agent with the repository, once, and only when
   assert.equal(again.statusCode, 202);
   assert.equal((await store.getLaunch(again.json().id)).options.switch, true);
 });
+
+test('a running update says how far it is', async () => {
+  const { store, call } = setup();
+  await call('PATCH', '/settings', { pm_repo: '/Users/you/sites/pm' });
+  await store.setSetting('agent_seen_at', new Date().toISOString());
+  const { id } = (await call('POST', '/updates', { target: 'mac' })).json();
+  await store.claimLaunch();
+  await call('POST', `/launches/${id}/progress`, { steps: ['Building PM…'], fraction: 0.4 });
+  await call('POST', `/launches/${id}/progress`, { steps: ['Installing…'], fraction: 7 });
+  await call('POST', `/launches/${id}/progress`, { steps: ['Still going'], fraction: 'most' });
+  const { progress } = (await call('GET', `/launches/${id}`)).json();
+  assert.deepEqual(progress.map((step) => [step.text, step.fraction]), [['Building PM…', 0.4], ['Installing…', 1], ['Still going', undefined]]);
+});
