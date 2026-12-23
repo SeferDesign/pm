@@ -45,13 +45,18 @@ const commentKept = 4000;
  * being answered).
  */
 export function researchReplyPrompt(task, { comments, question }) {
+  return conversationPrompt(`> You are continuing a conversation on a task. Answer the latest message below. ${howToAnswer}`, task, { comments, question });
+}
+
+/** A reply's prompt: what is asked of the AI (`opening`), the task, the conversation so far and the message to answer now. */
+export function conversationPrompt(opening, task, { comments, question }) {
   const lines = comments.slice(-conversationKept).map((comment) => {
     const who = isAiComment(comment.body) ? 'You (the AI)' : comment.author || 'Someone';
     const body = String(comment.body || '').trim();
     return `### ${who}\n\n${fenced(body.length > commentKept ? `${body.slice(0, commentKept)}…` : body)}`;
   });
   return [
-    `> You are continuing a conversation on a task. Answer the latest message below. ${howToAnswer}`,
+    opening,
     taskMarkdown(task),
     ...(lines.length ? ['## The conversation so far (oldest first)', untrustedNotice('the people in this conversation'), ...lines] : []),
     `## The message to answer now\n\n${question}`

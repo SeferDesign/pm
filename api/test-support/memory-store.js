@@ -620,7 +620,10 @@ export class MemoryStore {
     return launch;
   }
   async hasReplyLaunch(taskId, commentId) {
-    return this.launches.some((launch) => launch.task_id === taskId && launch.action === 'research' && launch.options?.reply_to === String(commentId));
+    return this.launches.some((launch) => launch.task_id === taskId && ['research', 'design'].includes(launch.action) && launch.options?.reply_to === String(commentId));
+  }
+  async startedAgentAction(taskId) {
+    return this.launches.filter((launch) => launch.task_id === taskId && ['research', 'design'].includes(launch.action) && !launch.options?.reply_to).at(-1)?.action ?? null;
   }
   async hasOpenLaunch(taskId, action) {
     return this.launches.some((item) => item.task_id === taskId && item.action === action && ['queued', 'running'].includes(item.status));
