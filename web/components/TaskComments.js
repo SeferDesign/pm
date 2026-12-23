@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Bot, ChevronDown, ListPlus, MessageSquare, MoreHorizontal, Pencil, Plus, Rocket, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
@@ -107,7 +107,7 @@ function Comment({ task, comment, onTask, onSubtask, onSaved, onDeleted }) {
       </div>
       {editing ? (
         <div className="grid gap-2">
-          <MarkdownField value={draft} onChange={setDraft} ariaLabel="Edit comment" minHeight="5rem" />
+          <MarkdownField value={draft} onChange={setDraft} ariaLabel="Edit comment" minHeight="5rem" onSubmit={() => { if (!saving && draft.trim()) save(); }} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)}>Cancel</Button>
             <Button type="button" size="sm" onClick={save} disabled={saving || !draft.trim()}>{saving ? 'Saving…' : 'Save'}</Button>
@@ -119,6 +119,46 @@ function Comment({ task, comment, onTask, onSubtask, onSaved, onDeleted }) {
 }
 
 /**
+ * The box a new comment is written in. It keeps its own draft: held by the section, every key typed would draw every comment (and parse
+ * its Markdown) again.
+ */
+function NewComment({ task, onAdded }) {
+  const [draft, setDraft] = useState('');
+  // The editor owns its text between renders: a new key empties it after a comment is sent.
+  const [round, setRound] = useState(0);
+  const [sending, setSending] = useState(false);
+  // A ref, not the state: ⌘↩ pressed twice must not send twice before the next render.
+  const busy = useRef(false);
+
+  async function send() {
+    if (busy.current || !draft.trim()) return;
+    busy.current = true;
+    setSending(true);
+    try {
+      const made = await apiFetch(`/tasks/${task.id}/comments`, { method: 'POST', body: { body: draft } });
+      onAdded(made);
+      setDraft('');
+      setRound((number) => number + 1);
+      toast.success(made.message || 'Added the comment');
+    } catch (error) {
+      toast.error('Could not add the comment', { description: error.message });
+    } finally {
+      busy.current = false;
+      setSending(false);
+    }
+  }
+
+  return (
+    <>
+      <MarkdownField key={round} value={draft} onChange={setDraft} onSubmit={send} ariaLabel="New comment" placeholder={`Comment or paste a picture. Start with ${task.source === 'pm' ? '@ai' : '/ai'} to ask AI`} minHeight="6rem" />
+      <div className="flex justify-end">
+        <Button type="button" onClick={send} disabled={sending || !draft.trim()}><MessageSquare aria-hidden="true" /> {sending ? 'Sending…' : 'Comment'}</Button>
+      </div>
+    </>
+  );
+}
+
+/**
  * A task's comments, read live from its source (GitHub, ClickUp or Linear; a task made in pm keeps its own) and shown as Markdown, with a box to add one: the same
  * editor as the description, so a picture can be pasted or dropped in. They are loaded here, not with the page, because the source
  * answers in its own time and may be unreachable. The section is folded until there are comments (the heading opens it, to add one).
@@ -126,10 +166,6 @@ function Comment({ task, comment, onTask, onSubtask, onSaved, onDeleted }) {
 export default function TaskComments({ task }) {
   const [comments, setComments] = useState(null);
   const [problem, setProblem] = useState(null);
-  const [draft, setDraft] = useState('');
-  // The editor owns its text between renders: a new key empties it after a comment is sent.
-  const [round, setRound] = useState(0);
-  const [sending, setSending] = useState(false);
   // Until the heading is pressed, the section is open when there are comments and folded when there are none.
   const [chosen, setChosen] = useState(null);
   // The New task form made from a comment: which kind, and the text it starts with.
@@ -147,21 +183,6 @@ export default function TaskComments({ task }) {
     }
   }, [task.id]);
   useEffect(() => { load(); }, [load]);
-
-  async function send() {
-    setSending(true);
-    try {
-      const made = await apiFetch(`/tasks/${task.id}/comments`, { method: 'POST', body: { body: draft } });
-      setComments((now) => [...(now || []), made]);
-      setDraft('');
-      setRound((number) => number + 1);
-      toast.success(made.message || 'Added the comment');
-    } catch (error) {
-      toast.error('Could not add the comment', { description: error.message });
-    } finally {
-      setSending(false);
-    }
-  }
 
   return (
     <section className="grid gap-2" data-testid="task-comments">
@@ -187,10 +208,7 @@ export default function TaskComments({ task }) {
         ) : (
           <p className="flex items-center justify-center gap-2 rounded-md border border-dashed border-border px-4 py-6 text-sm text-muted-foreground"><MessageSquare className="size-4" aria-hidden="true" />No comments yet.</p>
         )}
-        <MarkdownField key={round} value={draft} onChange={setDraft} ariaLabel="New comment" placeholder={`Comment or paste a picture. Start with ${task.source === 'pm' ? '@ai' : '/ai'} to ask AI`} minHeight="6rem" />
-        <div className="flex justify-end">
-          <Button type="button" onClick={send} disabled={sending || !draft.trim()}><MessageSquare aria-hidden="true" /> {sending ? 'Sending…' : 'Comment'}</Button>
-        </div>
+        <NewComment task={task} onAdded={(made) => setComments((now) => [...(now || []), made])} />
       </div>
       {making ? (
         <NewTaskDialog key={making.kind} open onOpenChange={(next) => { if (!next) setMaking(null); }} initial={made}

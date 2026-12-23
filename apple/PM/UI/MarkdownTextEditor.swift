@@ -31,10 +31,12 @@ struct MarkdownTextEditor: View {
     /// Mac: Tab (outside a list item) moves on to the next field and Shift-Tab back, as in a form, instead of writing a tab (New task's description, so the
     /// whole form can be done from the keyboard). The web editor always does this.
     var tabMovesFocus = false
+    /// ⌘↩ with the cursor in the text: send or save what is written.
+    var onSubmit: (() -> Void)?
 
     var body: some View {
         Representable(text: $text, selection: $selection, selectionAction: selectionAction, readOnly: readOnly, followEnd: followEnd,
-                      handle: handle, range: range, paused: paused, onTrigger: onTrigger, tabMovesFocus: tabMovesFocus)
+                      handle: handle, range: range, paused: paused, onTrigger: onTrigger, tabMovesFocus: tabMovesFocus, onSubmit: onSubmit)
     }
 }
 
@@ -221,6 +223,7 @@ enum MarkdownHighlighter {
 /// Paste out, so it says it can read images and keeps Paste switched on for them.
 final class PasteTextView: NSTextView {
     var onImage: ((Data) -> Void)?
+    var onSubmit: (() -> Void)?
     /// ⌘B, ⌘I and ⇧⌘K write Markdown (`MarkdownFormatting`); off for text that is only read.
     var writesMarkdown = false
 
@@ -270,6 +273,8 @@ final class PasteTextView: NSTextView {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard writesMarkdown, window?.firstResponder === self, let key = event.charactersIgnoringModifiers?.lowercased() else { return super.performKeyEquivalent(with: event) }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .numericPad, .function])
+        // Return, or Enter on a number pad.
+        if let onSubmit, flags == .command, key == "\r" || key == "\u{3}" { onSubmit(); return true }
         let selection = selectedRange()
         switch (key, flags) {
         case ("b", [.command]): apply(MarkdownFormatting.toggle("**", in: string, selection: selection))
@@ -330,6 +335,7 @@ private struct Representable: NSViewRepresentable {
     var paused = false
     var onTrigger: ((EditorTrigger) -> Void)?
     var tabMovesFocus = false
+    var onSubmit: (() -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -358,6 +364,7 @@ private struct Representable: NSViewRepresentable {
         }
         textView.isRichText = false
         textView.writesMarkdown = !readOnly
+        textView.onSubmit = onSubmit
         // ⌘F: the find bar, for a long note or a transcript.
         textView.usesFindBar = true
         textView.isIncrementalSearchingEnabled = true
@@ -383,6 +390,7 @@ private struct Representable: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let textView = scroll.documentView as? NSTextView else { return }
+        (textView as? PasteTextView)?.onSubmit = onSubmit
         if !readOnly {
             let editable = !paused
             if textView.isEditable != editable {
@@ -510,6 +518,7 @@ private struct Representable: NSViewRepresentable {
 /// A UITextView that takes a pasted picture when there is no text to paste.
 private final class PasteTextView: UITextView, UIGestureRecognizerDelegate {
     var onImage: ((Data) -> Void)?
+    var onSubmit: (() -> Void)?
     var writesMarkdown = false
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
@@ -566,16 +575,23 @@ private final class PasteTextView: UITextView, UIGestureRecognizerDelegate {
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 
-    // A hardware keyboard: ⌘B, ⌘I and ⇧⌘K write Markdown.
+    // A hardware keyboard: ⌘B, ⌘I and ⇧⌘K write Markdown, and ⌘↩ sends where the text is something to send.
     override var keyCommands: [UIKeyCommand]? {
         guard writesMarkdown else { return super.keyCommands }
-        return (super.keyCommands ?? []) + [
+        var send: [UIKeyCommand] = []
+        if onSubmit != nil {
+            let command = UIKeyCommand(title: "Send", action: #selector(submit), input: "\r", modifierFlags: .command)
+            command.wantsPriorityOverSystemBehavior = true
+            send = [command]
+        }
+        return (super.keyCommands ?? []) + send + [
             UIKeyCommand(title: "Bold", action: #selector(bold), input: "b", modifierFlags: .command),
             UIKeyCommand(title: "Italic", action: #selector(italic), input: "i", modifierFlags: .command),
             UIKeyCommand(title: "Link", action: #selector(linkSelection), input: "k", modifierFlags: [.command, .shift])
         ]
     }
 
+    @objc private func submit() { onSubmit?() }
     @objc private func bold() { apply(MarkdownFormatting.toggle("**", in: text, selection: selectedRange)) }
     @objc private func italic() { apply(MarkdownFormatting.toggle("_", in: text, selection: selectedRange)) }
     @objc private func linkSelection() { apply(MarkdownFormatting.link(in: text, selection: selectedRange)) }
@@ -616,6 +632,7 @@ private struct Representable: UIViewRepresentable {
     var onTrigger: ((EditorTrigger) -> Void)?
     /// Only the Mac editor moves focus on Tab (the iPhone and iPad have no tab key to write).
     var tabMovesFocus = false
+    var onSubmit: (() -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -629,6 +646,7 @@ private struct Representable: UIViewRepresentable {
         textView.alwaysBounceVertical = true
         textView.isEditable = !readOnly
         textView.writesMarkdown = !readOnly
+        textView.onSubmit = onSubmit
         // ⌘F with a keyboard, and Find in the edit menu.
         textView.isFindInteractionEnabled = true
         textView.keyboardDismissMode = .interactive
@@ -655,6 +673,7 @@ private struct Representable: UIViewRepresentable {
 
     func updateUIView(_ textView: UITextView, context: Context) {
         context.coordinator.parent = self
+        (textView as? PasteTextView)?.onSubmit = onSubmit
         if !readOnly {
             let editable = !paused
             if textView.isEditable != editable {
