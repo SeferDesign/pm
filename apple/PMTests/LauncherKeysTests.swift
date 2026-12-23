@@ -59,4 +59,13 @@ struct LauncherKeysTests {
             }
         }
     }
+
+    @Test func commandReturnStartsAnAgentOnlyWhereThereIsATask() {
+        let model = model()
+        let task = PMTask(id: 1, title: "Move DNS", source: "linear", state: "open", focus: false)
+        let line = LauncherItem(id: "task", section: "Tasks", title: task.title, subtitle: nil, icon: "circle", kind: .task(task))
+        #expect(model.startsAgent(line))
+        #expect(model.startsAgent(LauncherItem(id: "next", section: "Create", title: "Start Next Task", subtitle: nil, icon: "sparkles", kind: .command(.startNext))))
+        #expect(!model.startsAgent(LauncherItem(id: "sync", section: "Commands", title: "Sync All Sources", subtitle: nil, icon: "refresh-cw", kind: .command(.sync))))
+    }
 }

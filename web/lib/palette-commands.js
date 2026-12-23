@@ -48,11 +48,13 @@ export function viewCommands(views, query) {
     .filter((item) => !text || `${item.label} ${item.hint} filter`.toLowerCase().includes(text));
 }
 
-const taskItem = (prefix) => (task) => ({
+/** A task's line. `agent` is what ⌘↩ starts an agent with. */
+export const taskItem = (prefix) => (task) => ({
   key: `${prefix}${task.id}`,
   label: task.title,
   hint: [task.client_name, task.project_name].filter(Boolean).join(' · '),
-  href: `/tasks/${task.id}`
+  href: `/tasks/${task.id}`,
+  agent: { taskId: task.id, repos: task.project_repos, hasThread: Boolean(task.thread_status) }
 });
 
 /**

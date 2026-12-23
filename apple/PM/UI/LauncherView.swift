@@ -517,7 +517,7 @@ final class LauncherModel {
 
     // MARK: Running things
 
-    /// ↩: what the line is for. A task starts an agent on it; a command runs; a project or client opens in the app.
+    /// ↩ (or a tap): what the line is for. A task, project or client opens in the app; a command runs; a meeting is joined.
     func run(_ item: LauncherItem, close: () -> Void) async {
         let session = Shared.session
         let router = Shared.router
@@ -527,11 +527,8 @@ final class LauncherModel {
             query = ""
             rebuild()
             selection = items.first?.id
-        case .task(let task):
-            close()
-            // The question about which folder is asked in the main window.
-            if (task.projectRepos ?? []).count > 1 { MainWindow.show() }
-            await session.launch(task: task)
+        case .task:
+            open(item, close: close)
         case .planBlock(let block):
             if let id = block.taskId { router.openTask(id) }
             close()
@@ -557,7 +554,41 @@ final class LauncherModel {
         }
     }
 
-    /// ⌘↩: open it in the app instead.
+    /// Whether ⌘↩ starts an agent from this line: a task, a block of today's plan with a task, or Start Next Task.
+    func startsAgent(_ item: LauncherItem) -> Bool {
+        switch item.kind {
+        case .task: snooze != .pick
+        case .planBlock(let block): block.taskId != nil
+        case .command(.startNext): true
+        default: false
+        }
+    }
+
+    /// ⌘↩: start an agent where the line has a task, else open it in the app.
+    func commandReturn(_ item: LauncherItem, close: () -> Void) async {
+        guard startsAgent(item) else { open(item, close: close); return }
+        let session = Shared.session
+        switch item.kind {
+        case .task(let task):
+            close()
+            await launch(task)
+        case .planBlock(let block):
+            guard let id = block.taskId else { return }
+            close()
+            // Read for its project's folders, so it can ask which to use.
+            if let task = try? await session.get("/tasks/\(id)") as PMTask { await launch(task) } else { await session.launch(taskId: id) }
+        default:
+            await runCommand(.startNext, close: close)
+        }
+    }
+
+    private func launch(_ task: PMTask) async {
+        // The question about which folder is asked in the main window.
+        if (task.projectRepos ?? []).count > 1 { MainWindow.show() }
+        await Shared.session.launch(task: task)
+    }
+
+    /// Opens the line in the app.
     func open(_ item: LauncherItem, close: () -> Void) {
         let router = Shared.router
         switch item.kind {
@@ -782,7 +813,7 @@ struct LauncherView: View {
                     Text(message).font(Theme.small).foregroundStyle(Theme.secondary)
                 } else {
                     LauncherHint(keys: "↩", text: hintForReturn(selected))
-                    LauncherHint(keys: "⌘↩", text: "Open in pm")
+                    LauncherHint(keys: "⌘↩", text: selected.map(model.startsAgent) == true ? "Start Agent" : "Open in pm")
                     LauncherHint(keys: "⇥", text: "Next")
                     if case .task = selected?.kind { LauncherHint(keys: "⌘P", text: "Copy prompt") }
                 }
@@ -819,7 +850,7 @@ struct LauncherView: View {
         .onKeyPress(phases: .down) { press in
             guard press.modifiers.contains(.command), let item = model.selected else { return .ignored }
             switch press.key {
-            case .return: model.open(item, close: close); return .handled
+            case .return: Task { await model.commandReturn(item, close: close) }; return .handled
             default:
                 if press.characters == "p" { Task { await model.copyPrompt(item, close: close) }; return .handled }
                 return .ignored
@@ -829,7 +860,7 @@ struct LauncherView: View {
 
     private func hintForReturn(_ item: LauncherItem?) -> String {
         switch item?.kind {
-        case .task: model.snooze == .pick ? "Choose" : "Start Agent"
+        case .task: model.snooze == .pick ? "Choose" : "Open"
         case .event(let event): event.videoUrl == nil ? "Open" : "Join"
         case .command(.lockDay): "Book"
         case .command(.newTask): "Create"

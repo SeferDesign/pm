@@ -50,6 +50,7 @@ test('before you type, what needs you is listed once, most urgent first', () => 
   ]);
   assert.equal(lists[0][1][0].href, '/tasks/1');
   assert.equal(lists[0][1][0].hint, 'Acme · Site');
+  assert.deepEqual(lists[0][1][0].agent, { taskId: 1, repos: undefined, hasThread: true });
   assert.deepEqual(attentionLists({ overview: {}, scheduled: [], today: '2026-12-12' }), []);
 });
 
