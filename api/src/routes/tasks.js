@@ -1,3 +1,7 @@
+import * as realGmail from '../gmail.js';
+import { emailAccounts } from '../email.js';
+import { emailLink, newestMessageId } from '../email-links.js';
+import { googleUse } from '../preferences.js';
 import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, estimateInput, newTaskTitle, scopeFor } from '../create.js';
 import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, priorityChoices, priorityInput, priorityLevels, priorityNames, priorityWriters, stateForStatus, taskStatuses, titleWriters, writers } from '../writes.js';
 import { providerLabels } from '../accounts.js';
@@ -66,7 +70,7 @@ export function batchPatch(body) {
   }
 }
 
-export function tasksRoutes({ afterComment, afterFinish = async () => null, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, ownHosts = [], pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
+export function tasksRoutes({ afterComment, afterFinish = async () => null, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, gmail = realGmail, ownHosts = [], pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
   // ----------------------------------------------------------------------------------------------------------- tasks
 
   // `stale=true` is the stale setting's number of days; a number of days says its own.
@@ -206,19 +210,40 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     res.json({ ...statistics(runs, { days }), recent: runs.slice(0, 30) });
   });
 
-  // The emails a task was made from or connected to (SDC-255), with the Google account each is in (to open it at Gmail).
-  const emailsOf = async (task) => {
+  // The emails a task was made from or connected to (SDC-255), with the Google account each is in and the link that opens it where you chose
+  // (`url`, and `opens_in`: see email-links.js).
+  const emailsOf = async (task, userId) => {
     const emails = await store.listTaskEmails(task.id);
     if (!emails.length) return emails;
     const accounts = new Map((await store.listAccounts({ provider: 'google' })).map((account) => [Number(account.id), account.login]));
-    return emails.map((email) => ({ ...email, account_label: accounts.get(email.account_id) ?? null }));
+    const useOf = await googleUse(store, userId);
+    return Promise.all(emails.map(async ({ message_id: messageId, ...email }) => {
+      const account = accounts.get(email.account_id) ?? null;
+      const client = useOf(email.account_id).email_client;
+      // A mail app needs the Message-ID, which a connection made without one does not have yet.
+      const id = messageId || (client !== 'web' ? await findMessageId(email) : null);
+      const link = emailLink({ client, account, threadId: email.thread_id, messageId: id });
+      return { ...email, account_label: account, url: link.url, opens_in: link.client };
+    }));
   };
+  /** Reads it from Gmail and keeps it; null when Gmail cannot say (the link then opens Gmail). */
+  async function findMessageId(email) {
+    try {
+      const credential = emailAccounts(await credentialsNow()).ready.find((item) => Number(item.accountId) === email.account_id);
+      if (!credential) return null;
+      const id = newestMessageId(await gmail.getThread(credential.token, email.thread_id, { account: credential, fetch }));
+      if (id) await store.setTaskEmailMessageId(email.id, id);
+      return id;
+    } catch {
+      return null;
+    }
+  }
   v1.get('/tasks/:id', async (req, res) => {
     const task = await findTask(req.params.id);
     // Also the pull requests that name this task, what the agent last saw of its threads, and how it was wrapped up once its pull request merged.
     // `agent_response` is there only while the AI's answer to a research or design waits to be read: Decide shows it in full.
     const response = agentResponse(task, await store.latestAgentRun(task.id));
-    res.json({ ...await taskForLaunch(task), schedule: presentSchedule(await store.getSchedule(task.id), task), ...(response && { agent_response: response }), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), background_runs: await store.listBackgroundRuns(task.id), wrap_up: await store.getWrapUp(task.id), emails: await emailsOf(task) });
+    res.json({ ...await taskForLaunch(task), schedule: presentSchedule(await store.getSchedule(task.id), task), ...(response && { agent_response: response }), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), background_runs: await store.listBackgroundRuns(task.id), wrap_up: await store.getWrapUp(task.id), emails: await emailsOf(task, req.authUserId ?? null) });
   });
   // A task's repeat (tasks made in pm) and the agent to start when it is due, together: { repeat?, show_days?, agent?, zone? }.
   // Neither a repeat nor an agent removes the schedule. Answers the task as GET /tasks/:id does.

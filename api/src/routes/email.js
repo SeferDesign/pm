@@ -2,9 +2,11 @@ import * as realGmail from '../gmail.js';
 import { readWithCredentials } from '../accounts.js';
 import { listBizClients } from '../biz.js';
 import { peopleOf, suggestClients } from '../email-clients.js';
+import { emailClientNames, emailLink, newestMessageId } from '../email-links.js';
 import { freshText } from '../email-text.js';
 import { clearEmailCache, emailAccounts } from '../email.js';
 import { isDay, snoozeThread, wakeThread } from '../email-snoozes.js';
+import { googleUse } from '../preferences.js';
 import { fail, snoozeMoment, text } from './inputs.js';
 
 /**
@@ -57,12 +59,13 @@ export function emailRoutes({ credentialsNow, fetch, findTask, gmail = realGmail
   });
 
   // What a task made from this conversation starts with (SDC-255): a title, a description that says who it is from and carries the start of the latest
-  // message and a link to it at Gmail, and the client it is probably for with why (`client`, and `alternatives`).
+  // message and a link to it (at Gmail, or in the mail app chosen for the account), and the client it is probably for with why (`client`, and `alternatives`).
   v1.get('/email/:account/:thread/task', async (req, res) => {
     const credential = await accountOf(req);
     const thread = await atGmail(gmail.getThread(credential.token, threadId(req), { account: credential, fetch }));
     const [best, ...alternatives] = await clientsFor(thread, credential);
-    res.json({ ...taskDraft(thread, credential), client: best ?? null, alternatives });
+    const { email_client: mailClient } = (await googleUse(store, req.authUserId))(credential.accountId);
+    res.json({ ...taskDraft(thread, credential, { mailClient }), client: best ?? null, alternatives });
   });
 
   // Connects the conversation to a task that is already there, and the other way (DELETE). pm keeps the subject, the sender and who was on it, never the text.
@@ -71,7 +74,7 @@ export function emailRoutes({ credentialsNow, fetch, findTask, gmail = realGmail
     const task = await findTask(req.body?.task_id ?? fail(400, 'task_id is the task to connect'));
     const thread = await atGmail(gmail.getThread(credential.token, threadId(req), { account: credential, fetch }));
     const people = peopleOf(thread.thread, credential.label);
-    await store.linkTaskEmail(task.id, { accountId: credential.accountId, threadId: thread.id, subject: thread.subject, fromName: thread.from_name, fromEmail: thread.from_email, people: people.map((person) => person.email) });
+    await store.linkTaskEmail(task.id, { accountId: credential.accountId, threadId: thread.id, subject: thread.subject, fromName: thread.from_name, fromEmail: thread.from_email, people: people.map((person) => person.email), messageId: newestMessageId(thread) });
     res.status(201).json({ ok: true, tasks: await linkedTasks(credential, thread.id) });
   });
   v1.delete('/email/:account/:thread/tasks/:task', async (req, res) => {
@@ -137,7 +140,7 @@ export function emailRoutes({ credentialsNow, fetch, findTask, gmail = realGmail
 const address = (email, name) => (name && name !== email ? `${name} <${email}>` : email);
 
 /** A title and a description (Markdown) for a task made from a conversation: `{ title, body }`. */
-export function taskDraft(thread, credential) {
+export function taskDraft(thread, credential, { mailClient } = {}) {
   const last = thread.thread[thread.thread.length - 1];
   const title = String(thread.subject || '').replace(/^((re|fwd?|fw)\s*:\s*)+/i, '').trim() || '(no subject)';
   // Compact (SDC-306): the sender with their address, everyone else by name, you as "me", a line each with no blank lines between.
@@ -148,7 +151,7 @@ export function taskDraft(thread, credential) {
     `**From:** ${from}`, last?.to?.length && `**To:** ${listed(last.to)}`, last?.cc?.length && `**Cc:** ${listed(last.cc)}`, `**Subject:** ${thread.subject}`
   ].filter(Boolean).join('  \n');
   const quote = freshText(last?.text, { name: last?.from_name });
-  const link = `https://mail.google.com/mail/u/${encodeURIComponent(credential.label)}/#all/${thread.id}`;
-  const body = [headers, quote && quote.split('\n').map((line) => `> ${line}`.trimEnd()).join('\n'), `[Open in Gmail](${link})`].filter(Boolean).join('\n\n');
+  const link = emailLink({ client: mailClient, account: credential.label, threadId: thread.id, messageId: newestMessageId(thread) });
+  const body = [headers, quote && quote.split('\n').map((line) => `> ${line}`.trimEnd()).join('\n'), `[Open in ${emailClientNames[link.client]}](${link.url})`].filter(Boolean).join('\n\n');
   return { title: title.slice(0, 500), body };
 }

@@ -102,9 +102,10 @@ struct DecisionQueueTests {
         """.utf8))
         #expect(thread.tasks?.map(\.id) == [7])
         let email = try decoder.decode(TaskEmail.self, from: Data("""
-        {"id":1,"account_id":2,"thread_id":"abc","subject":"Invoice","from_name":"Dana","from_email":"dana@example.com","account_label":"me@example.com"}
+        {"id":1,"account_id":2,"thread_id":"abc","subject":"Invoice","from_name":"Dana","from_email":"dana@example.com","account_label":"me@example.com",
+         "url":"message://%3Cone@mail.example.com%3E","opens_in":"apple_mail"}
         """.utf8))
-        #expect(email.url?.absoluteString == "https://mail.google.com/mail/u/me@example.com/#all/abc" && email.sender == "Dana")
+        #expect(email.link?.scheme == "message" && email.opensAt == "Mail" && email.sender == "Dana")
     }
 
     @Test func eachGoogleAccountSaysWhatYouUseItForAndEmailIsIncludedWhenAnyIsOn() throws {

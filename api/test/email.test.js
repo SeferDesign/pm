@@ -10,6 +10,7 @@ import { applySnoozes, isDay } from '../src/email-snoozes.js';
 import { bizAddresses, brandOf, peopleOf, suggestClients } from '../src/email-clients.js';
 import { freshText } from '../src/email-text.js';
 import { taskDraft } from '../src/routes/email.js';
+import { emailLink } from '../src/email-links.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const key = 'k';
@@ -299,7 +300,7 @@ test('a task made from an email starts with its subject, who it is from, a Gmail
   assert.match(draft.body, /^\*\*From:\*\* Dana <dana@example.com>/);
   assert.match(draft.body, /\*\*To:\*\* me/);
   assert.match(draft.body, /> Is it right\?/);
-  assert.match(draft.body, /\[Open in Gmail\]\(https:\/\/mail\.google\.com\/mail\/u\/me%40example\.com\/#all\/t1\)/);
+  assert.match(draft.body, /\[Open in Gmail\]\(https:\/\/mail\.google\.com\/mail\/\?authuser=me%40example\.com#all\/t1\)/);
   assert.deepEqual([draft.client.slug, draft.client.how, draft.client.reason], ['example-org', 'bizDomain', 'Example Org in Biz uses @example.com (billing@example.com)']);
   assert.equal(draft.alternatives.length, 0);
   assert.equal(client.slug, 'example-org');
@@ -372,5 +373,27 @@ test('the fresh text of a message leaves out earlier messages and the signature,
 
 test('a task made from an email has compact headers', () => {
   const { body } = taskDraft({ id: 't9', subject: 'Re: Header', from_name: 'Dana Lee', thread: [{ from_name: 'Dana Lee', from_email: 'dana@example.com', to: [{ name: null, email: 'me@example.com' }, { name: 'Sam', email: 'sam@example.com' }], cc: [{ name: null, email: 'kai@example.com' }], sent_at: '2026-12-01T10:00:00Z', text: 'Please fix it.\n\nThanks,\nDana' }] }, { label: 'me@example.com' });
-  assert.equal(body, '**From:** Dana Lee <dana@example.com>  \n**To:** me, Sam  \n**Cc:** kai@example.com  \n**Subject:** Re: Header\n\n> Please fix it.\n\n[Open in Gmail](https://mail.google.com/mail/u/me%40example.com/#all/t9)');
+  assert.equal(body, '**From:** Dana Lee <dana@example.com>  \n**To:** me, Sam  \n**Cc:** kai@example.com  \n**Subject:** Re: Header\n\n> Please fix it.\n\n[Open in Gmail](https://mail.google.com/mail/?authuser=me%40example.com#all/t9)');
+});
+
+test('an email link opens Gmail for the right account, or the chosen mail app by Message-ID', () => {
+  const at = { account: 'me@example.com', threadId: 't1', messageId: '<a+b(1)@mail.example.com>' };
+  assert.deepEqual(emailLink(at), { client: 'web', url: 'https://mail.google.com/mail/?authuser=me%40example.com#all/t1' });
+  assert.equal(emailLink({ ...at, client: 'apple_mail' }).url, 'message://%3Ca%2Bb%281%29@mail.example.com%3E');
+  assert.equal(emailLink({ ...at, client: 'mimestream' }).url, 'https://links.mimestream.com/g/me@example.com/thread/t1?mid=%3Ca%2Bb%281%29@mail.example.com%3E');
+  assert.equal(emailLink({ ...at, client: 'mimestream', messageId: null }).client, 'web');
+});
+
+test('a connected email opens in the app chosen for its account, reading a missing Message-ID from Gmail once', async () => {
+  const { send, store } = await setup({ gmailApi: async (url, options, reply) => (url.includes('/threads/t1') ? reply(threadOf('t1', message('1', { from: 'Dana <dana@example.com>', subject: 'Invoice', extra: [{ name: 'Message-ID', value: '<one@mail.example.com>' }] }))) : undefined) });
+  const client = await store.createClient({ slug: 'acme', name: 'Acme Studio', status: 'active' });
+  const task = await store.upsertTask({ client_id: client.id, source: 'github', scope: 'a/b', external_id: 'a/b#1', kind: 'issue', title: 'Fix invoice', state: 'open', status: 'open' }, { quiet: true });
+  await store.linkTaskEmail(task.id, { accountId: 1, threadId: 't1', subject: 'Invoice' });
+  const shown = async () => (await send('GET', `/tasks/${task.id}`)).json().emails.map((email) => [email.opens_in, email.url]);
+  assert.deepEqual(await shown(), [['web', 'https://mail.google.com/mail/?authuser=me%40example.com#all/t1']]);
+  assert.equal((await send('PATCH', '/preferences', { google_accounts: { 1: { email_client: 'outlook' } } })).statusCode, 400);
+  assert.equal((await send('PATCH', '/preferences', { google_accounts: { 1: { email_client: 'apple_mail' } } })).json().google_accounts[0].email_client, 'apple_mail');
+  assert.deepEqual(await shown(), [['apple_mail', 'message://%3Cone@mail.example.com%3E']]);
+  assert.equal((await store.listTaskEmails(task.id))[0].message_id, '<one@mail.example.com>');
+  assert.match((await send('GET', '/email/1/t1/task')).json().body, /\[Open in Mail\]\(message:\/\/%3Cone@mail\.example\.com%3E\)/);
 });
