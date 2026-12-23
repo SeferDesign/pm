@@ -65,5 +65,10 @@ export const nativeMigrations = [
     CONSTRAINT task_schedules_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
   // The day a task first shows in lists (a task of a series can stay out of them until near its due day).
-  [120, 'ALTER TABLE tasks ADD COLUMN show_on DATE NULL AFTER planned_for']
+  [120, 'ALTER TABLE tasks ADD COLUMN show_on DATE NULL AFTER planned_for'],
+  // The Message-ID of a connected email's latest message, which Mail and Mimestream open it by (NULL until it is next read from Gmail).
+  [121, 'ALTER TABLE task_emails ADD COLUMN message_id VARCHAR(998) NULL AFTER from_email'],
+  // Descriptions made from an email linked to Gmail as /mail/u/<address>/, which is a 404: rewrite them to ?authuser=<address>.
+  [122, `UPDATE tasks SET body = REGEXP_REPLACE(body, 'https://mail[.]google[.]com/mail/u/([^/ )#?]+(%40|@)[^/ )#?]+)/#all/', 'https://mail.google.com/mail/?authuser=$1#all/'), updated_at = updated_at
+    WHERE body LIKE '%https://mail.google.com/mail/u/%'`]
 ];

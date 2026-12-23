@@ -1,6 +1,7 @@
 // How each person has pm set up, saved with them (one setting per person, `preferences_user_<id>`): which sidebar sections
 // are folded away, which terminal and editor open on their Mac, where their Mac serves iPhone builds, what a task's row shows, and the Tasks page views they saved.
 // A shared token with no person behind it uses one shared set.
+import { defaultEmailClient, emailClients } from './email-links.js';
 import { defaultEmailQuery } from './gmail.js';
 
 /** The sidebar's sections, as the web app and the Apple apps name them. */
@@ -54,14 +55,17 @@ async function readSaved(store, userId) {
 export function googleUseOf(saved) {
   const own = saved?.google_accounts && typeof saved.google_accounts === 'object' && !Array.isArray(saved.google_accounts) ? saved.google_accounts : {};
   return Object.fromEntries(Object.entries(own).filter(([id, use]) => /^\d+$/.test(id) && use && typeof use === 'object')
-    .map(([id, use]) => [id, { ...(typeof use.calendar === 'boolean' && { calendar: use.calendar }), ...(typeof use.email === 'boolean' && { email: use.email }) }]));
+    .map(([id, use]) => [id, {
+      ...(typeof use.calendar === 'boolean' && { calendar: use.calendar }), ...(typeof use.email === 'boolean' && { email: use.email }),
+      ...(emailClients.includes(use.email_client) && { email_client: use.email_client })
+    }]));
 }
 
-/** `(accountId) => { calendar, email }` for a person, with the defaults applied. */
+/** `(accountId) => { calendar, email, email_client }` for a person, with the defaults applied. */
 export async function googleUse(store, userId) {
   const saved = await readSaved(store, userId);
   const own = googleUseOf(saved);
-  return (accountId) => ({ calendar: own[accountId]?.calendar ?? true, email: own[accountId]?.email ?? saved.include_email === true });
+  return (accountId) => ({ calendar: own[accountId]?.calendar ?? true, email: own[accountId]?.email ?? saved.include_email === true, email_client: own[accountId]?.email_client ?? defaultEmailClient });
 }
 
 /** A person's preferences, with a default for each that was never chosen (or whose app is no longer offered). */
@@ -70,7 +74,7 @@ export async function readPreferences(store, userId) {
   const own = googleUseOf(saved);
   const accounts = (await store.listAccounts({ provider: 'google' })).map((account) => ({
     account_id: account.id, login: account.login, name: account.name || null, avatar_url: account.avatar_url || null, status: account.status || 'ok', disabled: Boolean(account.disabled),
-    calendar: own[account.id]?.calendar ?? true, email: own[account.id]?.email ?? saved.include_email === true
+    calendar: own[account.id]?.calendar ?? true, email: own[account.id]?.email ?? saved.include_email === true, email_client: own[account.id]?.email_client ?? defaultEmailClient
   }));
   return {
     collapsed_sections: sidebarSections.filter((name) => (saved.collapsed_sections || []).includes(name)),
@@ -88,6 +92,7 @@ export async function readPreferences(store, userId) {
     // Email in Needs Me (Gmail, read when the page loads and never saved): off until chosen, and the search that says which mail counts.
     // Which Google accounts this person uses for their calendar and for email on Needs Me (each on its own), and whether any email is on.
     google_accounts: accounts,
+    email_clients: emailClients,
     include_email: accounts.some((account) => account.email),
     email_query: typeof saved.email_query === 'string' && saved.email_query.trim() ? saved.email_query.trim().slice(0, 200) : defaultEmailQuery
   };

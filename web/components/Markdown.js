@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext } from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { isImageUrl } from '../lib/images.js';
 import ImageThumb from './ImageThumb.js';
@@ -10,6 +10,9 @@ import CopyButton from './CopyButton.js';
 import { PmTaskLink } from './TaskChip.js';
 
 const isExternal = (href = '') => /^https?:\/\//.test(href);
+
+// react-markdown empties addresses of schemes it does not know, and `message:` (a link to an email in Mail) is one.
+const urlTransform = (url) => (url.startsWith('message://') ? url : defaultUrlTransform(url));
 
 // The line of the list item a checkbox is in, so ticking it can say which line of the text to change.
 const ItemLine = createContext({ line: null, onToggle: null });
@@ -42,11 +45,11 @@ function CodeBlock({ node, children }) {
 
 function componentsFor(onToggle, taskChips) {
   return {
-    // Text from other systems may link anywhere: external links open in a new tab, and only web, mail and in-page links are kept.
+    // Text from other systems may link anywhere: external links open in a new tab, and only web, mail, Apple Mail message and in-page links are kept.
     a({ href, children }) {
       // A bare picture address (its own words are the address) is the picture; a link with words of its own stays a link.
       if (isImageUrl(href) && typeof children === 'string' && children === href) return <ImageThumb src={href} />;
-      if (!href || !/^(https?:|mailto:|#|\/)/.test(href)) return <span>{children}</span>;
+      if (!href || !/^(https?:|mailto:|message:|#|\/)/.test(href)) return <span>{children}</span>;
       // A pasted link to a pm task becomes a chip (the page's own address is only known in the browser, so it decides there).
       if (taskChips) return <PmTaskLink href={href} anchor={anchor(href, children)} />;
       return anchor(href, children);
@@ -88,7 +91,7 @@ function componentsFor(onToggle, taskChips) {
 export default function Markdown({ children, className = '', onToggleCheckbox = null, taskChips = true }) {
   return (
     <div className={`markdown ${className}`} data-image-gallery="">
-      <ReactMarkdown remarkPlugins={[remarkGfm, remarkAlerts]} components={componentsFor(onToggleCheckbox, taskChips)}>{String(children || '')}</ReactMarkdown>
+      <ReactMarkdown urlTransform={urlTransform} remarkPlugins={[remarkGfm, remarkAlerts]} components={componentsFor(onToggleCheckbox, taskChips)}>{String(children || '')}</ReactMarkdown>
     </div>
   );
 }

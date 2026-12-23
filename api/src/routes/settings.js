@@ -1,3 +1,4 @@
+import { emailClients } from '../email-links.js';
 import { agentApps, defaultAgentApp, defaultResearchApp, researchApps } from '../db/store.js';
 import { bizEnvironments } from '../biz.js';
 import { clickupLinkTargets, defaultClickupLinks, defaultLinearLinks, fail } from './inputs.js';
@@ -80,12 +81,14 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
         for (const account of known) use[account.id] = { ...use[account.id], email: includeEmail };
         changes.include_email = includeEmail;
       }
-      // google_accounts: { "<id>": { calendar, email } }, some of them; the rest keep their choice.
+      // google_accounts: { "<id>": { calendar, email, email_client } }, some of them; the rest keep their choice.
       if (googleAccounts !== undefined) {
-        if (!googleAccounts || typeof googleAccounts !== 'object' || Array.isArray(googleAccounts)) fail(400, 'google_accounts must say, for some Google account ids, { calendar, email } as true or false');
+        if (!googleAccounts || typeof googleAccounts !== 'object' || Array.isArray(googleAccounts)) fail(400, 'google_accounts must say, for some Google account ids, { calendar, email, email_client }');
         for (const [id, choice] of Object.entries(googleAccounts)) {
           if (!known.some((account) => String(account.id) === id)) fail(404, `No connected Google account ${id}`);
-          if (!choice || typeof choice !== 'object' || Object.entries(choice).some(([key, value]) => !['calendar', 'email'].includes(key) || typeof value !== 'boolean')) fail(400, 'Each Google account takes calendar and email as true or false');
+          if (!choice || typeof choice !== 'object' || Object.entries(choice).some(([key, value]) => (key === 'email_client' ? !emailClients.includes(value) : !['calendar', 'email'].includes(key) || typeof value !== 'boolean'))) {
+            fail(400, `Each Google account takes calendar and email as true or false, and email_client as one of ${emailClients.join(', ')}`);
+          }
           use[id] = { ...use[id], ...choice };
         }
       }

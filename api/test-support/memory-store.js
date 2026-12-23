@@ -498,12 +498,16 @@ export class MemoryStore {
     this.wrapUps.push({ task_id: Number(taskId), status, outcome_note, client_update, client_note_id, pr_urls, created_at: this.clock() });
     return this.getWrapUp(taskId);
   }
-  async linkTaskEmail(taskId, { accountId, threadId, subject = '', fromName = null, fromEmail = null, people = [] }) {
+  async linkTaskEmail(taskId, { accountId, threadId, subject = '', fromName = null, fromEmail = null, people = [], messageId = null }) {
     this.taskEmails ||= [];
     let row = this.taskEmails.find((item) => item.task_id === Number(taskId) && item.account_id === Number(accountId) && item.thread_id === threadId);
     if (!row) { row = { id: this.taskEmails.length + 1, task_id: Number(taskId), account_id: Number(accountId), thread_id: threadId, created_at: this.clock() }; this.taskEmails.push(row); }
-    Object.assign(row, { subject: String(subject).slice(0, 500), from_name: fromName, from_email: fromEmail, people });
+    Object.assign(row, { subject: String(subject).slice(0, 500), from_name: fromName, from_email: fromEmail, people, message_id: messageId ?? row.message_id ?? null });
     return { ...row };
+  }
+  async setTaskEmailMessageId(id, messageId) {
+    const row = (this.taskEmails || []).find((item) => item.id === Number(id));
+    if (row) row.message_id = messageId;
   }
   async unlinkTaskEmail(taskId, accountId, threadId) {
     const before = (this.taskEmails || []).length;

@@ -1,20 +1,25 @@
 import { isoTime, json } from './shared.js';
 
 // Emails a task was made from or connected to (SDC-255): part of the flat MySqlStore API (see ../store.js). Only the conversation's id, its subject
-// and sender, and who was on it are kept; the mail itself stays at Gmail.
+// and sender, who was on it and its latest Message-ID are kept; the mail itself stays at Gmail.
 const present = (row) => ({
   id: Number(row.id), task_id: Number(row.task_id), account_id: Number(row.account_id), thread_id: row.thread_id, subject: row.subject,
-  from_name: row.from_name, from_email: row.from_email, people: json(row.people), created_at: isoTime(row.created_at)
+  from_name: row.from_name, from_email: row.from_email, message_id: row.message_id, people: json(row.people), created_at: isoTime(row.created_at)
 });
 
 export const taskEmailsMethods = {
   /** Connects a conversation to a task (again, with a newer subject, when it already is). */
-  async linkTaskEmail(taskId, { accountId, threadId, subject = '', fromName = null, fromEmail = null, people = [] }) {
-    await this.pool.query(`INSERT INTO task_emails (task_id, account_id, thread_id, subject, from_name, from_email, people) VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON DUPLICATE KEY UPDATE subject = VALUES(subject), from_name = VALUES(from_name), from_email = VALUES(from_email), people = VALUES(people)`,
-    [Number(taskId), Number(accountId), threadId, String(subject).slice(0, 500), fromName, fromEmail, JSON.stringify(people)]);
+  async linkTaskEmail(taskId, { accountId, threadId, subject = '', fromName = null, fromEmail = null, people = [], messageId = null }) {
+    await this.pool.query(`INSERT INTO task_emails (task_id, account_id, thread_id, subject, from_name, from_email, people, message_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE subject = VALUES(subject), from_name = VALUES(from_name), from_email = VALUES(from_email), people = VALUES(people), message_id = COALESCE(VALUES(message_id), message_id)`,
+    [Number(taskId), Number(accountId), threadId, String(subject).slice(0, 500), fromName, fromEmail, JSON.stringify(people), messageId ? String(messageId).slice(0, 998) : null]);
     const [row] = await this.query('SELECT * FROM task_emails WHERE task_id = ? AND account_id = ? AND thread_id = ?', [Number(taskId), Number(accountId), threadId]);
     return present(row);
+  },
+
+  /** Keeps the Message-ID of a connection made without one (it is what a mail app opens a message by). */
+  async setTaskEmailMessageId(id, messageId) {
+    await this.pool.query('UPDATE task_emails SET message_id = ? WHERE id = ?', [String(messageId).slice(0, 998), Number(id)]);
   },
 
   /** Whether a connection was there to remove. */

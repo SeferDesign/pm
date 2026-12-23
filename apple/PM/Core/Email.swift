@@ -120,10 +120,12 @@ nonisolated struct TaskEmail: Decodable, Hashable, Identifiable, Sendable {
     var createdAt: String?
     var accountLabel: String?
 
-    /// The conversation at Gmail, in the account it is in.
-    var url: URL? {
-        URL(string: "https://mail.google.com/mail/u/\((accountLabel ?? "0").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "0")/#all/\(threadId)")
-    }
+    /// The link that opens it where you chose for its account (`url`), and which app that is (`opens_in`): the server builds both.
+    var url: String?
+    var opensIn: String?
+
+    var link: URL? { url.flatMap(URL.init(string:)) }
+    var opensAt: String { GoogleAccountUse.emailClients.first { $0.value == opensIn }?.title ?? GoogleAccountUse.emailClients[0].title }
     var title: String { (subject ?? "").isEmpty ? "(no subject)" : subject ?? "" }
     var sender: String? { [fromName, fromEmail].compactMap { $0 }.first { !$0.isEmpty } }
 }
@@ -282,9 +284,9 @@ extension AppSession {
     }
 
     /// Switches one Google account's calendars or email on or off, for you alone. Email is what Needs Me's filter lists; calendars are what planning reads.
-    func setGoogleUse(_ account: GoogleAccountUse, calendar: Bool? = nil, email: Bool? = nil) async {
+    func setGoogleUse(_ account: GoogleAccountUse, calendar: Bool? = nil, email: Bool? = nil, emailClient: String? = nil) async {
         do {
-            let body = GoogleUseBody(googleAccounts: ["\(account.accountId)": GoogleUseChange(calendar: calendar, email: email)])
+            let body = GoogleUseBody(googleAccounts: ["\(account.accountId)": GoogleUseChange(calendar: calendar, email: email, emailClient: emailClient)])
             let saved: TaskPreviewPreferences = try await client().send("PATCH", "/preferences", body: body)
             if let list = saved.googleAccounts { googleAccounts = list }
             didChangeData()
@@ -304,12 +306,17 @@ nonisolated struct GoogleAccountUse: Decodable, Hashable, Identifiable, Sendable
     var disabled: Bool?
     var calendar: Bool
     var email: Bool
+    /// Where its email links open: "web", "apple_mail" or "mimestream".
+    var emailClient: String?
     var id: Int { accountId }
+
+    static let emailClients = [(value: "web", title: "Gmail on the web", icon: "globe"), (value: "apple_mail", title: "Mail", icon: "mail"), (value: "mimestream", title: "Mimestream", icon: "mails")]
 }
 
 nonisolated struct GoogleUseChange: Encodable, Sendable {
     var calendar: Bool?
     var email: Bool?
+    var emailClient: String?
 }
 
 nonisolated struct GoogleUseBody: Encodable, Sendable {

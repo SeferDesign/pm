@@ -114,6 +114,14 @@ struct AccountsScreen: View {
                     Toggle("Calendar", isOn: Binding(get: { use.calendar }, set: { on in Task { await session.setGoogleUse(use, calendar: on) } }))
                     Toggle("Email", isOn: Binding(get: { use.email }, set: { on in Task { await session.setGoogleUse(use, email: on) } }))
                 }
+                if use.email {
+                    HStack(spacing: 8) {
+                        Text("Open in").font(Theme.small).foregroundStyle(Theme.secondary)
+                        RichMenuPicker(selection: Binding(get: { use.emailClient ?? "web" }, set: { client in Task { await session.setGoogleUse(use, emailClient: client) } }),
+                                       label: "Open email in", options: GoogleAccountUse.emailClients.map { .init($0.value, $0.title, mark: .symbol($0.icon)) })
+                            .frame(maxWidth: 220)
+                    }
+                }
             }
             // Wraps under the name on a phone.
             FlowLayout(spacing: 4) {

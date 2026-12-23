@@ -68,7 +68,7 @@ export default async function AccountsPage({ searchParams }) {
                         {accountState(account) === 'disabled' ? <p className="text-xs text-muted-foreground">Disabled. Enable it to use it again.</p> : null}
                         {provider === 'google' && accountState(account) !== 'disabled' ? (() => {
                           const use = preferences?.google_accounts?.find((item) => item.account_id === account.id);
-                          return use ? <GoogleAccountSwitches accountId={account.id} calendar={use.calendar} email={use.email} /> : null;
+                          return use ? <GoogleAccountSwitches accountId={account.id} calendar={use.calendar} email={use.email} emailClient={use.email_client} /> : null;
                         })() : null}
                         <AccountActions account={account} />
                       </li>

@@ -144,7 +144,7 @@ export function TaskEmails({ emails }) {
           <li key={email.id} className="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-sm">
             <Mail className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <a href={`https://mail.google.com/mail/u/${encodeURIComponent(email.account_label || '')}/#all/${email.thread_id}`} target="_blank" rel="noreferrer" className="font-medium hover:underline">{email.subject || '(no subject)'}</a>
+              <a href={email.url} {...(email.opens_in === 'apple_mail' ? {} : { target: '_blank', rel: 'noreferrer' })} className="font-medium hover:underline">{email.subject || '(no subject)'}</a>
               <p className="text-xs text-muted-foreground">{[email.from_name || email.from_email, timeAgo(email.created_at) === 'never' ? null : `connected ${timeAgo(email.created_at)}`].filter(Boolean).join(' · ')}</p>
             </div>
           </li>

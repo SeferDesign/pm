@@ -12,6 +12,19 @@ the same pm chooses differently. Calendar starts on and Email off. Switching Cal
 calendar is kept for when you switch it back on), and it is not offered for booking planned events. The **Email** menu on Needs Me, beside **Select**,
 lists your Google accounts with each one's email on or off, and reads **Email Included** when any is on.
 
+## Where email links open
+
+With **Email** on, each account also has **Open in**, yours alone, on the Accounts page (web and Apple apps). It decides what a task's
+**Emails** and the link in a description made from an email open:
+
+- **Gmail on the web** (the default): `https://mail.google.com/mail/?authuser=<account>#all/<conversation>`, which picks the right account when you
+  are signed in to several.
+- **Mail**: `message://<Message-ID>`, on a Mac, iPhone or iPad that has the account in Mail. The message has to be there already: one that was
+  archived is found in All Mail, and one that is not downloaded yet is not.
+- **Mimestream**: its own [private link](https://mimestream.com/help/user-guide/deep-links). Without Mimestream installed the link offers Gmail.
+
+A link written into a description keeps the choice made when the task was created, so it opens only where that app is.
+
 ## What it shows
 
 - Each **conversation** (a Gmail thread) in the inbox that matches the search, newest first, at most 25 in all, under an **Email** section:
@@ -35,21 +48,21 @@ lists your Google accounts with each one's email on or off, and reads **Email In
 - **Decide** has an email card with the newest message (without the messages it quotes or its signature) and **Reply**, **Archive**, **Delete** and **Snooze**; Skip is the arrow as for any item.
 - **Task** (SDC-255) in the window and on Decide's card makes a task from the email, or connects it to one that is there. **Create a task from this email…**
   opens the New task form with the subject as the title (a `Re:` or `Fwd:` is dropped), a compact description (From, To, Cc and Subject, a line each, then the latest message quoted, without the earlier messages it quotes or its signature, and
-  a link to the conversation at Gmail, and **the client picked for you** with the reason under the title (*Biz lists dana@example.com for Harbor & Pine Co.*), other likely clients one tap
+  a link to the conversation, and **the client picked for you** with the reason under the title (*Biz lists dana@example.com for Harbor & Pine Co.*), other likely clients one tap
   away. It looks, in this order, at: an address who is on the conversation has at a **Biz** client (its email, billing email and contacts), an address on an
   earlier conversation connected to a task of a client, the **domain** of a Biz client's addresses, the domain of earlier connected conversations, and a client's **name**
   in the sender's name or domain (`harborpine.example` and Harbor & Pine). Shared mail providers (gmail.com, outlook.com, …) never match by domain, and your own
   address is ignored. Once the task is made the email is connected to it. **Connect to an existing task…** searches your tasks and picks one. The conversation
-  lists the tasks it is connected to (a chip opens the task, the cross disconnects it) and the task's page lists its **Emails**, each opening at Gmail.
+  lists the tasks it is connected to (a chip opens the task, the cross disconnects it) and the task's page lists its **Emails**, each opening where **Open in** says.
 - The window is wide and tall (on the web up to 76rem by 92% of the height; on the Mac 900 by 740), the messages take the room there is, and the reply box is wide and short under them.
 - The Mac and iPhone launcher lists the newest few under *Email* (a tap opens Needs Me).
 
 ## Where it lives
 
 No mail is saved in pm. A list is read from Gmail when Needs Me loads and kept in memory for a minute (so the sidebar's count does not ask
-Gmail again), and archiving or replying is done at Gmail. The only things pm keeps are your preferences (which Google accounts' email is on, `google_accounts`, with `include_email` true when any is, and `email_query`),
+Gmail again), and archiving or replying is done at Gmail. The only things pm keeps are your preferences (which Google accounts' email is on, `google_accounts`, including each one's `email_client`, with `include_email` true when any is, and `email_query`),
 and your snoozes: for each, the Google account, the conversation's id, the day it returns and when it was set (a setting of yours, `email_snoozes_user_<id>`,
-forgotten a month after its day), and the conversations you connect to a task (`task_emails`: the task, the Google account, the conversation's id, its subject, the sender's name and address and the addresses
+forgotten a month after its day), and the conversations you connect to a task (`task_emails`: the task, the Google account, the conversation's id, its subject, the latest Message-ID, the sender's name and address and the addresses
 that were on it, which is what suggests a client next time; deleted with the task). Never the text of an email.
 
 ## Setup
