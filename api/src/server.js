@@ -5,6 +5,7 @@ import { MySqlStore } from './db/store.js';
 import { startSyncWorker } from './jobs/sync-worker.js';
 import { startNotificationWorker } from './jobs/notification-worker.js';
 import { startAutoPlanWorker } from './jobs/auto-plan-worker.js';
+import { startScheduleWorker } from './jobs/schedule-worker.js';
 import { createNotifier } from './notifications/service.js';
 import { launchWaiter } from './launch-wait.js';
 import { pulse } from './pulse.js';
@@ -40,12 +41,13 @@ const notifier = createNotifier({ store, pulse, appUrl: process.env.PUBLIC_APP_U
 const stopNotifications = startNotificationWorker(notifier);
 const app = createApp({ store, notifier, latestRelease: createLatestRelease(), ...(demo && { sync: async () => ({}), linkPreviews: demoLinkPreviews(createLinkPreviews()), clickupArtifacts: demoClickupArtifacts(store) }) });
 const stopAutoPlan = startAutoPlanWorker(app.autoPlanner);
+const stopSchedules = startScheduleWorker(app.scheduler);
 const PORT = process.env.PORT || 3000;
 
 const server = serveWithShutdown(app, PORT, {
   onListening: () => console.log(`API listening on http://localhost:${PORT}`),
   onStopping: () => { launchWaiter.releaseAll(); pulse.releaseAll(); },
-  cleanup: async () => { stopSync(); stopNotifications(); stopAutoPlan(); await closePool(); }
+  cleanup: async () => { stopSync(); stopNotifications(); stopAutoPlan(); stopSchedules(); await closePool(); }
 });
 process.removeAllListeners('unhandledRejection');
 installProcessGuards(server);

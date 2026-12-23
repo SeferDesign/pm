@@ -551,6 +551,23 @@ struct SnapshotTests {
         }
     }
 
+    /// SDC-320: a repeating task with an agent on its page, and the same controls as New task has them.
+    @MainActor @Test func drawsATasksSchedule() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let due = Day.string(Calendar.current.date(byAdding: .day, value: 3, to: .now) ?? .now)
+        let json = """
+        {"id":987655,"title":"Update the dependencies","body":"Update what is out of date and run the tests.","source":"pm","state":"open","status":"Open","focus":false,"kind":"task","external_id":"SR-12",
+         "client_name":"Globex","client_slug":"globex","client_color":"#c0392b","project_name":"Shop","project_slug":"shop","project_id":1,"project_repos":["/Users/example/shop"],
+         "due_date":"\(due)","recurring":true,"recurring_label":"Weekly","open_pr":true,"auto_merge":false,
+         "schedule":{"repeat":{"every":1,"unit":"week","from":"due"},"show_days":0,"agent":{"type":"coding","time":"09:00"},"zone":"UTC"}}
+        """
+        let detail = try decoder.decode(TaskDetail.self, from: Data(json.utf8))
+        await renderInWindow(TaskDetailBody(detail: detail, artifacts: TaskArtifactsLoader()), name: "schedule-page-wide", dark: false, size: CGSize(width: 1040, height: 720))
+        await renderInWindow(TaskDetailBody(detail: detail, artifacts: TaskArtifactsLoader()), name: "schedule-page-narrow", dark: false, size: CGSize(width: 390, height: 1100))
+        await renderInWindow(NewTaskChips(), name: "schedule-new-task", dark: false, size: CGSize(width: 620, height: 90))
+    }
+
     /// SDC-315: what is attached to a ClickUp task, its pictures, then its files as rows and its links as cards, wide and at a phone's width.
     @MainActor @Test func drawsAClickUpTasksArtifacts() async throws {
         let space = CGColorSpaceCreateDeviceRGB()
@@ -1219,3 +1236,20 @@ struct SnapshotTests {
         }
     }
 }
+
+#if os(macOS)
+private struct NewTaskChips: View {
+    @State private var rule: RepeatRule? = RepeatRule(every: 1, unit: "week", from: "due")
+    @State private var days: Int? = 0
+    @State private var agent: ScheduleAgent? = ScheduleAgent(type: "coding")
+
+    var body: some View {
+        FlowLayout(spacing: 6) {
+            RepeatField(rule: $rule, due: Date(), compact: true)
+            ShowField(days: $days)
+            AgentScheduleField(agent: $agent, repos: ["/Users/example/shop"], designReady: false, compact: true)
+        }
+        .padding(12)
+    }
+}
+#endif

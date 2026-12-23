@@ -47,12 +47,12 @@ export async function weekKickoff(deps, { week = null, now = Date.now() } = {}) 
   // Nothing before today is ahead, so a week that has begun is looked at from today.
   const from = start < today ? today : start;
   const [open, scheduled, plans, calendar] = await Promise.all([
-    deps.store.listTasks({ state: 'open', limit: 2000, activeClients: true }),
+    deps.store.listTasks({ state: 'open', limit: 2000, activeClients: true, hidden: true }),
     capacityTasks(deps.store),
     deps.store.listPlans({ from: start, to: start, kind: 'week', userId: deps.userId ?? null }),
     calendarEvents(deps, { from: start, to: end }).catch((error) => ({ events: [], problems: [error.message], zone }))
   ]);
-  const tasks = open.filter((task) => task.kind !== 'pr' && !task.vanished);
+  const tasks = open.filter((task) => task.kind !== 'pr' && !task.vanished && !(task.show_on && task.show_on > end));
   const waiting = (task) => holdOf(task) === 'waiting';
   const byDay = (left, right) => scheduledDay(left).localeCompare(scheduledDay(right)) || left.id - right.id;
 

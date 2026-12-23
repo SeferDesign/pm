@@ -18,6 +18,8 @@ import { refreshOf, taskSources } from '../sync.js';
 import { actorNameOf, nativeListsInput, releaseBlocked } from '../native.js';
 import { editNativeComment, removeNativeComment } from '../native-comments.js';
 import { presentRun, statistics } from '../agent-runs.js';
+import { checkSchedule, dueChanged, presentSchedule, saveSchedule, scheduleInput } from '../schedules.js';
+import { dayOf } from '../planning/time.js';
 import { fail, snoozeMoment, text } from './inputs.js';
 import { staleDaysSetting } from './settings.js';
 
@@ -64,7 +66,7 @@ export function batchPatch(body) {
   }
 }
 
-export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, ownHosts = [], pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
+export function tasksRoutes({ afterComment, afterFinish = async () => null, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, ownHosts = [], pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
   // ----------------------------------------------------------------------------------------------------------- tasks
 
   // `stale=true` is the stale setting's number of days; a number of days says its own.
@@ -216,7 +218,15 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     // Also the pull requests that name this task, what the agent last saw of its threads, and how it was wrapped up once its pull request merged.
     // `agent_response` is there only while the AI's answer to a research or design waits to be read: Decide shows it in full.
     const response = agentResponse(task, await store.latestAgentRun(task.id));
-    res.json({ ...await taskForLaunch(task), ...(response && { agent_response: response }), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), background_runs: await store.listBackgroundRuns(task.id), wrap_up: await store.getWrapUp(task.id), emails: await emailsOf(task) });
+    res.json({ ...await taskForLaunch(task), schedule: presentSchedule(await store.getSchedule(task.id), task), ...(response && { agent_response: response }), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), background_runs: await store.listBackgroundRuns(task.id), wrap_up: await store.getWrapUp(task.id), emails: await emailsOf(task) });
+  });
+  // A task's repeat (tasks made in pm) and the agent to start when it is due, together: { repeat?, show_days?, agent?, zone? }.
+  // Neither a repeat nor an agent removes the schedule. Answers the task as GET /tasks/:id does.
+  v1.put('/tasks/:id/schedule', async (req, res) => {
+    const task = await findTask(req.params.id);
+    await saveSchedule(store, task, scheduleInput(req.body), { userId: req.authUserId ?? null });
+    const saved = await store.getTask(task.id);
+    res.json({ ...await taskForLaunch(saved), schedule: presentSchedule(await store.getSchedule(task.id), saved) });
   });
   // The AI's research and design runs on the task alone (the page reads it every few seconds while one is open, to show its progress).
   v1.get('/tasks/:id/background-runs', async (req, res) => res.json(await store.listBackgroundRuns((await findTask(req.params.id)).id)));
@@ -334,7 +344,8 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     // A day pm keeps for the task, to plan around; it never changes at the source.
     if (body.planned_for !== undefined) {
       if (body.planned_for !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.planned_for)) fail(400, 'planned_for must be a day like 2026-12-31, or null to clear it');
-      await store.updateTask(task.id, { planned_for: body.planned_for });
+      // Planned early, a task that was not showing yet shows.
+      await store.updateTask(task.id, { planned_for: body.planned_for, ...(body.planned_for && { show_on: null }) });
     }
     // How long it is expected to take, in minutes (null clears it): pm's own, so it never changes at the source. The planner prefers it over the source's.
     if (body.estimate_minutes !== undefined) {
@@ -378,12 +389,17 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
         // Anything else (start, done, reopen, drop) ends the mark.
         // Starting a task that lives in pm assigns it to whoever starts it, as starting one at a source does.
         const assigned = task.source === 'pm' && body.status === 'in_progress' && actor && !(task.assignees || []).includes(actor) ? { assignees: [...(task.assignees || []), actor] } : {};
-        await store.updateTask(task.id, { status: keptStatus(body.status, result.status), state: stateForStatus[body.status], ...clearedHold, ...assigned });
+        await store.updateTask(task.id, { status: keptStatus(body.status, result.status), state: stateForStatus[body.status], ...clearedHold, ...assigned, show_on: null });
         if (task.source === 'pm' && ['done', 'dropped'].includes(body.status)) await releaseBlocked(store, task);
         // Closing a task by hand counts as wrapping it up (Merged, to wrap up).
         if (body.status === 'done') await wrapUpOnClose(store, task);
       }
       message = result.message;
+      // Finished or dropped, a task of a series makes the next one.
+      if (['done', 'dropped'].includes(body.status)) {
+        const next = await afterFinish(task.id);
+        if (next) message = `${message}. Next: ${next.external_id}, due ${next.due_date}`;
+      }
       sync(refreshOf(task)).catch(() => {});
     } else if (body.waiting_on !== undefined || body.follow_up_on !== undefined || body.wait_again !== undefined) {
       // Who a waiting task is waiting on, or the day to follow up: pm's own, nothing at the source.
@@ -402,8 +418,11 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
       if (task.source === 'github') fail(409, 'GitHub issues have no due date of their own (a milestone has one). Set it on the milestone at GitHub');
       const write = dueWriters[task.source] || fail(409, `pm can't change the due date of ${task.source} tasks`);
       if (task.kind === 'pr') fail(409, 'Pull requests have no due date');
+      const held = await store.getSchedule(task.id);
+      if (held?.repeat && !due.day) fail(409, 'A repeating task needs a due date. Turn off repeat first');
       await atSource((token, credential) => write(task, due.day, { token, credential, fetch }));
       await store.updateTask(task.id, { due_date: due.day });
+      await dueChanged(store, task, due.day);
       message = due.day ? `Due ${task.external_id} on ${due.day}` : `Cleared the due date of ${task.external_id}`;
       sync(refreshOf(task)).catch(() => {});
     }
@@ -589,6 +608,13 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
         ? destinations.find((item) => item.source === wantedSource) || fail(400, `${project.name} does not follow anything at ${wantedSource} to make a task in`)
         : destinations[0];
     if (due.day && destination.source === 'github') fail(400, 'GitHub issues have no due date. Leave it empty, or make the task in pm, ClickUp or Linear');
+    // Checked before the task is made, so a repeat or an agent that cannot be kept leaves nothing behind.
+    const schedule = body.schedule ? scheduleInput(body.schedule) : null;
+    if (schedule) {
+      await checkSchedule(store, { source: destination.source, kind: 'task' }, project, schedule);
+      if (schedule.agent && !schedule.repeat && !due.day) fail(409, 'Set a due date first, so the agent has a day to run');
+      if (schedule.repeat && !due.day) due.day = dayOf(Date.now(), schedule.zone);
+    }
     // The New Task form's pull request and merge boxes: kept for this task only when they differ from what the project would do.
     for (const field of ['open_pr', 'auto_merge']) if (body[field] !== undefined && typeof body[field] !== 'boolean') fail(400, `${field} must be true or false`);
     const created = await createTask(project, destination, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, credentials, { fetch, store, actor })
@@ -602,8 +628,10 @@ export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, 
     if (estimate.minutes) choices.estimate_minutes = estimate.minutes;
     if (Object.keys(choices).length) await store.updateTask(saved.id, choices);
     const unset = await setPriority(destination.source, created.external_id);
+    if (schedule) await saveSchedule(store, await store.getTask(saved.id), schedule, { userId: req.authUserId ?? null });
     sync({ sources: [destination.source], projectIds: [project.id] }).catch(() => {});
-    res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.source === 'pm' ? destination.name : destination.label.replace(/^[^·]+· /, '')}${unset}` });
+    const made = await store.getTaskByExternalId(destination.source, created.external_id);
+    res.status(201).json({ ...made, message: `Created ${created.external_id} in ${destination.source === 'pm' ? destination.name : destination.label.replace(/^[^·]+· /, '')}${made.show_on ? `, showing ${made.show_on}` : ''}${unset}` });
   });
   // What the Workflows change tasks with: the same as PATCH /tasks/:id, so a task is changed one way wherever the change starts.
   return { changeTask };

@@ -4,6 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import inject from 'light-my-request';
+import { createApp } from '../src/app.js';
+import { addDays, dayOf } from '../src/planning/time.js';
 import { createPool } from '../src/db/pool.js';
 import { initializeSchema } from '../src/db/schema.js';
 import { MySqlStore } from '../src/db/store.js';
@@ -143,4 +146,28 @@ test('an answer from the AI is found by the latest run that stands, and waits fr
   assert.deepEqual(agentResponse(await store.getTask(task.id), found)?.text, 'Vendor A.');
   const [listed] = await store.listTasks({ attention: '2026-12-22', state: 'open' });
   assert.ok(awaitsYou(listed, (await store.latestAgentRuns()).get(task.id)));
+});
+
+test('a schedule is kept, claimed once and handed to the next task, and a task not yet showing stays out of the open lists', { skip }, async (t) => {
+  const store = await database(t);
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site Rebuild', task_key: 'SR' });
+  const app = createApp({ store, apiAccessToken: 't', settings: {}, fetch: async () => { throw new Error('offline'); } });
+  const call = async (method, url, payload) => (await inject(app, { method, url: `/v1${url}`, headers: { authorization: 'Bearer t' }, ...(payload && { payload }) })).json();
+  const today = dayOf(Date.now(), 'UTC');
+  const made = await call('POST', '/tasks', { project: project.id, title: 'Report', due_date: today, schedule: { repeat: { unit: 'week' }, agent: { type: 'research', time: '09:00' }, zone: 'UTC' } });
+  assert.equal(made.recurring_label?.startsWith('Weekly on'), true, JSON.stringify(made));
+  assert.deepEqual((await store.getSchedule(made.id)).agent, { type: 'research', time: '09:00' });
+  assert.equal(await store.claimRun(made.id, new Date().toISOString()), true);
+  assert.equal(await store.claimRun(made.id, new Date().toISOString()), false);
+  await call('PATCH', `/tasks/${made.id}`, { status: 'done' });
+  const [row] = await store.listSchedules();
+  assert.notEqual(row.task_id, made.id);
+  assert.equal(row.ran_at, null);
+  assert.equal((await store.getTask(row.task_id)).show_on, addDays(today, 7));
+  assert.deepEqual(await store.listTasks({ state: 'open' }), []);
+  assert.equal((await store.listTasks({ state: 'open', scheduled: true })).length, 1);
+  assert.equal((await store.listTasks({ state: 'open', hidden: true })).length, 1);
+  await store.deleteTask(row.task_id);
+  assert.deepEqual(await store.listSchedules(), []);
 });

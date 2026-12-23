@@ -232,6 +232,7 @@ run `npm run test:apple` so a model the app cannot decode is caught.
 - [docs/cli.md](docs/cli.md): the `pm` command and the agent.
 - [docs/source-data.md](docs/source-data.md): what each source offers that pm does not use yet, ranked by usefulness.
 - [docs/decoupling-linear.md](docs/decoupling-linear.md): the study and the build of tasks that live in pm itself, with Linear as one source among others (SDC-288).
+- [docs/recurring.md](docs/recurring.md): tasks that repeat and agents that start when a task is due.
 - [docs/workflows.md](docs/workflows.md): the Workflows (Onboard Client, New Meeting, Meeting Follow-up, Hand Off or Pause a Client, Sweep Follow-ups, Scope a Project, and the Week page).
 - [docs/timeline.md](docs/timeline.md): a project's target date, milestones (pm's, GitHub's, Linear's) and progress, and the timeline drawn from them.
 - [docs/usage.md](docs/usage.md): what agents used and cost, on a task, a client and for the account, and Claude's limits.

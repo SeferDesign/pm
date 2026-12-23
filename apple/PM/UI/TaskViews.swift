@@ -622,7 +622,12 @@ private struct TaskProperties: View {
                 if !task.isDone { PropertyRow("Estimate", quiet: true) { EstimateField(task: task) } } else if let minutes = task.shownEstimate { PropertyRow("Estimate", quiet: true) { Text(Clock.duration(minutes)) } }
                 if let progress = task.progress { PropertyRow("Progress", quiet: true) { Text(progress.title) } }
                 if let blockers = task.blockedBy, !blockers.isEmpty { PropertyRow("Blocked by", quiet: true) { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
-                if task.recurring == true { PropertyRow("Repeats", quiet: true) { Text("On a schedule") } }
+                // A task made in pm can repeat, and any open task can start an agent when it is due; a source's own repeat is only said.
+                if task.isDone || task.kind == "pr" || task.source != "pm" {
+                    if task.recurring == true { PropertyRow("Repeats", quiet: true) { Text(task.recurringLabel ?? "On a schedule") } }
+                }
+                if !task.isDone && task.kind != "pr" { ScheduleRows(task: task) }
+                if !task.isDone, let show = task.showOn, show > Day.today() { PropertyRow("Shows from", quiet: true) { Text(Day.short(show)) } }
                 if let parent = task.parentTitle { PropertyRow("Part of", quiet: true) { ParentButton(task: task, title: parent) } }
                 if let start = task.startDate, start <= Day.today() { PropertyRow("Started", quiet: true) { Text(Day.short(start)) } }
                 if let author = task.author { PropertyRow("Opened by", quiet: true) { Text(author) } }
@@ -650,7 +655,7 @@ extension Theme {
 }
 
 /// One line of the properties: its name in grey, its value beside it.
-private struct PropertyRow<Value: View>: View {
+struct PropertyRow<Value: View>: View {
     var label: String
     var value: Value
     /// The second group's rows: the value is grey too, so the first group stands out.
