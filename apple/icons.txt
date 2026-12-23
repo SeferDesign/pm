@@ -52,7 +52,7 @@ pencil
 plus
 redo-2
 refresh-cw
-repeat
+repeat-2
 rocket
 rotate-cw
 search

@@ -15,9 +15,10 @@ struct RepeatField: View {
     var brief = false
 
     var body: some View {
+        // The compact field is only its chosen row's icon, so there "Does not repeat" carries the field's own.
         RichMenuPicker(selection: Binding(get: { RepeatChoice.of(rule) }, set: { rule = $0.rule(from: rule) }),
                        collapsedAt: compact ? RepeatChoice.none : nil, label: "Repeat",
-                       options: RepeatChoice.allCases.map { .init($0, $0.title(due: due), mark: .symbol($0 == .none ? "x" : "repeat"), closedTitle: brief ? $0.brief(due: due) : nil) })
+                       options: RepeatChoice.allCases.map { .init($0, $0.title(due: due), mark: .symbol($0 == .none && !compact ? "x" : "repeat-2"), closedTitle: brief ? $0.brief(due: due) : nil) })
             .fixedSize()
         if let current = rule, RepeatChoice.of(current) == .custom || current.from == "done" {
             HStack(spacing: 6) {
