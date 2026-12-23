@@ -2,9 +2,9 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
-/// Where pm's own repository is on the Mac (`pm_repo` in `PATCH /settings`, shared with the web app). With it set, "Update available" checks out
-/// main, pulls and installs from it through pm agent (`make install-mac`, or `make install-iphone` from an iPhone or iPad), asking first when the
-/// folder is on another branch. The Mac app can browse for it; on iPhone and iPad it is typed, because the folder is on another computer.
+/// Where pm's own repository is on the Mac (`pm_repo` in `PATCH /settings`, shared with the web app). With it set, "Update available" on an
+/// iPhone or iPad has pm agent check out main, pull and `make install-iphone` there, asking first when the folder is on another branch.
+/// The Mac app updates itself through sdc-update and does not need it. The Mac app can browse for it; on iPhone and iPad it is typed.
 struct PMRepoField: View {
     @Environment(AppSession.self) private var session
     @State private var path = ""
@@ -25,7 +25,7 @@ struct PMRepoField: View {
                     #endif
                 }
             }
-            Text("Your pm checkout. With it set, Update installs from main via pm agent, asking first if on another branch. Without it, the release opens.")
+            Text("For updating your iPhone or iPad. Without it, the release opens.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .onChange(of: focused) { _, now in if !now { Task { await save() } } }

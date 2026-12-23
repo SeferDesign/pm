@@ -1,4 +1,5 @@
 import Foundation
+import SDCUpdate
 import Testing
 @testable import PM
 
@@ -33,7 +34,7 @@ struct UpdateTests {
 
     @Test func theProgressBarShowsTheLastStepTheAgentSaid() throws {
         let running = try state(#"{"status":"running","progress":[{"at":"x","text":"Pulling main…","fraction":0.02},{"at":"x","text":"Building PM…","fraction":0.4}]}"#)
-        #expect(AppSession.step(of: running) == StepProgress(fraction: 0.4, text: "Building PM…"))
+        #expect(AppSession.step(of: running) == UpdateProgress(fraction: 0.4, text: "Building PM…"))
         // Nothing said yet, and lines without a fraction (another kind of launch), leave the bar as it is.
         #expect(AppSession.step(of: try state(#"{"status":"running","progress":null}"#)) == nil)
         #expect(AppSession.step(of: try state(#"{"status":"running","progress":[{"text":"Searching the web"}]}"#)) == nil)

@@ -1,3 +1,4 @@
+import SDCUpdate
 import Foundation
 import Observation
 
@@ -110,8 +111,6 @@ struct Banner: Identifiable, Equatable {
     var text: String
     /// A button in the banner, such as "Open" after a task is made. Tapping it also dismisses the banner.
     var action: BannerAction?
-    /// The banner of a running update, drawn with its progress bar.
-    var isUpdate = false
 
     static func == (lhs: Banner, rhs: Banner) -> Bool { lhs.id == rhs.id }
 }
@@ -119,13 +118,6 @@ struct Banner: Identifiable, Equatable {
 struct BannerAction {
     var label: String
     var perform: @MainActor () -> Void
-}
-
-/// An update that found pm's repository on a branch other than main, asking whether it may switch to main.
-struct UpdateSwitchAsk: Identifiable {
-    let id = UUID()
-    var branch: String
-    var answer: CheckedContinuation<Bool, Never>
 }
 
 /// A launch asking which of a project's folders to start in.
@@ -184,8 +176,6 @@ final class AppSession {
     private(set) var needsSignIn = false
     /// Whether this build is in step with the server, from the pulse (see `UpdateStatus`).
     private(set) var updateStatus = UpdateStatus.current
-    /// Whether this build is the newest release (from the pulse; `.unknown` for a development build or a server that does not say).
-    private(set) var buildStatus = BuildStatus.unknown
     /// The server only reads from the sources: a change in pm is kept, but never sent to GitHub, ClickUp, Linear or Google.
     private(set) var sourcesReadOnly = false
     /// The server holds made-up demo data, not anyone's real work.
@@ -197,14 +187,8 @@ final class AppSession {
     /// until one is set in Settings, and then the release is opened instead. Read when this build is found to be behind.
     var updateRepo: String?
     var updateRepoLoaded = false
-    /// An update is running: its button waits.
-    var updating = false
-    /// How far that update is, for its progress bar.
-    var updateProgress: StepProgress?
-    /// The build's own number was clicked and the server is looking for a newer release.
-    var checkingForUpdate = false
-    /// An update waiting to hear whether it may switch the repository to main.
-    var updateSwitch: UpdateSwitchAsk?
+    /// Where this build stands against the newest release, and the update that is running.
+    @ObservationIgnored private(set) lazy var updater = makeUpdater()
     /// Select mode on a task list: which tasks are ticked, for the rows and the bar that changes them together.
     let bulk = BulkSelection()
     /// A launch waiting to be told which of a project's folders to use; the app shows the question.
@@ -360,10 +344,13 @@ final class AppSession {
         return pulse.longPoll == true && query["since"] != nil ? .held : .immediate
     }
 
-    /// Compares this build with the newest release the server reported (a pulse, or a check someone asked for).
+    /// The newest release a pulse reported. The Mac hears of releases from sdc-update, which reads the checkout's own remote.
     func apply(latestRelease: LatestRelease?) {
-        buildStatus = AppEnvironment.isTest ? .unknown : BuildStatus.of(running: BuildStatus.running, latest: latestRelease)
-        if buildStatus.installable != nil && !updateRepoLoaded { Task { await loadUpdateRepo() } }
+        #if !os(macOS)
+        guard !AppEnvironment.isTest else { return }
+        updater.found(latestRelease?.release)
+        if updater.status.installable != nil && !updateRepoLoaded { Task { await loadUpdateRepo() } }
+        #endif
     }
 
     // MARK: Signing in
@@ -409,8 +396,8 @@ final class AppSession {
         await loadOverview()
     }
 
-    func show(_ kind: Banner.Kind, _ text: String, action: BannerAction? = nil, seconds: Double? = nil, isUpdate: Bool = false) {
-        let banner = Banner(kind: kind, text: text, action: action, isUpdate: isUpdate)
+    func show(_ kind: Banner.Kind, _ text: String, action: BannerAction? = nil, seconds: Double? = nil) {
+        let banner = Banner(kind: kind, text: text, action: action)
         self.banner = banner
         Task {
             // Long enough to reach for the button when there is one.

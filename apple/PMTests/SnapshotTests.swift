@@ -1,3 +1,4 @@
+import SDCUpdate
 import SwiftUI
 import SeferUI
 import SeferBrand
@@ -329,53 +330,27 @@ struct SnapshotTests {
     }
     #endif
 
-    /// An update under way: the line at the bottom of the sidebar (More on the iPhone) and the banner.
-    @MainActor @Test func drawsTheUpdateProgress() async {
-        let release = LatestRelease(version: "2026.12.092", url: "https://github.com/example/pm/releases/tag/2026.12.092", publishedAt: nil)
-        let step = StepProgress(fraction: 0.45, text: "Building PM…")
-        func page(width: CGFloat) -> some View {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 0) {
-                    SyncStatusButton()
-                    UpdateAvailableLine(release: release, fromRepo: true, updating: true, step: step) {}
-                }
-                .padding(.horizontal, 8).padding(.vertical, 8).frame(width: min(width, 240)).background(Theme.sidebar)
-                BannerCard(kind: .progress, text: AppSession.updatingText, step: step, dismiss: {}).padding(.horizontal, 16)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.vertical, 12)
+    /// The line at the bottom of the sidebar (More on the iPhone): behind, a development build, up to date, and an update under way.
+    @MainActor @Test func drawsTheUpdateLines() async {
+        func updater(_ running: String, latest: String?) -> AppUpdater {
+            let updater = AppUpdater(name: "PM", backend: nil, running: running)
+            updater.found(latest.map { Release(version: $0) })
+            return updater
         }
+        let page = VStack(alignment: .leading, spacing: 4) {
+            SyncStatusButton().padding(.horizontal, 8)
+            UpdateStatusLine(updater("2026.12.090", latest: "2026.12.092")).padding(.horizontal, 4)
+            UpdateStatusLine(updater("dev-1a2b3c4", latest: "2026.12.092")).padding(.horizontal, 4)
+            UpdateStatusLine(updater("2026.12.092", latest: "2026.12.092")).padding(.horizontal, 4)
+            StepProgressBar("Building PM…", fraction: 0.45).padding(.horizontal, 14)
+        }
+        .padding(.vertical, 8).frame(width: 240).background(Theme.sidebar)
         for dark in [false, true] {
             #if os(macOS)
-            await renderInWindow(page(width: 560), name: "update-progress", dark: dark, size: CGSize(width: 560, height: 220))
+            await renderInWindow(page, name: "update-lines", dark: dark, size: CGSize(width: 240, height: 180))
             #else
-            await renderInPhoneWindow(page(width: 390), name: "update-progress-phone", dark: dark, size: CGSize(width: 390, height: 260))
+            await renderInPhoneWindow(page, name: "update-lines-phone", dark: dark, size: CGSize(width: 390, height: 220))
             #endif
-        }
-    }
-
-    /// The bottom of the sidebar (and of More on the iPhone) when this build is behind the newest release.
-    @MainActor @Test func drawsTheUpdateAvailableLine() {
-        let release = LatestRelease(version: "2026.12.092", url: "https://github.com/example/pm/releases/tag/2026.12.092", publishedAt: nil)
-        func footer<Line: View>(width: CGFloat, @ViewBuilder line: () -> Line) -> some View {
-            VStack(alignment: .leading, spacing: 0) {
-                SyncStatusButton().padding(.horizontal, 8)
-                line().padding(.horizontal, 8)
-                HStack(spacing: 6) {
-                    Circle().fill(Theme.success).frame(width: 7, height: 7)
-                    Text("pm agent online").font(Theme.tiny).foregroundStyle(Theme.secondary)
-                    Spacer()
-                }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-            }
-            .frame(width: width).background(Theme.sidebar)
-        }
-        for dark in [false, true] {
-            render(footer(width: 240) { UpdateAvailableLine(release: release, fromRepo: true) {} }, name: "update-available-sidebar", dark: dark, size: CGSize(width: 240, height: 90))
-            render(footer(width: 390) { UpdateAvailableLine(release: release, fromRepo: true) {} }, name: "update-available-phone", dark: dark, size: CGSize(width: 390, height: 90))
-            // A development build, which offers the newest release, and the label a build with nothing to install gets.
-            render(footer(width: 240) { DevelopmentBuildLine(release: release, fromRepo: true) {} }, name: "dev-build-sidebar", dark: dark, size: CGSize(width: 240, height: 90))
-            render(footer(width: 390) { DevelopmentBuildLine(release: release, fromRepo: true) {} }, name: "dev-build-phone", dark: dark, size: CGSize(width: 390, height: 90))
-            render(footer(width: 240) { BuildLabelLine() }, name: "build-label-sidebar", dark: dark, size: CGSize(width: 240, height: 90))
         }
     }
 

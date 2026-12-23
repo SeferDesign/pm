@@ -1,4 +1,6 @@
+import SDCUpdate
 import Foundation
+import SDCUpdate
 import Observation
 
 // A build waiting on your Mac (`make send-iphone`, docs/apple.md): the Mac serves an install page, a manifest and `latest.json` on

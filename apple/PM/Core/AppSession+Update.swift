@@ -1,33 +1,30 @@
 import Foundation
+import SDCUpdate
 
-// "Update available": with pm's repository set in Settings (`pm_repo`), tapping it has pm agent on the Mac check out main, pull and run
-// `make install-mac` (from the Mac app) or `make install-iphone` (from an iPhone or iPad). Without one it opens the release, as before.
-// The agent does it, not the app: it has the repository and the tools, and it goes on running while the Mac app is replaced.
-
-/// A step of something that takes a while, and how much of the whole is done (0 to 1).
-nonisolated struct StepProgress: Equatable, Sendable {
-    var fraction: Double
-    var text: String
-
-    static let starting = StepProgress(fraction: 0, text: "Starting…")
-}
+// Updating pm (SDCUpdate draws and drives it). The Mac asks `sdc-update`, which pulls pm's checkout and runs `make update-mac`. A phone
+// or iPad cannot reach the Mac's helper, so it asks the server, and pm agent on the Mac runs `make install-iphone` from the repository
+// set in Settings (`pm_repo`); without one the release is opened.
 
 extension AppSession {
-    /// Where an update installs, as `POST /updates` names it.
-    nonisolated static var updateTarget: String {
-        #if os(macOS)
-        "mac"
-        #else
-        "iphone"
-        #endif
+    func makeUpdater() -> AppUpdater {
+        var backend: (any UpdateBackend)?
+        // The test build is never offered an update (installing one would replace the live app), and tests ask nobody.
+        if !AppEnvironment.isTest && !AppEnvironment.isUnitTest {
+            #if os(macOS)
+            backend = HelperBackend()
+            #else
+            backend = ServerUpdateBackend(session: self)
+            #endif
+        }
+        return AppUpdater(name: "PM", backend: backend, running: BuildStatus.running, branch: BuildStatus.branch)
     }
 
-    /// What the banner says while an update runs.
-    nonisolated static var updatingText: String {
+    /// Whether an update installs from the checkout (else a tap opens the release).
+    var updatesFromRepo: Bool {
         #if os(macOS)
-        "Updating PM from your repository… the app restarts when it is installed."
+        true
         #else
-        "Updating PM on your iPhone from your Mac… the app closes when it is installed. Open it again after."
+        updateRepo != nil
         #endif
     }
 
@@ -48,99 +45,15 @@ extension AppSession {
         return path
     }
 
-    /// Whether tapping "Update available" updates from the repository (else it opens the release).
-    var updatesFromRepo: Bool { updateRepo != nil }
-
-    /// The question an update asks when pm's repository is on another branch, answered by the alert (`updateSwitchAlert()`).
-    func askToSwitch(from branch: String) async -> Bool {
-        answerUpdateSwitch(false)
-        return await withCheckedContinuation { continuation in
-            updateSwitch = UpdateSwitchAsk(branch: branch, answer: continuation)
-        }
-    }
-
-    func answerUpdateSwitch(_ yes: Bool) {
-        guard let ask = updateSwitch else { return }
-        updateSwitch = nil
-        ask.answer.resume(returning: yes)
-    }
-
-    /// What a click on the build's own number does ("Release 2026.12.092"): has the server read GitHub for the newest release now rather
-    /// than at its next five-minute read, then says what it found. A newer one turns the line into "Update available" at once.
-    func checkForUpdate() async {
-        guard !AppEnvironment.isTest, !checkingForUpdate, !updating else { return }
-        checkingForUpdate = true
-        defer { checkingForUpdate = false }
-        do {
-            let found: ReleaseCheck = try await client().send("POST", "/release/check")
-            apply(latestRelease: found.latestRelease)
-            await loadUpdateRepo()
-            let result = BuildStatus.checkResult(running: BuildStatus.running, latest: found.latestRelease, ok: found.ok ?? true)
-            let action = buildStatus.installable.map { _ in BannerAction(label: updatesFromRepo ? "Update" : "Open") { Task { await self.installUpdate() } } }
-            show(result.kind, result.text, action: action)
-        } catch {
-            show(.failure, error.localizedDescription)
-        }
-    }
-
-    /// What tapping "Update available" does: updates from the repository when there is one, else opens the release.
-    func installUpdate() async {
-        guard let release = buildStatus.installable, !updating else { return }
-        guard updateRepo != nil else {
-            if let link = release.link { Platform.open(link) }
-            return
-        }
-        updating = true
-        defer { updating = false; updateProgress = nil }
-        var switching = false
-        while true {
-            do {
-                var body: [String: JSONValue] = ["target": .string(Self.updateTarget)]
-                if switching { body["switch"] = .bool(true) }
-                let queued: QueuedUpdate = try await client().send("POST", "/updates", body: body)
-                updateProgress = .starting
-                show(.progress, Self.updatingText, seconds: 1800, isUpdate: true)
-                switch try await finish(update: queued.id) {
-                case .switchFrom(let branch):
-                    updateProgress = nil
-                    guard await askToSwitch(from: branch) else {
-                        banner = nil
-                        return
-                    }
-                    switching = true
-                case .ended(let ok, let text):
-                    show(ok ? .success : .failure, text)
-                    return
-                }
-            } catch is CancellationError {
-                return
-            } catch {
-                show(.failure, error.localizedDescription)
-                return
-            }
-        }
-    }
-
     enum UpdateEnd: Equatable {
         case switchFrom(String)
         case ended(Bool, String)
     }
 
-    /// Waits for pm agent to end the update (a build takes minutes; an app that was replaced never sees the end).
-    private func finish(update id: Int) async throws -> UpdateEnd {
-        for _ in 0..<900 {
-            try await Task.sleep(for: .seconds(2))
-            let state: LaunchState = try await get("/launches/\(id)")
-            if let end = Self.end(of: state) { return end }
-            if let step = Self.step(of: state) { updateProgress = step }
-        }
-        return .ended(false, "The update is still running. See what pm agent says in its log.")
-    }
-
     /// The step a running update last reported, or nil before it has (an older pm agent never does).
-    nonisolated static func step(of state: LaunchState) -> StepProgress? {
+    nonisolated static func step(of state: LaunchState) -> UpdateProgress? {
         guard let last = state.progress?.last, let text = last.text, let fraction = last.fraction else { return nil }
-        return StepProgress(fraction: min(max(fraction, 0), 1), text: text)
+        return UpdateProgress(fraction: fraction, text: text)
     }
 
     /// How a launch's state reads as an update's end, or nil while it runs.
@@ -155,3 +68,44 @@ extension AppSession {
         }
     }
 }
+
+#if !os(macOS)
+/// The server's queue, which pm agent on the Mac takes.
+@MainActor final class ServerUpdateBackend: UpdateBackend {
+    private weak var session: AppSession?
+
+    init(session: AppSession) { self.session = session }
+
+    func check(running: String) async throws -> CheckResult {
+        guard let session else { throw CancellationError() }
+        let found: ReleaseCheck = try await session.client().send("POST", "/release/check")
+        if found.latestRelease == nil, found.ok == false { throw UpdateError("Could not read the newest release from GitHub. Try again in a moment.") }
+        return .latest(found.latestRelease?.release)
+    }
+
+    func update(running: String, switchBranch: Bool, progress: @escaping @MainActor @Sendable (UpdateProgress) -> Void) async throws -> UpdateOutcome {
+        guard let session else { throw CancellationError() }
+        await session.loadUpdateRepo()
+        guard session.updateRepo != nil else {
+            guard let link = session.updater.status.installable?.link else { throw UpdateError("Set your pm repository in Settings to update from it.") }
+            Platform.open(link)
+            return .updated("Opened the release on GitHub.")
+        }
+        var body: [String: JSONValue] = ["target": .string("iphone")]
+        if switchBranch { body["switch"] = .bool(true) }
+        let queued: QueuedUpdate = try await session.client().send("POST", "/updates", body: body)
+        // A build takes minutes; an app that was replaced never sees the end.
+        for _ in 0..<900 {
+            try await Task.sleep(for: .seconds(2))
+            let state: LaunchState = try await session.get("/launches/\(queued.id)")
+            switch AppSession.end(of: state) {
+            case .switchFrom(let branch): return .needsSwitch(branch: branch, defaultBranch: "main")
+            case .ended(true, let text): return .updated(text)
+            case .ended(false, let text): throw UpdateError(text)
+            case nil: if let step = AppSession.step(of: state) { progress(step) }
+            }
+        }
+        throw UpdateError("The update is still running. See what pm agent says in its log.")
+    }
+}
+#endif

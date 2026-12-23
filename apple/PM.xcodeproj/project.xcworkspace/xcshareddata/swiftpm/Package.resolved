@@ -1,13 +1,22 @@
 {
-  "originHash" : "f8dfd3297191451db775e56ef60873e69259c40221bf78b503d9395d28fa25af",
+  "originHash" : "af88f46011bbda91e7fd6be7847ec0d1db01d50ee73cc9a171f2b73c90c94c2e",
   "pins" : [
+    {
+      "identity" : "app-utils",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/SeferDesign/app-utils.git",
+      "state" : {
+        "revision" : "f37ec885641a432fdb4ccc6d0c536b5819eaf4c1",
+        "version" : "2026.12.2"
+      }
+    },
     {
       "identity" : "brand",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/SeferDesign/brand.git",
       "state" : {
-        "revision" : "e211428bcff5e59af1f03a7fb5ea606051f7fd88",
-        "version" : "2026.12.2"
+        "revision" : "584fa64b1b1ba633520d2500ed924037e6e34d53",
+        "version" : "2026.12.3"
       }
     }
   ],

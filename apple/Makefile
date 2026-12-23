@@ -4,7 +4,7 @@ export DEVICE_ID SIMULATOR_ID TEST_ENV
 # TEST_ENV=1 on make build-mac, run, install-mac or install-simulator makes the test build, "PM Test", which starts on the local stack.
 RUN_APP = $(if $(filter 1,$(TEST_ENV)),build/macos-test/Build/Products/Debug/PM Test.app,build/macos/Build/Products/Debug/PM.app)
 
-.PHONY: help build-mac build-ios test test-contracts test-ios run install-mac install-iphone send-iphone send-iphone-stop install-simulator dev simulators devices beta beta-ios check
+.PHONY: help build-mac build-ios test test-contracts test-ios run install-mac update-mac install-iphone send-iphone send-iphone-stop install-simulator dev simulators devices beta beta-ios check
 
 help:
 	@printf '%s\n' \
@@ -50,6 +50,12 @@ run: build-mac
 
 install-mac:
 	./scripts/install_mac.sh
+
+# What sdc-update runs for "Update available": the app, then the pm command, and pm agent restarted into it.
+update-mac: install-mac
+	@echo '@sdc:step 0.92 Updating the pm command…'
+	cargo install --path ../cli --locked --force --quiet
+	launchctl kickstart -k gui/$$(id -u)/com.seferdesign.pm-agent 2>/dev/null || true
 
 install-simulator:
 	bash ./scripts/install_simulator.sh
