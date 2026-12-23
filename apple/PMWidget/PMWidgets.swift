@@ -1,8 +1,12 @@
+import SeferBrand
 import SwiftUI
 import WidgetKit
 
 @main
 struct PMWidgets: WidgetBundle {
+    /// The extension is a process of its own: the theme the app set is not shared.
+    init() { Brand.use(.pm) }
+
     var body: some Widget {
         TodayWidget()
         PullRequestsWidget()
@@ -56,8 +60,8 @@ private func clock(_ local: String) -> String {
 private struct NoData: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("pm").font(.headline)
-            Text("Open pm once to load your tasks.").font(.caption).foregroundStyle(.secondary)
+            Text("pm").font(BrandFont.heading)
+            Text("Open pm once to load your tasks.").font(BrandFont.tiny).foregroundStyle(Brand.mutedForeground)
         }
         .widgetURL(Links.today)
     }
@@ -103,37 +107,37 @@ struct TodayWidgetView: View {
         let shown = Array(snapshot.items.prefix(limit))
         VStack(alignment: .leading, spacing: family == .accessoryRectangular ? 1 : 5) {
             HStack(spacing: 4) {
-                Text("Today").font(.headline)
+                Text("Today").font(BrandFont.heading)
                 if snapshot.overdueCount > 0 {
-                    Text("\(snapshot.overdueCount) overdue").font(.caption2).foregroundStyle(.red)
+                    Text("\(snapshot.overdueCount) overdue").font(BrandFont.tiny).foregroundStyle(Brand.danger)
                 }
                 Spacer(minLength: 0)
             }
             if let next {
                 HStack(spacing: 4) {
-                    Image(systemName: "calendar").font(.caption2).foregroundStyle(.secondary)
-                    Text("\(clock(next.start)) \(next.title)").font(.caption.weight(.medium)).lineLimit(1)
+                    Lucide("calendar", size: 11 * BrandFont.scale).foregroundStyle(Brand.mutedForeground)
+                    Text("\(clock(next.start)) \(next.title)").font(BrandFont.tiny.weight(.medium)).lineLimit(1)
                     Spacer(minLength: 0)
                 }
             }
             if shown.isEmpty && next == nil {
-                Text("Nothing is overdue, or planned or due today or tomorrow.").font(.caption).foregroundStyle(.secondary)
+                Text("Nothing is overdue, or planned or due today or tomorrow.").font(BrandFont.tiny).foregroundStyle(Brand.mutedForeground)
             }
             ForEach(shown) { item in
                 Link(destination: Links.task(item.id)) {
                     HStack(spacing: 4) {
-                        Circle().fill(item.agentWaiting ? Color.orange : item.overdue ? Color.red : Color.secondary.opacity(0.5)).frame(width: 6, height: 6)
-                        Text(item.title).font(.caption).lineLimit(1)
+                        Circle().fill(item.agentWaiting ? Brand.inProgress : item.overdue ? Brand.danger : Brand.subtleForeground).frame(width: 6, height: 6)
+                        Text(item.title).font(BrandFont.tiny).lineLimit(1)
                         Spacer(minLength: 0)
                     }
                 }
             }
             if snapshot.items.count > shown.count && family != .accessoryRectangular {
-                Text("+\(snapshot.items.count - shown.count) more").font(.caption2).foregroundStyle(.secondary)
+                Text("+\(snapshot.items.count - shown.count) more").font(BrandFont.tiny).foregroundStyle(Brand.mutedForeground)
             }
             if family == .systemMedium {
                 Spacer(minLength: 0)
-                Text("Updated \(snapshot.updatedAt, style: .time)").font(.caption2).foregroundStyle(.tertiary)
+                Text("Updated \(snapshot.updatedAt, style: .time)").font(BrandFont.tiny).foregroundStyle(Brand.subtleForeground)
             }
         }
         .widgetURL(Links.today)
@@ -180,42 +184,42 @@ struct PullRequestsWidgetView: View {
                 AccessoryWidgetBackground()
                 VStack(spacing: 0) {
                     Text("\(pulls.waiting)").font(.title2.weight(.semibold)).monospacedDigit()
-                    Text("PRs").font(.caption2)
+                    Text("PRs").font(BrandFont.tiny)
                 }
             }
             .widgetURL(destination(pulls))
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(pulls.waiting) \(pulls.waiting == 1 ? "PR" : "PRs") waiting").font(.headline)
+                Text("\(pulls.waiting) \(pulls.waiting == 1 ? "PR" : "PRs") waiting").font(BrandFont.heading)
                 if pulls.needAttention > 0 {
-                    Text("\(pulls.needAttention) need attention").font(.caption)
+                    Text("\(pulls.needAttention) need attention").font(BrandFont.tiny)
                 } else if let first = pulls.items.first {
-                    Text(first.title).font(.caption).lineLimit(1)
+                    Text(first.title).font(BrandFont.tiny).lineLimit(1)
                 }
             }
             .widgetURL(destination(pulls))
         default:
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("\(pulls.waiting)").font(.largeTitle.weight(.semibold)).monospacedDigit()
-                    Text(pulls.waiting == 1 ? "PR waiting" : "PRs waiting").font(.subheadline).foregroundStyle(.secondary)
+                    Text("\(pulls.waiting)").font(BrandFont.title).monospacedDigit()
+                    Text(pulls.waiting == 1 ? "PR waiting" : "PRs waiting").font(BrandFont.small).foregroundStyle(Brand.mutedForeground)
                     Spacer(minLength: 0)
                 }
                 if pulls.needAttention > 0 {
-                    Text("\(pulls.needAttention) need attention").font(.caption.weight(.medium)).foregroundStyle(.red)
+                    Text("\(pulls.needAttention) need attention").font(BrandFont.tiny.weight(.medium)).foregroundStyle(Brand.danger)
                 } else if pulls.waiting > 0 {
-                    Text("None need anything").font(.caption).foregroundStyle(.secondary)
+                    Text("None need anything").font(BrandFont.tiny).foregroundStyle(Brand.mutedForeground)
                 } else {
-                    Text("No open pull requests").font(.caption).foregroundStyle(.secondary)
+                    Text("No open pull requests").font(BrandFont.tiny).foregroundStyle(Brand.mutedForeground)
                 }
                 if family == .systemMedium {
                     ForEach(pulls.items.prefix(3)) { item in
                         Link(destination: Links.task(item.id)) {
                             HStack(spacing: 4) {
-                                Circle().fill(item.problem == nil ? Color.secondary.opacity(0.5) : Color.red).frame(width: 6, height: 6)
-                                Text(item.title).font(.caption).lineLimit(1)
+                                Circle().fill(item.problem == nil ? Brand.subtleForeground : Brand.danger).frame(width: 6, height: 6)
+                                Text(item.title).font(BrandFont.tiny).lineLimit(1)
                                 Spacer(minLength: 0)
-                                if let problem = item.problem { Text(problem).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+                                if let problem = item.problem { Text(problem).font(BrandFont.tiny).foregroundStyle(Brand.mutedForeground).lineLimit(1) }
                             }
                         }
                     }
