@@ -151,7 +151,7 @@ export function launchFailedNotification({ launch, task = null }) {
 /** A source that has failed `streak` syncs running. Once per streak. */
 export function sourceFailingNotification({ source, label, streak, message, since }) {
   return {
-    kind: 'source', key: `source:${source}:${since}`, url: '/connections/sources',
+    kind: 'source', key: `source:${source}:${since}`, url: `/connections/sources/${source}`,
     title: `${label} has failed ${streak} syncs in a row`, body: clip(message || 'No reason was given', 400)
   };
 }
@@ -159,7 +159,7 @@ export function sourceFailingNotification({ source, label, streak, message, sinc
 /** A connected account whose token no longer works. Once each time it breaks. */
 export function accountBrokenNotification({ account, label, since }) {
   return {
-    kind: 'source', key: `account:${account.id}:${since}`, url: '/connections/accounts',
+    kind: 'source', key: `account:${account.id}:${since}`, url: `/connections/accounts/${account.id}`,
     title: `${label} ${account.login} needs connecting again`, body: clip(account.status_message || 'Its token was refused', 400)
   };
 }

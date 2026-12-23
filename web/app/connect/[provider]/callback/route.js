@@ -1,12 +1,15 @@
 // Where GitHub and ClickUp send the browser back after you sign in. The code goes to the API (which holds the app's
-// client secret), then you land back on Connections, or wherever the sign-in started.
+// client secret), then you land back on Accounts, or wherever the sign-in started. One the Apple app
+// started goes back to the app instead.
 import { apiBaseUrl, sessionCookieName } from '../../../../lib/api.js';
+import { appCallbackUrl, isAppSignIn } from '../../../../lib/app-sign-in.js';
 
 const back = (path, params) => new Response(null, { status: 303, headers: { Location: `${path}?${new URLSearchParams(params)}`, 'Cache-Control': 'no-store' } });
 
 export async function GET(request, context) {
   const { provider } = await context.params;
   const search = request.nextUrl.searchParams;
+  if (isAppSignIn(search.get('state'))) return new Response(null, { status: 303, headers: { Location: appCallbackUrl(provider, search), 'Cache-Control': 'no-store' } });
   if (search.get('error')) return back('/connections/accounts', { error: search.get('error_description') || search.get('error') });
   try {
     const response = await fetch(`${apiBaseUrl}/v1/accounts/${encodeURIComponent(provider)}/callback`, {

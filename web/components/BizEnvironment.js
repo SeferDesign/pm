@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
+import { RichSelect } from '@seferdesign/ui';
+import BrandIcon from './BrandIcon.js';
 import { apiFetch } from '../lib/client-api.js';
 import { progressToast } from '../lib/progress.js';
 
@@ -13,8 +15,7 @@ export default function BizEnvironment({ environment, environments, webUrl, conn
   const router = useRouter();
   const [current, setCurrent] = useState(environment);
 
-  async function change(event) {
-    const next = event.target.value;
+  async function change(next) {
     if (next === current) return;
     const send = (force) => apiFetch('/settings', { method: 'PATCH', body: { biz_environment: next, force } });
     try {
@@ -33,12 +34,10 @@ export default function BizEnvironment({ environment, environments, webUrl, conn
   }
 
   return (
-    <label className="flex flex-wrap items-center gap-2">
-      <span className="text-muted-foreground">Connect to</span>
-      <select className="form-select w-56" value={current} onChange={change} disabled={environments.length < 2}>
-        {environments.map((name) => <option key={name} value={name}>{labels[name] || name}</option>)}
-      </select>
+    <div className="flex flex-wrap items-center gap-2">
+      <RichSelect className="w-56" aria-label="Connect to" value={current} onValueChange={change} disabled={environments.length < 2}
+        options={environments.map((name) => ({ value: name, label: labels[name] || name, icon: <BrandIcon source="biz" /> }))} />
       <span className="text-xs text-muted-foreground">{webUrl}</span>
-    </label>
+    </div>
   );
 }

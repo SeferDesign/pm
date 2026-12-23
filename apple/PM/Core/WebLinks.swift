@@ -26,6 +26,8 @@ nonisolated enum WebLink {
         if parts.isEmpty { return link("today") }
         if let name = pages[parts.joined(separator: "/")] { return link(name) }
         switch (parts[0], parts.count) {
+        case ("connections", 3) where parts[1] == "accounts": return Int(parts[2]).flatMap { link("accounts/\($0)") }
+        case ("connections", 3) where parts[1] == "sources": return link("sources/\(parts[2])")
         case ("tasks", 2): return Int(parts[1]).flatMap { link("task/\($0)") }
         case ("notes", 2): return Int(parts[1]).flatMap { link("note/\($0)") }
         case ("projects", 2): return Int(parts[1]).flatMap { link("projects/\($0)") }

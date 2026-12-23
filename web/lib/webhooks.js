@@ -1,10 +1,10 @@
-// How to set up live updates (webhooks) at each source, shared by the setup box on each source card and the help section.
+// How to set up live updates (webhooks) at each source, on each source's page (the Apple app's copy is in apple/PM/Core/Connections.swift).
 export const webhookHelp = {
   github: {
     title: 'GitHub',
     who: 'Someone with admin access to the repository (or its organisation).',
     steps: [
-      'Press "Set up live updates" on the GitHub card. The secret is shown once, with the URL.',
+      'Press "Set up live updates" on the GitHub page. The secret is shown once.',
       'On GitHub, open the repository (or the organisation, to cover every repository): Settings → Webhooks → Add webhook.',
       'Paste the URL as the Payload URL and set the content type to application/json.',
       'Paste the secret into Secret.',
@@ -16,10 +16,10 @@ export const webhookHelp = {
     title: 'Linear',
     who: 'A Linear workspace admin.',
     steps: [
-      'Press "Create in Linear" on the Linear card.',
+      'Press "Create in Linear" on the Linear page.',
       'pm adds the webhooks itself. Accounts connected earlier need reconnecting under Accounts.',
-      'If Linear refuses, reconnect as an admin, or add it by hand: in Linear, Settings → API → Webhooks → New webhook, paste the card’s URL, tick Issues and Comments and save.',
-      'Paste Linear’s signing secret into the Linear card and press "Save secret".'
+      'If Linear refuses, reconnect as an admin, or add it by hand: in Linear, Settings → API → Webhooks → New webhook, paste the webhook URL, tick Issues and Comments and save.',
+      'Paste Linear’s signing secret into the Linear page and press "Save secret".'
     ],
     note: 'Safe to press again.'
   },
@@ -28,7 +28,7 @@ export const webhookHelp = {
     who: 'Anyone who can reach the workspace with a connected ClickUp account.',
     steps: [
       'Connect ClickUp under Accounts.',
-      'Press "Create in ClickUp" on the ClickUp card.',
+      'Press "Create in ClickUp" on the ClickUp page.',
       'pm adds the webhooks itself.'
     ],
     note: 'Press it once: each press adds another webhook.'
@@ -37,7 +37,7 @@ export const webhookHelp = {
     title: 'Jira',
     who: 'A Jira administrator.',
     steps: [
-      'Press "Set up live updates" on the Jira card. The secret is shown once, with the URL.',
+      'Press "Set up live updates" on the Jira page. The secret is shown once.',
       'In Jira: Settings → System → WebHooks → Create a WebHook.',
       'Paste the URL, and paste the secret into Secret.',
       'Tick the Issue events (created, updated, deleted) and Comment events, and save.'

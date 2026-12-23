@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isAppSignIn } from './lib/app-sign-in.js';
 
 const apiBaseUrl = (
   process.env.API_INTERNAL_URL ||
@@ -28,6 +29,9 @@ export async function proxy(request) {
   if (['/healthz', '/login', '/forgot-password', '/reset-password'].includes(pathname) || pathname.startsWith('/api/') || pathname.startsWith('/open/')) {
     return NextResponse.next();
   }
+
+  // A sign-in the Apple app started comes back in a sheet with no session: it only passes the code on to the app.
+  if (/^\/connect\/[^/]+\/callback$/.test(pathname) && isAppSignIn(request.nextUrl.searchParams.get('state'))) return NextResponse.next();
 
   const sessionToken = request.cookies.get('pm_session')?.value;
   if (sessionToken) {

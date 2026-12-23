@@ -103,6 +103,10 @@ final class AppRouter {
         case task(Int)
         /// A page of the iPhone's More tab, pushed so that the stack's own Back button returns to the list.
         case route(Route)
+        /// One connected account, by id; a new one's form, by service; and one source ("agent" is pm agent).
+        case account(Int)
+        case addAccount(String)
+        case source(String)
     }
 
     /// Where an open task shows: in a pane beside the page, or as a page of its own (a Settings choice on the Mac and iPad).
@@ -250,6 +254,8 @@ final class AppRouter {
         case .project: route = .projects
         case .client: route = .clients
         case .note, .followUp: route = .notes
+        case .account, .addAccount: route = .accounts
+        case .source: route = .sources
         case .task(let id): openTask(id); return
         case .route(let route): show(route); return
         }
@@ -337,7 +343,13 @@ final class AppRouter {
         // The pages that were folded into others (SDC-281): an old link still lands on the page that has them now.
         case ("start-of-week", _), ("startofweek", _), ("review", _), ("weekly-review", _): show(.week)
         case ("wrapup", _), ("end-of-day", _): show(.today)
-        case ("connections", let tab?): show(tab == "accounts" ? .accounts : .sources)
+        case ("connections", let tab?):
+            // connections/accounts/4 and connections/sources/linear open that one's page.
+            let item = parts.dropFirst(2).first
+            if tab == "accounts" { if let id = item.flatMap(Int.init) { open(.account(id)) } else { show(.accounts) } }
+            else if let item { open(.source(item)) } else { show(.sources) }
+        case ("accounts", let id?): if let id = Int(id) { open(.account(id)) } else { show(.accounts) }
+        case ("sources", let name?): open(.source(name))
         case ("connections", _): show(.sources)
         case (let name?, _): if let route = Route.allCases.first(where: { $0.rawValue.lowercased() == name.lowercased() || $0.title.lowercased() == name.lowercased() }) { show(route) }
         default: break
