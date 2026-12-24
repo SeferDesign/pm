@@ -2,7 +2,7 @@
 
 import { Armchair, CalendarClock, CalendarDays, Clock, Moon, Sun, Sunrise, Sunset, Timer } from 'lucide-react';
 import { useState } from 'react';
-import { formatDate, formatMoment, sourceLabels, today } from '../lib/format.js';
+import { formatDate, formatMoment, shortDay, sourceLabels, today } from '../lib/format.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import { inputOfMoment, momentNote, momentOfInput, morningHour, snoozeChoices, snoozeUntil } from '../lib/snooze.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, Button } from '@seferdesign/ui';
@@ -14,15 +14,43 @@ export const snoozedUntilText = (day, at) => (at ? formatMoment(at) : formatDate
 
 /** The same, shorter, for a badge: "Dec 19, 9:00 AM" (a moment in another year says the year). */
 export function snoozedUntilBrief(day, at) {
-  if (!at) return formatDate(day);
+  if (!at) return shortDay(day);
   const date = new Date(at);
-  if (Number.isNaN(date.getTime())) return formatDate(day);
+  if (Number.isNaN(date.getTime())) return shortDay(day);
   const sameYear = date.getFullYear() === new Date().getFullYear();
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit', timeZone: process.env.NEXT_PUBLIC_TIMEZONE || undefined }).format(date);
 }
 
 /** Whether a snooze has ended: its moment has come, or (with no time) its day. */
 export const snoozeOver = (day, at) => (at ? Date.parse(at) <= Date.now() : Boolean(day) && day <= today());
+
+/** The choices of a snooze, as menu items: for a menu of its own (`SnoozeDropdown`) or a submenu of a task's More menu. `onPickTime` asks for a picker. */
+export function SnoozeItems({ hint, sleeping = false, onSnooze, onPickTime, timeless = false }) {
+  const now = new Date();
+  const day = today();
+  const choices = timeless
+    ? [{ key: 'tomorrow', label: 'Tomorrow', note: '', pick: () => onSnooze(addDays(day, 1)) }, { key: 'week', label: 'Next week', note: '', pick: () => onSnooze(nextMonday(day)) }]
+    : snoozeChoices(now).map((choice) => ({ key: choice.key, label: choice.label, note: momentNote(choice.at, now), pick: () => { const until = snoozeUntil(choice.at); onSnooze(until.day, until.at); } }));
+  return (
+    <>
+      <DropdownMenuLabel className="max-w-64 text-xs font-normal text-muted-foreground">{hint}</DropdownMenuLabel>
+      <DropdownMenuGroups groups={[
+        [
+          ...choices.map((choice) => {
+            const Icon = choiceIcons[choice.key] || CalendarDays;
+            return (
+              <DropdownMenuItem key={choice.key} onSelect={choice.pick}>
+                <Icon /> {choice.label}{choice.note ? <span className="ml-auto pl-6 text-xs text-muted-foreground">{choice.note}</span> : null}
+              </DropdownMenuItem>
+            );
+          }),
+          <DropdownMenuItem key="pick" onSelect={onPickTime}><CalendarClock /> {timeless ? 'Pick a day…' : 'Pick a date and time…'}</DropdownMenuItem>
+        ],
+        sleeping ? [<DropdownMenuItem key="wake" onSelect={() => onSnooze(null)}><Sun /> Wake now</DropdownMenuItem>] : []
+      ]} />
+    </>
+  );
+}
 
 /**
  * The choices of a snooze (SDC-255), under a trigger the caller draws: in an hour, later today, this evening, tomorrow morning, this weekend, next week, and
@@ -31,31 +59,12 @@ export const snoozeOver = (day, at) => (at ? Date.parse(at) <= Date.now() : Bool
  */
 export function SnoozeDropdown({ children, hint, sleeping = false, current = null, onSnooze, timeless = false }) {
   const [picking, setPicking] = useState(false);
-  const now = new Date();
-  const day = today();
-  const choices = timeless
-    ? [{ key: 'tomorrow', label: 'Tomorrow', note: '', pick: () => onSnooze(addDays(day, 1)) }, { key: 'week', label: 'Next week', note: '', pick: () => onSnooze(nextMonday(day)) }]
-    : snoozeChoices(now).map((choice) => ({ key: choice.key, label: choice.label, note: momentNote(choice.at, now), pick: () => { const until = snoozeUntil(choice.at); onSnooze(until.day, until.at); } }));
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuLabel className="max-w-64 text-xs font-normal text-muted-foreground">{hint}</DropdownMenuLabel>
-          <DropdownMenuGroups groups={[
-            [
-              ...choices.map((choice) => {
-                const Icon = choiceIcons[choice.key] || CalendarDays;
-                return (
-                  <DropdownMenuItem key={choice.key} onSelect={choice.pick}>
-                    <Icon /> {choice.label}{choice.note ? <span className="ml-auto pl-6 text-xs text-muted-foreground">{choice.note}</span> : null}
-                  </DropdownMenuItem>
-                );
-              }),
-              <DropdownMenuItem key="pick" onSelect={() => setPicking(true)}><CalendarClock /> {timeless ? 'Pick a day…' : 'Pick a date and time…'}</DropdownMenuItem>
-            ],
-            sleeping ? [<DropdownMenuItem key="wake" onSelect={() => onSnooze(null)}><Sun /> Wake now</DropdownMenuItem>] : []
-          ]} />
+          <SnoozeItems hint={hint} sleeping={sleeping} onSnooze={onSnooze} onPickTime={() => setPicking(true)} timeless={timeless} />
         </DropdownMenuContent>
       </DropdownMenu>
       {picking ? <SnoozePicker timeless={timeless} current={current} onClose={() => setPicking(false)} onSnooze={onSnooze} /> : null}
@@ -64,7 +73,7 @@ export function SnoozeDropdown({ children, hint, sleeping = false, current = nul
 }
 
 /** The date (and time) to snooze until, when none of the choices is it. A time starts at nine in the morning. */
-function SnoozePicker({ timeless, current, onClose, onSnooze }) {
+export function SnoozePicker({ timeless, current, onClose, onSnooze }) {
   const now = new Date();
   const tomorrow = addDays(today(), 1);
   const start = current && !timeless && Date.parse(current) > now.getTime() ? inputOfMoment(new Date(current)) : `${tomorrow}T${String(morningHour).padStart(2, '0')}:00`;

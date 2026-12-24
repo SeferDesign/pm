@@ -7,6 +7,7 @@ import { nowLocal, today } from '../lib/format.js';
 import { dayLabel, pageTitle, pageTitleDate } from '../lib/plan.js';
 import { addDays, bucketLabels, scheduledDay } from '../lib/schedule.js';
 import Agenda from '../components/Agenda.js';
+import { SelectButton, SelectionBar, TaskSelection } from '../components/BulkBar.js';
 import CombinedDay from '../components/CombinedDay.js';
 import Notice from '../components/Notice.js';
 import NeedsYouStrip from '../components/NeedsYouStrip.js';
@@ -65,12 +66,16 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
   }) : null;
   const sections = combinedList ? (isToday ? [{ name: 'tomorrow', title: bucketLabels.tomorrow, rows: agenda(tomorrow, onDay(tomorrow)), day: tomorrow, folded: true }] : []) : isToday ? [
     { name: 'overdue', title: bucketLabels.overdue, rows: dayAgenda({ day: now, today: now, tasks: open.filter((task) => scheduledDay(task) && scheduledDay(task) < now) }), danger: true },
-    { name: 'today', rows: agenda(now, onDay(now)), day: now, bare: true },
+    { name: 'today', title: bucketLabels.today, rows: agenda(now, onDay(now)), day: now },
     { name: 'tomorrow', title: bucketLabels.tomorrow, rows: agenda(tomorrow, onDay(tomorrow)), day: tomorrow, folded: true }
   ] : [{ name: 'day', rows: agenda(day, onDay(day)), day, bare: true }];
   const empty = !loading && !combinedList && sections.every((section) => !section.rows.length) && !held.length && !finished.length;
+  // Today's own list needs a heading only when the overdue one is above it: alone, the day in the page's title says which it is.
+  const late = sections.some((section) => section.name === 'overdue' && section.rows.length);
+  // One Select button for every list on the page.
+  const selectable = [...sections.flatMap((section) => section.rows.filter((row) => row.kind !== 'event').map((row) => row.task)), ...held];
   return (
-    <>
+    <TaskSelection tasks={selectable} barAtPage>
       {loading ? <p className="text-sm text-muted-foreground" role="status">Reading your calendar…</p> : null}
       {problems.map((problem) => <p key={problem} className="text-sm text-danger">{problem}</p>)}
       {empty ? (
@@ -79,8 +84,9 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
           See <Link href="/upcoming" className="underline underline-offset-4">Upcoming</Link> for what is further out, or <Link href="/plan" className="underline underline-offset-4">plan the day</Link>.
         </p>
       ) : null}
+      <div className="empty:hidden"><SelectButton /></div>
       {combinedList ? <CombinedDay rows={combinedList} day={day} links={links} /> : null}
-      {sections.filter((section) => section.rows.length).map((section) => section.bare ? (
+      {sections.filter((section) => section.rows.length).map((section) => section.bare || (section.name === 'today' && !late) ? (
         <Agenda key={section.name} rows={section.rows} day={section.day || now} links={links} />
       ) : (
         <CollapsibleSection key={section.name} id={`today.${section.name}`} title={section.title} titleClassName={section.danger ? 'text-danger' : undefined} note={section.rows.length} defaultCollapsed={section.folded}>
@@ -97,7 +103,8 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
           <TaskList tasks={held} links={links} />
         </CollapsibleSection>
       ) : null}
-    </>
+      <SelectionBar />
+    </TaskSelection>
   );
 }
 

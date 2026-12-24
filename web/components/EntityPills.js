@@ -11,7 +11,14 @@ export function ClientPill({ slug, name, color, task }) {
   return <Link href={`/clients/${slug}`} className={pill}><Users style={tint ? { color: tint } : undefined} aria-hidden="true" />{name}</Link>;
 }
 
-/** A project as a pill: the same icon everywhere, linking to the project. */
-export function ProjectPill({ id, name }) {
-  return <Link href={`/projects/${id}`} className={pill}><FolderKanban aria-hidden="true" />{name}</Link>;
+/**
+ * A project as a pill: the same icon everywhere, linking to the project. In a list row it also stands for the client, whose color tints the
+ * icon (`color`); `client`, its name, is then in the tooltip and read out, so it does not rest on color.
+ */
+export function ProjectPill({ id, name, client, color }) {
+  return (
+    <Link href={`/projects/${id}`} className={pill} title={client ? `${client} · ${name}` : undefined}>
+      <FolderKanban style={color ? { color } : undefined} aria-hidden="true" />{client ? <span className="sr-only">{client} · </span> : null}{name}
+    </Link>
+  );
 }

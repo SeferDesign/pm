@@ -128,7 +128,7 @@ export class MemoryStore {
     const project = this.projects.find((item) => item.id === task.project_id);
     const client = this.clients.find((item) => item.id === task.client_id);
     return {
-      project_name: project?.name ?? null, client_name: client?.name ?? null, client_slug: client?.slug ?? null,
+      project_name: project?.name ?? null, client_name: client?.name ?? null, client_slug: client?.slug ?? null, client_color: client?.color ?? null,
       project_repos: project?.repos ?? [], project_repo_path: project?.repos?.[0] ?? null, project_assigned_only: project ? Boolean(project.assigned_only ?? true) : null,
       ...task, external_key: key, parent_id: parent?.id ?? null, parent_title: parent?.title ?? task.parent_title ?? null,
       subtask_count: subtasks.filter((item) => item.state !== 'done').length, pr_count: prs.length, pr_url: prs.at(-1)?.url ?? null,
@@ -283,7 +283,7 @@ export class MemoryStore {
     const project = task.project_id ? await this.getProject(task.project_id) : null;
     const openPr = task.open_pr_override ?? project?.auto_pr ?? client.auto_pr ?? false;
     const autoMerge = task.auto_merge_override ?? project?.auto_merge ?? false;
-    return this.decorate({ ...task, client_name: client.name, client_slug: client.slug, project_name: project?.name ?? null, labels: task.labels || [], open_pr: openPr, auto_merge: autoMerge, client_instructions: client.instructions ?? null, project_instructions: project?.instructions ?? null });
+    return this.decorate({ ...task, client_name: client.name, client_slug: client.slug, client_color: client.color ?? null, project_name: project?.name ?? null, labels: task.labels || [], open_pr: openPr, auto_merge: autoMerge, client_instructions: client.instructions ?? null, project_instructions: project?.instructions ?? null });
   }
   async getTaskByExternalId(source, externalId) {
     const task = this.tasks.find((item) => item.source === source && item.external_id === externalId);

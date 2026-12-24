@@ -400,7 +400,7 @@ private struct TaskSample: View {
 
     var body: some View {
         // The two-line layout, whatever the width: the chips wrap instead of squeezing the title away in a settings pane.
-        TaskRow(task: task, narrowBelow: .infinity)
+        TaskRow(task: task, showAssigned: true, narrowBelow: .infinity)
             .background(Theme.canvas)
             .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMedium))
             .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).stroke(Theme.divider))

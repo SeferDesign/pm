@@ -81,10 +81,14 @@ struct ClientChip: View {
     var body: some View { Chip(name, icon: "users", iconTint: color) }
 }
 
-/// A project as a chip: one icon everywhere.
+/// A project as a chip: one icon everywhere. In a list row it also stands for the client, whose color tints the icon (the name is in its
+/// tooltip and VoiceOver label, so it does not rest on color).
 struct ProjectChip: View {
     var name: String
-    var body: some View { Chip(name, icon: "folder-kanban") }
+    var client: String? = nil
+    var color: Color? = nil
+    private var full: String { client.map { "\($0) · \(name)" } ?? name }
+    var body: some View { Chip(name, icon: "folder-kanban", iconTint: color).help(full).accessibilityLabel(full) }
 }
 
 /// A task's source in a list row: its own logo, or a plain icon when the person turned source logos off.
@@ -188,6 +192,8 @@ struct TaskRow: View {
     var showProject = true
     /// Whether a subtask says what it is part of (left out under its parent's own page, which already says so).
     var showParent = true
+    /// Whether the row says who put the task on your list (Needs Me does).
+    var showAssigned = false
     var isSelected = false
     /// On Today: what needs attention is marked (late in red, important in amber: Focus, Urgent or High priority).
     var highlight = false
@@ -279,9 +285,8 @@ struct TaskRow: View {
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 FlowLayout(spacing: 6) {
                     markers
-                    if showClient, preview.shows(.client), let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
-                    if showProject, preview.shows(.project), let project = task.projectName { ProjectChip(name: project) }
-                    if preview.shows(.assigned), let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
+                    belonging
+                    assignedChip
                     HoldChip(task: task)
                     parentChip
                     if preview.shows(.dates) {
@@ -327,10 +332,18 @@ struct TaskRow: View {
         }
     }
 
-    @ViewBuilder private var whoAndWhere: some View {
-        if preview.shows(.assigned), let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
-        if showClient, preview.shows(.client), let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
-        if showProject, preview.shows(.project), let project = task.projectName { ProjectChip(name: project) }
+    @ViewBuilder private var assignedChip: some View {
+        if showAssigned, preview.shows(.assigned), let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
+    }
+
+    /// Where it belongs, in one chip: the project, its icon in the client's color. The client has a chip of its own when there is no project to
+    /// show, or it has no color to stand for it.
+    @ViewBuilder private var belonging: some View {
+        let client = showClient && preview.shows(.client) ? task.clientName : nil
+        let color = Color(hex: task.clientColor)
+        let project = showProject && preview.shows(.project) ? task.projectName : nil
+        if let client, project == nil || color == nil { ClientChip(name: client, color: task.clientColorValue) }
+        if let project { ProjectChip(name: project, client: color == nil ? nil : client, color: client == nil ? nil : color) }
     }
 
     /// A subtask names its parent.
@@ -357,7 +370,8 @@ struct TaskRow: View {
             dateChips
             RowFacts(task: task)
             TaskMarks(task: task, preview: preview)
-            whoAndWhere
+            assignedChip
+            belonging
         }
         .padding(.horizontal, 20)
         .frame(height: Theme.rowHeight)
@@ -375,7 +389,8 @@ struct TaskRow: View {
                     markers
                     dateChips
                     RowFacts(task: task)
-                    whoAndWhere
+                    assignedChip
+                    belonging
                 }
                 .frame(height: 24)
                 FlowLayout(spacing: 6) {

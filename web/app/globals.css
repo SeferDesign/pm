@@ -16,6 +16,17 @@
     @apply flex flex-wrap items-center gap-x-4 gap-y-3;
   }
 
+  /* On a phone a row's one button (More) sits in its top corner, not on a line of its own. */
+  @media (width < 48rem) {
+    .task-row > .task-actions.hover-actions {
+      @apply absolute right-2 top-1 ml-0;
+    }
+
+    .task-row > :first-child:has(+ .hover-actions) {
+      @apply pr-8;
+    }
+  }
+
   /* An event is taller than a task and marked by its calendar's color: a faint wash and an edge. Its icon, title and trailing parts sit where a task's do. */
   .task-row.event-row {
     --event-color: var(--muted-foreground);

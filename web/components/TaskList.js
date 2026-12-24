@@ -3,11 +3,11 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, Repeat2, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck, Tags } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, Repeat2, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck, Tags } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { taskWorkLeft } from '../lib/agent-runs.js';
-import { appLink, assignedLabel, canChangeDueDate, canChangePriority, canChangeStatus, canDeleteTask, canEditDetails, canEditTitle, canHaveSubtasks, canMoveProject, asleep, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
+import { appLink, assignedLabel, clientColor, canChangeDueDate, canChangePriority, canChangeStatus, canDeleteTask, canEditDetails, canEditTitle, canHaveSubtasks, canMoveProject, asleep, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shortDay, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { canResearch, copyBranch, copyPrompt, copyTaskUrl, launch, research } from '../lib/launch.js';
 import { importance, urgencyOf } from '../lib/agenda.js';
 import { standing } from '../lib/pullrequest.js';
@@ -15,10 +15,11 @@ import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel,
 import { EstimateField } from './EstimateField.js';
 import { ScheduleProperties } from './ScheduleFields.js';
 import PullRequestLink from './PullRequestLink.js';
+import { GotIt } from './AssignedToYou.js';
 import { useListSelection } from './BulkBar.js';
+import { DueItems, DueMenu, PhoneMenuSection, PlanItems, PlanMenu } from './DayMenus.js';
 import { markActed, useFold, useLeaving } from './useLeaving.js';
 import { PriorityItems, PriorityMark, PriorityMenu } from './PriorityMenu.js';
-import { addDays, nextMonday } from '../lib/schedule.js';
 import { useTaskPreview } from './TaskPreview.js';
 import BrandIcon from './BrandIcon.js';
 import CopyButton from './CopyButton.js';
@@ -29,7 +30,7 @@ import { NewNoteDialog } from './NewNoteButton.js';
 import NewTaskDialog from './NewTaskDialog.js';
 import ParentDialog from './ParentDialog.js';
 import ReplyOutcomes from './ReplyOutcomes.js';
-import SnoozeMenu, { snoozedUntilBrief } from './SnoozeMenu.js';
+import SnoozeMenu, { snoozedUntilBrief, SnoozeItems, SnoozePicker } from './SnoozeMenu.js';
 import WaitingDialog from './WaitingDialog.js';
 import EditTitleDialog from './EditTitleDialog.js';
 import TaskDetailsDialog from './TaskDetailsDialog.js';
@@ -37,11 +38,14 @@ import { agentMarkOf } from './agentMark.js';
 import WorkLeftBadge from './WorkLeftBadge.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger, Badge, Button } from '@seferdesign/ui';
 
-export function SourceBadge({ task, plain }) {
+/** Where a task comes from. With `iconOnly` (a list row) its logo says it, and the name is the tooltip. */
+export function SourceBadge({ task, plain, iconOnly = false }) {
+  const name = sourceLabels[task.source] || task.source;
+  const words = `${name}${task.kind === 'pr' ? ' pull request' : ''}`;
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex items-center gap-1" title={iconOnly ? words : undefined}>
       <BrandIcon source={task.source} plain={plain} className="size-3" />
-      {sourceLabels[task.source] || task.source}{task.kind === 'pr' ? ' pull request' : ''}
+      {iconOnly ? <><span className="sr-only">{words}</span>{task.kind === 'pr' ? <span aria-hidden="true">Pull request</span> : null}</> : words}
     </span>
   );
 }
@@ -120,7 +124,7 @@ export function HoldBadge({ task }) {
   return (
     <>
       <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-warning"><Hourglass className="size-3" aria-hidden="true" />{text}{heldFor(task) ? ` · ${heldFor(task)}` : ''}</Badge>
-      {task.follow_up_on ? <span className={due ? 'font-medium text-danger' : undefined}>{due ? 'Follow up now' : `Follow up ${formatDate(task.follow_up_on)}`}</span> : null}
+      {task.follow_up_on ? <span className={due ? 'font-medium text-danger' : undefined}>{due ? 'Follow up now' : `Follow up ${shortDay(task.follow_up_on)}`}</span> : null}
     </>
   );
 }
@@ -154,103 +158,6 @@ function Progress({ task, detail = false, agent = true, pullRequest = true }) {
       ) : null}
     </>
   );
-}
-
-/** The look of a field on a task's own page that opens a menu: the name, its value and a chevron, so it reads as something to change. */
-function FieldButton({ label, value, tone, empty, title, bare = false, ...props }) {
-  const tones = { warning: 'border-warning/50 bg-warning-soft text-warning hover:bg-warning-soft', danger: 'border-danger/50 bg-danger-soft text-danger hover:bg-danger-soft' };
-  // `bare` (a row of the properties list, which names the field itself): no outline and no name, only the value and the chevron.
-  if (bare) {
-    return (
-      <Button type="button" variant="ghost" size="sm" title={title} className={`-ml-2 h-7 px-2 ${empty ? 'text-muted-foreground' : tone === 'danger' ? 'text-danger' : tone === 'warning' ? 'text-warning' : ''}`} {...props}>
-        <span className="font-normal">{value}</span>
-        <ChevronDown className="opacity-60" aria-hidden="true" />
-      </Button>
-    );
-  }
-  return (
-    <Button type="button" variant="outline" size="sm" title={title} className={empty ? 'border-dashed text-muted-foreground' : tones[tone]} {...props}>
-      <span className={tone ? 'font-normal opacity-80' : 'font-normal text-muted-foreground'}>{label}</span>
-      <span className="font-medium">{value}</span>
-      <ChevronDown className="opacity-60" aria-hidden="true" />
-    </Button>
-  );
-}
-
-/** Plan a task for a day (pm keeps it; nothing changes at the source), or take it off the plan. `withDate` (a task's own page) shows the day as a field. */
-export function PlanMenu({ task, onPlan, withDate = false, bare = false }) {
-  const now = today();
-  const options = [['Today', now], ['Tomorrow', addDays(now, 1)], ['Next Monday', nextMonday(now)], ['In a week', addDays(now, 7)]];
-  const missed = Boolean(task.planned_for) && task.planned_for < now && task.state !== 'done';
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        {withDate ? (
-          <FieldButton bare={bare} label="Planned" value={task.planned_for ? `${dayWord(task.planned_for)}${missed ? ' · missed' : ''}` : 'Not planned'} empty={!task.planned_for} tone={missed ? 'danger' : undefined}
-            aria-label={task.planned_for ? `Planned for ${task.planned_for}. Change the plan` : 'Plan for a day'} title="Plan this task for a day (only in pm)" />
-        ) : (
-          <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Plan for a day" title={task.planned_for ? `Planned for ${task.planned_for}` : 'Plan for a day'}>
-            <CalendarPlus className={task.planned_for ? 'text-info' : 'text-muted-foreground'} aria-hidden="true" />
-          </Button>
-        )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuGroups groups={[[
-          ...options.map(([label, day]) => <DropdownMenuItem key={label} onSelect={() => onPlan(day)}>{label}</DropdownMenuItem>),
-          <DropdownMenuItem key="pick" onSelect={(event) => { event.preventDefault(); }} className="p-0">
-            <label className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-sm">
-              Pick a day
-              <input type="date" className="ml-auto rounded border border-input bg-transparent px-1 text-xs" min={now} defaultValue={task.planned_for || ''}
-                onChange={(event) => event.target.value && onPlan(event.target.value)} />
-            </label>
-          </DropdownMenuItem>
-        ], [task.planned_for ? <DropdownMenuItem key="clear" onSelect={() => onPlan(null)}>Clear the plan</DropdownMenuItem> : null]]} />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-/**
- * Change a task's due date at its source (ClickUp, Linear or Jira), or clear it. `withDate` (a task's own page) shows the day
- * as a field with a chevron ("Due today"): amber on the day, red once late, dashed when there is none.
- */
-export function DueMenu({ task, onChange, withDate = false, bare = false }) {
-  const now = today();
-  const options = [['Today', now], ['Tomorrow', addDays(now, 1)], ['Next Monday', nextMonday(now)], ['In a week', addDays(now, 7)]];
-  const overdue = taskDates(task).some((date) => date.kind === 'overdue');
-  const dueToday = task.due_date === now && task.state !== 'done';
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        {withDate ? (
-          <FieldButton bare={bare} label="Due" value={task.due_date ? `${dayWord(task.due_date)}${overdue ? ' · overdue' : ''}` : 'No due date'} empty={!task.due_date} tone={overdue ? 'danger' : dueToday ? 'warning' : undefined}
-            aria-label={task.due_date ? `Due ${task.due_date}. Change the due date` : 'Set a due date'} title="Change or remove the due date" />
-        ) : (
-          <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Change the due date" title={task.due_date ? `Due ${task.due_date}` : 'Set a due date'}>
-            <CalendarClock className={task.due_date ? 'text-info' : 'text-muted-foreground'} aria-hidden="true" />
-          </Button>
-        )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuGroups groups={[[
-          ...options.map(([label, day]) => <DropdownMenuItem key={label} onSelect={() => onChange(day)}>{label}</DropdownMenuItem>),
-          <DropdownMenuItem key="pick" onSelect={(event) => { event.preventDefault(); }} className="p-0">
-            <label className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-sm">
-              Pick a day
-              <input type="date" className="ml-auto rounded border border-input bg-transparent px-1 text-xs" defaultValue={task.due_date || ''} aria-label="Due date"
-                onChange={(event) => event.target.value && onChange(event.target.value)} />
-            </label>
-          </DropdownMenuItem>
-        ], [task.due_date ? <DropdownMenuItem key="clear" onSelect={() => onChange(null)}>Remove the due date</DropdownMenuItem> : null]]} />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-/** "Dec 10", or "Dec 10, 2025" when it was not this year. */
-function shortDay(value) {
-  const text = formatDate(value);
-  return text.endsWith(`, ${today().slice(0, 4)}`) ? text.slice(0, -6) : text;
 }
 
 /**
@@ -510,7 +417,7 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
 /** The priority a list row says with a tint (urgent in red, high in amber), or null: the others, and a finished task, are left plain so the list stays calm. */
 const rowPriority = (task) => (task.state === 'done' ? null : { 4: 'urgent', 3: 'high' }[priorityLevel(task.priority)] || null);
 
-export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, selecting = false, leaving = false, lead = null, note = null, body = null, children }) {
+export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, selecting = false, leaving = false, lead = null, assigned = false, acknowledge = false, note = null, body = null, children }) {
   const { current, change, started, remove } = useTaskChange(task, { leaveOnDone: detail });
   const fold = useFold(leaving);
   const urgency = highlight ? urgencyOf(current, today()) : null;
@@ -520,13 +427,17 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   const [renaming, setRenaming] = useState(false); const [detailing, setDetailing] = useState(false);
   const [parenting, setParenting] = useState(false); const [subtasking, setSubtasking] = useState(false);
   const [waiting, setWaiting] = useState(false); const [noting, setNoting] = useState(false);
+  const [snoozing, setSnoozing] = useState(false);
   const canLaunch = Boolean(current.project_repos?.length);
   const repos = current.project_repos;
   const hasThread = Boolean(current.thread_status);
   // A task's own page shows everything; a list shows what the person chose (Settings → Appearance → Tasks → Preview).
   const chosen = useTaskPreview();
   const show = (item) => detail || chosen[item];
-  const dates = show('dates') ? taskDates(current) : [];
+  // A row leaves out the day it was created: the task's own page has it.
+  const dates = show('dates') ? taskDates(current).filter((date) => date.kind !== 'created') : [];
+  const client = showClient && show('client') && current.client_slug;
+  const project = showProject && show('project') && current.project_id;
   // A closed task (done, or not planned) has no work to start: the agent buttons and menu items are left out.
   const closed = current.state === 'done';
 
@@ -537,6 +448,17 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuGroups groups={[
+          // A phone's row has only this menu, so the row's quick buttons are in it too (hidden where the buttons show).
+          detail ? [] : [
+            closed ? null : <DropdownMenuItem key="focus" className="md:hidden" onSelect={() => change({ focus: !current.focus })}><Target /> {current.focus ? 'Remove from focus' : 'Add to focus'}</DropdownMenuItem>,
+            <PhoneMenuSection key="plan" icon={<CalendarPlus />} label="Plan for"><PlanItems task={current} onPlan={(day) => change({ planned_for: day })} /></PhoneMenuSection>,
+            closed ? null : (
+              <PhoneMenuSection key="snooze" icon={<Moon />} label="Snooze">
+                <SnoozeItems sleeping={Boolean(current.snoozed)} hint="Only in pm" onSnooze={(day, at) => change({ snooze: day, ...(at && { snooze_at: at }) })} onPickTime={() => setSnoozing(true)} />
+              </PhoneMenuSection>
+            ),
+            canChangeDueDate(current) ? <PhoneMenuSection key="due" icon={<CalendarClock />} label="Due date"><DueItems task={current} onChange={(day) => change({ due_date: day })} /></PhoneMenuSection> : null,
+          ],
           // With an agent already on the task, the first opens its thread and the second starts another; without one they are the same.
           [
             closed ? null : <DropdownMenuItem key="agent" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}><Rocket /> {hasThread ? 'Open the agent' : 'Start an agent'}</DropdownMenuItem>,
@@ -579,6 +501,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   const dialogs = (
     <>
       <LaunchDialog taskId={current.id} open={editing} onOpenChange={setEditing} />
+      {snoozing ? <SnoozePicker current={current.snoozed_until} onClose={() => setSnoozing(false)} onSnooze={(day, at) => change({ snooze: day, ...(at && { snooze_at: at }) })} /> : null}
       {waiting ? <WaitingDialog task={current} open={waiting} onOpenChange={setWaiting} onSave={(fields) => change({ status: 'waiting', ...fields })} /> : null}
       {subtasking ? <NewTaskDialog parent={current} open={subtasking} onOpenChange={setSubtasking} /> : null}
       {parenting ? <ParentDialog task={current} open={parenting} onOpenChange={setParenting} onChoose={(parent) => change({ parent_id: parent })} /> : null}
@@ -606,15 +529,16 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           <div className="task-meta">
             {urgency === 'overdue' && !dates.some((date) => date.kind === 'overdue') ? <Badge variant="danger" className="px-1.5 py-0 text-[11px]">Overdue</Badge> : null}
             {reason ? <Badge variant="warning" className="gap-1 px-1.5 py-0 text-[11px]">{current.focus ? <Target aria-hidden="true" /> : <Flag aria-hidden="true" />}{reason}</Badge> : null}
-            {showClient && show('client') && current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
-            {showProject && show('project') && current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
-            {show('assigned') && assignedLabel(current) ? (
+            {client && !project ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
+            {project ? <ProjectPill id={current.project_id} name={current.project_name} client={client ? current.client_name : undefined} color={client ? clientColor(current) : undefined} /> : null}
+            {assigned && show('assigned') && assignedLabel(current) ? (
               <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info" title={`${assignedLabel(current)}${current.assigned_at ? `, ${timeAgo(current.assigned_at)}` : ''}`}>
                 <UserRound className="size-3" aria-hidden="true" />{assignedLabel(current)}
               </Badge>
             ) : null}
+            {acknowledge ? <GotIt task={current} /> : null}
             <HoldBadge task={current} />
-            {detail || !show('source') ? null : <SourceBadge task={current} plain={!show('source_logo')} />}
+            {detail || !show('source') ? null : <SourceBadge task={current} plain={!show('source_logo')} iconOnly={show('source_logo')} />}
             {!depth && current.parent_title ? (
               current.parent_id
                 ? <Link href={`/tasks/${current.parent_id}`} className="hover:text-foreground">Part of {current.parent_title}</Link>
@@ -635,22 +559,25 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
       </div>
       {selecting ? null : <div className={`task-actions${detail ? ' flex-wrap' : ' hover-actions'}`}>
         {detail ? <DoneButton task={current} onChange={change} /> : null}
-        {closed ? null : (
-          <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => change({ focus: !current.focus })}
-            aria-label={current.focus ? 'Remove from focus' : 'Add to focus'} title={current.focus ? 'Remove from focus' : 'Add to focus'}>
-            <Target className={current.focus ? 'text-warning' : 'text-muted-foreground'} aria-hidden="true" />
-          </Button>
-        )}
-        <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />
-        <SnoozeMenu task={current} onSnooze={(day, at) => change({ snooze: day, ...(at && { snooze_at: at }) })} />
-        {canChangeDueDate(current) ? <DueMenu task={current} withDate={detail} onChange={(day) => change({ due_date: day })} /> : null}
-        {compact || closed ? null : (
-          // With an agent already on the task this starts another (the one working on it is opened from the More menu).
-          <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, repos, newThread: hasThread, onStarted: started })}
-            title={canLaunch ? (hasThread ? 'Start another agent for this task, in a new worktree' : 'Start an agent for this task in a new worktree') : 'Set the project\'s repository folder to launch work'}>
-            <Rocket aria-hidden="true" /> {hasThread ? 'Start a New Agent' : 'Start Agent'}
-          </Button>
-        )}
+        {/* On a phone these are in the More menu; a task's own page keeps them. */}
+        <div className={detail ? 'contents' : 'contents max-md:hidden'}>
+          {closed ? null : (
+            <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => change({ focus: !current.focus })}
+              aria-label={current.focus ? 'Remove from focus' : 'Add to focus'} title={current.focus ? 'Remove from focus' : 'Add to focus'}>
+              <Target className={current.focus ? 'text-warning' : 'text-muted-foreground'} aria-hidden="true" />
+            </Button>
+          )}
+          <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />
+          <SnoozeMenu task={current} onSnooze={(day, at) => change({ snooze: day, ...(at && { snooze_at: at }) })} />
+          {canChangeDueDate(current) ? <DueMenu task={current} withDate={detail} onChange={(day) => change({ due_date: day })} /> : null}
+          {compact || closed ? null : (
+            // With an agent already on the task this starts another (the one working on it is opened from the More menu).
+            <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, repos, newThread: hasThread, onStarted: started })}
+              title={canLaunch ? (hasThread ? 'Start another agent for this task, in a new worktree' : 'Start an agent for this task in a new worktree') : 'Set the project\'s repository folder to launch work'}>
+              <Rocket aria-hidden="true" /> {hasThread ? 'Start a New Agent' : 'Start Agent'}
+            </Button>
+          )}
+        </div>
         {moreMenu}
       </div>}
       {dialogs}
@@ -682,7 +609,7 @@ export function nestTasks(tasks) {
   return rows;
 }
 
-export default function TaskList({ tasks, links, showClient, showProject, highlight = false, empty = 'Nothing here.', selectable = true }) {
+export default function TaskList({ tasks, links, showClient, showProject, highlight = false, empty = 'Nothing here.', selectable = true, assigned = false, acknowledge = false }) {
   const { selecting, lead, startButton, bar, shared, barAtPage } = useListSelection(tasks ?? []);
   const shown = useLeaving(tasks ?? []);
   if (!shown.length) return <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p>;
@@ -692,7 +619,7 @@ export default function TaskList({ tasks, links, showClient, showProject, highli
       {selectable && !shared ? startButton : null}
       <ul className="task-list">
         {nestTasks(shown.map((row) => row.item)).map(({ task, depth }) => (
-          <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} selecting={selecting} lead={lead(task)} leaving={leavingIds.has(task.id)} />
+          <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} selecting={selecting} lead={lead(task)} leaving={leavingIds.has(task.id)} assigned={assigned} acknowledge={acknowledge} />
         ))}
       </ul>
       {barAtPage ? null : bar}

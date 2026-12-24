@@ -61,7 +61,7 @@ struct AttentionScreen: View {
                                         GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
                                         WrapUpRows(items: section.wrapUps) { router.wrapUp($0) }
                                     } else {
-                                        TaskSections(sections: [TaskSection(title: section.title, tasks: section.tasks, tint: Self.urgent.contains(section.key) ? Theme.danger : Theme.secondary, icon: Self.icons[section.key])], selectButton: false)
+                                        TaskSections(sections: [TaskSection(title: section.title, tasks: section.tasks, tint: Self.urgent.contains(section.key) ? Theme.danger : Theme.secondary, icon: Self.icons[section.key])], showAssigned: true, selectButton: false)
                                     }
                                 }
                             }
