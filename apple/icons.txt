@@ -115,7 +115,7 @@ list-plus
 corner-down-right
 images
 send
-slash
+square-slash
 unlink
 timer
 square

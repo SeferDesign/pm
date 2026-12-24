@@ -307,8 +307,9 @@ struct TaskThreadsSection: View {
                 } else {
                     Text(skills == nil ? "Loading…" : "No skills yet. pm agent lists them after starting.")
                 }
-            } label: { Lucide("slash").frame(width: 26, height: 22).contentShape(Rectangle()) }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).menuIcons().fixedSize()
+            } label: { Lucide("square-slash").frame(width: 26, height: 22).contentShape(Rectangle()) }
+                // Not `.borderlessButton`: on the Mac it draws the label as a picture, black in dark mode.
+                .menuStyle(.button).buttonStyle(.hoverIcon).menuIndicator(.hidden).menuIcons().fixedSize()
                 .foregroundStyle(Theme.secondary)
                 .help("Run a skill in this thread")
                 .accessibilityLabel("Run a skill")
