@@ -5,7 +5,7 @@ import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { encryptToken } from '../src/accounts.js';
 import { clearEmailCache } from '../src/email.js';
-import { bodyText, defaultEmailQuery, gmailScope, hasGmailScope, htmlToText, listInbox, normalizeThread, parseAddress, parseAddresses, replyMime, replyRecipients } from '../src/gmail.js';
+import { attachmentsOf, bodyText, defaultEmailQuery, gmailScope, hasGmailScope, htmlToText, listInbox, normalizeThread, parseAddress, parseAddresses, replyMime, replyRecipients } from '../src/gmail.js';
 import { applySnoozes, isDay } from '../src/email-snoozes.js';
 import { bizAddresses, brandOf, peopleOf, suggestClients } from '../src/email-clients.js';
 import { freshText } from '../src/email-text.js';
@@ -396,4 +396,28 @@ test('a connected email opens in the app chosen for its account, reading a missi
   assert.deepEqual(await shown(), [['apple_mail', 'message://%3Cone@mail.example.com%3E']]);
   assert.equal((await store.listTaskEmails(task.id))[0].message_id, '<one@mail.example.com>');
   assert.match((await send('GET', '/email/1/t1/task')).json().body, /\[Open in Mail\]\(message:\/\/%3Cone@mail\.example\.com%3E\)/);
+});
+
+test('a message lists its attached files by name, leaving out signature logos (SDC-336)', () => {
+  const part = (filename, mimeType, size, headers = []) => ({ filename, mimeType, headers, body: { size, attachmentId: 'x' } });
+  const payload = { mimeType: 'multipart/mixed', parts: [
+    { mimeType: 'multipart/related', parts: [
+      { mimeType: 'text/html', body: { data: b64('<img src="cid:logo@x"><img src="cid:shot@x">') } },
+      part('logo.png', 'image/png', 4_000, [{ name: 'Content-ID', value: '<logo@x>' }]),
+      part('screenshot.png', 'image/png', 400_000, [{ name: 'Content-ID', value: '<shot@x>' }])
+    ] },
+    part('Proposal v2.pdf', 'application/pdf', 245_000),
+    part('photo.jpg', 'image/jpeg', 9_000),
+    part('smime.p7s', 'application/pkcs7-signature', 3_000)
+  ] };
+  assert.deepEqual(attachmentsOf(payload), [{ filename: 'screenshot.png', size: 400_000 }, { filename: 'Proposal v2.pdf', size: 245_000 }, { filename: 'photo.jpg', size: 9_000 }]);
+  assert.deepEqual(attachmentsOf({ mimeType: 'text/plain', body: { data: b64('hi') } }), []);
+});
+
+test('an opened conversation says where a message with attachments opens (SDC-336)', async () => {
+  const payload = { mimeType: 'multipart/mixed', headers: [{ name: 'From', value: 'dana@example.com' }], parts: [{ filename: 'brief.pdf', mimeType: 'application/pdf', body: { size: 12, attachmentId: 'a1' } }] };
+  const { send } = await setup({ gmailApi: async (url, options, reply) => (url.includes('format=full') ? reply(threadOf('t1', { ...message('m1', { from: 'dana@example.com' }), payload })) : undefined) });
+  const [first] = (await send('GET', '/email/1/t1')).json().thread;
+  assert.deepEqual([first.attachments, first.opens_in], [[{ filename: 'brief.pdf', size: 12 }], 'web']);
+  assert.match(first.url, /^https:\/\/mail\.google\.com\/mail\/\?authuser=me%40example\.com#all\/t1$/);
 });

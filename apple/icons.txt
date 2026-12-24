@@ -152,3 +152,4 @@ frame
 armchair
 message-circle-question
 package
+paperclip
