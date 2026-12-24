@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Send } from 'lucide-react';
+import { Paperclip, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { addressNames, emailTimes, participants } from '../lib/email.js';
 import { formatDate, formatMoment, plural, timeAgo } from '../lib/format.js';
+import EmailAttachments from './EmailAttachments.js';
 import EmailHeaders from './EmailHeaders.js';
 import { EmailTaskChips } from './EmailTasks.js';
 import { Button, Kbd, Spinner, Textarea } from '@seferdesign/ui';
@@ -106,9 +107,11 @@ export default function EmailThread({ email, onSent, autoFocus = false, fill = f
               <span className="shrink-0 font-medium">{message.sent ? 'You' : message.from_name}</span>
               <span className="shrink-0 text-muted-foreground" title={timeAgo(message.at)}>{emailTimes(message).sent}</span>
               <span className="min-w-0 flex-1 truncate text-muted-foreground group-open:hidden">{preview(message.text)}</span>
+              {message.attachments?.length ? <span className="ml-auto shrink-0 self-center text-muted-foreground group-open:hidden" title={plural(message.attachments.length, 'attachment')}><Paperclip className="size-3" aria-hidden="true" /><span className="sr-only">{plural(message.attachments.length, 'attachment')}</span></span> : null}
             </summary>
             <EmailHeaders message={message} className="mt-2" />
             <div className="mt-2 whitespace-pre-wrap break-words border-t border-border pt-2 text-sm">{message.text || '(no text)'}</div>
+            <EmailAttachments message={message} className="mt-2" />
           </details>
         ))}
       </div>

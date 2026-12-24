@@ -29,7 +29,7 @@ struct EmailHeaderView: View {
 }
 
 /// One message of a conversation: its header, and its text. The earlier ones are folded to a line.
-private struct EmailMessageView: View {
+struct EmailMessageView: View {
     var message: EmailMessage
     @State var open: Bool
 
@@ -44,20 +44,42 @@ private struct EmailMessageView: View {
                     Text(message.times.sent ?? "").font(Theme.small).foregroundStyle(Theme.secondary)
                     if !open { Text(preview).font(Theme.small).foregroundStyle(Theme.tertiary).lineLimit(1) }
                     Spacer(minLength: 0)
+                    if !open, message.attachments?.isEmpty == false { Lucide("paperclip", size: 12).foregroundStyle(Theme.tertiary) }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(message.sent ? "You" : message.fromName), \(message.times.sent ?? ""). \(open ? "Shown" : "Folded")")
+            .accessibilityLabel("\(message.sent ? "You" : message.fromName), \(message.times.sent ?? ""). \(message.attachments?.isEmpty == false ? "Has attachments. " : "")\(open ? "Shown" : "Folded")")
             .accessibilityHint(open ? "Folds the message" : "Shows the message")
             if open {
                 EmailHeaderView(from: message.fromEmail.map { EmailAddress(name: message.fromName, email: $0).full } ?? message.fromName, to: message.to, cc: message.cc, times: message.times)
                 Hairline()
                 Text(message.text.isEmpty ? "(no text)" : message.text).font(Theme.body).foregroundStyle(Theme.primary).textSelection(.enabled)
+                EmailAttachmentsView(message: message)
             }
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Theme.radiusMedium).fill(Theme.hover))
+    }
+}
+
+/// The files attached to a message (SDC-336), by name. pm doesn't fetch them: each opens the message where the account's email links open.
+struct EmailAttachmentsView: View {
+    @Environment(\.openURL) private var openURL
+    var message: EmailMessage
+
+    var body: some View {
+        if let attachments = message.attachments, !attachments.isEmpty {
+            FlowLayout(spacing: 6) {
+                // By position: two files on one message can share a name.
+                ForEach(Array(attachments.enumerated()), id: \.offset) { _, attachment in
+                    Button { if let url = message.link { openURL(url) } } label: { Chip(attachment.filename, icon: "paperclip") }
+                        .buttonStyle(.plain)
+                        .help("\(attachment.filename): open in \(message.opensAt)")
+                        .accessibilityLabel("Attachment \(attachment.filename)").accessibilityHint("Opens the email in \(message.opensAt)")
+                }
+            }
+        }
     }
 }
 
@@ -432,6 +454,7 @@ struct EmailDecisionCard: View {
     @State private var recommendation = RecommendationState()
 
     private var recommendationKey: String? { read ? "\(item.key)\n\(latest)" : nil }
+    @State private var newest: EmailMessage?
 
     private var actions: [DecisionAction] {
         if snoozing {
@@ -474,12 +497,15 @@ struct EmailDecisionCard: View {
             } else if !email.snippet.isEmpty {
                 Text(email.snippet).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(5)
             }
+            if !replying, let newest { EmailAttachmentsView(message: newest) }
         } decisions: {
             RecommendationLine(pick: recommendation.pick(for: recommendationKey), pending: recommendation.pending(for: recommendationKey))
             ActionGrid(actions: actions, recommended: snoozing || tasking ? nil : recommendation.pick(for: recommendationKey)?.choice)
         }
         .task {
-            latest = (try? await session.emailThread(email))?.latestText ?? ""
+            let thread = try? await session.emailThread(email)
+            latest = thread?.latestText ?? ""
+            newest = thread?.thread.last
             read = true
         }
         .recommending(recommendationKey, into: $recommendation, session: session) {

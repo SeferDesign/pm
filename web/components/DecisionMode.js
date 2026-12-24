@@ -20,6 +20,7 @@ import { emailMeta } from './EmailList.js';
 import EmailHeaders from './EmailHeaders.js';
 import EmailSnoozeMenu from './EmailSnoozeMenu.js';
 import EmailTaskMenu from './EmailTasks.js';
+import EmailAttachments from './EmailAttachments.js';
 import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThread.js';
 import LazyMarkdown from './LazyMarkdown.js';
 import DecisionRequest, { openQuestion } from './DecisionRequest.js';
@@ -268,9 +269,10 @@ function EmailCard({ item, onDecided }) {
   // What the newest message says (without quotes or signature), read when the card shows; Gmail's snippet until then.
   const [latest, setLatest] = useState('');
   const [read, setRead] = useState(false);
+  const [newest, setNewest] = useState(null);
   useEffect(() => {
     let alive = true;
-    apiFetch(`/email/${email.account_id}/${email.id}`).then((thread) => { if (alive) setLatest(thread.latest_text || ''); }).catch(() => {})
+    apiFetch(`/email/${email.account_id}/${email.id}`).then((thread) => { if (alive) { setLatest(thread.latest_text || ''); setNewest(thread.thread?.at(-1) ?? null); } }).catch(() => {})
       .finally(() => { if (alive) setRead(true); });
     return () => { alive = false; };
   }, [email.account_id, email.id]);
@@ -289,6 +291,7 @@ function EmailCard({ item, onDecided }) {
         {replying ? null : latest ? (
           <div role="region" aria-label="Latest message" className="whitespace-pre-wrap break-words rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">{latest}</div>
         ) : email.snippet ? <p className="line-clamp-4 text-sm text-muted-foreground">{email.snippet}</p> : null}
+        {replying ? null : <EmailAttachments message={newest} />}
         <div className="task-meta">{emailMeta(email).map((part) => <span key={part}>{part}</span>)}</div>
       </div>
       {replying ? <EmailThread email={email} autoFocus onSent={onDecided} /> : null}

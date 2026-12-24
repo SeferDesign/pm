@@ -123,6 +123,28 @@ struct SnapshotTests {
     }
     #endif
 
+    /// A conversation's messages with their attached files (SDC-336), the earlier one folded.
+    @Test @MainActor func emailAttachments() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let messages = try decoder.decode([EmailMessage].self, from: Data("""
+        [{"id": "1", "from_name": "Dana Lee", "from_email": "dana@example.com", "sent": false, "at": "2026-12-22T15:00:00Z", "text": "Here is the first draft of the menu.",
+          "attachments": [{"filename": "menu-draft.pdf", "size": 120000}], "url": "https://mail.google.com/mail/#all/t1", "opens_in": "web"},
+         {"id": "2", "from_name": "Dana Lee", "from_email": "dana@example.com", "sent": false, "at": "2026-12-23T16:30:00Z", "text": "And the revised files, with the photos we talked about.",
+          "attachments": [{"filename": "menu-v2.pdf", "size": 245000}, {"filename": "dining-room.jpg", "size": 2400000}, {"filename": "Winter specials and holiday hours 2026 (final, approved).docx", "size": 48000}],
+          "url": "https://mail.google.com/mail/#all/t1", "opens_in": "web"}]
+        """.utf8))
+        let view = VStack(alignment: .leading, spacing: 8) {
+            EmailMessageView(message: messages[0], open: false)
+            EmailMessageView(message: messages[1], open: true)
+        }.padding(16)
+        #if os(macOS)
+        for dark in [false, true] { await renderInWindow(view, name: "email-attachments", dark: dark, size: CGSize(width: 640, height: 320)) }
+        #else
+        for dark in [false, true] { render(view, name: "email-attachments-phone", dark: dark, size: CGSize(width: 390, height: 380)) }
+        #endif
+    }
+
     @Test @MainActor func permissionsSettings() async {
         let form = Form { PermissionsSection() }.formStyle(.grouped)
         #if os(macOS)

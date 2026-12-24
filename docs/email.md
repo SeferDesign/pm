@@ -39,6 +39,9 @@ A link written into a description keeps the choice made when the task was create
   what they said); click one to open it. **Reply** goes in the same conversation; **Reply all** adds everyone else; **Archive after sending** (on by default) takes it out of the
   inbox, so it leaves Needs Me like a finished task. If they write back, it returns. **Archive** alone takes it out of the inbox (it
   stays in All Mail). **⌘↵** sends.
+- **Attachments** (SDC-336): a message lists its files by name under its text (a folded one shows a paperclip), and Decide's card lists the newest
+  message's. pm does not fetch or keep them: a name opens the message where **Open in** says, to view or download there. A signature's small
+  logo is left out.
 - **Snooze** (SDC-255) sets a conversation aside for an hour, until this evening or tomorrow morning, or for a date and time you pick (the same choices as a task's snooze). Gmail's own snooze is not in its API, so this one
   is pm's: the conversation stays in your Gmail inbox, and pm hides it from Needs Me until then, when it comes back marked *Snooze ended*. It
   comes back sooner if someone writes in it, and archiving, deleting or answering it forgets the snooze. Snoozed email is listed, folded, under

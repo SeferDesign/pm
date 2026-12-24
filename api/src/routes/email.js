@@ -55,7 +55,14 @@ export function emailRoutes({ credentialsNow, fetch, findTask, gmail = realGmail
     const plan = (all) => (target ? gmail.replyRecipients(target, { self: credential.label, all }) : { to: [], cc: [] });
     // What the newest message says for itself (SDC-306), for Decide's card.
     const newest = thread.thread[thread.thread.length - 1];
-    res.json({ ...thread, latest_text: freshText(newest?.text, { limit: 4000, name: newest?.from_name }), reply: plan(false), reply_all: plan(true), tasks: await linkedTasks(credential, thread.id) });
+    // Each message with attachments says where to open them (SDC-336): the message itself, in the app chosen for the account.
+    const { email_client: mailClient } = (await googleUse(store, req.authUserId))(credential.accountId);
+    const messages = thread.thread.map((message) => {
+      if (!message.attachments.length) return message;
+      const link = emailLink({ client: mailClient, account: credential.label, threadId: thread.id, messageId: message.message_id });
+      return { ...message, url: link.url, opens_in: link.client };
+    });
+    res.json({ ...thread, thread: messages, latest_text: freshText(newest?.text, { limit: 4000, name: newest?.from_name }), reply: plan(false), reply_all: plan(true), tasks: await linkedTasks(credential, thread.id) });
   });
 
   // What a task made from this conversation starts with (SDC-255): a title, a description that says who it is from and carries the start of the latest
