@@ -657,7 +657,7 @@ struct SnapshotTests {
             DecisionRequestView(taskId: 1, thread: thread, firstNumber: 1, part: .choices)
             ActionGrid(actions: [DecisionAction(title: "Mark done", icon: "check") {}, DecisionAction(title: "Snooze", icon: "moon") {}], after: 2)
         }
-        for (name, size) in [("decision-pinned", CGSize(width: 620, height: 560)), ("decision-pinned-phone", CGSize(width: 390, height: 640))] {
+        for (name, size) in [("decision-pinned", CGSize(width: 840, height: 560)), ("decision-pinned-phone", CGSize(width: 390, height: 640))] {
             await renderInWindow(card, name: name, dark: false, size: size)
         }
     }

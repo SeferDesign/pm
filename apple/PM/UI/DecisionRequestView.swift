@@ -88,35 +88,49 @@ struct DecisionRequestView: View {
     /// A button per choice, and the box for any other answer.
     @ViewBuilder private func replies(_ question: TaskThread.Question) -> some View {
         let options = question.options ?? []
-        ForEach(Array(options.enumerated()), id: \.offset) { index, option in
-            let ai = pick?.choice == option.label
-            let number = firstNumber.map { $0 + index }.flatMap { $0 <= 9 ? $0 : nil }
-            let button = Button { answer("\(index + 1). \(option.label)", question) } label: {
-                HStack(alignment: .top, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(option.label + (option.recommended == true ? " · Recommended" : ai ? " · AI recommends" : "")).font(Theme.rowTitle).foregroundStyle(Theme.primary)
-                        if let detail = option.detail, !detail.isEmpty { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary) }
-                        if ai, let reason = pick?.reason, !reason.isEmpty {
-                            Label(reason, icon: "sparkles").font(Theme.small).foregroundStyle(Theme.info)
+        // In Decide they sit together on a tint, apart from the card's own actions, short choices two to a row where there is room.
+        let deciding = firstNumber != nil
+        let columns = deciding && options.count > 1 && options.allSatisfy { $0.label.count <= 40 && ($0.detail ?? "").count <= 90 }
+        let group = VStack(alignment: .leading, spacing: 8) {
+            if !options.isEmpty {
+                LazyVGrid(columns: [columns ? GridItem(.adaptive(minimum: 300), spacing: 8, alignment: .top) : GridItem(.flexible())], spacing: 8) {
+                    ForEach(Array(options.enumerated()), id: \.offset) { index, option in
+                        let ai = pick?.choice == option.label
+                        let number = firstNumber.map { $0 + index }.flatMap { $0 <= 9 ? $0 : nil }
+                        let button = Button { answer("\(index + 1). \(option.label)", question) } label: {
+                            HStack(alignment: .top, spacing: 8) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(option.label + (option.recommended == true ? " · Recommended" : ai ? " · AI recommends" : "")).font(Theme.rowTitle).foregroundStyle(Theme.primary)
+                                    if let detail = option.detail, !detail.isEmpty { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary) }
+                                    if ai, let reason = pick?.reason, !reason.isEmpty {
+                                        Label(reason, icon: "sparkles").font(Theme.small).foregroundStyle(Theme.info)
+                                    }
+                                }
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                if let number { ShortcutHint(text: "⌘\(number)") }
+                            }
                         }
+                        .buttonStyle(ChoiceButtonStyle(recommended: option.recommended == true || ai))
+                        if let number, let key = "\(number)".first { button.keyboardShortcut(KeyEquivalent(key), modifiers: .command) } else { button }
                     }
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if let number { ShortcutHint(text: "⌘\(number)") }
                 }
             }
-            .buttonStyle(ChoiceButtonStyle(recommended: option.recommended == true || ai))
-            if let number, let key = "\(number)".first { button.keyboardShortcut(KeyEquivalent(key), modifiers: .command) } else { button }
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField(options.isEmpty ? "Your answer…" : "Something else…", text: $text, axis: .vertical)
+                    .lineLimit(1...5)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel(options.isEmpty ? "Your answer" : "Something else")
+                Button { answer(reply, question) } label: { Label("Send", icon: "send") }
+                    .buttonStyle(.quiet)
+                    .disabled(reply.isEmpty)
+            }
         }
-        HStack(alignment: .bottom, spacing: 8) {
-            TextField(options.isEmpty ? "Your answer…" : "Something else…", text: $text, axis: .vertical)
-                .lineLimit(1...5)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel(options.isEmpty ? "Your answer" : "Something else")
-            Button { answer(reply, question) } label: { Label("Send", icon: "send") }
-                .buttonStyle(.quiet)
-                .disabled(reply.isEmpty)
+        if deciding {
+            group.padding(8).background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radius))
+        } else {
+            group
         }
     }
 
@@ -152,6 +166,8 @@ private struct ChoiceButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            // As tall as its neighbor where two share a row.
+            .frame(maxHeight: .infinity, alignment: .top)
             .padding(.horizontal, 10).padding(.vertical, 8)
             .background(configuration.isPressed ? Theme.hover : recommended ? Theme.infoSoft : Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
             .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(recommended ? Theme.info : Theme.divider))

@@ -85,7 +85,7 @@ function Asked({ id, onAnswered, onLoaded, pickFor, pick, replying, onReplied })
   };
   return (
     <>
-      {asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} pick={thread.id === pickFor ? pick : null} pinned={asking.length === 1} onAnswered={() => answer(thread)} />)}
+      {asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} pick={thread.id === pickFor ? pick : null} deciding pinned={asking.length === 1} onAnswered={() => answer(thread)} />)}
       {response ? <AgentResponse response={response} body={String(task.body || '').trim()} source={task.source} taskId={id} replying={replying} onSent={onReplied} /> : null}
       {artifacts}
     </>
