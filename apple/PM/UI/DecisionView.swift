@@ -226,15 +226,19 @@ private struct TaskDecisionCard: View {
                 }
             }
             if let response { AgentResponseView(response: response, task: task, context: context, opened: { host?.leftForAnotherApp() }) }
+            DecisionArtifactsView(items: artifacts.found?.deciding(asking) ?? [])
             if replying { AgentReplyView(task: task, sent: decided) }
             // The choices above take the first numbers; the actions go on from there.
             ActionGrid(actions: actions, after: choiceCount(before: asking.count))
         }
         .task(id: task.id) {
-            guard task.threadStatus != nil || task.hold == "in_review", let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail else { return }
-            asking = detail.threadStates.filter { $0.openQuestion != nil }
-            response = detail.agentResponse
-            context = (detail.task.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if task.threadStatus != nil || task.hold == "in_review", let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail {
+                asking = detail.threadStates.filter { $0.openQuestion != nil }
+                response = detail.agentResponse
+                context = (detail.task.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            // After the questions, so what shows is already narrowed to who asks, and a slow pull request does not hold them up.
+            await artifacts.load(task.id, session: session)
         }
         .sheet(isPresented: $pickingTime) {
             SnoozeTimeSheet(subject: task.title, note: "It leaves Today, your plans and Needs Me until then. Only in pm: nothing changes in \(task.sourceName).", current: task.snoozedUntil) { choice in
@@ -251,6 +255,7 @@ private struct TaskDecisionCard: View {
     @State private var response: AgentResponse?
     @State private var replying = false
     @State private var context = ""
+    @State private var artifacts = TaskArtifactsLoader()
     @State private var answered: Set<Int> = []
 
     /// How many numbered choices the questions before this one offer (an answered question's are gone).

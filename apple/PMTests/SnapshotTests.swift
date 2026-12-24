@@ -611,6 +611,24 @@ struct SnapshotTests {
         Shared.session.sentAnswers[thread.id] = nil
     }
 
+    /// SDC-335: Decide shows only what bears on the question: the asking thread's and its pull request's artifacts, not the screenshots the card has.
+    @MainActor @Test func drawsADecisionsArtifacts() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let thread = try decoder.decode(TaskThread.self, from: Data(##"{"id":1,"thread_id":"t1","link":"https://t3.example.com/t1","status":"idle","pr_url":"https://github.com/acme/site/pull/9","question":{"title":"Keep it?","images":[{"url":"https://example.invalid/shown.png","alt":"After"}]}}"##.utf8))
+        let found = try decoder.decode(TaskArtifacts.self, from: Data(##"{"artifacts":[{"kind":"image","url":"https://example.invalid/shown.png","alt":"After","from":"thread","link":"https://t3.example.com/t1"},{"kind":"image","url":"https://example.invalid/phone.png","alt":"Phone width","from":"thread","link":"https://t3.example.com/t1"},{"kind":"link","url":"https://figma.example.com/design/layouts","title":"Case study layouts in Figma","from":"thread","link":"https://t3.example.com/t1"},{"kind":"link","url":"https://other.example.com","title":"Another thread's","from":"thread","link":"https://t3.example.com/t2"},{"kind":"link","url":"https://preview.example.com/case-study","title":"","from":"pull_request","link":"https://github.com/acme/site/pull/9"}]}"##.utf8))
+        let shown = found.deciding([thread])
+        #expect(shown.map(\.url) == ["https://example.invalid/phone.png", "https://figma.example.com/design/layouts", "https://preview.example.com/case-study"])
+        #expect(found.deciding([]).count == 5)
+        let context = CGContext(data: nil, width: 360, height: 640, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(NSColor(hue: 0.6, saturation: 0.3, brightness: 0.9, alpha: 1).cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: 360, height: 640))
+        PictureLoader.remember(NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!, for: "https://example.invalid/phone.png")
+        for (name, width) in [("decision-artifacts", CGFloat(620)), ("decision-artifacts-phone", 390)] {
+            await renderInWindow(DecisionArtifactsView(items: shown).padding(14), name: name, dark: false, size: CGSize(width: width, height: 360))
+        }
+    }
+
     /// A project's page header: its client and each place it lives at its sources, as links with their logos.
     @MainActor @Test func drawsAProjectsQuickLinks() throws {
         let decoder = JSONDecoder()

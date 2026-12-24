@@ -6,7 +6,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { linkTarget } from '../lib/format.js';
 import { hostOf, linkImageSrc } from '../lib/images.js';
 import { Skeleton } from '@seferdesign/ui';
-import { artifactGroups } from '../lib/pictures.js';
+import { artifactGroups, decisionArtifacts } from '../lib/pictures.js';
 import CaptionedPictures from './CaptionedPictures.js';
 import ImageThumb from './ImageThumb.js';
 
@@ -79,15 +79,17 @@ const fileKind = (mimetype = '') => (/^video\//.test(mimetype) ? [Film, 'Video']
   : mimetype === 'application/pdf' ? [FileText, 'PDF'] : /^text\//.test(mimetype) ? [FileText, 'Text'] : [File, 'File']);
 const fileSize = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : bytes ? `${Math.max(1, Math.round(bytes / 1024))} KB` : '');
 
-/** A file that is not a picture (a video, a document), as a row that opens it. */
+/** A file that is not a picture (a video, a document), or a link where there is little room, as a row that opens it. */
 function FileRow({ file }) {
-  const [Icon, kind] = fileKind(file.mimetype || '');
+  const link = file.kind === 'link';
+  const [Icon, kind] = link ? [Link2, hostOf(file.url)] : fileKind(file.mimetype || '');
+  const title = file.title || (link ? file.url : '');
   return (
-    <a href={file.url} {...linkTarget(file.url)} data-testid="artifact-file"
+    <a href={file.url} {...linkTarget(file.url)} data-testid={link ? 'artifact-link' : 'artifact-file'}
       className="group flex min-w-0 items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-2 text-card-foreground no-underline transition-colors hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="grid min-w-0 flex-1">
-        <span className="truncate text-sm font-medium" title={file.title}>{file.title}</span>
+        <span className="truncate text-sm font-medium" title={title}>{title}</span>
         <span className="text-xs text-muted-foreground">{[kind, fileSize(file.size)].filter(Boolean).join(' · ')}</span>
       </span>
       <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -130,6 +132,34 @@ export function TaskArtifacts() {
         })}
       </div>
       {found.problem ? <p className="text-xs text-muted-foreground" role="status">Could not read all artifacts: {found.problem}</p> : null}
+    </section>
+  );
+}
+
+/**
+ * The artifacts that bear on a decision (SDC-335), shown in Decide: screenshots, then files and links as rows, so the actions stay close.
+ * `asking` are the threads with a question open. Nothing at all when there are none.
+ */
+export function DecisionArtifacts({ taskId, asking }) {
+  const [found, setFound] = useState(null);
+  useEffect(() => {
+    let current = true;
+    apiFetch(`/tasks/${taskId}/artifacts`).then((answer) => current && setFound(answer)).catch(() => {});
+    return () => { current = false; };
+  }, [taskId]);
+  const items = decisionArtifacts(found?.artifacts || [], asking);
+  if (!items.length) return null;
+  const pictures = items.filter((item) => item.kind === 'image');
+  const rows = items.filter((item) => item.kind !== 'image');
+  return (
+    <section className="grid min-w-0 gap-2" data-testid="decision-artifacts" aria-label="Artifacts">
+      <h3 className="text-xs font-medium text-muted-foreground">Artifacts</h3>
+      {pictures.length ? <div data-image-gallery=""><CaptionedPictures pictures={pictures} /></div> : null}
+      {rows.length ? (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {rows.map((item) => <li key={item.url} className="grid min-w-0"><FileRow file={item} /></li>)}
+        </ul>
+      ) : null}
     </section>
   );
 }

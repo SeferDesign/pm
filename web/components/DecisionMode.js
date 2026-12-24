@@ -24,6 +24,7 @@ import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThrea
 import LazyMarkdown from './LazyMarkdown.js';
 import DecisionRequest, { openQuestion } from './DecisionRequest.js';
 import SnoozeMenu from './SnoozeMenu.js';
+import { DecisionArtifacts } from './TaskArtifacts.js';
 import { agentMarkOf } from './agentMark.js';
 import { HoldBadge, SourceBadge, useTaskChange } from './TaskList.js';
 import WorkLeftBadge from './WorkLeftBadge.js';
@@ -72,7 +73,8 @@ function Asked({ id, onAnswered, onResponse, replying, onReplied }) {
   if (!task) return null;
   const asking = (task.thread_states || []).filter(openQuestion);
   const response = task.agent_response;
-  if (!asking.length && !response) return <Excerpt id={id} />;
+  const artifacts = <DecisionArtifacts taskId={id} asking={asking} />;
+  if (!asking.length && !response) return <><Excerpt id={id} />{artifacts}</>;
   const answer = (thread) => {
     answered.current.add(thread.id);
     if (answered.current.size >= asking.length) onAnswered();
@@ -81,6 +83,7 @@ function Asked({ id, onAnswered, onResponse, replying, onReplied }) {
     <>
       {asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} onAnswered={() => answer(thread)} />)}
       {response ? <AgentResponse response={response} body={String(task.body || '').trim()} source={task.source} taskId={id} replying={replying} onSent={onReplied} /> : null}
+      {artifacts}
     </>
   );
 }

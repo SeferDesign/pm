@@ -93,6 +93,29 @@ struct CaptionedPictures: View {
     }
 }
 
+/// The artifacts that bear on a decision (SDC-335), in Decide: screenshots, then files and links as rows, so the actions stay close. Nothing
+/// at all when there are none. The web app's `DecisionArtifacts`.
+struct DecisionArtifactsView: View {
+    var items: [TaskArtifact]
+
+    var body: some View {
+        if !items.isEmpty {
+            let images = items.filter(\.isImage)
+            let rows = items.filter { !$0.isImage }
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Artifacts").font(Theme.small).foregroundStyle(Theme.secondary)
+                if !images.isEmpty { CaptionedPictures(pictures: images.map { CaptionedPicture(url: $0.url, alt: $0.alt ?? "") }) }
+                if !rows.isEmpty {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 420), spacing: 8, alignment: .top)], alignment: .leading, spacing: 8) {
+                        ForEach(rows, id: \.url) { FileRow(file: $0) }
+                    }
+                }
+            }
+            .environment(\.pictureGallery, images.map { GalleryPicture(alt: $0.alt ?? "", url: $0.url) })
+        }
+    }
+}
+
 /// Everything a task's work left to look at, in one place (SDC-287), by the pull request or thread it came from (SDC-303): the screenshots with
 /// their captions (one gallery to step through, a before beside its after), then the links to other sites as cards. Nothing at all for a task without any.
 struct TaskArtifactsSection: View {
@@ -128,17 +151,23 @@ struct TaskArtifactsSection: View {
     }
 }
 
-/// A file that is not a picture (a video, a document), as a row that opens it.
+/// A file that is not a picture (a video, a document), or a link where there is little room, as a row that opens it.
 struct FileRow: View {
     var file: TaskArtifact
 
     private var kind: (icon: String, name: String) {
+        if file.kind == "link" { return ("link-2", file.host) }
         let type = file.mimetype ?? ""
         if type.hasPrefix("video/") { return ("video", "Video") }
         if type.hasPrefix("audio/") { return ("audio-lines", "Audio") }
         if type == "application/pdf" { return ("file-text", "PDF") }
         if type.hasPrefix("text/") { return ("file-text", "Text") }
         return ("file-text", "File")
+    }
+
+    private var title: String {
+        if let title = file.title, !title.isEmpty { return title }
+        return file.kind == "link" ? file.url : "File"
     }
 
     private var detail: String {
@@ -151,7 +180,7 @@ struct FileRow: View {
                 HStack(spacing: 9) {
                     Lucide(kind.icon, size: 16).foregroundStyle(Theme.secondary).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(file.title ?? "File").font(Theme.rowTitle).foregroundStyle(Theme.primary).lineLimit(1).truncationMode(.middle)
+                        Text(title).font(Theme.rowTitle).foregroundStyle(Theme.primary).lineLimit(1).truncationMode(.middle)
                         Text(detail).font(Theme.tiny).foregroundStyle(Theme.secondary)
                     }
                     Spacer(minLength: 4)
@@ -164,7 +193,7 @@ struct FileRow: View {
                 .contentShape(RoundedRectangle(cornerRadius: Theme.radius))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(file.title ?? "File"), \(detail), opens in the browser")
+            .accessibilityLabel("\(title), \(detail), opens in the browser")
         }
     }
 }

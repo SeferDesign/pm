@@ -31,6 +31,21 @@ nonisolated struct TaskArtifacts: Decodable, Sendable {
     var images: [TaskArtifact] { artifacts.filter(\.isImage) }
     var links: [TaskArtifact] { artifacts.filter { !$0.isImage && !$0.isFile } }
 
+    /// The artifacts that bear on a decision (SDC-335). While agents are asking, only what their threads and pull requests left (and what is
+    /// attached to the task), without the screenshots the questions already show; otherwise all of the task's. The web's `decisionArtifacts`.
+    func deciding(_ asking: [TaskThread]) -> [TaskArtifact] {
+        guard !asking.isEmpty else { return artifacts }
+        let threads = Set(asking.map { $0.link.flatMap { $0.isEmpty ? nil : $0 } })
+        let pulls = Set(asking.flatMap { thread in [thread.prUrl].compactMap(\.self) + (thread.pulls ?? []).map(\.url) })
+        let shown = Set(asking.flatMap { $0.question?.images?.map(\.url) ?? [] })
+        return artifacts.filter { item in
+            if item.isImage && shown.contains(item.url) { return false }
+            if item.from == "thread" { return threads.contains(item.link) }
+            if item.from == "pull_request" { return item.link.map(pulls.contains) ?? false }
+            return true
+        }
+    }
+
     /// The screenshots from one place: `from` is "pull_request" or "thread", `link` that pull request's or thread's address.
     func pictures(from: String, link: String?) -> [TaskArtifact] { images.filter { $0.from == from && $0.link == link } }
 }
