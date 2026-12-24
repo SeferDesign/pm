@@ -23,7 +23,7 @@ import EmailTaskMenu from './EmailTasks.js';
 import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThread.js';
 import LazyMarkdown from './LazyMarkdown.js';
 import DecisionRequest, { openQuestion } from './DecisionRequest.js';
-import Pinned, { DecisionSlots } from './DecisionSlots.js';
+import Pinned, { DecisionSlots, useRoomForChoices } from './DecisionSlots.js';
 import Recommendation, { useRecommendation } from './Recommendation.js';
 import SnoozeMenu from './SnoozeMenu.js';
 import { DecisionArtifacts } from './TaskArtifacts.js';
@@ -67,6 +67,7 @@ export function Excerpt({ id }) {
 function Asked({ id, onAnswered, onLoaded, pickFor, pick, replying, onReplied }) {
   const [task, setTask] = useState(null);
   const answered = useRef(new Set());
+  const roomForChoices = useRoomForChoices();
   useEffect(() => {
     let alive = true;
     const loaded = (found) => { setTask(found); onLoaded({ asking: (found.thread_states || []).filter(openQuestion), response: found.agent_response }); };
@@ -85,7 +86,7 @@ function Asked({ id, onAnswered, onLoaded, pickFor, pick, replying, onReplied })
   };
   return (
     <>
-      {asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} pick={thread.id === pickFor ? pick : null} deciding pinned={asking.length === 1} onAnswered={() => answer(thread)} />)}
+      {asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} pick={thread.id === pickFor ? pick : null} deciding pinned={asking.length === 1 && roomForChoices} onAnswered={() => answer(thread)} />)}
       {response ? <AgentResponse response={response} body={String(task.body || '').trim()} source={task.source} taskId={id} replying={replying} onSent={onReplied} /> : null}
       {artifacts}
     </>

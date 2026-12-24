@@ -93,7 +93,7 @@ export default function DecisionRequest({ taskId, thread, onAnswered, named = fa
         </ul>
       ) : null}
       <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (text.trim()) answer(text.trim()); }}>
-        <Textarea value={text} rows={pinned ? 1 : 2} className="min-h-0 min-w-0 flex-1 bg-background" aria-label={question.options?.length ? 'Something else' : 'Your answer'}
+        <Textarea value={text} rows={deciding ? 1 : 2} className="min-h-0 min-w-0 flex-1 bg-background" aria-label={question.options?.length ? 'Something else' : 'Your answer'}
           placeholder={question.options?.length ? 'Something else…' : 'Your answer…'} onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (text.trim()) answer(text.trim()); } }} />
         <Button type="submit" variant="outline" disabled={!text.trim()}><Send aria-hidden="true" /> Send</Button>
@@ -108,7 +108,7 @@ export default function DecisionRequest({ taskId, thread, onAnswered, named = fa
         {named && thread.title ? <span className="text-xs text-muted-foreground">{thread.title}</span> : null}
         {question.title ? <h3 className="text-base font-semibold leading-snug">{question.title}</h3> : null}
       </div>
-      {question.body ? <div className={pinned ? 'text-sm' : 'max-h-60 overflow-auto text-sm sm:max-h-[45vh]'}><LazyMarkdown taskChips={false}>{question.body}</LazyMarkdown></div> : null}
+      {question.body ? <div className={deciding ? 'text-sm' : 'max-h-60 overflow-auto text-sm sm:max-h-[45vh]'}><LazyMarkdown taskChips={false}>{question.body}</LazyMarkdown></div> : null}
       {question.images?.length ? <div data-image-gallery=""><CaptionedPictures pictures={question.images} /></div> : null}
       {pinned ? <Pinned slot="choices">{replies}</Pinned> : replies}
     </section>

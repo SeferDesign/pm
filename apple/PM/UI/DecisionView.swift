@@ -263,14 +263,14 @@ private struct TaskDecisionCard: View {
             }
             // The question its agent is waiting on: answering it decides the item.
             ForEach(Array(asking.enumerated()), id: \.element.id) { index, thread in
-                // One agent's choices are pinned below; with several, each keeps its own under its question.
-                request(thread, at: index, part: asking.count == 1 ? .question : .whole)
+                // One agent's choices are pinned below where there is room; else they follow their question, as each of several agents' do.
+                request(thread, at: index, part: pinsChoices ? .question : .whole)
             }
             if let response { AgentResponseView(response: response, task: task, context: context, opened: { host?.leftForAnotherApp() }) }
             DecisionArtifactsView(items: artifacts.found?.deciding(asking) ?? [])
             if replying { AgentReplyView(task: task, sent: decided) }
         } decisions: {
-            if asking.count == 1, let thread = asking.first { request(thread, at: 0, part: .choices) }
+            if pinsChoices, let thread = asking.first { request(thread, at: 0, part: .choices) }
             // The choices above take the first numbers; the actions go on from there.
             RecommendationLine(pick: asking.isEmpty ? recommendation.pick(for: recommendationKey) : nil, pending: recommendation.pending(for: recommendationKey))
             ActionGrid(actions: actions, after: choiceCount(before: asking.count),
@@ -295,6 +295,16 @@ private struct TaskDecisionCard: View {
             }
         }
     }
+
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.verticalSizeClass) private var height
+    /// A phone, upright or on its side: pinned choices would leave no room to read what they answer.
+    private var cramped: Bool { width == .compact || height == .compact }
+    #else
+    private var cramped: Bool { false }
+    #endif
+    private var pinsChoices: Bool { asking.count == 1 && !cramped }
 
     private func request(_ thread: TaskThread, at index: Int, part: DecisionRequestView.Part) -> some View {
         DecisionRequestView(taskId: task.id, thread: thread, firstNumber: choiceCount(before: index) + 1, named: asking.count > 1,
