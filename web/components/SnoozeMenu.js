@@ -104,7 +104,7 @@ function SnoozePicker({ timeless, current, onClose, onSnooze }) {
  * back with a notification. Only pm knows: nothing changes at the task's source. `onSnooze(day, at)` sets it (`null` wakes it now). `labeled` is a button that
  * says "Snooze" instead of the moon. `timeless` is for a follow-up day, where a time makes no sense.
  */
-export default function SnoozeMenu({ task, onSnooze, labeled = false, timeless = false }) {
+export default function SnoozeMenu({ task, onSnooze, labeled = false, timeless = false, buttonProps = {} }) {
   if (task.state === 'done') return null;
   const sleeping = Boolean(task.snoozed);
   const where = sourceLabels[task.source] || task.source;
@@ -113,7 +113,7 @@ export default function SnoozeMenu({ task, onSnooze, labeled = false, timeless =
     <SnoozeDropdown sleeping={sleeping} onSnooze={onSnooze} timeless={timeless} current={timeless ? task.follow_up_on : task.snoozed_until}
       hint={`Snooze until… Only in pm: nothing changes in ${where}.`}>
       {labeled ? (
-        <Button type="button" variant="outline" title="Snooze: set aside until a time or a day"><Moon aria-hidden="true" /> Snooze</Button>
+        <Button {...buttonProps} type="button" variant="outline" title="Snooze: set aside until a time or a day"><Moon aria-hidden="true" /> Snooze</Button>
       ) : (
         <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={sleeping ? `Snoozed until ${until}. Change the snooze` : 'Snooze'}
           title={sleeping ? `Snoozed until ${until}` : 'Snooze: set aside until a time or a day'}>

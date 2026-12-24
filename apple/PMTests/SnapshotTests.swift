@@ -633,6 +633,57 @@ struct SnapshotTests {
         Shared.session.sentAnswers[thread.id] = nil
     }
 
+    /// SDC-335: Decide shows only what bears on the question: the asking thread's and its pull request's artifacts, not the screenshots the card has.
+    @MainActor @Test func drawsADecisionsArtifacts() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let thread = try decoder.decode(TaskThread.self, from: Data(##"{"id":1,"thread_id":"t1","link":"https://t3.example.com/t1","status":"idle","pr_url":"https://github.com/acme/site/pull/9","question":{"title":"Keep it?","images":[{"url":"https://example.invalid/shown.png","alt":"After"}]}}"##.utf8))
+        let found = try decoder.decode(TaskArtifacts.self, from: Data(##"{"artifacts":[{"kind":"image","url":"https://example.invalid/shown.png","alt":"After","from":"thread","link":"https://t3.example.com/t1"},{"kind":"image","url":"https://example.invalid/phone.png","alt":"Phone width","from":"thread","link":"https://t3.example.com/t1"},{"kind":"link","url":"https://figma.example.com/design/layouts","title":"Case study layouts in Figma","from":"thread","link":"https://t3.example.com/t1"},{"kind":"link","url":"https://other.example.com","title":"Another thread's","from":"thread","link":"https://t3.example.com/t2"},{"kind":"link","url":"https://preview.example.com/case-study","title":"","from":"pull_request","link":"https://github.com/acme/site/pull/9"}]}"##.utf8))
+        let shown = found.deciding([thread])
+        #expect(shown.map(\.url) == ["https://example.invalid/phone.png", "https://figma.example.com/design/layouts", "https://preview.example.com/case-study"])
+        #expect(found.deciding([]).count == 5)
+        let context = CGContext(data: nil, width: 360, height: 640, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(NSColor(hue: 0.6, saturation: 0.3, brightness: 0.9, alpha: 1).cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: 360, height: 640))
+        PictureLoader.remember(NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!, for: "https://example.invalid/phone.png")
+        for (name, width) in [("decision-artifacts", CGFloat(620)), ("decision-artifacts-phone", 390)] {
+            await renderInWindow(DecisionArtifactsView(items: shown).padding(14), name: name, dark: false, size: CGSize(width: width, height: 360))
+        }
+    }
+
+    /// SDC-335: the AI's recommendation, on a card's actions and on an agent's choices when it marked none.
+    @MainActor @Test func drawsARecommendation() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let thread = try decoder.decode(TaskThread.self, from: Data(##"{"id":1,"thread_id":"t1","status":"idle","question":{"title":"Keep the summary beside the picture?","options":[{"label":"Use the wide hero","detail":"The picture is what a visitor came to see."},{"label":"Keep two columns","detail":"The summary stays visible without scrolling."}]}}"##.utf8))
+        let card = VStack(alignment: .leading, spacing: 16) {
+            DecisionRequestView(taskId: 1, thread: thread, firstNumber: 1, pick: Recommendation(choice: "Use the wide hero", reason: "The phone layout is already built on it."))
+            RecommendationLine(pick: Recommendation(choice: "Snooze", reason: "Nothing is due until the client replies on Monday."), pending: false)
+            ActionGrid(actions: [DecisionAction(title: "Mark done", icon: "check") {}, DecisionAction(title: "Snooze", icon: "moon") {}], after: 2, recommended: "Snooze")
+        }
+        for (name, width) in [("recommendation", CGFloat(620)), ("recommendation-phone", 390)] {
+            await renderInWindow(card.padding(14), name: name, dark: false, size: CGSize(width: width, height: 440))
+        }
+    }
+
+    /// SDC-335: a card too long for Decide scrolls above its choices and actions, which stay on screen.
+    @MainActor @Test func drawsDecisionsPinnedUnderALongCard() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let body = Array(repeating: "The summary and the picture each want the room, and a visitor reads one of them first.", count: 8).joined(separator: "\\n\\n")
+        let thread = try decoder.decode(TaskThread.self, from: Data(#"{"id":1,"thread_id":"t1","status":"idle","question":{"title":"Keep the summary beside the picture?","body":"\#(body)","options":[{"label":"Use the wide hero","recommended":true,"detail":"The picture is what a visitor came to see."},{"label":"Keep two columns","detail":"The summary stays visible without scrolling."}]}}"#.utf8))
+        let card = DecisionLayout {
+            CardHeading(reason: "Agents waiting on you", title: "Case study layout", priority: "high") { Chip("Northwind") }
+            DecisionRequestView(taskId: 1, thread: thread, firstNumber: 1, part: .question)
+        } decisions: {
+            DecisionRequestView(taskId: 1, thread: thread, firstNumber: 1, part: .choices)
+            ActionGrid(actions: [DecisionAction(title: "Mark done", icon: "check") {}, DecisionAction(title: "Snooze", icon: "moon") {}], after: 2)
+        }
+        for (name, size) in [("decision-pinned", CGSize(width: 840, height: 560)), ("decision-pinned-phone", CGSize(width: 390, height: 640))] {
+            await renderInWindow(card, name: name, dark: false, size: size)
+        }
+    }
+
     /// A project's page header: its client and each place it lives at its sources, as links with their logos.
     @MainActor @Test func drawsAProjectsQuickLinks() throws {
         let decoder = JSONDecoder()

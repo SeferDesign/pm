@@ -450,6 +450,10 @@ struct EmailDecisionCard: View {
     @State private var linking = false
     /// What the newest message says, read when the card shows; Gmail's snippet until then.
     @State private var latest = ""
+    @State private var read = false
+    @State private var recommendation = RecommendationState()
+
+    private var recommendationKey: String? { read ? "\(item.key)\n\(latest)" : nil }
     @State private var newest: EmailMessage?
 
     private var actions: [DecisionAction] {
@@ -478,7 +482,7 @@ struct EmailDecisionCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        DecisionLayout(replying: replying) {
             CardHeading(reason: item.reason, title: email.subject, priority: nil) {
                 Chip(email.fromName, icon: "mail", tint: Theme.accent)
                 if let when = email.whenText { Chip(when) }
@@ -494,12 +498,21 @@ struct EmailDecisionCard: View {
                 Text(email.snippet).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(5)
             }
             if !replying, let newest { EmailAttachmentsView(message: newest) }
-            ActionGrid(actions: actions)
+        } decisions: {
+            RecommendationLine(pick: recommendation.pick(for: recommendationKey), pending: recommendation.pending(for: recommendationKey))
+            ActionGrid(actions: actions, recommended: snoozing || tasking ? nil : recommendation.pick(for: recommendationKey)?.choice)
         }
         .task {
             let thread = try? await session.emailThread(email)
             latest = thread?.latestText ?? ""
             newest = thread?.thread.last
+            read = true
+        }
+        .recommending(recommendationKey, into: $recommendation, session: session) {
+            // Delete is left out: it is never recommended.
+            RecommendationRequest(choices: ["Reply", "Archive", "Task", "Snooze"],
+                                  context: ["Email: \(email.subject)", "From: \(email.fromName)", email.whenText, latest.isEmpty ? email.snippet : latest].compactMap(\.self).joined(separator: "\n"),
+                                  why: item.reason)
         }
         .emailTaskSheets(for: email, draft: $draft, linking: $linking, changed: {})
         .sheet(isPresented: $pickingTime) {

@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import { CircleCheck, Clock, MessageCircleQuestion, Send } from 'lucide-react';
+import { CircleCheck, Clock, MessageCircleQuestion, Send, Sparkles } from 'lucide-react';
 import { Badge, Button, Spinner, Textarea } from '@seferdesign/ui';
 import { sendThreadMessage } from '../lib/launch.js';
 import CaptionedPictures from './CaptionedPictures.js';
 import LazyMarkdown from './LazyMarkdown.js';
+import Pinned from './DecisionSlots.js';
 
 /** The question a thread is waiting on, if it is: one that is working or done asks nothing. */
 export const openQuestion = (thread) => (thread.question && thread.thread_id && !['working', 'settled'].includes(thread.status) ? thread.question : null);
@@ -30,6 +31,9 @@ const states = {
   queued: { Icon: Clock, text: 'Answer queued. It goes when pm agent on your Mac picks it up.' }
 };
 
+/** A choice brief enough to sit beside another. */
+const short = (option) => option.label.length <= 40 && (option.detail || '').length <= 90;
+
 /** What the card shows instead of the question once you have answered it: what you said, and where it is. */
 function Answered({ answer }) {
   const { Icon, text, color = 'text-muted-foreground' } = states[answer.state];
@@ -43,10 +47,12 @@ function Answered({ answer }) {
 
 /**
  * What an agent asked, as a card to decide from (SDC-303): the question, what it wrote about it, its screenshots, a button per choice it
- * offered (the recommended one filled) and a box for any other answer. The answer goes to the thread as a message, and the card says it is
- * on its way the moment you choose (SDC-306). `onAnswered` runs once it has gone, after a moment to see that.
+ * offered (the recommended one in the info color; `pick` is the AI's when the agent marked none) and a box for any other answer. The answer goes to the thread as a message, and the card says it is
+ * on its way the moment you choose (SDC-306). `onAnswered` runs once it has gone, after a moment to see that. `pinned` puts the choices and the
+ * box with what Decide keeps on screen (`DecisionSlots.js`). `deciding` (in Decide) groups them on a tint, apart from the card's own actions,
+ * with short choices two to a row where there is room.
  */
-export default function DecisionRequest({ taskId, thread, onAnswered, named = false }) {
+export default function DecisionRequest({ taskId, thread, onAnswered, named = false, pick = null, deciding = false, pinned = false }) {
   const question = openQuestion(thread);
   const [text, setText] = useState('');
   const mine = useSyncExternalStore(subscribe, () => answers.get(thread.id) || null, () => null);
@@ -66,6 +72,35 @@ export default function DecisionRequest({ taskId, thread, onAnswered, named = fa
     if (onAnswered) setTimeout(onAnswered, confirmMs);
   }
 
+  const columns = deciding && question.options?.length > 1 && question.options.every(short);
+  const replies = (
+    <div className={deciding ? 'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-lg bg-muted p-2' : 'contents'}>
+      {question.options?.length ? (
+        <ul className={columns ? 'grid gap-2 md:grid-cols-2' : 'grid gap-2'} aria-label="Choices">
+          {question.options.map((option, index) => {
+            const ai = pick?.choice === option.label;
+            return (
+              <li key={option.label}>
+                <Button type="button" data-decision-choice="" {...((option.recommended || ai) && { 'data-recommended': '' })} variant="outline" onClick={() => answer(`${index + 1}. ${option.label}`)}
+                  className="relative h-full w-full flex-col items-start justify-start gap-0.5 whitespace-normal py-2 pr-10 text-left">
+                  <span className="font-medium">{option.label}{option.recommended ? ' · Recommended' : ai ? ' · AI recommends' : ''}</span>
+                  {option.detail ? <span className="text-xs font-normal opacity-80">{option.detail}</span> : null}
+                  {ai && pick.reason ? <span className="flex items-start gap-1 text-xs font-normal text-info"><Sparkles className="mt-0.5 size-3 shrink-0" aria-hidden="true" />{pick.reason}</span> : null}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (text.trim()) answer(text.trim()); }}>
+        <Textarea value={text} rows={deciding ? 1 : 2} className="min-h-0 min-w-0 flex-1 bg-background" aria-label={question.options?.length ? 'Something else' : 'Your answer'}
+          placeholder={question.options?.length ? 'Something else…' : 'Your answer…'} onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (text.trim()) answer(text.trim()); } }} />
+        <Button type="submit" variant="outline" disabled={!text.trim()}><Send aria-hidden="true" /> Send</Button>
+      </form>
+    </div>
+  );
+
   return (
     <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border border-border bg-card p-3 text-card-foreground" aria-label="The agent asks" data-testid="decision-request">
       <div className="grid gap-1.5">
@@ -73,27 +108,9 @@ export default function DecisionRequest({ taskId, thread, onAnswered, named = fa
         {named && thread.title ? <span className="text-xs text-muted-foreground">{thread.title}</span> : null}
         {question.title ? <h3 className="text-base font-semibold leading-snug">{question.title}</h3> : null}
       </div>
-      {question.body ? <div className="max-h-60 overflow-auto text-sm sm:max-h-[45vh]"><LazyMarkdown taskChips={false}>{question.body}</LazyMarkdown></div> : null}
+      {question.body ? <div className={deciding ? 'text-sm' : 'max-h-60 overflow-auto text-sm sm:max-h-[45vh]'}><LazyMarkdown taskChips={false}>{question.body}</LazyMarkdown></div> : null}
       {question.images?.length ? <div data-image-gallery=""><CaptionedPictures pictures={question.images} /></div> : null}
-      {question.options?.length ? (
-        <ul className="grid gap-2" aria-label="Choices">
-          {question.options.map((option, index) => (
-            <li key={option.label}>
-              <Button type="button" data-decision-choice="" variant={option.recommended ? 'default' : 'outline'} onClick={() => answer(`${index + 1}. ${option.label}`)}
-                className="relative h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2 pr-10 text-left">
-                <span className="font-medium">{option.label}{option.recommended ? ' · Recommended' : ''}</span>
-                {option.detail ? <span className="text-xs font-normal opacity-80">{option.detail}</span> : null}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (text.trim()) answer(text.trim()); }}>
-        <Textarea value={text} rows={2} className="min-h-0 min-w-0 flex-1" aria-label={question.options?.length ? 'Something else' : 'Your answer'}
-          placeholder={question.options?.length ? 'Something else…' : 'Your answer…'} onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (text.trim()) answer(text.trim()); } }} />
-        <Button type="submit" variant="outline" disabled={!text.trim()}><Send aria-hidden="true" /> Send</Button>
-      </form>
+      {pinned ? <Pinned slot="choices">{replies}</Pinned> : replies}
     </section>
   );
 }

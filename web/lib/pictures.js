@@ -36,3 +36,16 @@ export function artifactGroups(artifacts = []) {
   }
   return [...groups.values()];
 }
+
+/**
+ * The artifacts that bear on a decision (SDC-335). While agents are asking, only what their threads and pull requests left (and what is
+ * attached to the task), without the screenshots the questions already show; otherwise all of the task's. The Apple app's `deciding(_:)`.
+ */
+export function decisionArtifacts(artifacts, asking = []) {
+  if (!asking.length) return artifacts;
+  const threads = new Set(asking.map((thread) => thread.link || null));
+  const pulls = new Set(asking.flatMap((thread) => [thread.pr_url, ...(thread.pulls || []).map((pull) => pull.url)]).filter(Boolean));
+  const shown = new Set(asking.flatMap((thread) => (thread.question?.images || []).map((image) => image.url)));
+  return artifacts.filter((item) => !(item.kind === 'image' && shown.has(item.url))
+    && (item.from === 'thread' ? threads.has(item.link) : item.from === 'pull_request' ? pulls.has(item.link) : true));
+}

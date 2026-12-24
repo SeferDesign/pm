@@ -54,6 +54,14 @@
     @apply absolute right-2 top-2;
   }
 
+  /* A phone's width has no ⌘ to press and no room for it beside a label. */
+  @media (width < 40rem) {
+    .decision-card [data-decision-choice]::after,
+    .decision-actions > *::after {
+      display: none;
+    }
+  }
+
   .stat-grid {
     @apply grid grid-cols-2 gap-3 md:grid-cols-4;
   }
@@ -149,6 +157,12 @@
   .prose-pre {
     @apply max-h-96 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed;
   }
+}
+
+/* The recommended choice of a decision card (SDC-335): the agent's, or the AI's. Its words say so too, so color is not the only mark. */
+[data-recommended] {
+  border-color: var(--info);
+  background-color: var(--info-soft);
 }
 
 /* A toast about something still going on (a spinner: `toast.loading` and `progressToast`) is in the "in progress" blue, not the

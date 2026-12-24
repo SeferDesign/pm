@@ -90,7 +90,7 @@ function LinkTaskDialog({ email, onClose, onLinked }) {
  * a link to it at Gmail, on the client its addresses point to (and why, with the other likely ones to pick instead); once the task is made it is connected to the
  * email. `onLinked` runs after either, so the tasks shown are read again. `labeled` is a button that says "Task".
  */
-export default function EmailTaskMenu({ email, onLinked, labeled = true, size = 'sm', disabled = false }) {
+export default function EmailTaskMenu({ email, onLinked, labeled = true, size = 'sm', disabled = false, buttonProps = {} }) {
   const [draft, setDraft] = useState(null);
   const [linking, setLinking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -109,7 +109,7 @@ export default function EmailTaskMenu({ email, onLinked, labeled = true, size = 
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="outline" size={size} disabled={disabled || busy} title="Make a task from this email, or connect it to a task">
+          <Button {...buttonProps} type="button" variant="outline" size={size} disabled={disabled || busy} title="Make a task from this email, or connect it to a task">
             <ListPlus aria-hidden="true" /> {labeled ? 'Task' : null} <ChevronDown className="size-3" aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>

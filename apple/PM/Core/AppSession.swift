@@ -156,6 +156,8 @@ final class AppSession {
     /// The answers sent to agents' questions from here, by thread row, so a card closed or skipped while its answer is on the way does not come
     /// back asking again (SDC-306).
     var sentAnswers: [Int: SentAnswer] = [:]
+    /// Decide's recommendations asked for here, by card and its state (SDC-335).
+    @ObservationIgnored var recommendationAsks: [String: Task<Recommendation?, Never>] = [:]
     /// What each connected Google account is used for, by you: its calendars and its email (`google_accounts` in the preferences).
     var googleAccounts: [GoogleAccountUse] = []
     /// Whether Needs Me includes your Gmail inbox: any account's email is on.

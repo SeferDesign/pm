@@ -3,7 +3,7 @@ import SeferUI
 import SeferBrand
 
 /// Needs Me's Decision mode (SDC-241): what is waiting on you, one item at a time, with the few things you can do about it (mark done, snooze,
-/// chat with the agent, got it…). Skip (or →) sends an item to the back of the loop and Back (←) brings it forward again; the loop goes on until
+/// chat with agent, got it…). Skip (or →) sends an item to the back of the loop and Back (←) brings it forward again; the loop goes on until
 /// every item has been decided, and the sheet can be closed at any time. The same as the web app's Decide dialog (`DecisionMode.js`).
 struct DecisionView: View {
     @Environment(AppSession.self) private var session
@@ -19,12 +19,9 @@ struct DecisionView: View {
             header
             Hairline()
             if let front = queue.front {
-                ScrollView {
-                    card(front)
-                        .padding(.horizontal, 18).padding(.vertical, 16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .id(front.key)
-                }
+                card(front)
+                    .frame(maxHeight: .infinity)
+                    .id(front.key)
                 Hairline()
                 footer
             } else {
@@ -138,6 +135,8 @@ struct ActionGrid: View {
     var actions: [DecisionAction]
     /// How many numbers are taken above the grid (an agent's choices).
     var after = 0
+    /// The title of the action the AI recommends, outlined in the info color (its line above says so in words).
+    var recommended: String?
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
@@ -151,7 +150,51 @@ struct ActionGrid: View {
                     }
                 }
                 .buttonStyle(.quietFill).disabled(!action.enabled).help(action.help ?? action.title)
+                .overlay {
+                    if action.title == recommended {
+                        RoundedRectangle(cornerRadius: Theme.radiusSmall).fill(Theme.info.opacity(0.1)).strokeBorder(Theme.info).allowsHitTesting(false)
+                    }
+                }
+                .accessibilityValue(action.title == recommended ? "Recommended" : "")
                 if number <= 9, let key = "\(number)".first { button.keyboardShortcut(KeyEquivalent(key), modifiers: .command) } else { button }
+            }
+        }
+    }
+}
+
+/// A card of Decide: what it is about scrolls, and what you can decide stays on screen under it (SDC-335).
+struct DecisionLayout<Content: View, Decisions: View>: View {
+    /// A reply box opens at the end of what scrolls, so that is shown.
+    var replying = false
+    @ViewBuilder var content: Content
+    @ViewBuilder var decisions: Decisions
+    @State private var decisionsHeight: CGFloat = 0
+
+    var body: some View {
+        GeometryReader { space in
+            VStack(spacing: 0) {
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            content
+                            Color.clear.frame(height: 0).id("end")
+                        }
+                        .padding(.horizontal, 18).padding(.vertical, 16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .defaultScrollAnchor(replying ? .bottom : .top)
+                    .onChange(of: replying) { _, replying in if replying { scroll.scrollTo("end", anchor: .bottom) } }
+                }
+                Hairline()
+                // As tall as it is, and scrolling on its own only where it would leave what is above unreadable.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) { decisions }
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { decisionsHeight = $0 }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: min(decisionsHeight, max(space.size.height - 180, space.size.height / 2)))
             }
         }
     }
@@ -201,7 +244,7 @@ private struct TaskDecisionCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        DecisionLayout(replying: replying) {
             CardHeading(reason: item.reason, title: task.title, priority: task.isDone ? nil : task.priority, openHelp: "Open the task", open: { open() }) {
                 if let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
                 if let project = task.projectName { ProjectChip(name: project) }
@@ -220,26 +263,54 @@ private struct TaskDecisionCard: View {
             }
             // The question its agent is waiting on: answering it decides the item.
             ForEach(Array(asking.enumerated()), id: \.element.id) { index, thread in
-                DecisionRequestView(taskId: task.id, thread: thread, firstNumber: choiceCount(before: index) + 1, named: asking.count > 1) {
-                    answered.insert(thread.id)
-                    if answered.count >= asking.count { decided() }
-                }
+                // One agent's choices are pinned below where there is room; else they follow their question, as each of several agents' do.
+                request(thread, at: index, part: pinsChoices ? .question : .whole)
             }
             if let response { AgentResponseView(response: response, task: task, context: context, opened: { host?.leftForAnotherApp() }) }
+            DecisionArtifactsView(items: artifacts.found?.deciding(asking) ?? [])
             if replying { AgentReplyView(task: task, sent: decided) }
+        } decisions: {
+            if pinsChoices, let thread = asking.first { request(thread, at: 0, part: .choices) }
             // The choices above take the first numbers; the actions go on from there.
-            ActionGrid(actions: actions, after: choiceCount(before: asking.count))
+            RecommendationLine(pick: asking.isEmpty ? recommendation.pick(for: recommendationKey) : nil, pending: recommendation.pending(for: recommendationKey))
+            ActionGrid(actions: actions, after: choiceCount(before: asking.count),
+                       recommended: asking.isEmpty && choosing == nil ? recommendation.pick(for: recommendationKey)?.choice : nil)
+        }
+        .recommending(recommendationKey, into: $recommendation, session: session) {
+            RecommendationRequest(choices: recommendationChoices, taskId: task.id, why: item.reason)
         }
         .task(id: task.id) {
-            guard task.threadStatus != nil || task.hold == "in_review", let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail else { return }
-            asking = detail.threadStates.filter { $0.openQuestion != nil }
-            response = detail.agentResponse
-            context = (detail.task.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if task.threadStatus != nil || task.hold == "in_review", let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail {
+                asking = detail.threadStates.filter { $0.openQuestion != nil }
+                response = detail.agentResponse
+                context = (detail.task.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            loaded = true
+            // After the questions, so what shows is already narrowed to who asks, and a slow pull request does not hold them up.
+            await artifacts.load(task.id, session: session)
         }
         .sheet(isPresented: $pickingTime) {
             SnoozeTimeSheet(subject: task.title, note: "It leaves Today, your plans and Needs Me until then. Only in pm: nothing changes in \(task.sourceName).", current: task.snoozedUntil) { choice in
                 decide { await session.snooze(task, to: choice) }
             }
+        }
+    }
+
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.verticalSizeClass) private var height
+    /// A phone, upright or on its side: pinned choices would leave no room to read what they answer.
+    private var cramped: Bool { width == .compact || height == .compact }
+    #else
+    private var cramped: Bool { false }
+    #endif
+    private var pinsChoices: Bool { asking.count == 1 && !cramped }
+
+    private func request(_ thread: TaskThread, at index: Int, part: DecisionRequestView.Part) -> some View {
+        DecisionRequestView(taskId: task.id, thread: thread, firstNumber: choiceCount(before: index) + 1, named: asking.count > 1,
+                            pick: thread.id == openThread?.id ? recommendation.pick(for: recommendationKey) : nil, part: part) {
+            answered.insert(thread.id)
+            if answered.count >= asking.count { decided() }
         }
     }
 
@@ -251,6 +322,26 @@ private struct TaskDecisionCard: View {
     @State private var response: AgentResponse?
     @State private var replying = false
     @State private var context = ""
+    @State private var artifacts = TaskArtifactsLoader()
+    @State private var loaded = false
+    @State private var recommendation = RecommendationState()
+
+    /// The thread whose choices the AI is asked about: the first that offers some.
+    private var openThread: TaskThread? { asking.first { !($0.openQuestion?.options ?? []).isEmpty } }
+
+    /// What the AI is asked to choose between: an agent's choices when it marked none of them itself, else the card's actions. A question with
+    /// no choices, or one the agent already recommends an answer to, asks nothing.
+    private var recommendationChoices: [String] {
+        guard !asking.isEmpty else { return cardActions.filter(\.enabled).map(\.title) }
+        if asking.contains(where: { $0.openQuestion?.options?.contains { $0.recommended == true } == true }) { return [] }
+        return openThread?.openQuestion?.options?.map(\.label) ?? []
+    }
+
+    private var recommendationKey: String? {
+        let choices = recommendationChoices
+        guard loaded, choices.count > 1 else { return nil }
+        return ([item.key, task.sourceUpdatedAt ?? "", task.lastCommentAt ?? "", openThread?.openQuestion?.title ?? "", response?.finishedAt ?? ""] + choices).joined(separator: "\n")
+    }
     @State private var answered: Set<Int> = []
 
     /// How many numbered choices the questions before this one offer (an answered question's are gone).
@@ -275,27 +366,31 @@ private struct TaskDecisionCard: View {
                 DecisionAction(title: "Cancel", icon: "x") { choosing = nil }
             ]
         case nil:
-            var list: [DecisionAction] = []
-            if response != nil { list.append(DecisionAction(title: "Reply", icon: "reply") { replying.toggle() }) }
-            if statusChangeable { list.append(DecisionAction(title: "Mark done", icon: "check") { decide { await session.complete(task) } }) }
-            if task.isNewlyAssigned { list.append(DecisionAction(title: "Got it", icon: "check") { decide { await session.markAssignmentSeen(task) } }) }
-            if ReplyOutcomes.applies(to: task), task.canChangeStatus {
-                list.append(DecisionAction(title: "Handled", icon: "check-check") { decide { await session.handled(task) } })
-                list.append(DecisionAction(title: "Wait 3 days", icon: "hourglass") { decide { await session.waitAgain(task, days: 3) } })
-            }
-            if !task.isDone { list.append(DecisionAction(title: "Snooze", icon: "moon", help: "Snooze: set aside until a time or a day. Only in pm") { choosing = .snooze }) }
-            if task.threadStatus != nil, let link = task.threadLink {
-                list.append(DecisionAction(title: "Chat with the agent", icon: "message-square") { AgentLinks.open(link); host?.leftForAnotherApp(); decided() })
-            } else if !task.isDone {
-                list.append(DecisionAction(title: "Start an agent", icon: "rocket", enabled: task.projectRepoPath != nil,
-                                           help: task.projectRepoPath == nil ? "Set the project's repository folder to launch work" : "Start an agent for this task in a new worktree") {
-                    Task { await session.launch(task: task) }
-                    decided()
-                })
-            }
-            if statusChangeable && task.hold != "waiting" { list.append(DecisionAction(title: "Waiting…", icon: "hourglass", help: "Mark it as waiting on someone else") { choosing = .waiting }) }
-            return list
+            return cardActions
         }
+    }
+
+    private var cardActions: [DecisionAction] {
+        var list: [DecisionAction] = []
+        if response != nil { list.append(DecisionAction(title: "Reply", icon: "reply") { replying.toggle() }) }
+        if statusChangeable { list.append(DecisionAction(title: "Mark done", icon: "check") { decide { await session.complete(task) } }) }
+        if task.isNewlyAssigned { list.append(DecisionAction(title: "Got it", icon: "check") { decide { await session.markAssignmentSeen(task) } }) }
+        if ReplyOutcomes.applies(to: task), task.canChangeStatus {
+            list.append(DecisionAction(title: "Handled", icon: "check-check") { decide { await session.handled(task) } })
+            list.append(DecisionAction(title: "Wait 3 days", icon: "hourglass") { decide { await session.waitAgain(task, days: 3) } })
+        }
+        if !task.isDone { list.append(DecisionAction(title: "Snooze", icon: "moon", help: "Snooze: set aside until a time or a day. Only in pm") { choosing = .snooze }) }
+        if task.threadStatus != nil, let link = task.threadLink {
+            list.append(DecisionAction(title: "Chat with Agent", icon: "message-square") { AgentLinks.open(link); host?.leftForAnotherApp(); decided() })
+        } else if !task.isDone {
+            list.append(DecisionAction(title: "Start an agent", icon: "rocket", enabled: task.projectRepoPath != nil,
+                                       help: task.projectRepoPath == nil ? "Set the project's repository folder to launch work" : "Start an agent for this task in a new worktree") {
+                Task { await session.launch(task: task) }
+                decided()
+            })
+        }
+        if statusChangeable && task.hold != "waiting" { list.append(DecisionAction(title: "Waiting…", icon: "hourglass", help: "Mark it as waiting on someone else") { choosing = .waiting }) }
+        return list
     }
 
     private func waiting(days: Int) {
@@ -318,11 +413,12 @@ private struct ReviewDecisionCard: View {
     var decided: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        DecisionLayout {
             CardHeading(reason: item.reason, title: request.title, priority: nil) {
                 Chip(request.id, icon: "git-pull-request", tint: Theme.accent)
                 if let author = request.author { Chip("by \(author)") }
             }
+        } decisions: {
             ActionGrid(actions: [
                 DecisionAction(title: "Review at GitHub", icon: "git-pull-request") {
                     if let url = URL(string: request.url) { Platform.open(url) }
@@ -343,7 +439,7 @@ private struct MentionDecisionCard: View {
     var decided: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        DecisionLayout {
             CardHeading(reason: item.reason, title: mention.title, priority: nil, openHelp: "Open at \(mention.source.capitalized)", open: { if let url = URL(string: mention.url) { Platform.open(url); host?.leftForAnotherApp() } }) {
                 if let by = mention.by { Chip("by \(by)", icon: "message-square", tint: Theme.accent) }
                 if let ref = mention.ref { Chip(ref) }
@@ -352,6 +448,7 @@ private struct MentionDecisionCard: View {
             if let excerpt = mention.excerpt, !excerpt.isEmpty {
                 Text(excerpt).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(5)
             }
+        } decisions: {
             ActionGrid(actions: [
                 DecisionAction(title: "Got it", icon: "check") { Task { if await session.dismissMention(mention) { decided() } } }
             ])
