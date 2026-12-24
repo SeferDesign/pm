@@ -114,6 +114,29 @@ export function bodyText(part) {
   return (found.plain ?? (found.html === null ? '' : htmlToText(found.html))).replace(/\r\n/g, '\n').trim();
 }
 
+const partHeader = (part, name) => header({ payload: part }, name);
+/** A picture this small that the message's HTML shows in place is a signature's logo or icon, not something sent to you. */
+const logoBytes = 100 * 1024;
+const signatures = new Set(['application/pkcs7-signature', 'application/x-pkcs7-signature', 'application/pgp-signature']);
+
+/** The files attached to a message, as `{ filename, size }` (SDC-336). Only their names are read, never their contents. */
+export function attachmentsOf(payload) {
+  const parts = [];
+  const walk = (node) => {
+    if (!node) return;
+    parts.push(node);
+    for (const child of node.parts || []) walk(child);
+  };
+  walk(payload);
+  const html = parts.filter((part) => part.mimeType === 'text/html' && !part.filename && part.body?.data).map((part) => decode(part.body.data)).join('');
+  const inPlace = (part) => {
+    const id = partHeader(part, 'content-id').trim().replace(/^<|>$/g, '');
+    return Boolean(id) && String(part.mimeType).startsWith('image/') && (part.body?.size ?? 0) < logoBytes && html.includes(`cid:${id}`);
+  };
+  return parts.filter((part) => part.filename && !signatures.has(part.mimeType) && !inPlace(part))
+    .map((part) => ({ filename: part.filename, size: part.body?.size ?? null }));
+}
+
 /** One message as the modal shows it. */
 export function normalizeMessage(message) {
   const from = parseAddress(header(message, 'from'));
@@ -124,6 +147,7 @@ export function normalizeMessage(message) {
     at: message.internalDate ? new Date(Number(message.internalDate)).toISOString() : null, sent_at: sentAt(message),
     sent: (message.labelIds || []).includes('SENT'),
     text: bodyText(message.payload).slice(0, 20_000),
+    attachments: attachmentsOf(message.payload),
     message_id: header(message, 'message-id') || null, references: header(message, 'references') || null, reply_to: header(message, 'reply-to') || null
   };
 }

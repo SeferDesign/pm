@@ -155,6 +155,12 @@ nonisolated struct EmailRecipients: Decodable, Sendable {
     var cc: [EmailAddress]
 }
 
+/// A file attached to a message, by name: pm never fetches it.
+nonisolated struct EmailAttachment: Decodable, Hashable, Sendable {
+    var filename: String
+    var size: Int?
+}
+
 nonisolated struct EmailMessage: Decodable, Identifiable, Sendable {
     var id: String
     var fromName: String
@@ -166,6 +172,12 @@ nonisolated struct EmailMessage: Decodable, Identifiable, Sendable {
     /// Written by you.
     var sent: Bool
     var text: String
+    /// The files attached to it (SDC-336), and where opening one goes: the message, in the app chosen for the account (`opens_in`).
+    var attachments: [EmailAttachment]?
+    var url: String?
+    var opensIn: String?
+    var link: URL? { url.flatMap(URL.init(string:)) }
+    var opensAt: String { GoogleAccountUse.emailClients.first { $0.value == opensIn }?.title ?? GoogleAccountUse.emailClients[0].title }
     var times: EmailTimes { EmailTimes(sentAt: sentAt, at: at) }
     var whenText: String? {
         at.flatMap(ISO8601DateFormatter.moment).map { $0.formatted(.relative(presentation: .named, unitsStyle: .wide)) }
