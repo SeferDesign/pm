@@ -12,15 +12,17 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
 
     var id: String { rawValue }
 
-    /// The sidebar's sections, in the order shown. The Go menu's ⌘1–⌘9 follow the same order. Needs Me always follows Today (greyed
+    /// The sidebar's sections, in the order shown. The Go menu's ⌘1–⌘8 follow the same order. Needs Me always follows Today (greyed
     /// while nothing needs you), so the numbers never shift.
-    static let work: [Route] = [.today, .attention, .inProgress, .upcoming]
-    /// Plan and Review: Week is the old Start of Week and Weekly Review together (SDC-281), and End of Day is a section of Today.
-    static let routine: [Route] = [.plan, .week]
+    static let work: [Route] = [.today, .attention, .plan, .upcoming]
     static let library: [Route] = [.tasks, .projects, .clients, .notes]
-    /// Connect: Sources and Accounts were the two tabs of Connections.
-    static let system: [Route] = [.sources, .accounts, .agentRuns, .usage]
-    static let sidebarOrder: [Route] = work + routine + library + system
+    static let sidebarOrder: [Route] = work + library
+    /// Pages the sidebar does not list: In Progress is a choice of the Tasks filters, and Week (the old Start of Week and Weekly Review,
+    /// SDC-281) is reached from Plan. The Go menu and the launcher still open them.
+    static let unlisted: [Route] = [.inProgress, .week]
+    /// The pages under Settings (the toolbar's Settings on the Mac and iPad, More on the iPhone).
+    static let settingsPages: [Route] = [.sources, .accounts, .agentRuns, .usage]
+    static let pages: [Route] = sidebarOrder + unlisted + settingsPages
 
     var title: String {
         switch self {
@@ -78,6 +80,8 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         switch self {
         case .onboarding, .clientPause: .clients
         case .meeting: .notes
+        case .week: .plan
+        case .inProgress: .tasks
         case .prWrapUp: .attention
         case .scope: .projects
         case .waitingSweep: .attention
@@ -182,6 +186,8 @@ final class AppRouter {
     var tasksRequest: TaskFilters?
     /// Bumped by ⌘T (Go → Jump to Today): the Plan page and Upcoming's calendar go back to today, whatever day or month they show.
     var todayRequests = 0
+    /// The week the Week page opens on (any day of it); the page takes it and clears it.
+    var weekRequest: String?
     /// The New task form, asked for from the launcher on iPhone and iPad (the Mac opens its own window).
     var showNewTask = false
     /// The Launcher, opened from the search item in the toolbar on iPhone and the search field in the iPad's sidebar.
@@ -292,6 +298,11 @@ final class AppRouter {
     func wrapUp(_ taskID: Int) {
         wrapUpTaskID = taskID
         show(.prWrapUp)
+    }
+
+    func openWeek(_ date: String) {
+        weekRequest = date
+        show(.week)
     }
 
     func openPlan(kind: String, date: String) {

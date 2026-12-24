@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, CalendarRange, ChevronsUpDown, CircleDot, FolderKanban, Gauge, KeyRound, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, UserRound, Users, Lock } from 'lucide-react';
+import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, Gauge, KeyRound, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, UserRound, Users, Lock } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { isDevelopmentBuild, releaseCheckResult } from '../lib/release.js';
 import {
@@ -36,33 +36,28 @@ import SyncButton from './SyncButton.js';
 // Needs Me follows Today and is always there: greyed (and still a link) while nothing needs you (agents, pull requests, reviews, overdue tasks and the like).
 const attentionItem = { href: '/attention', label: 'Needs Me', icon: Bell, iconColor: 'text-danger' };
 
-// Focus: what you do now, then what is under way, then what is coming. (The sections keep their saved ids, work, routine, library and system, so what you folded stays folded.)
+// Focus: what you do now, the day or week being planned, and what is coming. Week is reached from Plan, and In Progress is a choice of the
+// Tasks filters (⌘K still opens both). The sections keep their saved ids, so what you folded stays folded.
 const work = [
   { href: '/', label: 'Today', icon: CalendarCheck, iconColor: 'text-muted-foreground' },
-  { href: '/in-progress', label: 'In Progress', icon: CircleDot, iconColor: 'text-muted-foreground' },
+  { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-muted-foreground', also: ['/week'] },
   { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-muted-foreground' }
-];
-
-// Plan and Review: plan a day or a week, and look at a week (ahead for the ones to come, back at the ones gone). Ending the day is on Today.
-const routine = [
-  { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-muted-foreground' },
-  { href: '/week', label: 'Week', icon: CalendarRange, iconColor: 'text-muted-foreground' }
 ];
 
 // Browse: every task, project, client and note, whatever its day.
 const library = [
-  { href: '/tasks', label: 'Tasks', icon: ListTodo, iconColor: 'text-muted-foreground' },
+  { href: '/tasks', label: 'Tasks', icon: ListTodo, iconColor: 'text-muted-foreground', also: ['/in-progress'] },
   { href: '/projects', label: 'Projects', icon: FolderKanban, iconColor: 'text-muted-foreground' },
   { href: '/clients', label: 'Clients', icon: Users, iconColor: 'text-muted-foreground' },
   { href: '/notes', label: 'Notes', icon: NotebookPen, iconColor: 'text-muted-foreground' }
 ];
 
-// Connect: where tasks come from (Sources), who pm reads them as (Accounts), and what the agents did and cost. Linear's page is part of Sources.
-const system = [
-  { href: '/connections/sources', label: 'Sources', icon: Plug, iconColor: 'text-muted-foreground' },
-  { href: '/connections/accounts', label: 'Accounts', icon: KeyRound, iconColor: 'text-muted-foreground' },
-  { href: '/agents', label: 'Agent Runs', icon: Bot, iconColor: 'text-muted-foreground' },
-  { href: '/usage', label: 'Usage', icon: Gauge, iconColor: 'text-muted-foreground' }
+// Settings pages, in the account menu: where tasks come from (Sources), who pm reads them as (Accounts), and what the agents did and cost.
+const settingsPages = [
+  { href: '/connections/sources', label: 'Sources', icon: Plug },
+  { href: '/connections/accounts', label: 'Accounts', icon: KeyRound },
+  { href: '/agents', label: 'Agent Runs', icon: Bot },
+  { href: '/usage', label: 'Usage', icon: Gauge }
 ];
 
 function NavItem({ pathname, item }) {
@@ -101,6 +96,9 @@ const barePaths = ['/login', '/forgot-password', '/reset-password', '/oauth', '/
 
 function AccountMenu({ user, version, readOnly, demo }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const { setOpenMobile } = useSidebar();
+  const onSettingsPage = settingsPages.some(({ href }) => pathname === href || pathname.startsWith(`${href}/`));
   async function signOut() {
     try { await apiFetch('/auth/logout', { method: 'POST' }); } catch { /* the cookie is cleared by the redirect below anyway */ }
     router.replace('/login');
@@ -134,7 +132,7 @@ function AccountMenu({ user, version, readOnly, demo }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <SidebarMenuButton size="lg" tooltip={name} className="group-data-[collapsible=icon]:p-0!">
+        <SidebarMenuButton size="lg" tooltip={name} isActive={onSettingsPage} className="group-data-[collapsible=icon]:p-0!">
           <UserRound aria-hidden="true" />
           <span className="grid min-w-0 flex-1 text-left leading-tight">
             <span className="truncate text-sm font-medium">{name}</span>
@@ -145,6 +143,7 @@ function AccountMenu({ user, version, readOnly, demo }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="min-w-56">
         <DropdownMenuGroups groups={[
+          settingsPages.map((page) => <DropdownMenuItem key={page.href} asChild><Link href={page.href} onClick={() => setOpenMobile(false)}><page.icon aria-hidden="true" /> {page.label}</Link></DropdownMenuItem>),
           [
             <DropdownMenuItem key="account" asChild><Link href="/settings/account"><UserRound aria-hidden="true" /> Account Settings</Link></DropdownMenuItem>,
             <DropdownMenuItem key="out" onSelect={signOut}><LogOut aria-hidden="true" /> Sign Out</DropdownMenuItem>
@@ -206,14 +205,8 @@ export default function AppShell({ children, version, readOnly = false, demo = f
             <SidebarSection id="work" label="Focus" folded={folded.includes('work')} onToggle={toggleSection}>
               {workItems.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}
             </SidebarSection>
-            <SidebarSection id="routine" label="Plan and Review" folded={folded.includes('routine')} onToggle={toggleSection}>
-              {routine.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}
-            </SidebarSection>
             <SidebarSection id="library" label="Browse" folded={folded.includes('library')} onToggle={toggleSection}>
               {library.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}
-            </SidebarSection>
-            <SidebarSection id="system" label="Connect" folded={folded.includes('system')} onToggle={toggleSection}>
-              {system.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}
             </SidebarSection>
           </nav>
         </SidebarContent>

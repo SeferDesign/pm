@@ -39,9 +39,9 @@ struct QuickActionTests {
 /// Needs Me: always listed after Today (greyed while nothing needs you), and decoded as the server answers it.
 struct AttentionRouteTests {
     @Test func theSidebarAlwaysListsItAfterToday() {
-        #expect(Route.work == [.today, .attention, .inProgress, .upcoming])
+        #expect(Route.work == [.today, .attention, .plan, .upcoming])
         // The Go menu's numbers follow the sidebar: ⌘2 is Needs Me.
-        #expect(Route.sidebarOrder.prefix(3) == [.today, .attention, .inProgress])
+        #expect(Route.sidebarOrder.prefix(3) == [.today, .attention, .plan])
     }
 
     @Test func theAnswerHoldsTasksAndReviewRequestsBySection() throws {

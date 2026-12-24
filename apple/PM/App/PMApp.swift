@@ -71,6 +71,8 @@ struct PMApp: App {
                         Button(route.title, icon: route.icon) { router.show(route) }.keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
                     }
                     Divider()
+                    ForEach(Route.unlisted + Route.settingsPages) { route in Button(route.title, icon: route.icon) { router.show(route) } }
+                    Divider()
                     // On the Plan page and Upcoming's calendar: back to today, from any day, week or month.
                     Button("Jump to Today", icon: "calendar-check") { router.jumpToToday() }.keyboardShortcut("t", modifiers: .command)
                 }.menuIcons()

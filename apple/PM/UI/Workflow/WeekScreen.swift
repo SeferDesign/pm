@@ -9,7 +9,13 @@ import SeferBrand
 struct WeekScreen: View {
     @Environment(AppSession.self) private var session
     /// The Monday of the week shown; this week (next from Saturday) until you move.
-    @State private var start = WeekMode.defaultStart()
+    @State private var start: String
+    @Environment(AppRouter.self) private var router
+
+    /// `week` is any day of the week to open on.
+    init(week: String? = nil) {
+        _start = State(initialValue: week.map { Day.monday(of: $0) } ?? WeekMode.defaultStart())
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,6 +38,12 @@ struct WeekScreen: View {
                 }
             }
             .id(start)
+        }
+        // Plan's "Week overview" names the week; taken once.
+        .onChange(of: router.weekRequest, initial: true) { _, week in
+            guard let week else { return }
+            start = Day.monday(of: week)
+            router.weekRequest = nil
         }
     }
 
