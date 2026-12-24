@@ -644,6 +644,24 @@ struct SnapshotTests {
         }
     }
 
+    /// SDC-335: a card too long for Decide scrolls above its choices and actions, which stay on screen.
+    @MainActor @Test func drawsDecisionsPinnedUnderALongCard() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let body = Array(repeating: "The summary and the picture each want the room, and a visitor reads one of them first.", count: 8).joined(separator: "\\n\\n")
+        let thread = try decoder.decode(TaskThread.self, from: Data(#"{"id":1,"thread_id":"t1","status":"idle","question":{"title":"Keep the summary beside the picture?","body":"\#(body)","options":[{"label":"Use the wide hero","recommended":true,"detail":"The picture is what a visitor came to see."},{"label":"Keep two columns","detail":"The summary stays visible without scrolling."}]}}"#.utf8))
+        let card = DecisionLayout {
+            CardHeading(reason: "Agents waiting on you", title: "Case study layout", priority: "high") { Chip("Northwind") }
+            DecisionRequestView(taskId: 1, thread: thread, firstNumber: 1, part: .question)
+        } decisions: {
+            DecisionRequestView(taskId: 1, thread: thread, firstNumber: 1, part: .choices)
+            ActionGrid(actions: [DecisionAction(title: "Mark done", icon: "check") {}, DecisionAction(title: "Snooze", icon: "moon") {}], after: 2)
+        }
+        for (name, size) in [("decision-pinned", CGSize(width: 620, height: 560)), ("decision-pinned-phone", CGSize(width: 390, height: 640))] {
+            await renderInWindow(card, name: name, dark: false, size: size)
+        }
+    }
+
     /// A project's page header: its client and each place it lives at its sources, as links with their logos.
     @MainActor @Test func drawsAProjectsQuickLinks() throws {
         let decoder = JSONDecoder()

@@ -14,8 +14,12 @@ struct DecisionRequestView: View {
     var named = false
     /// The AI's recommendation, when the agent marked none of its choices itself.
     var pick: Recommendation?
+    /// Decide scrolls the question and pins the choices and the box under it, as two of these views.
+    var part = Part.whole
     var answered: () -> Void = {}
     @State private var text = ""
+
+    enum Part { case whole, question, choices }
 
     /// How long "Answer sent" stays on a card before Decide moves on.
     private static let confirm = Duration.milliseconds(1200)
@@ -24,9 +28,13 @@ struct DecisionRequestView: View {
         let mine = session.sentAnswers[thread.id]
         // A new question from the same thread is asked as usual; once pm has dropped the answered one, the note stays while the agent works.
         if let mine, thread.openQuestion.map({ $0 == mine.question }) ?? (thread.status == "working") {
-            answeredNote(mine)
+            if part != .choices { answeredNote(mine) }
         } else if let question = thread.openQuestion {
-            card(question)
+            if part == .choices {
+                VStack(alignment: .leading, spacing: 10) { replies(question) }
+            } else {
+                card(question)
+            }
         }
     }
 
@@ -56,7 +64,6 @@ struct DecisionRequestView: View {
         .accessibilityLabel("Your answer")
     }
     private func card(_ question: TaskThread.Question) -> some View {
-        let options = question.options ?? []
         let pictures = (question.images ?? []).map { CaptionedPicture(url: $0.url, alt: $0.alt ?? "") }
         return VStack(alignment: .leading, spacing: 10) {
             Chip("Asked you", icon: "message-circle-question", tint: Theme.accent)
@@ -69,42 +76,48 @@ struct DecisionRequestView: View {
                 CaptionedPictures(pictures: pictures, box: thumbnailBox)
                     .environment(\.pictureGallery, pictures.map { GalleryPicture(alt: $0.alt, url: $0.url) })
             }
-            ForEach(Array(options.enumerated()), id: \.offset) { index, option in
-                let ai = pick?.choice == option.label
-                let number = firstNumber.map { $0 + index }.flatMap { $0 <= 9 ? $0 : nil }
-                let button = Button { answer("\(index + 1). \(option.label)", question) } label: {
-                    HStack(alignment: .top, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(option.label + (option.recommended == true ? " · Recommended" : ai ? " · AI recommends" : "")).font(Theme.rowTitle).foregroundStyle(Theme.primary)
-                            if let detail = option.detail, !detail.isEmpty { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary) }
-                            if ai, let reason = pick?.reason, !reason.isEmpty {
-                                Label(reason, icon: "sparkles").font(Theme.small).foregroundStyle(Theme.info)
-                            }
-                        }
-                        .multilineTextAlignment(.leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        if let number { ShortcutHint(text: "⌘\(number)") }
-                    }
-                }
-                .buttonStyle(ChoiceButtonStyle(recommended: option.recommended == true || ai))
-                if let number, let key = "\(number)".first { button.keyboardShortcut(KeyEquivalent(key), modifiers: .command) } else { button }
-            }
-            HStack(alignment: .bottom, spacing: 8) {
-                TextField(options.isEmpty ? "Your answer…" : "Something else…", text: $text, axis: .vertical)
-                    .lineLimit(1...5)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel(options.isEmpty ? "Your answer" : "Something else")
-                Button { answer(reply, question) } label: { Label("Send", icon: "send") }
-                    .buttonStyle(.quiet)
-                    .disabled(reply.isEmpty)
-            }
+            if part == .whole { replies(question) }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.divider))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("The agent asks")
+    }
+
+    /// A button per choice, and the box for any other answer.
+    @ViewBuilder private func replies(_ question: TaskThread.Question) -> some View {
+        let options = question.options ?? []
+        ForEach(Array(options.enumerated()), id: \.offset) { index, option in
+            let ai = pick?.choice == option.label
+            let number = firstNumber.map { $0 + index }.flatMap { $0 <= 9 ? $0 : nil }
+            let button = Button { answer("\(index + 1). \(option.label)", question) } label: {
+                HStack(alignment: .top, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(option.label + (option.recommended == true ? " · Recommended" : ai ? " · AI recommends" : "")).font(Theme.rowTitle).foregroundStyle(Theme.primary)
+                        if let detail = option.detail, !detail.isEmpty { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary) }
+                        if ai, let reason = pick?.reason, !reason.isEmpty {
+                            Label(reason, icon: "sparkles").font(Theme.small).foregroundStyle(Theme.info)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if let number { ShortcutHint(text: "⌘\(number)") }
+                }
+            }
+            .buttonStyle(ChoiceButtonStyle(recommended: option.recommended == true || ai))
+            if let number, let key = "\(number)".first { button.keyboardShortcut(KeyEquivalent(key), modifiers: .command) } else { button }
+        }
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField(options.isEmpty ? "Your answer…" : "Something else…", text: $text, axis: .vertical)
+                .lineLimit(1...5)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel(options.isEmpty ? "Your answer" : "Something else")
+            Button { answer(reply, question) } label: { Label("Send", icon: "send") }
+                .buttonStyle(.quiet)
+                .disabled(reply.isEmpty)
+        }
     }
 
     /// Decide is wide on the Mac (SDC-306), so its screenshots can be read there without opening each.

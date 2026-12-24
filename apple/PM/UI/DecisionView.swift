@@ -19,12 +19,9 @@ struct DecisionView: View {
             header
             Hairline()
             if let front = queue.front {
-                ScrollView {
-                    card(front)
-                        .padding(.horizontal, 18).padding(.vertical, 16)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .id(front.key)
-                }
+                card(front)
+                    .frame(maxHeight: .infinity)
+                    .id(front.key)
                 Hairline()
                 footer
             } else {
@@ -165,6 +162,44 @@ struct ActionGrid: View {
     }
 }
 
+/// A card of Decide: what it is about scrolls, and what you can decide stays on screen under it (SDC-335).
+struct DecisionLayout<Content: View, Decisions: View>: View {
+    /// A reply box opens at the end of what scrolls, so that is shown.
+    var replying = false
+    @ViewBuilder var content: Content
+    @ViewBuilder var decisions: Decisions
+    @State private var decisionsHeight: CGFloat = 0
+
+    var body: some View {
+        GeometryReader { space in
+            VStack(spacing: 0) {
+                ScrollViewReader { scroll in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            content
+                            Color.clear.frame(height: 0).id("end")
+                        }
+                        .padding(.horizontal, 18).padding(.vertical, 16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .defaultScrollAnchor(replying ? .bottom : .top)
+                    .onChange(of: replying) { _, replying in if replying { scroll.scrollTo("end", anchor: .bottom) } }
+                }
+                Hairline()
+                // As tall as it is, and scrolling on its own only where it would leave what is above unreadable.
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) { decisions }
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { decisionsHeight = $0 }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: min(decisionsHeight, max(space.size.height - 180, space.size.height / 2)))
+            }
+        }
+    }
+}
+
 /// The big title and the reason a card is on the list.
 struct CardHeading<Meta: View>: View {
     var reason: String
@@ -209,7 +244,7 @@ private struct TaskDecisionCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        DecisionLayout(replying: replying) {
             CardHeading(reason: item.reason, title: task.title, priority: task.isDone ? nil : task.priority, openHelp: "Open the task", open: { open() }) {
                 if let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
                 if let project = task.projectName { ProjectChip(name: project) }
@@ -228,15 +263,14 @@ private struct TaskDecisionCard: View {
             }
             // The question its agent is waiting on: answering it decides the item.
             ForEach(Array(asking.enumerated()), id: \.element.id) { index, thread in
-                DecisionRequestView(taskId: task.id, thread: thread, firstNumber: choiceCount(before: index) + 1, named: asking.count > 1,
-                                    pick: thread.id == openThread?.id ? recommendation.pick(for: recommendationKey) : nil) {
-                    answered.insert(thread.id)
-                    if answered.count >= asking.count { decided() }
-                }
+                // One agent's choices are pinned below; with several, each keeps its own under its question.
+                request(thread, at: index, part: asking.count == 1 ? .question : .whole)
             }
             if let response { AgentResponseView(response: response, task: task, context: context, opened: { host?.leftForAnotherApp() }) }
             DecisionArtifactsView(items: artifacts.found?.deciding(asking) ?? [])
             if replying { AgentReplyView(task: task, sent: decided) }
+        } decisions: {
+            if asking.count == 1, let thread = asking.first { request(thread, at: 0, part: .choices) }
             // The choices above take the first numbers; the actions go on from there.
             RecommendationLine(pick: asking.isEmpty ? recommendation.pick(for: recommendationKey) : nil, pending: recommendation.pending(for: recommendationKey))
             ActionGrid(actions: actions, after: choiceCount(before: asking.count),
@@ -259,6 +293,14 @@ private struct TaskDecisionCard: View {
             SnoozeTimeSheet(subject: task.title, note: "It leaves Today, your plans and Needs Me until then. Only in pm: nothing changes in \(task.sourceName).", current: task.snoozedUntil) { choice in
                 decide { await session.snooze(task, to: choice) }
             }
+        }
+    }
+
+    private func request(_ thread: TaskThread, at index: Int, part: DecisionRequestView.Part) -> some View {
+        DecisionRequestView(taskId: task.id, thread: thread, firstNumber: choiceCount(before: index) + 1, named: asking.count > 1,
+                            pick: thread.id == openThread?.id ? recommendation.pick(for: recommendationKey) : nil, part: part) {
+            answered.insert(thread.id)
+            if answered.count >= asking.count { decided() }
         }
     }
 
@@ -361,11 +403,12 @@ private struct ReviewDecisionCard: View {
     var decided: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        DecisionLayout {
             CardHeading(reason: item.reason, title: request.title, priority: nil) {
                 Chip(request.id, icon: "git-pull-request", tint: Theme.accent)
                 if let author = request.author { Chip("by \(author)") }
             }
+        } decisions: {
             ActionGrid(actions: [
                 DecisionAction(title: "Review at GitHub", icon: "git-pull-request") {
                     if let url = URL(string: request.url) { Platform.open(url) }
@@ -386,7 +429,7 @@ private struct MentionDecisionCard: View {
     var decided: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        DecisionLayout {
             CardHeading(reason: item.reason, title: mention.title, priority: nil, openHelp: "Open at \(mention.source.capitalized)", open: { if let url = URL(string: mention.url) { Platform.open(url); host?.leftForAnotherApp() } }) {
                 if let by = mention.by { Chip("by \(by)", icon: "message-square", tint: Theme.accent) }
                 if let ref = mention.ref { Chip(ref) }
@@ -395,6 +438,7 @@ private struct MentionDecisionCard: View {
             if let excerpt = mention.excerpt, !excerpt.isEmpty {
                 Text(excerpt).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(5)
             }
+        } decisions: {
             ActionGrid(actions: [
                 DecisionAction(title: "Got it", icon: "check") { Task { if await session.dismissMention(mention) { decided() } } }
             ])

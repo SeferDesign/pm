@@ -459,7 +459,7 @@ struct EmailDecisionCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        DecisionLayout(replying: replying) {
             CardHeading(reason: item.reason, title: email.subject, priority: nil) {
                 Chip(email.fromName, icon: "mail", tint: Theme.accent)
                 if let when = email.whenText { Chip(when) }
@@ -474,6 +474,7 @@ struct EmailDecisionCard: View {
             } else if !email.snippet.isEmpty {
                 Text(email.snippet).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(5)
             }
+        } decisions: {
             RecommendationLine(pick: recommendation.pick(for: recommendationKey), pending: recommendation.pending(for: recommendationKey))
             ActionGrid(actions: actions, recommended: snoozing || tasking ? nil : recommendation.pick(for: recommendationKey)?.choice)
         }

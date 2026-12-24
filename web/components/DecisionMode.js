@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Archive, Check, CheckCheck, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, GitPullRequest, Hourglass, Layers, Mail, MessageSquare, Reply, Rocket, Trash2, UserRoundPlus } from 'lucide-react';
@@ -23,6 +23,7 @@ import EmailTaskMenu from './EmailTasks.js';
 import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThread.js';
 import LazyMarkdown from './LazyMarkdown.js';
 import DecisionRequest, { openQuestion } from './DecisionRequest.js';
+import Pinned, { DecisionSlots } from './DecisionSlots.js';
 import Recommendation, { useRecommendation } from './Recommendation.js';
 import SnoozeMenu from './SnoozeMenu.js';
 import { DecisionArtifacts } from './TaskArtifacts.js';
@@ -84,7 +85,7 @@ function Asked({ id, onAnswered, onLoaded, pickFor, pick, replying, onReplied })
   };
   return (
     <>
-      {asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} pick={thread.id === pickFor ? pick : null} onAnswered={() => answer(thread)} />)}
+      {asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} pick={thread.id === pickFor ? pick : null} pinned={asking.length === 1} onAnswered={() => answer(thread)} />)}
       {response ? <AgentResponse response={response} body={String(task.body || '').trim()} source={task.source} taskId={id} replying={replying} onSent={onReplied} /> : null}
       {artifacts}
     </>
@@ -163,6 +164,7 @@ function TaskCard({ item, onDecided }) {
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><UserRoundPlus className="size-4 text-info" aria-hidden="true" />{current.assigned_by ? `Assigned by ${current.assigned_by}` : 'Assigned to you'} {timeAgo(current.assigned_at)}</p>
       ) : null}
       <Asked id={current.id} onAnswered={onDecided} onLoaded={setDetail} pickFor={open?.id} pick={pick} replying={replying} onReplied={() => { router.refresh(); onDecided(); }} />
+      <Pinned slot="actions">
       <Recommendation pick={questions.length ? null : pick} pending={pending} />
       <div className={actions} role="group" aria-label="Decide">
         {answered ? <Button {...marked('Reply')} type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button> : null}
@@ -187,6 +189,7 @@ function TaskCard({ item, onDecided }) {
         )}
         {statusChangeable && current.hold !== 'waiting' ? <Button {...marked('Waiting…')} type="button" variant="outline" onClick={() => setWaiting(true)}><Hourglass aria-hidden="true" /> Waiting…</Button> : null}
       </div>
+      </Pinned>
       {waiting ? <WaitingDialog task={current} open={waiting} onOpenChange={setWaiting} onSave={async (fields) => { const worked = await change({ status: 'waiting', ...fields }); if (worked) onDecided(); return worked; }} /> : null}
     </div>
   );
@@ -205,9 +208,11 @@ function ReviewCard({ item, onDecided }) {
           {request.author ? <span>by {request.author}</span> : null}
         </div>
       </div>
-      <div className={actions} role="group" aria-label="Decide">
-        <Button asChild variant="outline"><a href={request.url} target="_blank" rel="noreferrer" onClick={onDecided}><GitPullRequest aria-hidden="true" /> Review at GitHub</a></Button>
-      </div>
+      <Pinned slot="actions">
+        <div className={actions} role="group" aria-label="Decide">
+          <Button asChild variant="outline"><a href={request.url} target="_blank" rel="noreferrer" onClick={onDecided}><GitPullRequest aria-hidden="true" /> Review at GitHub</a></Button>
+        </div>
+      </Pinned>
     </div>
   );
 }
@@ -245,9 +250,11 @@ function MentionCard({ item, onDecided }) {
           <span>{timeAgo(mention.at)}</span>
         </div>
       </div>
-      <div className={actions} role="group" aria-label="Decide">
-        <Button type="button" variant="outline" disabled={busy} onClick={dismiss}><Check aria-hidden="true" /> Got it</Button>
-      </div>
+      <Pinned slot="actions">
+        <div className={actions} role="group" aria-label="Decide">
+          <Button type="button" variant="outline" disabled={busy} onClick={dismiss}><Check aria-hidden="true" /> Got it</Button>
+        </div>
+      </Pinned>
     </div>
   );
 }
@@ -279,12 +286,12 @@ function EmailCard({ item, onDecided }) {
         <p className="text-xl font-semibold leading-snug">{email.subject}</p>
         <EmailHeaders message={email} />
         {replying ? null : latest ? (
-          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- it scrolls, so the keyboard must be able to reach it
-          <div tabIndex={0} role="region" aria-label="Latest message" className="max-h-[40vh] overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">{latest}</div>
+          <div role="region" aria-label="Latest message" className="whitespace-pre-wrap break-words rounded-md border border-border bg-muted/30 px-3 py-2 text-sm">{latest}</div>
         ) : email.snippet ? <p className="line-clamp-4 text-sm text-muted-foreground">{email.snippet}</p> : null}
         <div className="task-meta">{emailMeta(email).map((part) => <span key={part}>{part}</span>)}</div>
       </div>
       {replying ? <EmailThread email={email} autoFocus onSent={onDecided} /> : null}
+      <Pinned slot="actions">
       <Recommendation pick={pick} pending={pending} />
       <div className={actions} role="group" aria-label="Decide">
         <Button {...marked('Reply')} type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button>
@@ -293,6 +300,7 @@ function EmailCard({ item, onDecided }) {
         <EmailTaskMenu email={email} buttonProps={marked('Task')} size="default" disabled={busy} onLinked={() => {}} />
         <EmailSnoozeMenu email={email} buttonProps={marked('Snooze')} labeled size="default" disabled={busy} onSnooze={async (day, at) => { setBusy(true); if (await snoozeEmail(email, day, at)) onDecided(); else setBusy(false); }} />
       </div>
+      </Pinned>
     </div>
   );
 }
@@ -307,6 +315,9 @@ const cards = { task: TaskCard, review_request: ReviewCard, mention: MentionCard
 export default function DecisionMode({ sections, autoStart = false }) {
   const router = useRouter();
   const [queue, setQueue] = useState(null);
+  const [choicesSlot, setChoicesSlot] = useState(null);
+  const [actionsSlot, setActionsSlot] = useState(null);
+  const slots = useMemo(() => ({ choices: choicesSlot, actions: actionsSlot }), [choicesSlot, actionsSlot]);
   const total = useRef(0);
   const items = decisionQueue(sections);
   const open = queue !== null;
@@ -352,8 +363,8 @@ export default function DecisionMode({ sections, autoStart = false }) {
     <>
       <Button type="button" size="sm" onClick={start}><Layers aria-hidden="true" /> Decide</Button>
       <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
-        <DialogContent className="max-w-4xl" onKeyDown={keys}>
-          <div className="grid gap-1 pr-6">
+        <DialogContent className="flex max-h-[96dvh] max-w-4xl flex-col max-sm:gap-3 max-sm:p-4" onKeyDown={keys}>
+          <div className="grid shrink-0 gap-1 pr-6">
             <DialogTitle>Decide</DialogTitle>
             <DialogDescription>
               {left ? `${left} of ${total.current} left. Skipped items come back at the end.` : 'Every item has been decided.'}
@@ -362,8 +373,17 @@ export default function DecisionMode({ sections, autoStart = false }) {
           </div>
           {front ? (
             <>
-              <div key={front.key} className="decision-card min-w-0" aria-live="polite"><Card item={front} onDecided={() => setQueue((now) => decided(now, front.key))} /></div>
-              <div className="flex items-center justify-between border-t border-border pt-3">
+              {/* What the card is about scrolls; what you can decide stays on screen under it (SDC-335). */}
+              <DecisionSlots.Provider value={slots}>
+                <div className="decision-card flex min-h-0 min-w-0 flex-col gap-4" aria-live="polite">
+                  <div key={front.key} className="-m-1 min-h-44 shrink-[100] overflow-y-auto p-1" data-testid="decision-content"><Card item={front} onDecided={() => setQueue((now) => decided(now, front.key))} /></div>
+                  <div className="-m-1 grid max-h-[45dvh] min-h-0 grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-1 empty:hidden">
+                    <div ref={setChoicesSlot} className="grid gap-3 empty:hidden" />
+                    <div ref={setActionsSlot} className="grid gap-3 empty:hidden" />
+                  </div>
+                </div>
+              </DecisionSlots.Provider>
+              <div className="flex shrink-0 items-center justify-between border-t border-border pt-3">
                 <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(wentBack)} aria-label="Previous item" title="Previous item (⌘←)"><ChevronLeft aria-hidden="true" /> Back <Kbd>⌘←</Kbd></Button>
                 <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(skipped)} aria-label="Skip to the next item" title="Skip: it comes back at the end (⌘→)"><Kbd>⌘→</Kbd> Skip<ChevronRight aria-hidden="true" /></Button>
               </div>
