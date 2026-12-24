@@ -23,6 +23,7 @@ import { refreshOf, taskSources } from '../sync.js';
 import { actorNameOf, nativeListsInput, releaseBlocked } from '../native.js';
 import { editNativeComment, removeNativeComment } from '../native-comments.js';
 import { presentRun, statistics } from '../agent-runs.js';
+import { may } from '../routing/access.js';
 import { checkSchedule, dueChanged, presentSchedule, saveSchedule, scheduleInput } from '../schedules.js';
 import { dayOf } from '../planning/time.js';
 import { fail, snoozeMoment, text } from './inputs.js';
@@ -209,7 +210,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     const actor = await actorNameOf(store, req.authUserId);
     const comment = await writeAtSource(task, (token) => add(task, text, { token, fetch, store, actor, userId: req.authUserId ?? null }));
     // A comment that starts with /ai (or @ai) is a reply to the AI: it is answered in a comment of its own.
-    const asked = await afterComment?.(task, comment, text);
+    const asked = may(req, 'run') ? await afterComment?.(task, comment, text) : null;
     res.status(201).json({ ...withAi(comment), message: asked ? `Commented on ${task.external_id}. The AI is looking into it` : `Commented on ${task.external_id}` });
   });
 
@@ -275,7 +276,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     // Also the pull requests that name this task, what the agent last saw of its threads, and how it was wrapped up once its pull request merged.
     // `agent_response` is there only while the AI's answer to a research or design waits to be read: Decide shows it in full.
     const response = agentResponse(task, await store.latestAgentRun(task.id));
-    res.json({ ...await taskForLaunch(task), schedule: presentSchedule(await store.getSchedule(task.id), task), ...(response && { agent_response: response }), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), background_runs: await store.listBackgroundRuns(task.id), wrap_up: await store.getWrapUp(task.id), emails: await emailsOf(task, req.authUserId ?? null) });
+    res.json({ ...await taskForLaunch(task), schedule: presentSchedule(await store.getSchedule(task.id), task), ...(response && { agent_response: response }), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), background_runs: await store.listBackgroundRuns(task.id), wrap_up: await store.getWrapUp(task.id), emails: may(req, 'email') ? await emailsOf(task, req.authUserId ?? null) : [] });
   });
   // A task's repeat (tasks made in pm) and the agent to start when it is due, together: { repeat?, show_days?, agent?, zone? }.
   // Neither a repeat nor an agent removes the schedule. Answers the task as GET /tasks/:id does.

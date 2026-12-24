@@ -3,6 +3,7 @@
 //! went, and what it has done so far while it runs.
 
 use std::sync::Mutex;
+use std::sync::mpsc::Receiver;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -31,6 +32,77 @@ pub(super) struct Awaited {
 }
 
 pub(super) static AWAITED: Mutex<Vec<Awaited>> = Mutex::new(Vec::new());
+
+/// A question or a plan being asked of the AI on its own thread.
+pub(super) struct Thought {
+    pub(super) id: i64,
+    pub(super) title: String,
+    /// The plan the answer proposes; none for a question.
+    pub(super) plan: Option<i64>,
+}
+
+static THINKING: Mutex<Vec<(Thought, Receiver<Result<Value>>)>> = Mutex::new(Vec::new());
+
+/// The most asked at once; one more is waited for where it is, as they all were once.
+const AT_ONCE: usize = 4;
+
+/// Asks the AI (`launch::run_claude`, which gives up by itself) without holding up the agent's loop.
+pub(super) fn think(api: &Api, out: &Out, thought: Thought, request: Value) {
+    if THINKING.lock().unwrap_or_else(|error| error.into_inner()).len() >= AT_ONCE {
+        return answer(api, out, thought, launch::run_claude(&request));
+    }
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || { let _ = sender.send(launch::run_claude(&request)); });
+    THINKING.lock().unwrap_or_else(|error| error.into_inner()).push((thought, receiver));
+}
+
+/// Tells pm what the AI said (a plan's proposal too, or why there is none, so the web app stops waiting) and finishes the launch.
+fn answer(api: &Api, out: &Out, thought: Thought, result: Result<Value>) {
+    let Thought { id, title, plan } = thought;
+    let result = result.and_then(|answer| {
+        if let Some(plan) = plan {
+            api.post(&format!("/plans/{plan}/proposal"), &json!({ "output": answer }))?;
+            return Ok(("AI proposed a plan".to_string(), None));
+        }
+        Ok((ai_message(&answer), Some(answer)))
+    });
+    let report = match result {
+        Ok((message, output)) => json!({ "ok": true, "message": message, "output": output }),
+        Err(error) => {
+            if let Some(plan) = plan {
+                let _ = api.post(&format!("/plans/{plan}/proposal"), &json!({ "error": format!("{error:#}") }));
+            }
+            json!({ "ok": false, "message": format!("{error:#}") })
+        }
+    };
+    out.say(format!("[{}] {title}: {}", if plan.is_some() { "plan" } else { "ai" }, report["message"].as_str().unwrap_or("")));
+    if let Err(error) = api.post(&format!("/launches/{id}/finish"), &report) {
+        eprintln!("pm agent: could not report an answer: {error:#}");
+    }
+}
+
+/// Reports the answers that have come, and returns how many are still being thought about.
+fn finish_thoughts(api: &Api, out: &Out) -> usize {
+    use std::sync::mpsc::TryRecvError;
+    let mut ended = Vec::new();
+    let left = {
+        let mut list = THINKING.lock().unwrap_or_else(|error| error.into_inner());
+        let mut still = Vec::new();
+        for (thought, receiver) in list.drain(..) {
+            match receiver.try_recv() {
+                Ok(result) => ended.push((thought, result)),
+                Err(TryRecvError::Empty) => still.push((thought, receiver)),
+                Err(TryRecvError::Disconnected) => ended.push((thought, Err(anyhow::anyhow!("lost track of the answer")))),
+            }
+        }
+        *list = still;
+        list.len()
+    };
+    for (thought, result) in ended {
+        answer(api, out, thought, result);
+    }
+    left
+}
 
 /// How long a reply is waited for before giving up (an agent's turn can run for a long while, but not forever).
 const REPLY_LIMIT: Duration = Duration::from_secs(2 * 60 * 60);
@@ -104,6 +176,7 @@ fn send_progress(api: &Api, item: &mut Awaited) {
 /// this on each turn of its loop, so a long reply never holds up the launches queued behind it.
 pub(super) fn finish_replies(api: &Api, out: &Out) -> usize {
     use std::sync::mpsc::TryRecvError;
+    let thinking = finish_thoughts(api, out);
     let mut ended = Vec::new();
     let left = {
         let mut list = AWAITED.lock().unwrap_or_else(|error| error.into_inner());
@@ -144,7 +217,7 @@ pub(super) fn finish_replies(api: &Api, out: &Out) -> usize {
             restart_if_installed();
         }
     }
-    left
+    left + thinking
 }
 
 /// How an AI answer is reported: the number of tasks for tasks from a note, otherwise just that it answered.

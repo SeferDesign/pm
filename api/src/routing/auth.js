@@ -20,7 +20,7 @@ import {
 } from '../auth/session.js';
 import { createLoginThrottle } from './security.js';
 import { hasText, parseId } from './validation.js';
-import { normalizeScope } from './oauth/routes.js';
+import { normalizeScope, supportedScopes } from './oauth/routes.js';
 
 const invalidCredentials = { error: 'Invalid email, password, or two-factor code' };
 
@@ -438,8 +438,8 @@ export function createAuthRouter(store, {
     if (!hasText(label)) return res.status(400).json({ error: 'API key label is required' });
     if (!hasText(key)) return res.status(400).json({ error: 'API key value is required' });
     // Without a scope a key gets full access, which is what the pm CLI and the Mac app rely on.
-    const scope = req.body?.scope === undefined ? 'read write' : normalizeScope(req.body.scope);
-    if (!scope) return res.status(400).json({ error: 'API key scope must be "read" or "read write"' });
+    const scope = req.body?.scope === undefined ? supportedScopes.join(' ') : normalizeScope(req.body.scope);
+    if (!scope) return res.status(400).json({ error: 'API key scope must be "read", with any of write, email and run' });
     try {
       const created = await store.createApiKey(req.authUser.id, { label, key, scope });
       return res.status(201).json(created);
@@ -465,7 +465,7 @@ export function createAuthRouter(store, {
     }
     if (Object.hasOwn(req.body || {}, 'scope')) {
       updates.scope = normalizeScope(req.body.scope);
-      if (!updates.scope) return res.status(400).json({ error: 'API key scope must be "read" or "read write"' });
+      if (!updates.scope) return res.status(400).json({ error: 'API key scope must be "read", with any of write, email and run' });
     }
     if (!Object.keys(updates).length) return res.status(400).json({ error: 'At least one API key field is required' });
     try {

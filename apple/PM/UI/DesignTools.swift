@@ -41,16 +41,26 @@ nonisolated struct DesignToolsBody: Encodable, Sendable {
 /// The whole list is saved each time it changes.
 struct DesignToolsField: View {
     @Environment(AppSession.self) private var session
-    @State private var tools: [DesignTool] = []
+    /// Nil until read: the list is saved whole, so nothing is changed before it is known.
+    @State private var loaded: [DesignTool]?
+    @State private var failed = false
     @State private var editing: DesignTool?
+
+    private var tools: [DesignTool] { loaded ?? [] }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             LabeledContent("Design tools") {
                 Button { editing = DesignTool(id: nil, kind: "doop", name: "", server: "") } label: { Label("Connect a design tool", icon: "plus") }
                     .buttonStyle(.quiet).labelStyle(.titleAndIcon)
+                    .disabled(loaded == nil)
             }
-            if tools.isEmpty {
+            if failed {
+                HStack(spacing: 8) {
+                    Text("Couldn’t load your design tools.").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Button { Task { await load() } } label: { Label("Retry", icon: "refresh-cw") }.buttonStyle(.quiet)
+                }
+            } else if loaded != nil, tools.isEmpty {
                 Text("Add a design app to offer Design on tasks.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             ForEach(tools) { tool in
@@ -70,7 +80,7 @@ struct DesignToolsField: View {
             Text("Design uses these through Claude Code’s MCP servers. It can’t touch your files or run commands.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
-        .task { if let setting: DesignSettings = try? await session.get("/settings") { tools = setting.designTools ?? [] } }
+        .task { await load() }
         .sheet(item: $editing) { tool in
             DesignToolForm(tool: tool) { saved in
                 let next = tool.id == nil ? tools + [saved] : tools.map { $0.id == tool.id ? saved : $0 }
@@ -79,11 +89,21 @@ struct DesignToolsField: View {
         }
     }
 
+    private func load() async {
+        failed = false
+        do {
+            let setting: DesignSettings = try await session.get("/settings")
+            loaded = setting.designTools ?? []
+        } catch {
+            if !Task.isCancelled { failed = true }
+        }
+    }
+
     /// Saves the whole list; whether it went through.
     @discardableResult private func save(_ next: [DesignTool], _ message: String) async -> Bool {
         do {
             let saved: DesignSettings = try await session.client().send("PATCH", "/settings", body: DesignToolsBody(designTools: next))
-            tools = saved.designTools ?? next
+            loaded = saved.designTools ?? next
             session.show(.success, message)
             return true
         } catch {

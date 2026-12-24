@@ -232,7 +232,7 @@ export function createAccountsMemory() {
         user_id: Number(userId),
         label: input.label,
         key: input.key,
-        scope: input.scope ?? 'read write',
+        scope: input.scope ?? 'read write email run',
         last_used_at: null,
         created_at: now,
         updated_at: now

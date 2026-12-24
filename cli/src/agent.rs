@@ -17,7 +17,7 @@ use crate::pm_notes;
 use crate::out::Out;
 
 mod replies;
-use replies::{AWAITED, Awaited, ai_message, finish_replies, read_thread_report};
+use replies::{AWAITED, Awaited, Thought, finish_replies, read_thread_report, think};
 
 mod service;
 pub use service::{install, restart_if_installed, uninstall};
@@ -94,19 +94,9 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
             .map(|path| launch::Outcome { message: format!("Chose {path}"), url: Some(path), branch: None })
     } else if name == "ai" {
         // A question for AI (tasks from a note, a call's summary, who the speakers are): the answer goes back with the finish, for
-        // the page waiting on it.
+        // the page waiting on it. It is asked in the background, so the launches queued behind it are not held up.
         let request = claim.get("ai").filter(|request| !request.is_null()).context("the AI request was missing")?;
-        match launch::run_claude(request) {
-            Ok(answer) => {
-                let message = ai_message(&answer);
-                api.post(&format!("/launches/{id}/finish"), &json!({ "ok": true, "message": message, "output": answer }))?;
-                out.say(format!("[ai] {title}: {message}"));
-            }
-            Err(error) => {
-                api.post(&format!("/launches/{id}/finish"), &json!({ "ok": false, "message": format!("{error:#}") }))?;
-                out.say(format!("[ai] {title}: {error:#}"));
-            }
-        }
+        think(api, out, Thought { id, title: title.to_string(), plan: None }, request.clone());
         return Ok(true);
     } else if name == "message" {
         // A message you wrote in pm for a thread that is open: T3 Code is handed it as typed.
@@ -188,8 +178,11 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         pm_notes::sync_folder(api, &pm_notes::today(), true)
             .map(|report| launch::Outcome { message: report.summary(), url: None, branch: None })
     } else if name == "plan" {
-        // Claude plans the day or week: it is given the facts and answers in a fixed shape, and pm checks the answer.
-        run_plan(api, claim.get("plan"))
+        // Claude plans the day or week: it is given the facts and answers in a fixed shape, and pm checks the answer. Also in the background.
+        let plan = claim.get("plan").context("the plan request was missing")?;
+        let plan_id = plan.get("id").and_then(Value::as_i64).context("the plan has no id")?;
+        think(api, out, Thought { id, title: title.to_string(), plan: Some(plan_id) }, plan.clone());
+        return Ok(true);
     } else {
         match Action::parse(name) {
             Some(action) => launch::run(action, project, task, editor, &launch::Extras::from_options(queued.get("options").unwrap_or(&Value::Null))),
@@ -203,23 +196,6 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
     out.say(format!("[{name}] {title}: {}", report["message"].as_str().unwrap_or("")));
     api.post(&format!("/launches/{id}/finish"), &report)?;
     Ok(true)
-}
-
-/// Asks Claude for a plan and hands the answer (or why there is none) to the API, which checks it against your calendar.
-fn run_plan(api: &Api, plan: Option<&Value>) -> Result<launch::Outcome> {
-    let plan = plan.context("the plan request was missing")?;
-    let id = plan.get("id").and_then(Value::as_i64).context("the plan has no id")?;
-    match launch::run_claude(plan) {
-        Ok(answer) => {
-            api.post(&format!("/plans/{id}/proposal"), &json!({ "output": answer }))?;
-            Ok(launch::Outcome { message: "AI proposed a plan".into(), url: None, branch: None })
-        }
-        Err(error) => {
-            // Tell the web app too, so it shows the rule-based plan with the reason instead of waiting.
-            let _ = api.post(&format!("/plans/{id}/proposal"), &json!({ "error": format!("{error:#}") }));
-            Err(error)
-        }
-    }
 }
 
 /// Pictures already sent to pm, by file (path, size and time it was changed), so a screenshot is sent once however often the
@@ -632,7 +608,7 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
 
 #[cfg(test)]
 mod tests {
-    use super::replies::{REPLY_CHARS, reply_report, update_report};
+    use super::replies::{REPLY_CHARS, ai_message, reply_report, update_report};
     use super::*;
 
     #[test]

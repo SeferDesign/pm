@@ -2,8 +2,8 @@
 // annotations that tell the client whether it only reads or changes things. They are thin wrappers over the REST API, which
 // stays the source of truth: it validates the values and enforces the token's scopes.
 //
-// `access` is the scope a tool needs: 'read' tools only make GET requests; 'write' tools change data (or start work on the
-// person's Mac, or their calendar). A connection whose token has no write scope is not even shown the write tools.
+// `access` is the scope a tool needs: 'read' tools only make GET requests; 'write' tools change data (or the person's calendar);
+// 'run' tools start work on their Mac and need `write` too. A connection is not shown tools its token cannot use.
 import { z } from 'zod';
 
 const id = (what) => z.number().int().positive().describe(`The ${what} id`);
@@ -238,7 +238,7 @@ export const tools = [
     request: ({ assign_to_me: assignToMe, ...body }) => ({ method: 'POST', path: '/tasks', body: { ...body, assign_to_me: assignToMe } })
   },
   {
-    name: 'start_task_thread', access: 'write', annotations: external, title: 'Start an agent on a task',
+    name: 'start_task_thread', access: 'run', annotations: external, title: 'Start an agent on a task',
     description: 'Queue an agent on the person\'s Mac for a task, in a fresh worktree, with the task as the prompt. It starts in the app set for the project, else the one chosen in pm\'s settings (T3 Code, Claude Code or Codex), unless app says otherwise; in T3 Code it switches to the thread already open for the task. Needs the project\'s repository folder and `pm agent` running on the Mac. A project can have several folders (see get_project); then say which to use with repo, except when switching to a thread that is already open. With followup, send the agent back to the task\'s pull request instead: fix_ci to fix failing checks, address_review to answer the review.',
     input: { id: id('task'), followup: z.enum(['fix_ci', 'address_review']).optional(), app: z.enum(['t3', 'claude', 'codex']).optional().describe('The app to start in, instead of the project\'s or the account\'s'), new_thread: z.boolean().optional().describe('Start a fresh T3 Code thread even if one is open'), repo: z.string().optional().describe('Which of the project\'s folders to start in, exactly as get_project lists it') },
     request: ({ id: taskId, followup, app, new_thread: newThread, repo }) => ({ method: 'POST', path: '/launches', body: { action: 'agent', task_id: taskId, app, followup, new_thread: newThread, repo } })
@@ -295,14 +295,15 @@ export const tools = [
 
 /** The tools a connection with these scopes may use. `scopes` undefined means unknown (the stdio server), so all of them. */
 export function toolsFor(scopes) {
-  const canWrite = !scopes || scopes.includes('write');
-  return tools.filter((tool) => tool.access === 'read' || canWrite);
+  const allowed = (access) => !scopes || scopes.includes(access);
+  // Starting work on the Mac is a POST too, so it needs both.
+  return tools.filter((tool) => tool.access === 'read' || (allowed('write') && (tool.access !== 'run' || allowed('run'))));
 }
 
 /** What a tool call returns: the API's JSON as text, or the API's error message with the status, flagged as an error. */
 export function formatResult(result) {
   if (result.ok) return { content: [{ type: 'text', text: typeof result.data === 'string' ? result.data : JSON.stringify(result.data) }] };
   const message = typeof result.data === 'object' && result.data?.error ? result.data.error : JSON.stringify(result.data);
-  const hint = result.data?.code === 'insufficient_scope' ? ' This connection can only read. Disconnect it and reconnect with write access to make changes.' : '';
+  const hint = result.data?.code === 'insufficient_scope' ? ' Disconnect this connection and connect it again with that access.' : '';
   return { isError: true, content: [{ type: 'text', text: `pm API error (HTTP ${result.status}): ${message}.${hint}` }] };
 }

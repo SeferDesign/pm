@@ -28,10 +28,10 @@ test('every tool is named once, described, and annotated for what it does', () =
     assert.match(tool.name, /^[a-z_]+$/);
     assert.ok(tool.description.length > 30, `${tool.name} needs a real description`);
     assert.ok(tool.title);
-    assert.ok(['read', 'write'].includes(tool.access));
+    assert.ok(['read', 'write', 'run'].includes(tool.access));
     // The annotation must agree with the access, or a client would auto-approve a write.
     assert.equal(tool.annotations.readOnlyHint, tool.access === 'read', tool.name);
-    if (tool.access === 'write') assert.equal(typeof tool.annotations.destructiveHint, 'boolean', tool.name);
+    if (tool.access !== 'read') assert.equal(typeof tool.annotations.destructiveHint, 'boolean', tool.name);
   }
   assert.ok(tools.filter((tool) => tool.access === 'read').every((tool) => tool.request({}).method === undefined), 'reads are GETs');
 });
@@ -43,7 +43,7 @@ test('what reaches outside pm (a source, a calendar, GitHub, the Mac) is flagged
 });
 
 test('a full-access connection sees every tool, and a read-only one only the read tools', async () => {
-  const full = await connect({ scopes: ['read', 'write'] });
+  const full = await connect({ scopes: ['read', 'write', 'email', 'run'] });
   assert.equal((await names(full.client)).length, tools.length);
   await full.close();
 
@@ -108,6 +108,6 @@ test('bad input is refused before it reaches the API, and an API error comes bac
   assert.equal(requests.length, 0);
   const denied = await client.callTool({ name: 'update_task', arguments: { id: 1, focus: true } });
   assert.equal(denied.isError, true);
-  assert.match(denied.content[0].text, /pm API error \(HTTP 403\).*only read/);
+  assert.match(denied.content[0].text, /pm API error \(HTTP 403\).*only has read access.*connect it again/);
   await close();
 });

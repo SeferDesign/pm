@@ -18,8 +18,9 @@ nonisolated enum OAuth {
     typealias Transport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
 
     static let redirectURI = "\(AppLink.scheme)://oauth/callback"
-    /// The app reads everything and changes tasks and plans, so it asks for both; the person can untick write on the consent page.
-    static let scope = "read write"
+    /// The app reads everything, changes tasks and plans, shows email and starts agents, so it asks for all four (less what an older
+    /// server does not know); the person can untick any but read on the consent page.
+    static let scope = "read write email run"
 
     struct Endpoints: Equatable, Sendable {
         let authorization: URL
@@ -27,6 +28,13 @@ nonisolated enum OAuth {
         let registration: URL
         let revocation: URL?
         let userinfo: URL?
+        var scopes: [String]? = nil
+
+        /// The app's scopes, less any this server does not offer (it refuses a request that names one).
+        var scope: String {
+            guard let scopes else { return OAuth.scope }
+            return OAuth.scope.split(separator: " ").filter { scopes.contains(String($0)) }.joined(separator: " ")
+        }
     }
 
     /// Plain URLSession, mapping failures the way `APIClient` does.
@@ -64,7 +72,7 @@ nonisolated enum OAuth {
             URLQueryItem(name: "redirect_uri", value: redirectURI),
             URLQueryItem(name: "code_challenge", value: challenge),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
-            URLQueryItem(name: "scope", value: scope),
+            URLQueryItem(name: "scope", value: endpoints.scope),
             URLQueryItem(name: "state", value: state)
         ]
         components?.queryItems = items
@@ -100,7 +108,7 @@ nonisolated enum OAuth {
         guard let authorization = url("authorization_endpoint") else { throw APIError.badResponse }
         guard let token = url("token_endpoint") else { throw APIError.badResponse }
         guard let registration = url("registration_endpoint") else { throw APIError.badResponse }
-        return Endpoints(authorization: authorization, token: token, registration: registration, revocation: url("revocation_endpoint"), userinfo: url("userinfo_endpoint"))
+        return Endpoints(authorization: authorization, token: token, registration: registration, revocation: url("revocation_endpoint"), userinfo: url("userinfo_endpoint"), scopes: object["scopes_supported"] as? [String])
     }
 
     /// Registers this install as a client, so Connected apps on the web can list and disconnect each device separately.

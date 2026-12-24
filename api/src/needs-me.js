@@ -8,12 +8,12 @@ import { readPreferences } from './preferences.js';
 /**
  * `{ count, sections, mail }` for `userId` on `today`. Email is read at Gmail (kept a minute, never saved) and only for people who
  * turned it on; Gmail trouble is a notice (`mail.notice`, and `mail.failed` when a read failed), not an error. `cachedOnly` never waits
- * on Gmail. `credentials()` is asked only when there is mail to read.
+ * on Gmail. `credentials()` is asked only when there is mail to read. `withEmail` is false for a credential that may not use it.
  */
-export async function readNeedsMe({ store, userId, today, credentials, fetch, gmail, reviews = [], mentions = [], cachedOnly = false, now = Date.now() }) {
+export async function readNeedsMe({ store, userId, today, credentials, fetch, gmail, reviews = [], mentions = [], cachedOnly = false, withEmail = true, now = Date.now() }) {
   const preferences = await readPreferences(store, userId);
   // A conversation you snoozed in pm is left out until its moment (email-snoozes.js) and listed apart.
-  const mailAccounts = preferences.google_accounts.filter((account) => account.email && !account.disabled).map((account) => account.account_id);
+  const mailAccounts = !withEmail ? [] : preferences.google_accounts.filter((account) => account.email && !account.disabled).map((account) => account.account_id);
   const mail = mailAccounts.length
     ? await readEmail({ credentials: await credentials(), query: preferences.email_query, fetch, gmail, accountIds: mailAccounts, snoozes: await readSnoozes(store, userId), today, cachedOnly })
       .catch((error) => ({ threads: [], snoozed: [], notice: error.message, failed: true }))

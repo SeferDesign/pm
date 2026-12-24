@@ -255,7 +255,9 @@ pub fn sync(remote: &dyn Remote, root: &Path, state: &mut State, day: &str) -> R
         fs::create_dir_all(root).with_context(|| format!("could not create {}", root.display()))?;
     }
     report.moved = move_files(root, state, &remote_notes);
-    let found = scan(root);
+    let mut found = scan(root);
+    let known: BTreeSet<String> = state.files.keys().cloned().chain(remote_notes.values().filter(|note| !note.deleted).map(|note| note.path.clone())).collect();
+    spell_folders(root, &mut found.files, &known);
     report.renamed = follow_renames(remote, state, &mut remote_notes, &found)?;
     let unreadable = found.unreadable;
     let local = found.files;
@@ -359,14 +361,18 @@ fn move_files(root: &Path, state: &mut State, remote: &BTreeMap<String, RemoteNo
         .collect();
     for (from, to) in moves {
         let (old, new) = (root.join(&from), root.join(&to));
-        if !old.is_file() || new.exists() {
+        // On a disk that ignores case (the Mac's), a rename of the letters' case finds the file itself at the new name.
+        let same = same_file(&old, &new);
+        if !old.is_file() || (new.exists() && !same) {
             continue;
         }
         if let Some(parent) = new.parent() {
             let _ = fs::create_dir_all(parent);
         }
         if fs::rename(&old, &new).is_ok() {
-            remove_file(root, &from); // tidies the folders it left empty
+            if !same {
+                remove_file(root, &from); // tidies the folders it left empty
+            }
             if let Some(known) = state.files.remove(&from) {
                 state.files.insert(to, known);
             }
@@ -374,6 +380,31 @@ fn move_files(root: &Path, state: &mut State, remote: &BTreeMap<String, RemoteNo
         }
     }
     moved
+}
+
+/// Whether two paths are one file on this disk.
+fn same_file(one: &Path, other: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    matches!((fs::metadata(one), fs::metadata(other)), (Ok(a), Ok(b)) if a.dev() == b.dev() && a.ino() == b.ino())
+}
+
+/// A folder whose letters' case differs on a disk that ignores case is the same folder: list its files under pm's spelling, or
+/// each would be taken for a new note beside a deleted one. A file's own name is left as found (that is a rename).
+fn spell_folders(root: &Path, files: &mut BTreeMap<String, String>, known: &BTreeSet<String>) {
+    let name = |path: &str| path.rsplit('/').next().unwrap_or(path).to_string();
+    let respelled: Vec<(String, String)> = known.iter()
+        .filter(|path| !files.contains_key(*path))
+        .filter_map(|path| {
+            let found = files.keys().find(|found| !known.contains(*found) && found.to_lowercase() == path.to_lowercase()
+                && name(found) == name(path) && same_file(&root.join(found), &root.join(path)))?;
+            Some((found.clone(), path.clone()))
+        })
+        .collect();
+    for (found, path) in respelled {
+        if let Some(content) = files.remove(&found) {
+            files.insert(path, content);
+        }
+    }
 }
 
 // ------------------------------------------------------------------------------------------------------------ the API
@@ -709,6 +740,26 @@ mod tests {
         assert_eq!(pm.text("Acme/Site/SDC-1 Plan.md").as_deref(), Some("one, edited here"));
         assert!(!sync(&pm, &root, &mut state, "d").unwrap().changed());
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_change_of_letter_case_keeps_the_note_and_your_edits() {
+        for to in ["Acme/Kickoff.md", "acme/kickoff.md"] {
+            let pm = Fake::default();
+            let id = pm.put("Acme/kickoff.md", "one");
+            let root = folder(if to.starts_with('A') { "case-name" } else { "case-folder" });
+            let mut state = State::default();
+            sync(&pm, &root, &mut state, "2026-12-09").unwrap();
+            pm.notes.borrow_mut()[id as usize - 1].0.path = to.into();
+            pm.notes.borrow_mut()[id as usize - 1].0.version += 1;
+            fs::write(root.join("Acme/kickoff.md"), "mine").unwrap();
+            for _ in 0..3 {
+                let report = sync(&pm, &root, &mut state, "2026-12-09").unwrap();
+                assert_eq!((report.deleted_there, report.deleted_here, report.conflicts.len(), report.skipped.len()), (0, 0, 0, 0), "{to}: {report:?}");
+            }
+            assert_eq!(pm.text(to).as_deref(), Some("mine"), "{to}");
+            assert_eq!(pm.notes.borrow().len(), 1);
+        }
     }
 
     #[test]

@@ -9,6 +9,7 @@ import { providerLabels, readWithCredentials } from '../accounts.js';
 import { refreshOf, sourceNames } from '../sync.js';
 import { clearedHold } from '../holds.js';
 import { finishesOnMerge, finishTask, movesToReview, moveToReview, newlyMerged } from '../review-on-merge.js';
+import { createMergeRetries } from '../merge-retries.js';
 import { hasMerged } from '../wrap-up.js';
 import { stateForStatus, writers } from '../writes.js';
 import { demoData, readOnlySources } from '../read-only.js';
@@ -207,6 +208,15 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     res.locals.unchanged = !adopted.length;
     res.json({ adopted });
   });
+  // What a merge asks of a task: finish it (and make the next of a series), or move it to In Review.
+  async function afterMerge(kind, task) {
+    if (kind === 'finish') {
+      await finishTask({ task, store, writeAtSource, fetch });
+      await afterFinish(task.id).catch((error) => console.error(`next task after ${task.id} failed`, error));
+    } else if (!await moveToReview({ task, store, writeAtSource, fetch })) return;
+    sync(refreshOf(task)).catch(() => {});
+  }
+  const merges = createMergeRetries({ store, run: afterMerge });
   v1.post('/threads/report', async (req, res) => {
     const reports = [];
     const before = new Map();
@@ -262,15 +272,10 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
       const schedule = newlyMerged({ task, previous, report }) ? await store.getSchedule(task.id) : null;
       if ((schedule?.repeat && schedule.agent) || finishesOnMerge({ task, project, previous, report })) {
         changed = true;
-        const finished = await finishTask({ task, store, writeAtSource, fetch }).then(() => true, () => false);
-        if (finished) {
-          await afterFinish(task.id).catch((error) => console.error(`next task after ${task.id} failed`, error));
-          sync(refreshOf(task)).catch(() => {});
-        }
+        await afterMerge('finish', task).catch((error) => merges.failed('finish', task, error));
       } else if (movesToReview({ task, project, previous, report })) {
         changed = true;
-        const moved = await moveToReview({ task, store, writeAtSource, fetch }).catch(() => null);
-        if (moved) sync(refreshOf(task)).catch(() => {});
+        await afterMerge('review', task).catch((error) => merges.failed('review', task, error));
       }
     }
     res.locals.unchanged = !changed;
@@ -407,7 +412,9 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     return { body: body.slice(0, maxComment), author: text(value.author)?.slice(0, 100) || null };
   }
   v1.post('/launches', async (req, res) => res.status(201).json(await queueLaunch(req.body || {}, req.authUserId)));
-  async function queueLaunch(body, userId) {
+  // `unattended`: a timed run nobody is watching. On a task from another source, anyone who can edit it there writes the prompt, so
+  // such a run never merges.
+  async function queueLaunch(body, userId, { unattended = false } = {}) {
     if (!launchActions.includes(body.action)) fail(400, `Action must be one of ${launchActions.join(', ')}`);
     if (body.action === 'message') return queueMessage(body);
     if (body.action === 'read-thread') return queueRead(body);
@@ -433,7 +440,8 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     // open for the task, which pm finds in any of them.
     const repo = text(body.repo);
     if (repo && !repos.includes(repo)) fail(400, `${repo} is not one of ${project.name}'s folders`);
-    const launching = task ? await taskForLaunch(task) : null;
+    const noMerge = unattended && task?.source !== 'pm' && Boolean(task?.auto_merge);
+    const launching = task ? await taskForLaunch(noMerge ? { ...task, auto_merge: false } : task) : null;
     const reopens = action === 't3' && !newThread && body.followup === undefined && launching?.threads.length > 0;
     if (repos.length > 1 && !repo && !reopens) fail(409, `${project.name} has ${repos.length} folders: choose which one (repo)`);
     // `new_thread`: start a fresh T3 thread even if one for this task is still open. `prompt`: the prompt as edited before
@@ -451,7 +459,7 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     const options = isAgent
       ? Object.fromEntries(Object.entries({
         new_thread: newThread ? true : undefined,
-        prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000) || (comment ? promptWithComment(launching.prompt, comment).slice(0, 60_000) : undefined),
+        prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000) || (comment ? promptWithComment(launching.prompt, comment).slice(0, 60_000) : noMerge ? launching.prompt.slice(0, 60_000) : undefined),
         provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined, repo, terminal,
         // The branch the agent works on, kept with the run: a task renamed later still has its usage found under this name.
         branch: launching && !followupPrompt ? launching.branch : undefined,
@@ -528,6 +536,6 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     res.json(finished);
   });
   // A scheduled agent (schedules.js) starts as the Start agent button does, for whoever set it up.
-  const startScheduledAgent = async (task, agent, userId) => (await queueLaunch({ task_id: task.id, action: agent.type === 'coding' ? 'agent' : agent.type, app: agent.app, repo: agent.repo }, userId)).launch;
-  return { researchReplies, startScheduledAgent };
+  const startScheduledAgent = async (task, agent, userId) => (await queueLaunch({ task_id: task.id, action: agent.type === 'coding' ? 'agent' : agent.type, app: agent.app, repo: agent.repo }, userId, { unattended: true })).launch;
+  return { researchReplies, startScheduledAgent, retryMerges: merges.retry };
 }

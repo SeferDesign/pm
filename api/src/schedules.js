@@ -192,7 +192,7 @@ export const untick = (body) => (body ? body.replace(/^(\s*(?:[-*+]|\d+\.) )\[[x
  * `advance` moves a series on from a finished task; `tick` does that for any that finished some other way, and starts the agents
  * that are due. `startAgent(task, agent, userId)` queues the launch and answers it.
  */
-export function createScheduler({ store, startAgent, agentOnline, now = () => Date.now(), sqlTime, externalKeyScope = (project) => `pm:project:${project.id}` }) {
+export function createScheduler({ store, startAgent, agentOnline, retryMerges = async () => {}, now = () => Date.now(), sqlTime, externalKeyScope = (project) => `pm:project:${project.id}` }) {
   /** Makes the next task of a series once its task is finished or dropped. Answers the new task, or null. */
   async function advance(taskId) {
     const row = await store.getSchedule(taskId);
@@ -258,6 +258,7 @@ export function createScheduler({ store, startAgent, agentOnline, now = () => Da
   }
 
   async function tick() {
+    await retryMerges().catch((error) => console.error('retrying merged tasks failed', error));
     for (const row of await store.listSchedules()) {
       try {
         const task = await store.getTask(row.task_id);

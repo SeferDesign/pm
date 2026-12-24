@@ -16,7 +16,7 @@ Only tasks made in pm can repeat; a source's own recurring tasks stay the source
 
 A coding, research or design agent can start at a time of day (09:00 unless changed) on the task's due day, or its planned day when it has no due date. It works on any task but a pull request.
 
-- A coding agent needs a repository folder on the project, and can be told to open a pull request and merge it. A repeating task whose pull request is merged is finished, which makes the next one.
+- A coding agent needs a repository folder on the project, and can be told to open a pull request and merge it. A timed run on a task from another source (GitHub, ClickUp, Linear, Jira) never merges: whoever can edit the task there writes its prompt. A repeating task whose pull request is merged is finished, which makes the next one. If the source refuses, pm says so and tries again every ten minutes for three days.
 - The launch is queued only while `pm agent` is online, so a sleeping Mac runs it when it wakes. A task that already has an agent run is left alone.
 - A run that cannot start says why on the task and sends a notification.
 

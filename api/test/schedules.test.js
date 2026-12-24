@@ -111,3 +111,14 @@ test('merging its pull request finishes a repeating agent task and makes the nex
   assert.equal((await store.getTask(task.id)).state, 'done');
   assert.equal(store.tasks.length, 2);
 });
+
+test('a timed coding agent on a task from another source is not told to merge', async () => {
+  const { store, app, call, online } = await setup();
+  await store.updateProject(1, { auto_merge: true });
+  await store.upsertTask({ client_id: 1, project_id: 1, source: 'github', scope: 'github:acme/site', external_id: 'acme/site#7', title: 'Fix', state: 'open', status: 'open', kind: 'issue', due_date: today, auto_merge: true, seen_at: 'a' });
+  await call('PUT', '/tasks/1/schedule', { agent: { type: 'coding', time: '00:00' }, zone: 'UTC' }, 200);
+  await online();
+  await app.scheduler.tick();
+  assert.equal(store.launches.length, 1);
+  assert.doesNotMatch(store.launches[0].options.prompt, /merge/i);
+});

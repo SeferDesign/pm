@@ -76,7 +76,7 @@ struct OAuthTests {
         #expect(items["redirect_uri"] == "seferpm://oauth/callback")
         #expect(items["code_challenge"] == "abc")
         #expect(items["code_challenge_method"] == "S256")
-        #expect(items["scope"] == "read write")
+        #expect(items["scope"] == "read write email run")
         #expect(items["state"] == "xyz")
     }
 

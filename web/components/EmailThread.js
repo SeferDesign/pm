@@ -80,7 +80,8 @@ export default function EmailThread({ email, onSent, autoFocus = false, fill = f
     setSending(true);
     try {
       const result = await apiFetch(`/email/${email.account_id}/${email.id}/reply`, { method: 'POST', body: { body, all, archive } });
-      toast.success(`Reply sent to ${result.sent_to.join(', ')}`);
+      if (result.warning) toast.warning(result.warning);
+      else toast.success(`Reply sent to ${result.sent_to.join(', ')}`);
       onSent?.();
     } catch (problem) {
       toast.error('Could not send that', { description: problem.message });

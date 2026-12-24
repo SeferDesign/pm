@@ -191,3 +191,13 @@ test('a sync reads a project\'s tasks once and writes only what changed, and wha
   assert.deepEqual(writes, ['Two']);
   assert.deepEqual(store.tasks.map((task) => [task.title, task.state, Boolean(task.vanished)]), [['One, renamed', 'open', false], ['Two', 'open', false], ['Three', 'open', false]]);
 });
+
+test('a sync asked for during another is shared only when that one reads everything asked for', async () => {
+  const store = new MemoryStore();
+  const options = { settings: {}, fetch: async () => { throw new Error('nothing to read'); } };
+  const linear = runSync(store, { ...options, sources: ['linear'] });
+  const github = runSync(store, { ...options, sources: ['github'] });
+  assert.notEqual(github, linear);
+  assert.equal(runSync(store, { ...options, sources: ['github'] }), github);
+  await Promise.all([linear, github]);
+});

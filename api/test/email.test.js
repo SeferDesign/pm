@@ -421,3 +421,10 @@ test('an opened conversation says where a message with attachments opens (SDC-33
   assert.deepEqual([first.attachments, first.opens_in], [[{ filename: 'brief.pdf', size: 12 }], 'web']);
   assert.match(first.url, /^https:\/\/mail\.google\.com\/mail\/\?authuser=me%40example\.com#all\/t1$/);
 });
+
+test('a reply that went out is answered as sent even when archiving fails, so it is not sent twice', async () => {
+  const { send } = await setup({ gmailApi: async (url, options, reply) => (url.includes('/modify') ? reply({ error: { message: 'Backend error' } }, 500) : undefined) });
+  const sent = await send('POST', '/email/1/t1/reply', { body: 'Yes, it is.' });
+  assert.equal(sent.statusCode, 200);
+  assert.equal(sent.json().warning, 'Sent, but Gmail did not archive it');
+});
