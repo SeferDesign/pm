@@ -132,7 +132,7 @@ function TaskCard({ item, onDecided }) {
       current.new_reply && statusChangeable && 'Handled',
       current.new_reply && statusChangeable && 'Wait 3 days',
       !closed && 'Snooze',
-      hasThread && current.thread_link ? 'Chat with the agent' : !closed && canLaunch && 'Start an agent',
+      hasThread && current.thread_link ? 'Chat with Agent' : !closed && canLaunch && 'Start an agent',
       statusChangeable && current.hold !== 'waiting' && 'Waiting…'
     ].filter(Boolean);
   const { pick, pending } = useRecommendation([item.key, current.source_updated_at, current.last_comment_at, open?.question.title, detail?.response?.finished_at],
@@ -183,7 +183,7 @@ function TaskCard({ item, onDecided }) {
         ) : null}
         {closed ? null : <SnoozeMenu task={current} labeled buttonProps={marked('Snooze')} onSnooze={(day, at) => act({ snooze: day, ...(at && { snooze_at: at }) })} />}
         {hasThread && current.thread_link ? (
-          <Button {...marked('Chat with the agent')} asChild variant="outline"><a href={appLink(current.thread_link)} onClick={onDecided}><MessageSquare aria-hidden="true" /> Chat with the agent</a></Button>
+          <Button {...marked('Chat with Agent')} asChild variant="outline"><a href={appLink(current.thread_link)} onClick={onDecided}><MessageSquare aria-hidden="true" /> Chat with Agent</a></Button>
         ) : closed ? null : (
           <Button {...marked('Start an agent')} type="button" variant="outline" disabled={!canLaunch} title={canLaunch ? 'Start an agent for this task in a new worktree' : 'Set the project\'s repository folder to launch work'}
             onClick={() => { launch({ taskId: current.id, repos: current.project_repos }); onDecided(); }}><Rocket aria-hidden="true" /> Start an agent</Button>
@@ -310,7 +310,7 @@ const cards = { task: TaskCard, review_request: ReviewCard, mention: MentionCard
 
 /**
  * Needs Me's "Decide" button (SDC-241): a modal that goes through what is waiting on you one item at a time, with the few things you can do about
- * it (mark done, snooze, chat with the agent, got it…). The arrows (and ← →) skip: a skipped item goes to the back of the loop, and ‹ brings it
+ * it (mark done, snooze, chat with agent, got it…). The arrows (and ← →) skip: a skipped item goes to the back of the loop, and ‹ brings it
  * forward again. It loops until every item has been decided; closing is always allowed. `autoStart` opens it at once (the palette's command).
  */
 export default function DecisionMode({ sections, autoStart = false }) {

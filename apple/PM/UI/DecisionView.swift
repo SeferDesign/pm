@@ -3,7 +3,7 @@ import SeferUI
 import SeferBrand
 
 /// Needs Me's Decision mode (SDC-241): what is waiting on you, one item at a time, with the few things you can do about it (mark done, snooze,
-/// chat with the agent, got it…). Skip (or →) sends an item to the back of the loop and Back (←) brings it forward again; the loop goes on until
+/// chat with agent, got it…). Skip (or →) sends an item to the back of the loop and Back (←) brings it forward again; the loop goes on until
 /// every item has been decided, and the sheet can be closed at any time. The same as the web app's Decide dialog (`DecisionMode.js`).
 struct DecisionView: View {
     @Environment(AppSession.self) private var session
@@ -381,7 +381,7 @@ private struct TaskDecisionCard: View {
         }
         if !task.isDone { list.append(DecisionAction(title: "Snooze", icon: "moon", help: "Snooze: set aside until a time or a day. Only in pm") { choosing = .snooze }) }
         if task.threadStatus != nil, let link = task.threadLink {
-            list.append(DecisionAction(title: "Chat with the agent", icon: "message-square") { AgentLinks.open(link); host?.leftForAnotherApp(); decided() })
+            list.append(DecisionAction(title: "Chat with Agent", icon: "message-square") { AgentLinks.open(link); host?.leftForAnotherApp(); decided() })
         } else if !task.isDone {
             list.append(DecisionAction(title: "Start an agent", icon: "rocket", enabled: task.projectRepoPath != nil,
                                        help: task.projectRepoPath == nil ? "Set the project's repository folder to launch work" : "Start an agent for this task in a new worktree") {
