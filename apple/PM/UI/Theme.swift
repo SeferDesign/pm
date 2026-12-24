@@ -30,6 +30,9 @@ enum Theme {
 
     /// In progress is amber ("first light"); danger is only for what needs you or is late.
     static let inProgress = pm.inProgress
+    /// The recommended choice of a decision card (SDC-335).
+    static let info = pm.info
+    static let infoSoft = pm.infoSoft
     static let done = accent
     static let danger = pm.danger
     static let success = pm.success

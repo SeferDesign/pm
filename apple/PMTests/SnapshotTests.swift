@@ -629,6 +629,21 @@ struct SnapshotTests {
         }
     }
 
+    /// SDC-335: the AI's recommendation, on a card's actions and on an agent's choices when it marked none.
+    @MainActor @Test func drawsARecommendation() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let thread = try decoder.decode(TaskThread.self, from: Data(##"{"id":1,"thread_id":"t1","status":"idle","question":{"title":"Keep the summary beside the picture?","options":[{"label":"Use the wide hero","detail":"The picture is what a visitor came to see."},{"label":"Keep two columns","detail":"The summary stays visible without scrolling."}]}}"##.utf8))
+        let card = VStack(alignment: .leading, spacing: 16) {
+            DecisionRequestView(taskId: 1, thread: thread, firstNumber: 1, pick: Recommendation(choice: "Use the wide hero", reason: "The phone layout is already built on it."))
+            RecommendationLine(pick: Recommendation(choice: "Snooze", reason: "Nothing is due until the client replies on Monday."), pending: false)
+            ActionGrid(actions: [DecisionAction(title: "Mark done", icon: "check") {}, DecisionAction(title: "Snooze", icon: "moon") {}], after: 2, recommended: "Snooze")
+        }
+        for (name, width) in [("recommendation", CGFloat(620)), ("recommendation-phone", 390)] {
+            await renderInWindow(card.padding(14), name: name, dark: false, size: CGSize(width: width, height: 440))
+        }
+    }
+
     /// A project's page header: its client and each place it lives at its sources, as links with their logos.
     @MainActor @Test func drawsAProjectsQuickLinks() throws {
         let decoder = JSONDecoder()

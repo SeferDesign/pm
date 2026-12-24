@@ -151,6 +151,12 @@
   }
 }
 
+/* The recommended choice of a decision card (SDC-335): the agent's, or the AI's. Its words say so too, so color is not the only mark. */
+[data-recommended] {
+  border-color: var(--info);
+  background-color: var(--info-soft);
+}
+
 /* A toast about something still going on (a spinner: `toast.loading` and `progressToast`) is in the "in progress" blue, not the
    green of a finished one. Sonner reads these variables for the toast's own type, so they win over its colors. */
 [data-sonner-toast][data-type='loading'],

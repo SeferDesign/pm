@@ -23,6 +23,7 @@ import EmailTaskMenu from './EmailTasks.js';
 import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThread.js';
 import LazyMarkdown from './LazyMarkdown.js';
 import DecisionRequest, { openQuestion } from './DecisionRequest.js';
+import Recommendation, { useRecommendation } from './Recommendation.js';
 import SnoozeMenu from './SnoozeMenu.js';
 import { DecisionArtifacts } from './TaskArtifacts.js';
 import { agentMarkOf } from './agentMark.js';
@@ -61,12 +62,13 @@ export function Excerpt({ id }) {
  * What the card shows of the task: every question its agents are waiting on (answering the last one decides it) and the AI's answer that
  * waits to be read, else a little of the description.
  */
-function Asked({ id, onAnswered, onResponse, replying, onReplied }) {
+function Asked({ id, onAnswered, onLoaded, pickFor, pick, replying, onReplied }) {
   const [task, setTask] = useState(null);
   const answered = useRef(new Set());
   useEffect(() => {
     let alive = true;
-    apiFetch(`/tasks/${id}`).then((found) => { if (alive) { setTask(found); onResponse(Boolean(found.agent_response)); } }).catch(() => { if (alive) setTask({}); });
+    const loaded = (found) => { setTask(found); onLoaded({ asking: (found.thread_states || []).filter(openQuestion), response: found.agent_response }); };
+    apiFetch(`/tasks/${id}`).then((found) => { if (alive) loaded(found); }).catch(() => { if (alive) loaded({}); });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -81,7 +83,7 @@ function Asked({ id, onAnswered, onResponse, replying, onReplied }) {
   };
   return (
     <>
-      {asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} onAnswered={() => answer(thread)} />)}
+      {asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} pick={thread.id === pickFor ? pick : null} onAnswered={() => answer(thread)} />)}
       {response ? <AgentResponse response={response} body={String(task.body || '').trim()} source={task.source} taskId={id} replying={replying} onSent={onReplied} /> : null}
       {artifacts}
     </>
@@ -92,7 +94,7 @@ function Asked({ id, onAnswered, onResponse, replying, onReplied }) {
 function TaskCard({ item, onDecided }) {
   const { current, change } = useTaskChange(item.task);
   const [waiting, setWaiting] = useState(false);
-  const [answered, setAnswered] = useState(false);
+  const [detail, setDetail] = useState(null);
   const [replying, setReplying] = useState(false);
   const router = useRouter();
   // The reason is the badge above the title, so what the pills would say again is left out: the agent's mark in the agents section, the
@@ -112,6 +114,27 @@ function TaskCard({ item, onDecided }) {
     if (await change({ wait_again: true, follow_up_on: day })) { toast.success(`Still waiting. Follow up ${formatDate(day)}`); onDecided(); }
   };
   const statusChangeable = current.kind !== 'pr' && canChangeStatus(current) && !closed;
+  const answered = Boolean(detail?.response);
+
+  // What the AI is asked to choose between: an agent's choices when it marked none of them itself, else the card's actions. A question with
+  // no choices, or one the agent already recommends an answer to, asks nothing.
+  const questions = (detail?.asking || []).map((thread) => ({ id: thread.id, question: openQuestion(thread) }));
+  const open = questions.find(({ question }) => question.options?.length);
+  const choices = questions.length
+    ? (questions.some(({ question }) => question.options?.some((option) => option.recommended)) ? [] : open?.question.options.map((option) => option.label) || [])
+    : [
+      answered && 'Reply',
+      statusChangeable && 'Mark done',
+      item.section === 'assigned' && 'Got it',
+      current.new_reply && statusChangeable && 'Handled',
+      current.new_reply && statusChangeable && 'Wait 3 days',
+      !closed && 'Snooze',
+      hasThread && current.thread_link ? 'Chat with the agent' : !closed && canLaunch && 'Start an agent',
+      statusChangeable && current.hold !== 'waiting' && 'Waiting…'
+    ].filter(Boolean);
+  const { pick, pending } = useRecommendation([item.key, current.source_updated_at, current.last_comment_at, open?.question.title, detail?.response?.finished_at],
+    detail ? { task_id: current.id, why: item.reason, choices } : null);
+  const marked = (label) => (!questions.length && pick?.choice === label ? { 'data-recommended': '' } : {});
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -138,29 +161,30 @@ function TaskCard({ item, onDecided }) {
       {item.section === 'assigned' && current.assigned_at ? (
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><UserRoundPlus className="size-4 text-info" aria-hidden="true" />{current.assigned_by ? `Assigned by ${current.assigned_by}` : 'Assigned to you'} {timeAgo(current.assigned_at)}</p>
       ) : null}
-      <Asked id={current.id} onAnswered={onDecided} onResponse={setAnswered} replying={replying} onReplied={() => { router.refresh(); onDecided(); }} />
+      <Asked id={current.id} onAnswered={onDecided} onLoaded={setDetail} pickFor={open?.id} pick={pick} replying={replying} onReplied={() => { router.refresh(); onDecided(); }} />
+      <Recommendation pick={questions.length ? null : pick} pending={pending} />
       <div className={actions} role="group" aria-label="Decide">
-        {answered ? <Button type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button> : null}
+        {answered ? <Button {...marked('Reply')} type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button> : null}
         {statusChangeable ? (
-          <Button type="button" variant="outline" className="border-success/60 text-success hover:bg-success hover:text-background" onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
+          <Button {...marked('Mark done')} type="button" variant="outline" className="border-success/60 text-success hover:bg-success hover:text-background" onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
         ) : null}
         {item.section === 'assigned' ? (
-          <Button type="button" variant="outline" onClick={async () => { if (await change({ assignment_seen: true })) onDecided(); }}><Check aria-hidden="true" /> Got it</Button>
+          <Button {...marked('Got it')} type="button" variant="outline" onClick={async () => { if (await change({ assignment_seen: true })) onDecided(); }}><Check aria-hidden="true" /> Got it</Button>
         ) : null}
         {current.new_reply && statusChangeable ? (
           <>
-            <Button type="button" variant="outline" onClick={() => act({ status: 'in_progress' })}><CheckCheck aria-hidden="true" /> Handled</Button>
-            <Button type="button" variant="outline" onClick={waitAgain}><Hourglass aria-hidden="true" /> Wait 3 days</Button>
+            <Button {...marked('Handled')} type="button" variant="outline" onClick={() => act({ status: 'in_progress' })}><CheckCheck aria-hidden="true" /> Handled</Button>
+            <Button {...marked('Wait 3 days')} type="button" variant="outline" onClick={waitAgain}><Hourglass aria-hidden="true" /> Wait 3 days</Button>
           </>
         ) : null}
-        {closed ? null : <SnoozeMenu task={current} labeled onSnooze={(day, at) => act({ snooze: day, ...(at && { snooze_at: at }) })} />}
+        {closed ? null : <SnoozeMenu task={current} labeled buttonProps={marked('Snooze')} onSnooze={(day, at) => act({ snooze: day, ...(at && { snooze_at: at }) })} />}
         {hasThread && current.thread_link ? (
-          <Button asChild variant="outline"><a href={appLink(current.thread_link)} onClick={onDecided}><MessageSquare aria-hidden="true" /> Chat with the agent</a></Button>
+          <Button {...marked('Chat with the agent')} asChild variant="outline"><a href={appLink(current.thread_link)} onClick={onDecided}><MessageSquare aria-hidden="true" /> Chat with the agent</a></Button>
         ) : closed ? null : (
-          <Button type="button" variant="outline" disabled={!canLaunch} title={canLaunch ? 'Start an agent for this task in a new worktree' : 'Set the project\'s repository folder to launch work'}
+          <Button {...marked('Start an agent')} type="button" variant="outline" disabled={!canLaunch} title={canLaunch ? 'Start an agent for this task in a new worktree' : 'Set the project\'s repository folder to launch work'}
             onClick={() => { launch({ taskId: current.id, repos: current.project_repos }); onDecided(); }}><Rocket aria-hidden="true" /> Start an agent</Button>
         )}
-        {statusChangeable && current.hold !== 'waiting' ? <Button type="button" variant="outline" onClick={() => setWaiting(true)}><Hourglass aria-hidden="true" /> Waiting…</Button> : null}
+        {statusChangeable && current.hold !== 'waiting' ? <Button {...marked('Waiting…')} type="button" variant="outline" onClick={() => setWaiting(true)}><Hourglass aria-hidden="true" /> Waiting…</Button> : null}
       </div>
       {waiting ? <WaitingDialog task={current} open={waiting} onOpenChange={setWaiting} onSave={async (fields) => { const worked = await change({ status: 'waiting', ...fields }); if (worked) onDecided(); return worked; }} /> : null}
     </div>
@@ -234,11 +258,19 @@ function EmailCard({ item, onDecided }) {
   const [busy, setBusy] = useState(false);
   // What the newest message says (without quotes or signature), read when the card shows; Gmail's snippet until then.
   const [latest, setLatest] = useState('');
+  const [read, setRead] = useState(false);
   useEffect(() => {
     let alive = true;
-    apiFetch(`/email/${email.account_id}/${email.id}`).then((thread) => { if (alive) setLatest(thread.latest_text || ''); }).catch(() => {});
+    apiFetch(`/email/${email.account_id}/${email.id}`).then((thread) => { if (alive) setLatest(thread.latest_text || ''); }).catch(() => {})
+      .finally(() => { if (alive) setRead(true); });
     return () => { alive = false; };
   }, [email.account_id, email.id]);
+  // Delete is left out: it is never recommended.
+  const { pick, pending } = useRecommendation([item.key, latest], read ? {
+    why: item.reason, choices: ['Reply', 'Archive', 'Task', 'Snooze'],
+    context: [`Email: ${email.subject}`, ...emailMeta(email), latest || email.snippet].filter(Boolean).join('\n')
+  } : null);
+  const marked = (label) => (pick?.choice === label ? { 'data-recommended': '' } : {});
   return (
     <div className="grid gap-4">
       <div className="grid gap-2">
@@ -252,12 +284,13 @@ function EmailCard({ item, onDecided }) {
         <div className="task-meta">{emailMeta(email).map((part) => <span key={part}>{part}</span>)}</div>
       </div>
       {replying ? <EmailThread email={email} autoFocus onSent={onDecided} /> : null}
+      <Recommendation pick={pick} pending={pending} />
       <div className={actions} role="group" aria-label="Decide">
-        <Button type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={async () => { setBusy(true); if (await archiveEmail(email)) onDecided(); else setBusy(false); }}><Archive aria-hidden="true" /> Archive</Button>
+        <Button {...marked('Reply')} type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button>
+        <Button {...marked('Archive')} type="button" variant="outline" disabled={busy} onClick={async () => { setBusy(true); if (await archiveEmail(email)) onDecided(); else setBusy(false); }}><Archive aria-hidden="true" /> Archive</Button>
         <Button type="button" variant="outline" disabled={busy} title="Move to Trash: Gmail empties it after 30 days" onClick={async () => { setBusy(true); if (await trashEmail(email)) onDecided(); else setBusy(false); }}><Trash2 aria-hidden="true" /> Delete</Button>
-        <EmailTaskMenu email={email} size="default" disabled={busy} onLinked={() => {}} />
-        <EmailSnoozeMenu email={email} labeled size="default" disabled={busy} onSnooze={async (day, at) => { setBusy(true); if (await snoozeEmail(email, day, at)) onDecided(); else setBusy(false); }} />
+        <EmailTaskMenu email={email} buttonProps={marked('Task')} size="default" disabled={busy} onLinked={() => {}} />
+        <EmailSnoozeMenu email={email} buttonProps={marked('Snooze')} labeled size="default" disabled={busy} onSnooze={async (day, at) => { setBusy(true); if (await snoozeEmail(email, day, at)) onDecided(); else setBusy(false); }} />
       </div>
     </div>
   );

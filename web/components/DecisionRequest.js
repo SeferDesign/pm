@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import { CircleCheck, Clock, MessageCircleQuestion, Send } from 'lucide-react';
+import { CircleCheck, Clock, MessageCircleQuestion, Send, Sparkles } from 'lucide-react';
 import { Badge, Button, Spinner, Textarea } from '@seferdesign/ui';
 import { sendThreadMessage } from '../lib/launch.js';
 import CaptionedPictures from './CaptionedPictures.js';
@@ -43,10 +43,10 @@ function Answered({ answer }) {
 
 /**
  * What an agent asked, as a card to decide from (SDC-303): the question, what it wrote about it, its screenshots, a button per choice it
- * offered (the recommended one filled) and a box for any other answer. The answer goes to the thread as a message, and the card says it is
+ * offered (the recommended one in the info color; `pick` is the AI's when the agent marked none) and a box for any other answer. The answer goes to the thread as a message, and the card says it is
  * on its way the moment you choose (SDC-306). `onAnswered` runs once it has gone, after a moment to see that.
  */
-export default function DecisionRequest({ taskId, thread, onAnswered, named = false }) {
+export default function DecisionRequest({ taskId, thread, onAnswered, named = false, pick = null }) {
   const question = openQuestion(thread);
   const [text, setText] = useState('');
   const mine = useSyncExternalStore(subscribe, () => answers.get(thread.id) || null, () => null);
@@ -77,15 +77,19 @@ export default function DecisionRequest({ taskId, thread, onAnswered, named = fa
       {question.images?.length ? <div data-image-gallery=""><CaptionedPictures pictures={question.images} /></div> : null}
       {question.options?.length ? (
         <ul className="grid gap-2" aria-label="Choices">
-          {question.options.map((option, index) => (
-            <li key={option.label}>
-              <Button type="button" data-decision-choice="" variant={option.recommended ? 'default' : 'outline'} onClick={() => answer(`${index + 1}. ${option.label}`)}
-                className="relative h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2 pr-10 text-left">
-                <span className="font-medium">{option.label}{option.recommended ? ' · Recommended' : ''}</span>
-                {option.detail ? <span className="text-xs font-normal opacity-80">{option.detail}</span> : null}
-              </Button>
-            </li>
-          ))}
+          {question.options.map((option, index) => {
+            const ai = pick?.choice === option.label;
+            return (
+              <li key={option.label}>
+                <Button type="button" data-decision-choice="" {...((option.recommended || ai) && { 'data-recommended': '' })} variant="outline" onClick={() => answer(`${index + 1}. ${option.label}`)}
+                  className="relative h-auto w-full flex-col items-start gap-0.5 whitespace-normal py-2 pr-10 text-left">
+                  <span className="font-medium">{option.label}{option.recommended ? ' · Recommended' : ai ? ' · AI recommends' : ''}</span>
+                  {option.detail ? <span className="text-xs font-normal opacity-80">{option.detail}</span> : null}
+                  {ai && pick.reason ? <span className="flex items-start gap-1 text-xs font-normal text-info"><Sparkles className="mt-0.5 size-3 shrink-0" aria-hidden="true" />{pick.reason}</span> : null}
+                </Button>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
       <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (text.trim()) answer(text.trim()); }}>

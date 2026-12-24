@@ -138,6 +138,8 @@ struct ActionGrid: View {
     var actions: [DecisionAction]
     /// How many numbers are taken above the grid (an agent's choices).
     var after = 0
+    /// The title of the action the AI recommends, outlined in the info color (its line above says so in words).
+    var recommended: String?
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
@@ -151,6 +153,12 @@ struct ActionGrid: View {
                     }
                 }
                 .buttonStyle(.quietFill).disabled(!action.enabled).help(action.help ?? action.title)
+                .overlay {
+                    if action.title == recommended {
+                        RoundedRectangle(cornerRadius: Theme.radiusSmall).fill(Theme.info.opacity(0.1)).strokeBorder(Theme.info).allowsHitTesting(false)
+                    }
+                }
+                .accessibilityValue(action.title == recommended ? "Recommended" : "")
                 if number <= 9, let key = "\(number)".first { button.keyboardShortcut(KeyEquivalent(key), modifiers: .command) } else { button }
             }
         }
@@ -220,7 +228,8 @@ private struct TaskDecisionCard: View {
             }
             // The question its agent is waiting on: answering it decides the item.
             ForEach(Array(asking.enumerated()), id: \.element.id) { index, thread in
-                DecisionRequestView(taskId: task.id, thread: thread, firstNumber: choiceCount(before: index) + 1, named: asking.count > 1) {
+                DecisionRequestView(taskId: task.id, thread: thread, firstNumber: choiceCount(before: index) + 1, named: asking.count > 1,
+                                    pick: thread.id == openThread?.id ? recommendation.pick(for: recommendationKey) : nil) {
                     answered.insert(thread.id)
                     if answered.count >= asking.count { decided() }
                 }
@@ -229,7 +238,12 @@ private struct TaskDecisionCard: View {
             DecisionArtifactsView(items: artifacts.found?.deciding(asking) ?? [])
             if replying { AgentReplyView(task: task, sent: decided) }
             // The choices above take the first numbers; the actions go on from there.
-            ActionGrid(actions: actions, after: choiceCount(before: asking.count))
+            RecommendationLine(pick: asking.isEmpty ? recommendation.pick(for: recommendationKey) : nil, pending: recommendation.pending(for: recommendationKey))
+            ActionGrid(actions: actions, after: choiceCount(before: asking.count),
+                       recommended: asking.isEmpty && choosing == nil ? recommendation.pick(for: recommendationKey)?.choice : nil)
+        }
+        .recommending(recommendationKey, into: $recommendation, session: session) {
+            RecommendationRequest(choices: recommendationChoices, taskId: task.id, why: item.reason)
         }
         .task(id: task.id) {
             if task.threadStatus != nil || task.hold == "in_review", let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail {
@@ -237,6 +251,7 @@ private struct TaskDecisionCard: View {
                 response = detail.agentResponse
                 context = (detail.task.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             }
+            loaded = true
             // After the questions, so what shows is already narrowed to who asks, and a slow pull request does not hold them up.
             await artifacts.load(task.id, session: session)
         }
@@ -256,6 +271,25 @@ private struct TaskDecisionCard: View {
     @State private var replying = false
     @State private var context = ""
     @State private var artifacts = TaskArtifactsLoader()
+    @State private var loaded = false
+    @State private var recommendation = RecommendationState()
+
+    /// The thread whose choices the AI is asked about: the first that offers some.
+    private var openThread: TaskThread? { asking.first { !($0.openQuestion?.options ?? []).isEmpty } }
+
+    /// What the AI is asked to choose between: an agent's choices when it marked none of them itself, else the card's actions. A question with
+    /// no choices, or one the agent already recommends an answer to, asks nothing.
+    private var recommendationChoices: [String] {
+        guard !asking.isEmpty else { return cardActions.filter(\.enabled).map(\.title) }
+        if asking.contains(where: { $0.openQuestion?.options?.contains { $0.recommended == true } == true }) { return [] }
+        return openThread?.openQuestion?.options?.map(\.label) ?? []
+    }
+
+    private var recommendationKey: String? {
+        let choices = recommendationChoices
+        guard loaded, choices.count > 1 else { return nil }
+        return ([item.key, task.sourceUpdatedAt ?? "", task.lastCommentAt ?? "", openThread?.openQuestion?.title ?? "", response?.finishedAt ?? ""] + choices).joined(separator: "\n")
+    }
     @State private var answered: Set<Int> = []
 
     /// How many numbered choices the questions before this one offer (an answered question's are gone).
@@ -280,27 +314,31 @@ private struct TaskDecisionCard: View {
                 DecisionAction(title: "Cancel", icon: "x") { choosing = nil }
             ]
         case nil:
-            var list: [DecisionAction] = []
-            if response != nil { list.append(DecisionAction(title: "Reply", icon: "reply") { replying.toggle() }) }
-            if statusChangeable { list.append(DecisionAction(title: "Mark done", icon: "check") { decide { await session.complete(task) } }) }
-            if task.isNewlyAssigned { list.append(DecisionAction(title: "Got it", icon: "check") { decide { await session.markAssignmentSeen(task) } }) }
-            if ReplyOutcomes.applies(to: task), task.canChangeStatus {
-                list.append(DecisionAction(title: "Handled", icon: "check-check") { decide { await session.handled(task) } })
-                list.append(DecisionAction(title: "Wait 3 days", icon: "hourglass") { decide { await session.waitAgain(task, days: 3) } })
-            }
-            if !task.isDone { list.append(DecisionAction(title: "Snooze", icon: "moon", help: "Snooze: set aside until a time or a day. Only in pm") { choosing = .snooze }) }
-            if task.threadStatus != nil, let link = task.threadLink {
-                list.append(DecisionAction(title: "Chat with the agent", icon: "message-square") { AgentLinks.open(link); host?.leftForAnotherApp(); decided() })
-            } else if !task.isDone {
-                list.append(DecisionAction(title: "Start an agent", icon: "rocket", enabled: task.projectRepoPath != nil,
-                                           help: task.projectRepoPath == nil ? "Set the project's repository folder to launch work" : "Start an agent for this task in a new worktree") {
-                    Task { await session.launch(task: task) }
-                    decided()
-                })
-            }
-            if statusChangeable && task.hold != "waiting" { list.append(DecisionAction(title: "Waiting…", icon: "hourglass", help: "Mark it as waiting on someone else") { choosing = .waiting }) }
-            return list
+            return cardActions
         }
+    }
+
+    private var cardActions: [DecisionAction] {
+        var list: [DecisionAction] = []
+        if response != nil { list.append(DecisionAction(title: "Reply", icon: "reply") { replying.toggle() }) }
+        if statusChangeable { list.append(DecisionAction(title: "Mark done", icon: "check") { decide { await session.complete(task) } }) }
+        if task.isNewlyAssigned { list.append(DecisionAction(title: "Got it", icon: "check") { decide { await session.markAssignmentSeen(task) } }) }
+        if ReplyOutcomes.applies(to: task), task.canChangeStatus {
+            list.append(DecisionAction(title: "Handled", icon: "check-check") { decide { await session.handled(task) } })
+            list.append(DecisionAction(title: "Wait 3 days", icon: "hourglass") { decide { await session.waitAgain(task, days: 3) } })
+        }
+        if !task.isDone { list.append(DecisionAction(title: "Snooze", icon: "moon", help: "Snooze: set aside until a time or a day. Only in pm") { choosing = .snooze }) }
+        if task.threadStatus != nil, let link = task.threadLink {
+            list.append(DecisionAction(title: "Chat with the agent", icon: "message-square") { AgentLinks.open(link); host?.leftForAnotherApp(); decided() })
+        } else if !task.isDone {
+            list.append(DecisionAction(title: "Start an agent", icon: "rocket", enabled: task.projectRepoPath != nil,
+                                       help: task.projectRepoPath == nil ? "Set the project's repository folder to launch work" : "Start an agent for this task in a new worktree") {
+                Task { await session.launch(task: task) }
+                decided()
+            })
+        }
+        if statusChangeable && task.hold != "waiting" { list.append(DecisionAction(title: "Waiting…", icon: "hourglass", help: "Mark it as waiting on someone else") { choosing = .waiting }) }
+        return list
     }
 
     private func waiting(days: Int) {

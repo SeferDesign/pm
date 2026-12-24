@@ -3,7 +3,7 @@ import SeferUI
 import SeferBrand
 
 /// What an agent asked, as a card to decide from (SDC-303): the question, what it wrote about it, its screenshots, a button per choice it offered
-/// (the recommended one filled) and a box for any other answer. The answer goes to the thread as a message. The web app's `DecisionRequest.js`.
+/// (the recommended one outlined) and a box for any other answer. The answer goes to the thread as a message. The web app's `DecisionRequest.js`.
 struct DecisionRequestView: View {
     @Environment(AppSession.self) private var session
     var taskId: Int
@@ -12,6 +12,8 @@ struct DecisionRequestView: View {
     var firstNumber: Int?
     /// Says which agent asks, where more than one does.
     var named = false
+    /// The AI's recommendation, when the agent marked none of its choices itself.
+    var pick: Recommendation?
     var answered: () -> Void = {}
     @State private var text = ""
 
@@ -68,12 +70,16 @@ struct DecisionRequestView: View {
                     .environment(\.pictureGallery, pictures.map { GalleryPicture(alt: $0.alt, url: $0.url) })
             }
             ForEach(Array(options.enumerated()), id: \.offset) { index, option in
+                let ai = pick?.choice == option.label
                 let number = firstNumber.map { $0 + index }.flatMap { $0 <= 9 ? $0 : nil }
                 let button = Button { answer("\(index + 1). \(option.label)", question) } label: {
                     HStack(alignment: .top, spacing: 8) {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(option.label + (option.recommended == true ? " · Recommended" : "")).font(Theme.rowTitle).foregroundStyle(Theme.primary)
+                            Text(option.label + (option.recommended == true ? " · Recommended" : ai ? " · AI recommends" : "")).font(Theme.rowTitle).foregroundStyle(Theme.primary)
                             if let detail = option.detail, !detail.isEmpty { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary) }
+                            if ai, let reason = pick?.reason, !reason.isEmpty {
+                                Label(reason, icon: "sparkles").font(Theme.small).foregroundStyle(Theme.info)
+                            }
                         }
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
@@ -81,7 +87,7 @@ struct DecisionRequestView: View {
                         if let number { ShortcutHint(text: "⌘\(number)") }
                     }
                 }
-                .buttonStyle(ChoiceButtonStyle(recommended: option.recommended == true))
+                .buttonStyle(ChoiceButtonStyle(recommended: option.recommended == true || ai))
                 if let number, let key = "\(number)".first { button.keyboardShortcut(KeyEquivalent(key), modifiers: .command) } else { button }
             }
             HStack(alignment: .bottom, spacing: 8) {
@@ -127,15 +133,15 @@ struct DecisionRequestView: View {
     }
 }
 
-/// A choice of a card: a row as tall as its text (the package's buttons are one line), the recommended one outlined in the accent.
+/// A choice of a card: a row as tall as its text (the package's buttons are one line), the recommended one outlined in the info color.
 private struct ChoiceButtonStyle: ButtonStyle {
     var recommended: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(configuration.isPressed ? Theme.hover : recommended ? Theme.accent.opacity(0.1) : Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(recommended ? Theme.accent : Theme.divider))
+            .background(configuration.isPressed ? Theme.hover : recommended ? Theme.infoSoft : Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(recommended ? Theme.info : Theme.divider))
             .contentShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
     }
 }

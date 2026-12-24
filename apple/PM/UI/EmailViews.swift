@@ -428,6 +428,10 @@ struct EmailDecisionCard: View {
     @State private var linking = false
     /// What the newest message says, read when the card shows; Gmail's snippet until then.
     @State private var latest = ""
+    @State private var read = false
+    @State private var recommendation = RecommendationState()
+
+    private var recommendationKey: String? { read ? "\(item.key)\n\(latest)" : nil }
 
     private var actions: [DecisionAction] {
         if snoozing {
@@ -470,9 +474,19 @@ struct EmailDecisionCard: View {
             } else if !email.snippet.isEmpty {
                 Text(email.snippet).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(5)
             }
-            ActionGrid(actions: actions)
+            RecommendationLine(pick: recommendation.pick(for: recommendationKey), pending: recommendation.pending(for: recommendationKey))
+            ActionGrid(actions: actions, recommended: snoozing || tasking ? nil : recommendation.pick(for: recommendationKey)?.choice)
         }
-        .task { latest = (try? await session.emailThread(email))?.latestText ?? "" }
+        .task {
+            latest = (try? await session.emailThread(email))?.latestText ?? ""
+            read = true
+        }
+        .recommending(recommendationKey, into: $recommendation, session: session) {
+            // Delete is left out: it is never recommended.
+            RecommendationRequest(choices: ["Reply", "Archive", "Task", "Snooze"],
+                                  context: ["Email: \(email.subject)", "From: \(email.fromName)", email.whenText, latest.isEmpty ? email.snippet : latest].compactMap(\.self).joined(separator: "\n"),
+                                  why: item.reason)
+        }
         .emailTaskSheets(for: email, draft: $draft, linking: $linking, changed: {})
         .sheet(isPresented: $pickingTime) {
             SnoozeTimeSheet(subject: email.subject, note: "It leaves Needs Me until then, or until someone writes in it. Only in pm: it stays in your Gmail inbox.") { choice in
