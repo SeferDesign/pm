@@ -53,9 +53,9 @@ struct ThreadMessageView: View {
             HStack {
                 Menu {
                     ForEach(skills ?? []) { skill in
-                        Button("/\(skill.name)", icon: "slash") { text = SkillSuggestions.applying(skill, to: text); focused = true }
+                        Button("/\(skill.name)", icon: "square-slash") { text = SkillSuggestions.applying(skill, to: text); focused = true }
                     }
-                } label: { Label("Skills", icon: "slash") }
+                } label: { Label("Skills", icon: "square-slash") }
                     .menuIcons()
                     .fixedSize()
                     .disabled(skills?.isEmpty ?? true)

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { MessageSquare, Send, Slash } from 'lucide-react';
+import { MessageSquare, Send, SquareSlash } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { sendThreadMessage } from '../lib/launch.js';
 import { matchSkills, skillToken, applySkill } from '../lib/skills.js';
@@ -156,7 +156,7 @@ function MessageDialog({ taskId, threadId, label, onOpenChange }) {
         </label>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Button type="button" variant="outline" size="sm" onClick={startSkill} disabled={skills ? !skills.length : false} title="Pick a skill to run">
-            <Slash aria-hidden="true" />Skills
+            <SquareSlash aria-hidden="true" />Skills
           </Button>
           <div className="flex items-center gap-2">
             <span className="hidden items-center gap-1 text-xs text-muted-foreground sm:inline-flex"><Kbd>⌘</Kbd><Kbd>↵</Kbd> to send</span>

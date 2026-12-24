@@ -275,9 +275,12 @@ private struct TaskCommentRow: View {
                 Button("New task from this comment…", icon: "plus", action: onTask)
                 if task.canHaveSubtasks { Button("New subtask from this comment…", icon: "list-plus", action: onSubtask) }
             }
-        } label: { Lucide("ellipsis", size: 14).foregroundStyle(Theme.secondary) }
+        } label: { Lucide("ellipsis", size: 14).frame(width: 26, height: 22).contentShape(Rectangle()) }
             .menuIcons()
-            .menuStyle(.borderlessButton)
+            // Not `.borderlessButton`: on the Mac it draws the label as a picture, black in dark mode.
+            .menuStyle(.button)
+            .buttonStyle(.hoverIcon)
+            .foregroundStyle(Theme.secondary)
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Start an agent or make a task from this comment")
