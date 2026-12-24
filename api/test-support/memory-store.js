@@ -586,13 +586,18 @@ export class MemoryStore {
   async pruneLaunches() {
     return 0;
   }
-  async hasQueuedLaunch() {
-    return this.launches.some((item) => item.status === 'queued');
+  async hasQueuedLaunch(actions = null) {
+    return this.launches.some((item) => item.status === 'queued' && (!actions || actions.includes(item.action)));
   }
-  async claimLaunch() {
-    const launch = this.launches.find((item) => item.status === 'queued');
-    if (launch) launch.status = 'running';
-    return launch ?? null;
+  async claimLaunch({ host = null, standby = false, actions = null, takeOver = null } = {}) {
+    const launch = this.launches.find((item) => item.status === 'queued' && (!actions || actions.includes(item.action)))
+      ?? (takeOver && this.launches.find((item) => item.status === 'running' && item.claimed_standby === !standby && takeOver.includes(item.action)));
+    if (!launch) return null;
+    Object.assign(launch, { status: 'running', claimed_at: new Date().toISOString(), claimed_by: host, claimed_standby: standby, progress: null });
+    return launch;
+  }
+  async macBusy(seconds) {
+    return this.launches.some((item) => item.status === 'running' && item.claimed_standby === false && ['ai', 'plan'].includes(item.action) && Date.now() - Date.parse(item.claimed_at) < seconds * 1000);
   }
   async lastAgentType(taskId) {
     const last = [...this.launches].reverse().find((launch) => launch.task_id === taskId && agentTypeOfAction[launch.action]);

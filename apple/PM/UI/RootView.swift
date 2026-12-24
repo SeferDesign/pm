@@ -263,7 +263,7 @@ private struct Sidebar: View {
             if session.overviewError != nil || (session.overview != nil && !session.agentOnline) {
                 HStack(spacing: 6) {
                     Circle().fill(session.overviewError != nil ? Theme.danger : Theme.inProgress).frame(width: 7, height: 7)
-                    Text(session.overviewError != nil ? "API not reachable" : "pm agent offline").font(Theme.tiny).foregroundStyle(Theme.secondary)
+                    Text(session.overviewError != nil ? "API not reachable" : session.agentOfflineLine).font(Theme.tiny).foregroundStyle(Theme.secondary)
                     Spacer()
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)

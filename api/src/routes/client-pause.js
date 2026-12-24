@@ -6,7 +6,7 @@ import { applyDecisions, askPauseDraft, pauseChecklist, pauseKinds, readDecision
 import { fail, text } from './inputs.js';
 
 export function clientPauseRoutes({ agentStatus, changeTask, credentialsNow, fetch, findClient, google, store, v1 }) {
-  const deps = async (req) => ({ locale: localeOf(req?.headers['accept-language']), userId: req.authUserId ?? null, store, credentials: await credentialsNow(), fetch, google, agentOnline: async () => (await agentStatus()).online });
+  const deps = async (req) => ({ locale: localeOf(req?.headers['accept-language']), userId: req.authUserId ?? null, store, credentials: await credentialsNow(), fetch, google, agentOnline: async () => (await agentStatus()).ai_online });
   const range = async (req, source) => {
     const planning = await loadPlanning(store, req.authUserId ?? null);
     const today = dayOf(Date.now(), planningZone(planning));

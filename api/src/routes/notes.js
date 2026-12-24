@@ -222,7 +222,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const note = await showNote(await findNote(req.params.note));
     if (!String(note.content ?? '').trim()) fail(400, 'The note is empty: write something first');
     if (String(note.content).length > noteTasksLimit) fail(400, 'The note is longer than 100,000 characters: highlight the part to turn into tasks');
-    if (!(await agentStatus()).online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    if (!(await agentStatus()).ai_online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
     const project = note.project ? await store.getProject(note.project.id) : null;
     const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));
     const request = followUpTasksRequest({ note, project, meetingDay: meetingDate(note.content) ?? new Date().toISOString().slice(0, 10), model: planning.claude_model || null });
@@ -310,7 +310,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const highlighted = String(req.body?.selection ?? '').trim();
     const selection = highlighted || String(note.content ?? '').trim() || fail(400, 'The note is empty: write something first');
     if (selection.length > noteTasksLimit) fail(400, highlighted ? 'Highlight less text: up to 100,000 characters' : 'The note is longer than 100,000 characters: highlight the part to turn into tasks');
-    if (!(await agentStatus()).online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    if (!(await agentStatus()).ai_online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
     const project = note.project ? await store.getProject(note.project.id) : null;
     const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));
     const request = noteTasksRequest({ selection, note, project, model: planning.claude_model || null, whole: !highlighted });
@@ -322,7 +322,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
   v1.post('/tasks/from-text', async (req, res) => {
     const passage = String(req.body?.text ?? '').trim() || fail(400, 'There is no text to make tasks from');
     if (passage.length > noteTasksLimit) fail(400, 'Use less text: up to 100,000 characters');
-    if (!(await agentStatus()).online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    if (!(await agentStatus()).ai_online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
     const project = req.body?.project ? await findProject(req.body.project) : null;
     const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));
     const request = noteTasksRequest({ selection: passage, project, model: planning.claude_model || null });
@@ -345,7 +345,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const note = await showNote(await findNote(req.params.id));
     const transcript = String(note.content ?? '').trim() || fail(400, 'The note is empty');
     if (transcript.length > transcriptLimit) fail(400, 'The transcript is too long for AI');
-    if (!(await agentStatus()).online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    if (!(await agentStatus()).ai_online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
     const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));
     const extra = build(note, transcript, planning.claude_model || null);
     return store.createLaunch({ projectId: note.project?.id ?? null, action: 'ai', title: `${title} ${note.title}`, options: { purpose, note_id: note.id, ...extra } });

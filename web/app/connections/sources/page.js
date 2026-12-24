@@ -30,7 +30,7 @@ export default async function SourcesPage() {
           );
         })}
         <ConnectionRow href="/connections/sources/agent" mark={<Bot className="size-6" aria-hidden="true" />} title="pm agent"
-          detail={agent?.seen_at ? `Last seen ${timeAgo(agent.seen_at)}${agent.host ? ` on ${agent.host}` : ''}` : 'Never seen'}
+          detail={[agent?.seen_at ? `Last seen ${timeAgo(agent.seen_at)}${agent.host ? ` on ${agent.host}` : ''}` : 'Never seen', agent?.standby?.online ? `standby on ${agent.standby.host}` : null].filter(Boolean).join(' · ')}
           status={<Badge variant={agent?.online ? 'success' : 'warning'}>{agent?.online ? 'Running' : 'Not running'}</Badge>} />
       </ConnectionList>
     </>

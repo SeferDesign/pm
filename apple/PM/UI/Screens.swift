@@ -246,7 +246,9 @@ struct InProgressScreen: View {
                 Hairline()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        if !overview.agent.online {
+                        if let host = overview.agent.standingBy {
+                            Text("Your Mac is offline. \(host) runs AI work only.").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.top, 12)
+                        } else if !overview.agent.online {
                             Text("pm agent is not running, so launches will wait. Run `pm agent install` on this Mac.").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.top, 12)
                         }
                         TodayPlanCard().padding(.horizontal, 20).padding(.vertical, 12)

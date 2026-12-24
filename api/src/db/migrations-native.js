@@ -70,5 +70,7 @@ export const nativeMigrations = [
   [121, 'ALTER TABLE task_emails ADD COLUMN message_id VARCHAR(998) NULL AFTER from_email'],
   // Descriptions made from an email linked to Gmail as /mail/u/<address>/, which is a 404: rewrite them to ?authuser=<address>.
   [122, `UPDATE tasks SET body = REGEXP_REPLACE(body, 'https://mail[.]google[.]com/mail/u/([^/ )#?]+(%40|@)[^/ )#?]+)/#all/', 'https://mail.google.com/mail/?authuser=$1#all/'), updated_at = updated_at
-    WHERE body LIKE '%https://mail.google.com/mail/u/%'`]
+    WHERE body LIKE '%https://mail.google.com/mail/u/%'`],
+  // Which machine's agent has a launch, and whether it is the standby, so work left by one that went quiet can be given to the other (SDC-220).
+  [123, 'ALTER TABLE launches ADD COLUMN claimed_by VARCHAR(255) NULL AFTER claimed_at, ADD COLUMN claimed_standby TINYINT(1) NULL AFTER claimed_by']
 ];

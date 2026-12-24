@@ -243,7 +243,7 @@ export function createScheduler({ store, startAgent, agentOnline, now = () => Da
       await store.saveSchedule(task.id, { ran_at: ran });
       return;
     }
-    if (!await agentOnline()) return;
+    if (!await agentOnline(row.agent.type)) return;
     // Marked first, so a second server does not start it too.
     if (!await store.claimRun(task.id, ran)) return;
     try {

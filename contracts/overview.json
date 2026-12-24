@@ -167,7 +167,9 @@
   "agent": {
     "seen_at": null,
     "online": false,
-    "host": null
+    "host": null,
+    "standby": null,
+    "ai_online": false
   },
   "agents": [],
   "assigned": [],

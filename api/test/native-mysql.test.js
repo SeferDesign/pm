@@ -171,3 +171,21 @@ test('a schedule is kept, claimed once and handed to the next task, and a task n
   await store.deleteTask(row.task_id);
   assert.deepEqual(await store.listSchedules(), []);
 });
+
+test('a standby claims only the AI\'s work, and takes over what a quiet Mac left running', { skip }, async (t) => {
+  const store = await database(t);
+  const terminal = await store.createLaunch({ action: 'terminal', title: 'Terminal' });
+  const research = await store.createLaunch({ action: 'research', title: 'Research' });
+  const ai = ['research'];
+  assert.equal((await store.claimLaunch({ host: 'mac', actions: ai })).id, research.id);
+  assert.equal(await store.hasQueuedLaunch(ai), false);
+  assert.equal(await store.hasQueuedLaunch(), true);
+  assert.equal(await store.claimLaunch({ host: 'box', standby: true, actions: ai }), null);
+  const taken = await store.claimLaunch({ host: 'box', standby: true, actions: ai, takeOver: ai });
+  assert.deepEqual([taken.id, taken.claimed_by], [research.id, 'box']);
+  assert.equal((await store.claimLaunch({ host: 'mac' })).id, terminal.id);
+  assert.equal(await store.macBusy(300), false);
+  const question = await store.createLaunch({ action: 'ai', title: 'Ask' });
+  assert.equal((await store.claimLaunch({ host: 'mac' })).id, question.id);
+  assert.equal(await store.macBusy(300), true);
+});

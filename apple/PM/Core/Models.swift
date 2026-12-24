@@ -603,6 +603,17 @@ nonisolated struct AgentStatus: Codable, Hashable, Sendable {
     var online: Bool
     var host: String?
     var seenAt: String?
+    /// An always-on agent that does the AI's work while the Mac is offline, when one was ever set up.
+    var standby: Standby?
+
+    nonisolated struct Standby: Codable, Hashable, Sendable {
+        var online: Bool
+        var host: String?
+        var seenAt: String?
+    }
+
+    /// The standby's name while it is the one answering.
+    var standingBy: String? { !online && standby?.online == true ? standby?.host : nil }
 }
 
 nonisolated struct SyncRun: Codable, Hashable, Identifiable, Sendable {

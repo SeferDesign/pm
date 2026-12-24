@@ -16,7 +16,7 @@ reads with the account you pin it to, or with whichever connected account can se
 From any task you can start the work: an **agent** (in T3 Code, Claude Code or Codex) in a fresh worktree, a tab in your **terminal** (Rex, Ghostty, iTerm 2 or Terminal), the
 repository in your **editor** (Zed or VS Code), or the task **copied as a prompt**.
 
-There are three clients: the web app, the Apple app in `apple/` (Mac, iPhone and iPad), and the `pm` command line tool. The web and Apple apps are kept in step and do everything; `pm` is deliberately thin (see [docs/cli.md](docs/cli.md)): tasks, clients and projects, and the agent that connects your Mac.
+There are three clients: the web app, the Apple app in `apple/` (Mac, iPhone and iPad), and the `pm` command line tool. The web and Apple apps are kept in step and do everything; `pm` is deliberately thin (see [docs/cli.md](docs/cli.md)): tasks, clients and projects, and the agent that connects your Mac (with an optional [standby](docs/cli.md#a-standby-agent) on an always-on machine for AI work while the Mac is offline).
 
 pm has users, like Biz, and runs in the cloud at **pm.example.com** ([docs/authentication.md](docs/authentication.md),
 [docs/operations.md](docs/operations.md)). Locally, set `SEED_USER_EMAIL` in `.env`, then sign in at http://localhost:9102 with it and `example123`; the local stack makes

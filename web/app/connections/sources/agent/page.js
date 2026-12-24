@@ -23,6 +23,7 @@ export default async function AgentPage() {
       <div className="grid max-w-3xl gap-4">
         <Panel title="Status">
           <p>{agent?.seen_at ? `Last seen ${timeAgo(agent.seen_at)}${agent.host ? ` on ${agent.host}` : ''}.` : <>Never seen. Install with <code>pm agent install</code>.</>}</p>
+          {agent?.standby ? <p>{`Standby${agent.standby.host ? ` on ${agent.standby.host}` : ''}: ${agent.standby.online ? 'ready' : `last seen ${timeAgo(agent.standby.seen_at)}`}.`}</p> : null}
         </Panel>
         <Panel title="Agents">
           <SettingSelect name="agent_app" label="Coding agents in" value={session.data.agent_app || 't3'} options={agentAppLabels}

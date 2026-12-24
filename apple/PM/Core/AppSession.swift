@@ -233,6 +233,8 @@ final class AppSession {
     }
 
     var agentOnline: Bool { overview?.agent.online ?? false }
+    /// What to say while the agent on the Mac is not there.
+    var agentOfflineLine: String { overview?.agent.standingBy.map { "Mac offline · AI on \($0)" } ?? "pm agent offline" }
     /// When the sources were last read: the latest finish among them, as the overview reports it.
     var lastSynced: Date? { overview?.sync.compactMap { $0.finishedAt.flatMap(ISO8601DateFormatter.moment) }.max() }
 

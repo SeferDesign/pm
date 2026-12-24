@@ -29,7 +29,7 @@ export function scopeRoutes({ agentStatus, credentialsNow, fetch, findClient, fi
     }
     if (!passage) fail(400, 'There is nothing to scope: paste a brief, an email or a call transcript, or choose a note');
     if (passage.length > scopeLimit) fail(400, 'Use less text: up to 100,000 characters (about an hour of a call)');
-    if (!(await agentStatus()).online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    if (!(await agentStatus()).ai_online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
     const project = body.project ? await findProject(body.project) : null;
     const client = project ? await store.getClient(project.client_id) : body.client ? await findClient(body.client) : null;
     const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));

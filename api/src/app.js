@@ -44,7 +44,9 @@ import { usageRoutes } from './routes/usage.js';
 import { systemRoutes } from './routes/system.js';
 import { designToolSummary, readDesignTools } from './design.js';
 
-import { HttpError, agentOnlineSeconds, defaultClickupLinks, defaultLinearLinks, fail, newRepoInput, text } from './routes/inputs.js';
+import { createAgentHosts } from './agent-hosts.js';
+import { claimRoutes } from './routes/claim.js';
+import { HttpError, defaultClickupLinks, defaultLinearLinks, fail, newRepoInput, text } from './routes/inputs.js';
 
 export { clickupLinkTargets } from './routes/inputs.js';
 
@@ -224,11 +226,9 @@ export function createApp({
   const findProject = async (ref) => (await store.getProject(ref)) || fail(404, 'Project not found');
   const findTask = async (id) => (await store.getTask(id)) || fail(404, 'Task not found');
 
-  async function agentStatus() {
-    const [seenAt, host] = await Promise.all([store.getSetting('agent_seen_at'), store.getSetting('agent_host')]);
-    const seconds = seenAt ? (Date.now() - Date.parse(seenAt)) / 1000 : null;
-    return { seen_at: seenAt, online: seconds !== null && seconds < agentOnlineSeconds, host };
-  }
+  const agentHosts = createAgentHosts(store);
+  const agentStatus = agentHosts.status;
+  const aiOnline = async () => (await agentStatus()).ai_online;
 
   const webUrls = [publicAppUrl, ...String(otherWebUrls || '').split(',')].map((url) => { try { return new URL(String(url).trim()).origin; } catch { return null; } }).filter((url, index, all) => url && all.indexOf(url) === index);
   // pm's own web addresses (host and port): a link to one of them is not another site's.
@@ -362,14 +362,15 @@ export function createApp({
   wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, store, sync, v1, writeAtSource });
   const system = systemRoutes({ afterFinish, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource });
   ({ researchReplies } = system);
+  claimRoutes({ agentHosts, pulse, store, taskForLaunch, v1 });
   // The server runs its `tick` on a timer (jobs/schedule-worker.js).
-  scheduler = createScheduler({ store, startAgent: system.startScheduledAgent, agentOnline: async () => (await agentStatus()).online, sqlTime });
+  scheduler = createScheduler({ store, startAgent: system.startScheduledAgent, agentOnline: async (type) => (type === 'coding' ? (await agentStatus()).online : aiOnline()), sqlTime });
   app.scheduler = scheduler;
 
   // Plans the next day or week on the schedules people set (planning/auto.js); the server runs its `tick` on a timer.
   app.autoPlanner = createAutoPlanner({
     store,
-    buildDeps: async (userId) => ({ locale: 'en-US', userId, store, credentials: await credentialsNow(), fetch, google, agentOnline: async () => (await agentStatus()).online })
+    buildDeps: async (userId) => ({ locale: 'en-US', userId, store, credentials: await credentialsNow(), fetch, google, agentOnline: aiOnline })
   });
 
   app.use((req, res) => res.status(404).json({ error: 'Route not found', path: req.path }));

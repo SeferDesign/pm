@@ -15,7 +15,7 @@ pub(crate) fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(format!("Saved {}", path.display()), json!({ "editor": config.editor }));
             return Ok(());
         }
-        Cmd::Agent(AgentArgs { command: Some(AgentSub::Install), .. }) => return agent::install(out),
+        Cmd::Agent(AgentArgs { command: Some(AgentSub::Install), standby, .. }) => return agent::install(standby, out),
         Cmd::Agent(AgentArgs { command: Some(AgentSub::Uninstall), .. }) => return agent::uninstall(out),
         _ => {}
     }
@@ -139,6 +139,7 @@ pub(crate) fn run(command: Cmd, out: &Out) -> Result<()> {
             Ok(())
         }
         Cmd::Project(ProjectCmd { command }) => project(&api, command, out),
+        Cmd::Agent(args) if args.standby => agent::run_standby(&api, args.once, out),
         Cmd::Agent(args) => agent::run(&api, editor.as_deref(), args.once, out),
     }
 }

@@ -14,7 +14,7 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
   const router = Router();
   // Everything is planned with the settings of the person it is for: whoever is signed in, or for a plan that already has an owner, its owner.
   const userOf = (req) => req.authUserId ?? null;
-  const deps = async (req, plan = null) => ({ locale: localeOf(req?.headers['accept-language']), userId: plan?.user_id ?? userOf(req), store, credentials: await credentialsNow(), fetch, google, agentOnline: async () => (await agentStatus()).online });
+  const deps = async (req, plan = null) => ({ locale: localeOf(req?.headers['accept-language']), userId: plan?.user_id ?? userOf(req), store, credentials: await credentialsNow(), fetch, google, agentOnline: async () => (await agentStatus()).ai_online });
   const findPlan = async (id) => (await store.getPlan(id)) || fail(404, 'Plan not found');
   const present = (settings, req) => ({ ...settings, zone: planningZone(settings), personal: Boolean(userOf(req)), rules: describeRules(settings, localeOf(req.headers['accept-language'])) });
 
