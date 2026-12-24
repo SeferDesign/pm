@@ -9,6 +9,7 @@ import { createAuthenticationMiddleware } from './routing/authentication.js';
 import { createGithubRepo } from './github-repos.js';
 import { createMcpHttpHandler } from '@seferpm/mcp/src/http.js';
 import { createOAuthRouters, oauthPublicCors, scopeAllowsMethod } from './routing/oauth/routes.js';
+import { createAccessMiddleware } from './routing/access.js';
 import { createOriginProtection, createRateLimiters } from './routing/security.js';
 import { createWebhooks, webhookSources } from './webhooks.js';
 import { credentialsFor, loadCredentials, oauthSettings, providerLabels, providers, readWithCredentials } from './accounts.js';
@@ -190,6 +191,7 @@ export function createApp({
 
   const v1 = express.Router();
   app.use('/v1', v1);
+  v1.use(createAccessMiddleware(store));
 
   // Set once the routes are made (a webhook only comes after): the AI answering a reply to it in a task's comments.
   let researchReplies = null;
@@ -364,7 +366,7 @@ export function createApp({
   ({ researchReplies } = system);
   claimRoutes({ agentHosts, pulse, store, taskForLaunch, v1 });
   // The server runs its `tick` on a timer (jobs/schedule-worker.js).
-  scheduler = createScheduler({ store, startAgent: system.startScheduledAgent, agentOnline: async (type) => (type === 'coding' ? (await agentStatus()).online : aiOnline()), sqlTime });
+  scheduler = createScheduler({ store, startAgent: system.startScheduledAgent, retryMerges: system.retryMerges, agentOnline: async (type) => (type === 'coding' ? (await agentStatus()).online : aiOnline()), sqlTime });
   app.scheduler = scheduler;
 
   // Plans the next day or week on the schedules people set (planning/auto.js); the server runs its `tick` on a timer.

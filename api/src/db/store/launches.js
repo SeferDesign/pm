@@ -92,9 +92,10 @@ export const launchesMethods = {
    * what it may have (null: anything). `takeOver` lists the actions to take from the other agent when it went quiet while running them.
    */
   async claimLaunch({ host = null, standby = false, actions = null, takeOver = null } = {}) {
-    // Launches nobody picked up within ten minutes are stale: running them now would surprise you.
+    // Launches nobody picked up within ten minutes are stale: running them now would surprise you. An answer you asked for in a comment
+    // (`reply_to`) is different: it waits up to three days for the Mac to come back.
     await this.pool.query(`UPDATE launches SET status = 'expired', finished_at = UTC_TIMESTAMP()
-      WHERE status = 'queued' AND created_at < UTC_TIMESTAMP() - INTERVAL 10 MINUTE`);
+      WHERE status = 'queued' AND created_at < UTC_TIMESTAMP() - INTERVAL IF(JSON_EXTRACT(options, '$.reply_to') IS NULL, 10, 4320) MINUTE`);
     // A message that waits for a reply stays running until the agent has it. One still waiting after three hours was lost with its agent (the
     // agent gives up on a reply after two): it ends here, so whoever sent it is told, and it can be pruned.
     await this.pool.query(`UPDATE launches SET status = 'failed', message = 'pm agent stopped before the agent replied', finished_at = UTC_TIMESTAMP()
@@ -102,6 +103,9 @@ export const launchesMethods = {
     // An update runs for minutes in the agent and finishes when it is done; one still running after three hours was lost with its agent.
     await this.pool.query(`UPDATE launches SET status = 'failed', message = 'pm agent stopped before the update finished', finished_at = UTC_TIMESTAMP()
       WHERE status = 'running' AND action = 'update' AND claimed_at < UTC_TIMESTAMP() - INTERVAL 3 HOUR`);
+    // The agent remembers the AI's work only while it runs: one restarted never finishes it, and research and design would block new ones.
+    await this.pool.query(`UPDATE launches SET status = 'failed', message = 'pm agent stopped before the AI finished', finished_at = UTC_TIMESTAMP()
+      WHERE status = 'running' AND action IN ('research', 'design', 'ai', 'plan') AND claimed_at < UTC_TIMESTAMP() - INTERVAL 3 HOUR`);
     const only = actions ? ' AND action IN (?)' : '';
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const [next] = await this.query(`SELECT id FROM launches WHERE status = 'queued'${only} ORDER BY id LIMIT 1`, actions ? [actions] : []);

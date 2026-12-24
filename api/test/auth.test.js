@@ -438,7 +438,7 @@ test('API keys carry a scope: read-only keys can read but not change anything, a
   const createKey = (body) => anonymous(app).post('/v1/auth/api-keys').set(session).send({ label: 'Key', ...body });
   const withKey = (key) => ({ Authorization: `Bearer ${key}` });
 
-  assert.equal((await createKey({ key: 'default-key' })).body.scope, 'read write');
+  assert.equal((await createKey({ key: 'default-key' })).body.scope, 'read write email run');
   assert.equal((await createKey({ key: 'read-key', scope: 'read' })).body.scope, 'read');
   assert.equal((await createKey({ key: 'write-only-key', scope: 'write' })).body.scope, 'read write');
   const invalid = await createKey({ key: 'bad-key', scope: 'admin' });

@@ -1,12 +1,16 @@
 // OAuth 2.1 for pm's own apps (the `pm` command and the Mac app): the API is its own authorization server. Clients register themselves (RFC 7591) as
 // public clients and must use PKCE (S256). The person approves each client on the web app's consent page, which calls
 // the session-only account router below. Access tokens are short-lived and refresh tokens rotate; both are opaque and
-// stored only as SHA-256 digests. Every grant carries scopes: `read` (GET requests) and `write` (everything else).
+// stored only as SHA-256 digests. Every grant carries scopes: `read` (GET requests), `write` (everything else), and `email` and `run` (access.js).
 import express, { Router } from 'express';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { parseId } from '../validation.js';
 
-export const supportedScopes = ['read', 'write'];
+export const supportedScopes = ['read', 'write', 'email', 'run'];
+// Ticked for them only when the app is one of pm's own (the names they register with): another asks, and the person ticks.
+const optInScopes = ['email', 'run'];
+const ownApp = (name) => /^pm (CLI )?on /.test(String(name ?? ''));
+const preselected = (name, scopes) => (ownApp(name) ? scopes : scopes.filter((scope) => !optInScopes.includes(scope)));
 export const accessTokenPrefix = 'pmo_';
 const refreshTokenPrefix = 'pmr_';
 const accessTokenTtlSeconds = 60 * 60;
@@ -334,7 +338,7 @@ export function createOAuthRouters(store, { publicApiUrl, publicAppUrl } = {}) {
     return {
       client,
       available,
-      selected: requested.length ? available : ['read'],
+      selected: requested.length ? preselected(client.client_name, available) : ['read'],
       state: typeof params.state === 'string' ? params.state.slice(0, 2048) : undefined
     };
   }
@@ -388,7 +392,7 @@ export function createOAuthRouters(store, { publicApiUrl, publicAppUrl } = {}) {
     if (!client) return { error: 'That code is not valid, has expired, or was already used. Start again from the program.', code: 'invalid_user_code' };
     const requested = parseScopes(device.scope) ?? [];
     const available = requested.length ? ['read', ...requested.filter((scope) => scope !== 'read')] : supportedScopes;
-    return { userCode, client, available, selected: requested.length ? available : ['read'] };
+    return { userCode, client, available, selected: requested.length ? preselected(client.client_name, available) : ['read'] };
   }
 
   account.get('/device', async (req, res) => {

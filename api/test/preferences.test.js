@@ -66,7 +66,8 @@ test('a launch carries the terminal or editor of the person who queued it', asyn
   const options = async (who, action) => (await who('POST', '/launches', { task_id: task.id, action })).json().launch;
   assert.deepEqual((await options(one, 'terminal')).options, { terminal: 'iterm' });
   assert.deepEqual((await options(one, 'editor')).options, { editor: 'vscode' });
-  assert.deepEqual((await options(two, 'terminal')).options, { terminal: 'rex' });
+  // Only the owner starts anything on the Mac.
+  assert.equal((await two('POST', '/launches', { task_id: task.id, action: 'terminal' })).statusCode, 403);
   // What was called `rex` is a terminal launch now.
   const legacy = await options(one, 'rex');
   assert.deepEqual([legacy.action, legacy.options], ['terminal', { terminal: 'iterm' }]);

@@ -89,7 +89,7 @@ Calendar, set the publishing status to **In production**: in *Testing* Google ex
 `POST /v1/email/:account/:thread/reply {"body", "all", "archive"}` answers it and
 `POST /v1/email/:account/:thread/snooze {"until": "2026-12-20", "at": "2026-12-20T18:00:00-06:00"}` snoozes it (`at` is optional; `null` wakes it now). A conversation read carries `reply` and `reply_all` (`{ to, cc }`: who each would go to),
 each message `to`, `cc`, `sent_at` and `at`, and a row of the list `to`, `cc` and `sent_at` too. `GET /v1/attention` leaves a snoozed conversation out of the section and lists it as
-`email_snoozed` (each with `snoozed_until`); one whose snooze has ended is in the section with `woke: true`. The `pm` CLI has none of this on purpose (it is not part of its core).
+`email_snoozed` (each with `snoozed_until`); one whose snooze has ended is in the section with `woke: true`. The `pm` CLI has none of this on purpose (it is not part of its core). A reply that was sent is answered as sent even if archiving then fails, with a `warning` saying so.
 
 `GET /v1/email/:account/:thread/task` returns what a task made from the conversation starts with (`title`, `body`, and `client` `{ slug, name, color, reason, how }` with the other likely ones in `alternatives`),
 `POST /v1/email/:account/:thread/tasks {"task_id"}` connects it to a task and `DELETE /v1/email/:account/:thread/tasks/:task` disconnects it. A conversation read carries `tasks` (`{ id, title, state, client }`),

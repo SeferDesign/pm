@@ -34,7 +34,7 @@ export default async function AgentPage() {
           <p className="text-muted-foreground">Projects can override these.</p>
         </Panel>
         <Panel title="Design">
-          <DesignTools tools={settings.data?.design_tools} servers={settings.data?.design_tool_servers} />
+          {settings.error ? <Notice>{settings.error}</Notice> : <DesignTools tools={settings.data.design_tools} servers={settings.data.design_tool_servers} />}
           <p className="text-muted-foreground">Design uses these through Claude Code’s MCP servers. It can’t touch your files or run commands.</p>
         </Panel>
         <Panel title="Open in">

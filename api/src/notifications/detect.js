@@ -148,6 +148,14 @@ export function launchFailedNotification({ launch, task = null }) {
   };
 }
 
+/** A merged pull request whose task pm could not finish or move (merge-retries.js tries again). Once per task. */
+export function mergeFailedNotification({ task, kind, message }) {
+  return {
+    kind: 'agent', key: `merge:${task.id}`, task_id: task.id, client_id: task.client_id ?? null, project_id: task.project_id ?? null, url: taskUrl(task.id),
+    title: `Merged, but not ${kind === 'finish' ? 'finished' : 'in review'}: ${clip(task.title, 150)}`, body: clip(message || 'pm will try again', 400)
+  };
+}
+
 /** A source that has failed `streak` syncs running. Once per streak. */
 export function sourceFailingNotification({ source, label, streak, message, since }) {
   return {

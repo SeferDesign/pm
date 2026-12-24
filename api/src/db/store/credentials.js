@@ -101,7 +101,7 @@ export const credentialsMethods = {
     return rows;
   },
 
-  async createApiKey(userId, { label, key, scope = 'read write' }) {
+  async createApiKey(userId, { label, key, scope = 'read write email run' }) {
     const [result] = await this.pool.execute(
       'INSERT INTO api_keys (user_id, label, key_value, scope) VALUES (?, ?, ?, ?)',
       [userId, label, key, scope]

@@ -23,7 +23,8 @@ use crate::config::{self, Config, OAuthLogin};
 use crate::out::coded;
 
 /// The CLI reads everything and changes tasks and projects, so it asks for both; the consent page lets the person untick write.
-pub const SCOPE: &str = "read write";
+/// Everything: the Mac's agent and this command are yours. An older server is asked for only what it knows (`Endpoints::scope`).
+pub const SCOPE: &str = "read write email run";
 /// What a loopback client registers. The server matches any port, so the real address can use whichever port is free.
 const REGISTERED_REDIRECT: &str = "http://127.0.0.1/callback";
 const CALLBACK_WAIT: Duration = Duration::from_secs(5 * 60);
@@ -38,6 +39,14 @@ pub struct Endpoints {
     pub revocation: Option<String>,
     pub userinfo: Option<String>,
     pub device: Option<String>,
+    pub scopes: Option<Vec<String>>,
+}
+
+impl Endpoints {
+    /// `SCOPE`, less any this server does not offer (it refuses a request that names one).
+    pub fn scope(&self) -> String {
+        SCOPE.split(' ').filter(|scope| self.scopes.as_ref().is_none_or(|known| known.iter().any(|item| item == scope))).collect::<Vec<_>>().join(" ")
+    }
 }
 
 /// What a successful sign-in gives back.
@@ -79,6 +88,7 @@ pub fn discover(api: &Api) -> Result<Endpoints> {
         revocation: field("revocation_endpoint"),
         userinfo: field("userinfo_endpoint"),
         device: field("device_authorization_endpoint"),
+        scopes: body.get("scopes_supported").and_then(Value::as_array).map(|list| list.iter().filter_map(Value::as_str).map(String::from).collect()),
     })
 }
 
@@ -165,13 +175,14 @@ pub fn challenge_for(verifier: &str) -> String {
 }
 
 pub fn authorization_url(endpoints: &Endpoints, client_id: &str, redirect_uri: &str, challenge: &str, state: &str) -> String {
+    let scope = endpoints.scope();
     let query = [
         ("response_type", "code"),
         ("client_id", client_id),
         ("redirect_uri", redirect_uri),
         ("code_challenge", challenge),
         ("code_challenge_method", "S256"),
-        ("scope", SCOPE),
+        ("scope", &scope),
         ("state", state),
     ]
     .iter()
@@ -296,7 +307,7 @@ pub fn looks_headless(env: &dyn Fn(&str) -> Option<String>) -> bool {
 
 pub fn device_start(api: &Api, endpoints: &Endpoints, client_id: &str) -> Result<DeviceStart> {
     let url = endpoints.device.as_deref().context("this server does not offer device-code sign-in. Update the server, or use `pm login`")?;
-    let (status, body) = api.post_form(url, &[("client_id", client_id), ("scope", SCOPE)])?;
+    let (status, body) = api.post_form(url, &[("client_id", client_id), ("scope", &endpoints.scope())])?;
     if status != 200 {
         bail!("could not start a device sign-in: {}", oauth_error(status, &body));
     }
@@ -443,6 +454,7 @@ mod tests {
             revocation: None,
             userinfo: None,
             device: None,
+            scopes: None,
         }
     }
 

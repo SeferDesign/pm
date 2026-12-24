@@ -30,6 +30,10 @@ write_status() {
 record_failure() {
 	local exit_code="$1"
 	trap - ERR
+	# A dump that failed part way was still uploaded, cut short: it must not be the newest one a restore picks up.
+	if [[ -n "${key:-}" ]]; then
+		aws s3 rm "s3://${BACKUP_BUCKET}/${key}" --only-show-errors || true
+	fi
 	write_status failed "$attempt_at" "$last_successful_at" "$last_successful_key" "Backup command failed (exit status ${exit_code})"
 	echo "Backup failed with exit status ${exit_code}" >&2
 	exit "$exit_code"

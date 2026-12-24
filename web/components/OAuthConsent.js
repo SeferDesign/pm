@@ -1,13 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { Eye, Pencil } from 'lucide-react';
+import { Eye, Mail, Pencil, SquareTerminal } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, Spinner } from '@seferdesign/ui';
 
 export const scopeDetails = {
   read: { label: 'Read', icon: Eye, description: 'View clients, projects, tasks, notes, plans and usage.' },
-  write: { label: 'Write', icon: Pencil, description: 'Change tasks and notes, including at their sources, and run AI agents on your Mac with any prompt.' }
+  write: { label: 'Write', icon: Pencil, description: 'Change tasks and notes, including at their sources.' },
+  email: { label: 'Email', icon: Mail, description: 'Read your email. With Write, reply to it and file it.' },
+  run: { label: 'Run', icon: SquareTerminal, description: 'With Write, run AI agents on your Mac with any prompt, and change where they run.' }
 };
 
 export default function OAuthConsent({ request, client, destination, availableScopes, selectedScopes }) {

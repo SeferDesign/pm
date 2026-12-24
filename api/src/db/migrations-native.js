@@ -72,5 +72,8 @@ export const nativeMigrations = [
   [122, `UPDATE tasks SET body = REGEXP_REPLACE(body, 'https://mail[.]google[.]com/mail/u/([^/ )#?]+(%40|@)[^/ )#?]+)/#all/', 'https://mail.google.com/mail/?authuser=$1#all/'), updated_at = updated_at
     WHERE body LIKE '%https://mail.google.com/mail/u/%'`],
   // Which machine's agent has a launch, and whether it is the standby, so work left by one that went quiet can be given to the other (SDC-220).
-  [123, 'ALTER TABLE launches ADD COLUMN claimed_by VARCHAR(255) NULL AFTER claimed_at, ADD COLUMN claimed_standby TINYINT(1) NULL AFTER claimed_by']
+  [123, 'ALTER TABLE launches ADD COLUMN claimed_by VARCHAR(255) NULL AFTER claimed_at, ADD COLUMN claimed_standby TINYINT(1) NULL AFTER claimed_by'],
+  // Email and running things on the Mac became scopes of their own. What could write before keeps both; a read-only one loses email.
+  [124, "UPDATE oauth_grants SET scope = 'read write email run' WHERE scope = 'read write'"],
+  [125, "UPDATE api_keys SET scope = 'read write email run' WHERE scope = 'read write'"]
 ];

@@ -31,7 +31,7 @@ client can let the read tools run without asking and ask before the others.
 **Read** (`GET` only): `get_overview`, `list_clients`, `get_client`, `get_client_summary` (done, in progress, waiting and coming up, plus one line on the retainer's hours when the client has a retainer and Biz could be read; the text is ready to send as an update), `get_client_retainer`, `list_retainers`, `get_weekly_review` (`week` reviews one week: a past one's done and unfinished, the current one so far, a future one's plan), `get_day_wrapup`, `get_week_kickoff`, `list_projects`, `get_project`, `list_tasks`,
 `get_task`, `list_task_comments`, `search`, `get_pull_request`, `get_pull_request_followup_prompt`, `get_sync_status`, `list_plans`, `get_plan`, `get_capacity`, `get_usage`.
 
-**Write** (need the `write` scope):
+**Write** (need the `write` scope; `start_task_thread` needs `run` too):
 
 | To | Tools |
 | --- | --- |
@@ -55,8 +55,8 @@ often enough gets its own tool in `mcp/src/tools.js`.
 
 ## Tools follow the credential's scopes
 
-The remote endpoint knows the scopes of the key or OAuth token in use, so a **read-only** connection is only shown the read tools; one
-with `write` sees everything. If a write is refused, the tool says the connection is read-only and has to be reconnected with write access.
+The remote endpoint knows the scopes of the key or OAuth token in use, so a connection is only shown the tools it can use: the read
+tools, the write tools with `write`, and `start_task_thread` with `write` and `run`. If a request is refused, the tool says why.
 Untick **Write** on the consent page, or make a **Read only** key, to give an AI a view of your work and no way to change it.
 
 ## Notes

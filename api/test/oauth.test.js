@@ -93,7 +93,7 @@ test('the consent page can look up a request and rejects a bad one', async () =>
   assert.equal(asked.status, 200);
   assert.equal(asked.body.client.client_name, 'Claude');
   // With no scope requested the person chooses, starting from read only.
-  assert.deepEqual(asked.body.available_scopes, ['read', 'write']);
+  assert.deepEqual(asked.body.available_scopes, ['read', 'write', 'email', 'run']);
   assert.deepEqual(asked.body.selected_scopes, ['read']);
   assert.deepEqual((await lookup(authorizeParams(clientId, challenge, { scope: 'read' }))).body.available_scopes, ['read']);
   assert.deepEqual((await lookup(authorizeParams(clientId, challenge, { scope: 'write' }))).body.available_scopes, ['read', 'write']);

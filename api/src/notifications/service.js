@@ -14,6 +14,7 @@ import { accountBrokenNotification, followUpNotification, followUpTasks, overdue
 import { fetchReviewRequests } from './reviews.js';
 import { readRetainers } from '../retainers.js';
 import { readNeedsMe } from '../needs-me.js';
+import { ownerId } from '../routing/access.js';
 
 // A source has to fail this many syncs in a row before it is worth a message; a blip is not.
 export const failingStreak = 3;
@@ -211,7 +212,9 @@ export function createNotifier({
         const today = dayOf(at, planningZone(await loadPlanning(store, userId).catch(() => ({}))));
         const { count, mail } = await readNeedsMe({
           store, userId, today, fetch, gmail, reviews: state.reviews || [], mentions: liveMentions(state), now: at.getTime(),
-          credentials: () => loadCredentials(store, settings, { oauth, fetch })
+          credentials: () => loadCredentials(store, settings, { oauth, fetch }),
+          // Email is the owner's alone.
+          withEmail: Number(userId) === await ownerId(store)
         });
         // A count without the mail Gmail did not give would take it off the icon for a minute: wait for the next look.
         if (mail.failed) continue;

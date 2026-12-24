@@ -121,10 +121,19 @@ export function emailRoutes({ credentialsNow, fetch, findTask, gmail = realGmail
     if (!to.length) fail(400, 'There is nobody to reply to');
     const raw = gmail.replyMime({ from: credential.label, to, cc, subject: thread.subject, body, inReplyTo: target.message_id, references: target.references });
     await atGmail(gmail.sendReply(credential.token, { threadId: id, raw }, { fetch }));
-    if (req.body?.archive !== false) await atGmail(gmail.archiveThread(credential.token, id, { fetch }));
+    // The reply has gone out: from here nothing may answer with an error, or it is sent again.
+    let warning;
+    if (req.body?.archive !== false) {
+      try {
+        await atGmail(gmail.archiveThread(credential.token, id, { fetch }));
+      } catch (error) {
+        console.warn(`archive after a reply failed: ${error.message}`);
+        warning = 'Sent, but Gmail did not archive it';
+      }
+    }
     await forget(req, credential);
     clearEmailCache(credential.accountId);
-    res.json({ ok: true, sent_to: to.map((address) => address.email) });
+    res.json({ ok: true, sent_to: to.map((address) => address.email), ...(warning && { warning }) });
   });
 
   // until: the day it comes back on (YYYY-MM-DD, as the person's calendar reads); null wakes it now. Only pm knows: it stays in the Gmail inbox.

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Copy, Eye, KeyRound, Pencil, Save, Trash2 } from 'lucide-react';
+import { Copy, Eye, KeyRound, Mail, Pencil, Save, SquareTerminal, Trash2 } from 'lucide-react';
+import { scopeDetails } from './OAuthConsent.js';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { useLocale } from './LocaleProvider.js';
@@ -25,8 +26,12 @@ function formatDateTime(value, locale) {
 
 const accessOptions = [
   { value: 'read write', label: 'Read and write', icon: <Pencil /> },
-  { value: 'read', label: 'Read only', icon: <Eye /> }
+  { value: 'read', label: 'Read only', icon: <Eye /> },
+  { value: 'read write email', label: 'Read, write and email', icon: <Mail /> },
+  { value: 'read write email run', label: 'Full, with Run', icon: <SquareTerminal /> }
 ];
+const accessLabel = (scope) => accessOptions.find((option) => option.value === scope)?.label
+  ?? String(scope).split(' ').map((name) => scopeDetails[name]?.label ?? name).join(', ');
 
 function AccessSelect({ value, onChange, className = '', disabled = false, 'aria-label': ariaLabel = 'Access' }) {
   return <RichSelect className={className} aria-label={ariaLabel} value={value} disabled={disabled} options={accessOptions} onValueChange={(next) => onChange({ target: { value: next } })} />;
@@ -212,7 +217,7 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
                       <TableCell className="primary-cell">{grant.client_name}</TableCell>
                       <TableCell>
                         <Badge variant={String(grant.scope).split(' ').includes('write') ? 'warning' : 'secondary'}>
-                          {String(grant.scope).split(' ').includes('write') ? 'Read and write' : 'Read only'}
+                          {accessLabel(grant.scope)}
                         </Badge>
                       </TableCell>
                       <TableCell>{formatDateTime(grant.created_at, locale)}</TableCell>

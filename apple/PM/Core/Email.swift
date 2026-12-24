@@ -203,6 +203,7 @@ nonisolated private struct EmailTaskBody: Encodable, Sendable {
 
 nonisolated private struct EmailSent: Decodable, Sendable {
     var sentTo: [String]
+    var warning: String?
 }
 
 extension AppSession {
@@ -285,7 +286,7 @@ extension AppSession {
     @discardableResult func reply(to email: Email, body: String, all: Bool, archive: Bool) async -> Bool {
         do {
             let sent: EmailSent = try await client().send("POST", "/email/\(email.accountId)/\(email.id)/reply", body: EmailReplyBody(body: body, all: all, archive: archive))
-            show(.success, "Reply sent to \(sent.sentTo.joined(separator: ", "))")
+            show(.success, sent.warning ?? "Reply sent to \(sent.sentTo.joined(separator: ", "))")
             didChangeData()
             await loadOverview()
             return true

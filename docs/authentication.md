@@ -4,6 +4,11 @@ pm has users, like Biz. It is built for one person (whoever `SEED_USER_EMAIL` na
 API keys and app sign-in all belong to a user. The accounts pm reads from GitHub, ClickUp, Linear and Google
 ([accounts.md](accounts.md)) are separate: those are services pm connects to, not people who sign in to pm.
 
+The **owner** is the first user made, the one `SEED_USER_EMAIL` named. Only the owner can use email, connect or change accounts,
+change the shared settings, and start agents (or report as one, so another person's `pm agent` does no work). Anyone else gets a
+`403` with the code `owner_only`, whatever their credential's scopes. Tasks, clients, projects, notes, planning and personal
+preferences work for everyone.
+
 ## Signing in
 
 The web app requires sign-in with an email and password, a two-factor code if you turned that on, or a passkey. The web
@@ -35,16 +40,20 @@ Besides a browser session, the API accepts:
 | Credential | Used by | Notes |
 | --- | --- | --- |
 | **OAuth access token** (`pmo_...`) | `pm login`, the Mac app | Browser sign-in (authorization code with PKCE) or a device code for a terminal with no browser. Access tokens last an hour and renew themselves (the refresh token lasts 30 days from its last use, and each refresh replaces it; if a phone loses the answer to a refresh, the next one with the old token is given a new pair instead of ending the sign-in, while an older spent token shown again still ends it); each computer is listed under **Account settings → API keys → Connected apps** where you can disconnect it. |
-| **Personal API key** | scripts, `pm login --password` | Made under **Account settings → API keys**. Read only or read and write. |
+| **Personal API key** | scripts, `pm login --password` | Made under **Account settings → API keys**, with the access you choose. One made without naming a scope (`pm login --password`) has all of it. |
 | `API_ACCESS_TOKEN` | the local stack's tooling and tests | One shared secret from `.env` (`local-development-api-token` locally). Production does not have one: it is neither made nor passed to the API. |
 
 Changing or resetting your password signs out every browser session and disconnects every connected app (`pm login` and the Apple apps sign in again); personal API keys are not affected.
 
-Scopes are `read` (GET requests) and `write` (everything else); a read-only key or approval gets a `403` with
-`"code": "insufficient_scope"` for any change. Keys and OAuth tokens cannot use the account routes under `/v1/auth`, which
+Scopes are `read` (GET requests), `write` (everything else), `email` and `run`; a request the credential does not cover gets a `403`
+with `"code": "insufficient_scope"`. `email` covers `/v1/email` and the email on Needs Me (changing anything there also needs
+`write`). `run`, with `write`, covers what makes your Mac run something or decides where: launches, app updates, folder and file
+picks, project folders, pm's own repository, the design tools, scheduled agents, and an `/ai` comment. The consent page ticks
+`email` and `run` in advance only for pm's own apps (by the name they register with); anyone can register any name, so read what
+you allow. Credentials with `write` from before these scopes were given both; read-only ones have neither. Keys and OAuth tokens cannot use the account routes under `/v1/auth`, which
 need a browser session.
 
-Remote MCP clients (claude.ai connectors and others) sign in the same way, and can be limited to `read` or `read` plus `write`: see [mcp-server.md](mcp-server.md).
+Remote MCP clients (claude.ai connectors and others) sign in the same way, and are given only what you tick: see [mcp-server.md](mcp-server.md).
 
 ### Signing in the apps
 

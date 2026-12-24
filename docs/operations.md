@@ -146,6 +146,8 @@ npm run cloud -- exec api sh
 npm run cloud -- db:tunnel            # forward localhost:13306 to MySQL
 ```
 
+A restore refuses a dump that is cut short, stops the API, saves the current database to `/opt/pm/before-restore-<time>.sql.gz` on the host (delete it once you're sure), then replaces the database. If loading fails the API stays stopped.
+
 ## Staying up
 
 **Memory on the host.** The host is a `t4g.micro` (1 GiB). A rollout starts the new container beside the old one, and

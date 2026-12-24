@@ -106,13 +106,18 @@ async function syncRemote(store, source, { projects, read, scopeOf, now, partial
 }
 
 let running = null;
+let runningSources = [];
 
 /** Refreshes the named sources (all by default). Concurrent calls share one run. */
 export function runSync(store, options = {}) {
   // Tasks that live in pm (native.js) have nothing to read: a refresh that names only them has nothing to do.
   if (Array.isArray(options.sources) && !options.sources.some((source) => sourceNames.includes(source))) return Promise.resolve({});
   // A refresh of chosen projects (from a webhook) waits for the run in progress rather than being lost to it.
-  if (running && !options.projectIds) return running;
+  // Only a run that reads everything asked for is shared: another waits for it, then runs.
+  const wanted = options.sources || sourceNames;
+  if (running && !options.projectIds && wanted.every((source) => runningSources.includes(source))) return running;
+  // A run of chosen projects reads only those, so nothing shares it.
+  runningSources = options.projectIds ? [] : wanted;
   const started = running ? running.catch(() => {}).then(() => runSyncNow(store, options)) : runSyncNow(store, options);
   const tracked = started.finally(() => { if (running === tracked) running = null; });
   running = tracked;
