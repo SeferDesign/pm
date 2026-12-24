@@ -85,6 +85,11 @@ private func seen(_ agent: AgentStatus?) -> String {
     return "Last seen \(moment.formatted(.relative(presentation: .named)))" + (agent?.host.map { " on \($0)" } ?? "")
 }
 
+private func standbyNote(_ agent: AgentStatus?) -> String {
+    guard let standby = agent?.standby, standby.online, let host = standby.host else { return "" }
+    return " · standby on \(host)"
+}
+
 struct SourcesScreen: View {
     @Environment(AppSession.self) private var session
 
@@ -105,7 +110,7 @@ struct SourcesScreen: View {
                                 SourceStateChip(configured: data.session.sources[source] ?? false, run: run)
                             }
                         }
-                        ConnectionRow(destination: .source("agent"), title: "pm agent", detail: seen(data.agent)) {
+                        ConnectionRow(destination: .source("agent"), title: "pm agent", detail: seen(data.agent) + standbyNote(data.agent)) {
                             Lucide("bot", size: 20).foregroundStyle(Theme.secondary)
                         } status: {
                             if data.agent?.online == true { Chip("Running", icon: "circle-check", tint: Theme.success) }
@@ -136,6 +141,9 @@ private struct AgentSourcePage: View {
                 Form {
                     Section("Status") {
                         LabeledContent(data.agent?.online == true ? "Running" : "Not running", value: seen(data.agent))
+                        if let standby = data.agent?.standby {
+                            LabeledContent("Standby" + (standby.host.map { " on \($0)" } ?? ""), value: standby.online ? "Ready" : "Not running")
+                        }
                         if data.agent?.seenAt == nil { Text("Install with `pm agent install`.").font(Theme.small).foregroundStyle(Theme.secondary) }
                     }
                     // The same choices as Settings → Apps and Agents.

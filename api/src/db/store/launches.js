@@ -87,8 +87,11 @@ export const launchesMethods = {
     return this.getLaunch(launch.id);
   },
 
-  /** Hands the oldest queued launch to one agent. The conditional update makes sure two agents never get the same one. */
-  async claimLaunch() {
+  /**
+   * Hands the oldest queued launch to one agent. The conditional update makes sure two agents never get the same one. `actions` limits
+   * what it may have (null: anything). `takeOver` lists the actions to take from the other agent when it went quiet while running them.
+   */
+  async claimLaunch({ host = null, standby = false, actions = null, takeOver = null } = {}) {
     // Launches nobody picked up within ten minutes are stale: running them now would surprise you.
     await this.pool.query(`UPDATE launches SET status = 'expired', finished_at = UTC_TIMESTAMP()
       WHERE status = 'queued' AND created_at < UTC_TIMESTAMP() - INTERVAL 10 MINUTE`);
@@ -99,18 +102,31 @@ export const launchesMethods = {
     // An update runs for minutes in the agent and finishes when it is done; one still running after three hours was lost with its agent.
     await this.pool.query(`UPDATE launches SET status = 'failed', message = 'pm agent stopped before the update finished', finished_at = UTC_TIMESTAMP()
       WHERE status = 'running' AND action = 'update' AND claimed_at < UTC_TIMESTAMP() - INTERVAL 3 HOUR`);
+    const only = actions ? ' AND action IN (?)' : '';
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      const [next] = await this.query("SELECT id FROM launches WHERE status = 'queued' ORDER BY id LIMIT 1");
-      if (!next) return null;
-      const [result] = await this.pool.query("UPDATE launches SET status = 'running', claimed_at = UTC_TIMESTAMP() WHERE id = ? AND status = 'queued'", [next.id]);
+      const [next] = await this.query(`SELECT id FROM launches WHERE status = 'queued'${only} ORDER BY id LIMIT 1`, actions ? [actions] : []);
+      if (!next) break;
+      const [result] = await this.pool.query("UPDATE launches SET status = 'running', claimed_at = UTC_TIMESTAMP(), claimed_by = ?, claimed_standby = ? WHERE id = ? AND status = 'queued'", [host, standby ? 1 : 0, next.id]);
       if (result.affectedRows) return this.getLaunch(next.id);
     }
-    return null;
+    if (!takeOver) return null;
+    const theirs = [standby ? 0 : 1, takeOver];
+    const [left] = await this.query("SELECT id FROM launches WHERE status = 'running' AND claimed_standby = ? AND action IN (?) ORDER BY id LIMIT 1", theirs);
+    if (!left) return null;
+    const [result] = await this.pool.query(`UPDATE launches SET claimed_at = UTC_TIMESTAMP(), claimed_by = ?, claimed_standby = ?, progress = NULL
+      WHERE id = ? AND status = 'running' AND claimed_standby = ? AND action IN (?)`, [host, standby ? 1 : 0, left.id, ...theirs]);
+    return result.affectedRows ? this.getLaunch(left.id) : null;
+  },
+
+  /** Whether the Mac's agent is in the middle of a plan or a question, during which it asks for nothing else. */
+  async macBusy(seconds) {
+    const [row] = await this.query("SELECT 1 AS busy FROM launches WHERE status = 'running' AND claimed_standby = 0 AND action IN ('ai', 'plan') AND claimed_at > UTC_TIMESTAMP() - INTERVAL ? SECOND LIMIT 1", [seconds]);
+    return Boolean(row);
   },
 
   /** Whether a launch is waiting for an agent (a held claim looks, in case another API process queued it). */
-  async hasQueuedLaunch() {
-    const [row] = await this.query("SELECT 1 AS queued FROM launches WHERE status = 'queued' LIMIT 1");
+  async hasQueuedLaunch(actions = null) {
+    const [row] = await this.query(`SELECT 1 AS queued FROM launches WHERE status = 'queued'${actions ? ' AND action IN (?)' : ''} LIMIT 1`, actions ? [actions] : []);
     return Boolean(row);
   },
 

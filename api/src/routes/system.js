@@ -24,7 +24,7 @@ import { threadLinks } from '../artifact-links.js';
 import { decisionFrom } from '../decisions.js';
 import { threadPulls } from '../thread-pulls.js';
 import { taskForBranch } from '../thread-adopt.js';
-import { databaseCheckMs, launchWaiter, maxHoldSeconds, seenWriteMs } from '../launch-wait.js';
+import { maxHoldSeconds } from '../launch-wait.js';
 import { fail, presentPick, text } from './inputs.js';
 
 const maxSkills = 500;
@@ -64,9 +64,12 @@ const validTime = (value) => {
 // time a thread has been as it is only to the minute (the apps show no finer, and a working thread moves it all the time).
 const shownThreads = (threads) => JSON.stringify(threads.map(({ checked_at: _, status_since: since, ...thread }) => ({ ...thread, since: since && Math.floor(Date.parse(since) / 60_000) })));
 
+// `pm agent` names the machine it runs on in `X-PM-Host`.
+const takenOver = (req, launch) => Boolean(launch.claimed_by && req.get('x-pm-host') && req.get('x-pm-host') !== launch.claimed_by);
+
 export function systemRoutes({ afterFinish = async () => null, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
-  let agentHostWritten = null;
-  let agentSeenWritten = 0;
+  // For work a standby can do too, "online" is either agent.
+  const aiAgentStatus = async () => { const status = await agentStatus(); return { ...status, online: status.ai_online }; };
   // ------------------------------------------------------------------------------------------------------------- biz
   //
   // Optional: with a Biz account connected (Accounts), pm lists Biz's clients and ties pm clients to them. Linking only
@@ -364,7 +367,7 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     if (!researchApps.includes(chosen)) fail(400, `app must be one of ${researchApps.join(', ')}`);
     const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'research', title: task.title, options: { prompt, app: chosen, ...replyOptions({ replyTo, askedBy, question }) } });
     const started = task.state === 'open' ? await startAtSource(task) : null;
-    return { launch, agent: await agentStatus(), ...(started && { message: started }) };
+    return { launch, agent: await aiAgentStatus(), ...(started && { message: started }) };
   }
   // Design: the same in the design tools connected in Settings (design.js): the AI works in them, and what it made is posted as a comment
   // on the task, which moves to In Review. `pm agent` is told which MCP servers it may use.
@@ -383,7 +386,7 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
       options: { prompt, app: 'claude', tools: tools.map(({ name, kind, server }) => ({ name, kind, server })), ...replyOptions({ replyTo, askedBy, question }) }
     });
     const started = task.state === 'open' ? await startAtSource(task) : null;
-    return { launch, agent: await agentStatus(), ...(started && { message: started }) };
+    return { launch, agent: await aiAgentStatus(), ...(started && { message: started }) };
   }
   // A reply goes on with what was asked for: in the design tools when the last run you started (not a reply) was a design, so the AI can
   // go on changing what it made (SDC-330); else, or with no tool connected any more, on the web.
@@ -489,59 +492,13 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     res.status(202).json({ id: launch.id, status: launch.status });
   });
   v1.get('/launches/:id', async (req, res) => res.json((await store.getLaunch(req.params.id)) || fail(404, 'Launch not found')));
-  // The agent's poll: records that it is alive and hands it the next launch with everything needed to run it. It is a long poll:
-  // `wait` (seconds, up to 25) is how long the agent can spare before its own chores are due, and while nothing is queued the
-  // request is held that long and answers the moment a launch is queued, or an app is opened or closed (`viewing` says what the
-  // agent last knew). An agent that sends no `wait` (an older one) is answered at once, as before; `long_poll` in the answer tells
-  // a newer agent whether it was talking to a server that holds the request, or must pause itself.
-  v1.post('/launches/claim', async (req, res) => {
-    const host = text(req.body?.host)?.slice(0, 255);
-    // The agent's Mac rarely changes, and "online" only needs a time that is fresh within a minute: write each only when due.
-    const stale = Date.now() - agentSeenWritten >= seenWriteMs;
-    if (stale) agentSeenWritten = Date.now();
-    await Promise.all([
-      stale && store.setSetting('agent_seen_at', new Date().toISOString()),
-      host && host !== agentHostWritten && store.setSetting('agent_host', host).then(() => { agentHostWritten = host; })
-    ]);
-    let launch = await store.claimLaunch();
-    const seconds = Math.min(Math.max(Number(req.body?.wait) || 0, 0), maxHoldSeconds);
-    if (!launch && seconds > 0) {
-      const known = typeof req.body?.viewing === 'boolean' ? req.body.viewing : null;
-      const left = new AbortController();
-      res.on('close', () => left.abort());
-      let lookedAt = Date.now();
-      const why = await launchWaiter.wait({
-        seconds, signal: left.signal,
-        ready: async () => {
-          if (known !== null && pulse.viewing() !== known) return true;
-          if (Date.now() - lookedAt < databaseCheckMs) return false;
-          lookedAt = Date.now();
-          return store.hasQueuedLaunch();
-        }
-      });
-      // An agent that left must not be handed a launch it will never run.
-      if (why === 'gone') return undefined;
-      launch = await store.claimLaunch();
-    }
-    // `viewing`: an app is open on someone's screen, so the agent keeps the Mac's side (notes, threads) closer in step. `notes` is
-    // what changes when pm's notes do, so the agent reads the list of them only when it has (a held claim answers when it changes).
-    const notes = await store.pmNotesVersion();
-    if (!launch) return res.json({ launch: null, viewing: pulse.viewing(), long_poll: true, notes });
-    const task = launch.task_id ? await store.getTask(launch.task_id) : null;
-    const project = launch.project_id ? await store.getProject(launch.project_id) : null;
-    // A planning job carries the request for Claude (the facts, the rules, the answer's shape).
-    const plan = launch.action === 'plan' ? await store.getPlan(launch.options?.plan_id) : null;
-    // A question for AI (tasks from a note) carries its request; the answer comes back with the finish.
-    const ai = launch.action === 'ai' ? launch.options?.request ?? null : null;
-    // The branch chosen when it was queued wins over one worked out from the title now, which a rename would have changed.
-    const forLaunch = task && await taskForLaunch(task, { branch: launch.options?.branch });
-    return res.json({ launch, viewing: pulse.viewing(), long_poll: true, notes, task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
-  });
   // What a running launch has done so far, from `pm agent` (`steps`: lines). For research and design they are the tools the AI called, which the
   // task's Agents section shows; for an update it is the step it is on, with `fraction` (0 to 1) of the whole, for the apps' progress bar. A launch that is not running (it ended, or was lost) takes none, and is answered as it is.
   v1.post('/launches/:id/progress', async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
     if (!['research', 'design', 'update'].includes(launch.action)) fail(400, 'Only research, design and updates report progress');
+    // Work that was given to another agent: what the first one still says about it is not heard.
+    if (takenOver(req, launch)) return res.json({ id: launch.id, status: launch.status, steps: launch.progress?.length ?? 0 });
     const steps = (Array.isArray(req.body?.steps) ? req.body.steps : []).map((step) => text(step)).filter(Boolean).slice(-progressKept);
     if (!steps.length) fail(400, 'steps must be a list of lines');
     const fraction = Number.isFinite(req.body?.fraction) ? Math.min(Math.max(req.body.fraction, 0), 1) : undefined;
@@ -550,6 +507,7 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
   });
   v1.post('/launches/:id/finish', async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
+    if (takenOver(req, launch)) return res.json(launch);
     let result = { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output: launch.action === 'ai' && req.body?.output !== undefined ? req.body.output : ['message', 'read-thread'].includes(launch.action) ? messageReply(req.body?.output) : launch.action === 'update' ? updateOutput(req.body?.output) : null };
     // The AI's answer to a research is posted on the task now, with the account that reads it, which `pm agent` has no access to.
     if (['research', 'design'].includes(launch.action) && result.ok) {

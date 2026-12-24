@@ -38,11 +38,14 @@ pub(crate) struct AgentArgs {
     /// Claim and run at most one launch, then exit.
     #[arg(long)]
     pub(crate) once: bool,
+    /// Only do AI work (research, design, planning and questions), and only while the Mac's agent is offline. For an always-on box.
+    #[arg(long, global = true)]
+    pub(crate) standby: bool,
 }
 
 #[derive(Subcommand)]
 pub(crate) enum AgentSub {
-    /// Keep the agent running in the background with launchd.
+    /// Keep the agent running in the background (launchd on macOS, systemd on Linux).
     Install,
     /// Stop and remove the background agent.
     Uninstall,

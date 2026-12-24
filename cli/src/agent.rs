@@ -1,9 +1,9 @@
 //! `pm agent`: the web app runs in Docker and cannot start anything on your Mac, so it queues launches and this loop,
-//! running on the Mac, claims each one, runs it, and reports back. `pm agent install` keeps it running with launchd.
+//! running on the Mac, claims each one, runs it, and reports back. `pm agent install` keeps it running (service.rs).
 
 use std::cell::{Cell, RefCell};
 use std::sync::Mutex;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -19,7 +19,10 @@ use crate::out::Out;
 mod replies;
 use replies::{AWAITED, Awaited, ai_message, finish_replies, read_thread_report};
 
-pub const LABEL: &str = "com.seferdesign.pm-agent";
+mod service;
+pub use service::{install, restart_if_installed, uninstall};
+mod standby;
+pub use standby::run as run_standby;
 
 pub fn hostname() -> String {
     Command::new("hostname").arg("-s").output().ok()
@@ -54,6 +57,8 @@ pub struct Poll {
     pub held: Cell<bool>,
     /// What pm's notes are at, as the API last said (it differs after any note is made, saved, moved or deleted). None from an older API.
     pub notes: RefCell<Option<String>>,
+    /// This agent is a standby (see standby.rs).
+    pub standby: bool,
 }
 
 /// Whether to look at the notes now: when the chore is due, or sooner when the claim says pm's notes changed since the last sync (not
@@ -70,7 +75,7 @@ fn notes_need_sync(seen: Option<&str>, synced: Option<&str>, files_in_step: bool
 /// Claims and runs at most one launch. Returns whether there was one. `poll` is set to what the API says. While nothing is queued
 /// the API holds the claim for up to `wait` seconds and answers the moment a launch is queued (or an app is opened or closed).
 pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll, wait: u64) -> Result<bool> {
-    let claim = api.post("/launches/claim", &json!({ "host": host, "wait": wait, "viewing": poll.viewing.get() }))?;
+    let claim = api.post("/launches/claim", &json!({ "host": host, "wait": wait, "viewing": poll.viewing.get(), "standby": poll.standby }))?;
     poll.viewing.set(claim.get("viewing").and_then(Value::as_bool).unwrap_or(false));
     poll.held.set(claim.get("long_poll").and_then(Value::as_bool).unwrap_or(false));
     poll.notes.replace(claim.get("notes").and_then(Value::as_str).map(String::from));
@@ -625,93 +630,6 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
     }
 }
 
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
-}
-
-/// The launchd job: runs `pm agent` at login and restarts it if it stops, with your current PATH so it finds t3, rex,
-/// git and the editor.
-pub fn plist(program: &Path, path_env: &str, home: &str, log: &Path) -> String {
-    format!(r#"<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>{LABEL}</string>
-  <key>ProgramArguments</key>
-  <array><string>{}</string><string>agent</string></array>
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>PATH</key><string>{}</string>
-    <key>HOME</key><string>{}</string>
-  </dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>ThrottleInterval</key><integer>10</integer>
-  <key>StandardOutPath</key><string>{}</string>
-  <key>StandardErrorPath</key><string>{}</string>
-</dict>
-</plist>
-"#, escape(&program.to_string_lossy()), escape(path_env), escape(home), escape(&log.to_string_lossy()), escape(&log.to_string_lossy()))
-}
-
-fn plist_path() -> Result<PathBuf> {
-    let home = std::env::var_os("HOME").context("HOME is not set")?;
-    Ok(PathBuf::from(home).join("Library/LaunchAgents").join(format!("{LABEL}.plist")))
-}
-
-fn domain() -> String {
-    let uid = Command::new("id").arg("-u").output().ok().map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string()).unwrap_or_default();
-    format!("gui/{uid}")
-}
-
-pub fn install(out: &Out) -> Result<()> {
-    let program = std::env::current_exe().context("could not find the pm program")?;
-    let home = std::env::var("HOME").context("HOME is not set")?;
-    let log = crate::config::ensure_home()?.join("agent.log");
-    let path = plist_path()?;
-    std::fs::create_dir_all(path.parent().unwrap())?;
-    std::fs::write(&path, plist(&program, &std::env::var("PATH").unwrap_or_default(), &home, &log))?;
-    let domain = domain();
-    Command::new("launchctl").args(["bootout", &format!("{domain}/{LABEL}")]).output().ok();
-    // launchd unloads the old job in the background, and loading the new one straight away can fail with an I/O error.
-    let mut loaded = Command::new("launchctl").args(["bootstrap", &domain, &path.to_string_lossy()]).output()?;
-    for _ in 0..8 {
-        if loaded.status.success() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(750));
-        loaded = Command::new("launchctl").args(["bootstrap", &domain, &path.to_string_lossy()]).output()?;
-    }
-    if !loaded.status.success() {
-        anyhow::bail!("launchctl bootstrap failed: {}", String::from_utf8_lossy(&loaded.stderr).trim());
-    }
-    out.done(
-        format!("pm agent now runs in the background and at login.\nLog: {}\nJob: {}", log.display(), path.display()),
-        json!({ "plist": path, "log": log }),
-    );
-    Ok(())
-}
-
-/// Restarts the background agent, if it is installed, so it reads the saved settings again (it keeps the ones it started with).
-/// Returns whether there was one to restart.
-pub fn restart_if_installed() -> bool {
-    let Ok(path) = plist_path() else { return false };
-    if !path.exists() {
-        return false;
-    }
-    Command::new("launchctl").args(["kickstart", "-k", &format!("{}/{LABEL}", domain())]).output().map(|done| done.status.success()).unwrap_or(false)
-}
-
-pub fn uninstall(out: &Out) -> Result<()> {
-    let path = plist_path()?;
-    Command::new("launchctl").args(["bootout", &format!("{}/{LABEL}", domain())]).output().ok();
-    if path.exists() {
-        std::fs::remove_file(&path)?;
-    }
-    out.done("pm agent stopped and removed.", json!({ "removed": path }));
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::replies::{REPLY_CHARS, reply_report, update_report};
@@ -788,14 +706,5 @@ mod tests {
         // A chore due now means no waiting.
         assert_eq!(hold_for(false, &[(15, 5, secs(15))]), 0);
         assert_eq!(hold_for(false, &[(15, 5, secs(60))]), 0);
-    }
-
-    #[test]
-    fn the_launchd_job_runs_the_agent_with_this_path() {
-        let text = plist(Path::new("/Users/me/.cargo/bin/pm"), "/opt/homebrew/bin:/usr/bin", "/Users/me", Path::new("/Users/me/.pm/agent.log"));
-        assert!(text.contains("<string>/Users/me/.cargo/bin/pm</string><string>agent</string>"));
-        assert!(text.contains("<key>PATH</key><string>/opt/homebrew/bin:/usr/bin</string>"));
-        assert!(text.contains(LABEL));
-        assert!(plist(Path::new("/a&b"), "", "", Path::new("/l")).contains("/a&amp;b"));
     }
 }

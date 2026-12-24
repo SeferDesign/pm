@@ -34,9 +34,11 @@ export default async function OverviewPage() {
           {failing.map((run) => `${sourceLabels[run.source] || run.source}: ${run.message}`).join(' ')} <Link href="/connections/sources" className="underline">See Sources</Link>
         </Notice>
       ) : null}
-      {!agent.online ? (
+      {agent.online ? null : agent.standby?.online ? (
+        <p className="text-sm text-muted-foreground">Your Mac is offline. {agent.standby.host} runs AI work only.</p>
+      ) : (
         <p className="text-sm text-muted-foreground">pm agent is not running, so launches will wait. Run <code>pm agent install</code> on your Mac.</p>
-      ) : null}
+      )}
       {todaysPlan && todaysPlan.status !== 'drafting' ? (
         <section className="grid gap-2 rounded-lg border border-border bg-card px-4 py-3">
           <div className="flex items-center gap-2">

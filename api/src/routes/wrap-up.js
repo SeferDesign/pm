@@ -42,14 +42,14 @@ export function wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, st
       // Where the task can be marked done at its source (a pull request is merged or closed at GitHub).
       can_finish: canFinish(task),
       finish_on_merge: Boolean(project?.finish_on_merge),
-      agent_online: (await agentStatus()).online
+      agent_online: (await agentStatus()).ai_online
     });
   });
 
   // Asks the AI (through `pm agent`, like a call's summary) to draft what shipped and a line for the client.
   v1.post('/tasks/:id/wrap-up/draft', async (req, res) => {
     const task = await findTask(req.params.id);
-    if (!(await agentStatus()).online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    if (!(await agentStatus()).ai_online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
     const pulls = mergedPulls(await store.listThreads(task.id));
     const read = await readPulls(task, pulls);
     const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));

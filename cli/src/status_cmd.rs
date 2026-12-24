@@ -29,6 +29,15 @@ pub(crate) fn build_against(running: &str, latest: Option<&str>) -> Build {
     }
 }
 
+/// The Mac's agent, and the standby when there is one.
+fn agent_line(agent: &Value) -> String {
+    let mac = if agent["online"].as_bool() == Some(true) { format!("running on {}", str_of(agent, "host")) } else { "not running (pm agent install)".into() };
+    match &agent["standby"] {
+        standby if standby["online"].as_bool() == Some(true) => format!("{mac}; standby on {}", str_of(standby, "host")),
+        _ => mac,
+    }
+}
+
 pub(crate) fn status(api: &Api, out: &Out) -> Result<()> {
     let overview = api.get("/overview")?;
     let agent = &overview["agent"];
@@ -40,7 +49,7 @@ pub(crate) fn status(api: &Api, out: &Out) -> Result<()> {
     let mut text = format!(
         "API     {}\nAgent   {}\nTasks   {} open, {} in progress",
         api.site(),
-        if agent["online"].as_bool() == Some(true) { format!("running on {}", str_of(agent, "host")) } else { "not running (pm agent install)".into() },
+        agent_line(agent),
         num(counts, "open"), num(counts, "active"),
     );
     if let (Build::Behind, Some(release)) = (&build, &latest) {

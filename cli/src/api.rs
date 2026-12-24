@@ -125,11 +125,11 @@ impl Api {
         let language = crate::clock::accept_language().unwrap_or_else(|| "en-US".into());
         let level = CLIENT_LEVEL.to_string();
         let sent = match method {
-            "GET" => self.agent.get(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).call(),
-            "DELETE" => self.agent.delete(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).call(),
-            "PATCH" => self.agent.patch(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).send_json(&body),
-            "PUT" => self.agent.put(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).send_json(&body),
-            _ => self.agent.post(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).send_json(&body),
+            "GET" => self.agent.get(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).header("X-PM-Host", host()).call(),
+            "DELETE" => self.agent.delete(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).header("X-PM-Host", host()).call(),
+            "PATCH" => self.agent.patch(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).header("X-PM-Host", host()).send_json(&body),
+            "PUT" => self.agent.put(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).header("X-PM-Host", host()).send_json(&body),
+            _ => self.agent.post(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).header("X-PM-Host", host()).send_json(&body),
         };
         self.finish(sent)
     }
@@ -178,6 +178,12 @@ impl Api {
             _ => anyhow::anyhow!(detail),
         })
     }
+}
+
+/// This machine's name, sent with every request so pm can tell which `pm agent` is reporting.
+fn host() -> &'static str {
+    static HOST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    HOST.get_or_init(crate::agent::hostname)
 }
 
 #[cfg(test)]
