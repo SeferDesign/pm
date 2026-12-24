@@ -35,7 +35,8 @@ import { Badge, Button, Kbd, Dialog, DialogContent, DialogDescription, DialogTit
 
 // The actions as a grid of equal buttons, two to a row: the label on the left, its ⌘ number on the right.
 // Each child is numbered by a CSS counter (`.decision-actions` in globals.css), and ⌘1, ⌘2… press them in that order (`keys` below).
-const actions = 'decision-actions grid grid-cols-2 gap-2 [&>*]:w-full [&>*]:justify-start';
+// At a phone's width a long label wraps rather than spill out of its column.
+const actions = 'decision-actions grid grid-cols-2 gap-2 [&>*]:w-full [&>*]:justify-start max-sm:[&>*]:h-auto max-sm:[&>*]:min-h-9 max-sm:[&>*]:whitespace-normal max-sm:[&>*]:text-left';
 
 /** What a card is about, as a small badge above its title. */
 function Reason({ children }) {

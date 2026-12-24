@@ -54,6 +54,14 @@
     @apply absolute right-2 top-2;
   }
 
+  /* A phone's width has no ⌘ to press and no room for it beside a label. */
+  @media (width < 40rem) {
+    .decision-card [data-decision-choice]::after,
+    .decision-actions > *::after {
+      display: none;
+    }
+  }
+
   .stat-grid {
     @apply grid grid-cols-2 gap-3 md:grid-cols-4;
   }
