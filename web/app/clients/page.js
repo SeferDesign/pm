@@ -1,17 +1,15 @@
 import Link from 'next/link';
-import { CircleCheck, CircleDot, CirclePause, Layers, Plus, Rocket } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { getApiData, query } from '../../lib/api.js';
 import BizClients from '../../components/BizClients.js';
 import ClientCard from '../../components/ClientCard.js';
-import FilterSelect from '../../components/FilterSelect.js';
-import FilterBar from '../../components/FilterBar.js';
+import ClientListActions from '../../components/ClientListActions.js';
 import Notice from '../../components/Notice.js';
 import { Button, PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Clients' };
 
 const statuses = { active: 'Active', paused: 'Paused', done: 'Done', all: 'All' };
-const statusIcons = { active: <CircleDot className="text-warning" />, paused: <CirclePause className="text-muted-foreground" />, done: <CircleCheck className="text-success" />, all: <Layers /> };
 
 export default async function ClientsPage({ searchParams }) {
   const params = await searchParams;
@@ -23,18 +21,11 @@ export default async function ClientsPage({ searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Clients" description="Each client has its projects, retainer and notes.">
-        <Button asChild size="sm" variant="outline"><Link href="/workflows/client-pause"><CirclePause aria-hidden="true" /> Hand Off or Pause</Link></Button>
-        <Button asChild size="sm" variant="outline"><Link href="/workflows/onboarding"><Rocket aria-hidden="true" /> Onboard Client</Link></Button>
-        <Button asChild size="sm"><Link href="/clients/new"><Plus aria-hidden="true" /> Add Client</Link></Button>
+      <PageHeading title="Clients">
+        <ClientListActions status={status} />
+        <Button asChild size="sm"><Link href="/clients/new"><Plus aria-hidden="true" /> Add client</Link></Button>
       </PageHeading>
-      <FilterBar action="/clients" active={Boolean(params.status)}>
-        <FilterSelect name="status" defaultValue={status} className="w-40" aria-label="Status"
-          options={Object.entries(statuses).map(([value, label]) => ({ value, label, icon: statusIcons[value] }))} />
-      </FilterBar>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(20rem,1fr))] gap-4">
-        {data.map((client) => <ClientCard key={client.id} client={client} retainers={retainers} />)}
-      </div>
+      {data.length ? <ul className="task-list max-w-3xl">{data.map((client) => <ClientCard key={client.id} client={client} retainers={retainers} />)}</ul> : null}
       {data.length ? null : <p className="text-sm text-muted-foreground">No {status === 'all' ? '' : `${status} `}clients.</p>}
       {biz.data?.connected ? <BizClients biz={biz.data} unlinked={(pickable.data || []).filter((client) => !client.biz_client_id)} /> : null}
       {biz.error && biz.status !== 404 ? <p className="text-sm text-muted-foreground">Biz: {biz.error}</p> : null}

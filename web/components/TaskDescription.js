@@ -62,7 +62,7 @@ export default function TaskDescription({ task }) {
     }
   }
 
-  // No heading: the text follows the title, as in Linear. Edit is a pencil at its end; with nothing written there is a button to add it.
+  // No heading: the text follows the title, as in Linear. Edit is a pencil at its end; with nothing written its place says to add one.
   return (
     <section className="grid gap-2">
       {draft !== null ? (
@@ -83,7 +83,7 @@ export default function TaskDescription({ task }) {
           ) : null}
         </div>
       ) : (
-        <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setDraft('')}><Pencil aria-hidden="true" /> Add a description</Button>
+        <button type="button" className="w-full rounded-md py-1 text-left text-sm text-muted-foreground hover:text-foreground" onClick={() => setDraft('')}>Add a description</button>
       )}
     </section>
   );

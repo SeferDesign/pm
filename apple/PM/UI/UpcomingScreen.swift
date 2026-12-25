@@ -187,7 +187,8 @@ struct UpcomingScreen: View {
             targetLists[name(day), default: []].append(project)
         }
         return ["Overdue", "Today", "Tomorrow", "Later this week", "Next week", "Later"].map { name in
-            TaskSection(title: name, tasks: (lists[name] ?? []).sorted { ($0.scheduledDay ?? "") < ($1.scheduledDay ?? "") }, tint: name == "Overdue" ? Theme.danger : Theme.secondary,
+            TaskSection(title: name, tasks: (lists[name] ?? []).sorted { ($0.scheduledDay ?? "") < ($1.scheduledDay ?? "") },
+                        day: name == "Today" ? today : name == "Tomorrow" ? tomorrow : nil, limit: name == "Overdue" ? 5 : nil,
                         events: (eventLists[name] ?? []).sorted { $0.day < $1.day },
                         targets: (targetLists[name] ?? []).sorted { ($0.targetDate ?? "") < ($1.targetDate ?? "") })
         }

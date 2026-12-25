@@ -2,7 +2,7 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
-// The web app's Sources pages: a list of the sources tasks come from (and pm agent), each opening a page of its own.
+// The web app's Sources page: the sources tasks come from and the accounts connected for them, each opening a page of its own.
 
 /// A row that opens a page of its own: a mark, a name with a quieter line under it, what state it is in, and a chevron.
 struct ConnectionRow<Mark: View, Status: View>: View {
@@ -48,110 +48,127 @@ struct ConnectionRow<Mark: View, Status: View>: View {
     }
 }
 
+/// Only a problem is worth a badge.
 private struct SourceStateChip: View {
-    var configured: Bool
     var run: SyncRun?
 
     var body: some View {
-        if !configured { Chip("Not set up", icon: "circle-dashed", tint: Theme.inProgress) }
-        else if run?.ok == false { Chip("Problem", icon: "triangle-alert", tint: Theme.danger) }
-        else { Chip("Ready", icon: "circle-check", tint: Theme.success) }
+        if run?.ok == false { Chip("Problem", icon: "triangle-alert", tint: Theme.danger) }
     }
 }
 
 private nonisolated struct SourcesData: Sendable {
     var session: SourceSession
     var runs: [SyncRun]
-    var agent: AgentStatus?
+    var accounts: [Account]
 
     static func read(_ session: AppSession) async throws -> SourcesData {
         async let flags: SourceSession = session.get("/session")
         async let runs: [SyncRun] = session.get("/sync")
-        async let agent: AgentStatus? = try? session.get("/agent")
-        return try await SourcesData(session: flags, runs: runs, agent: agent)
+        async let accounts: Accounts = session.get("/accounts")
+        return try await SourcesData(session: flags, runs: runs, accounts: accounts.accounts)
     }
 }
 
-private func synced(_ run: SyncRun?) -> String {
-    guard let run else { return "Not synced yet" }
+private func synced(_ run: SyncRun?) -> String? {
+    guard let run else { return nil }
     let count = run.itemCount ?? 0
     let tasks = "\(count) \(count == 1 ? "task" : "tasks")"
     guard let moment = run.finishedAt.flatMap(ISO8601DateFormatter.moment) else { return tasks }
-    return "Synced \(moment.formatted(.relative(presentation: .named))) · \(tasks)"
-}
-
-private func seen(_ agent: AgentStatus?) -> String {
-    guard let moment = agent?.seenAt.flatMap(ISO8601DateFormatter.moment) else { return "Never seen" }
-    return "Last seen \(moment.formatted(.relative(presentation: .named)))" + (agent?.host.map { " on \($0)" } ?? "")
-}
-
-private func standbyNote(_ agent: AgentStatus?) -> String {
-    guard let standby = agent?.standby, standby.online, let host = standby.host else { return "" }
-    return " · standby on \(host)"
+    return "Synced \(moment.formatted(.relative(presentation: .named))), \(tasks)"
 }
 
 struct SourcesScreen: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+    /// Whether any source is set up, so there is something to sync.
+    @State private var connected = false
 
     var body: some View {
         VStack(spacing: 0) {
             PageTitle(title: "Sources") {
-                Button { Task { await session.sync() } } label: { Label("Sync all", icon: "refresh-cw") }.buttonStyle(.quiet)
+                HStack(spacing: 8) {
+                    if connected {
+                        Button { Task { await session.sync() } } label: { Label("Sync all", icon: "refresh-cw") }.buttonStyle(.quiet)
+                    }
+                    Menu {
+                        ForEach(Provider.all) { provider in
+                            Button { router.path.append(.addAccount(provider.id)) } label: { Label(provider.name, source: provider.id) }
+                        }
+                        .menuIcons()
+                    } label: {
+                        Label("Add account", icon: "plus")
+                    }
+                    .menuStyle(.button).buttonStyle(.quiet).fixedSize()
+                }
             }
             Hairline()
             Loaded(load: SourcesData.read) { data, _ in
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(TaskSource.all, id: \.self) { source in
-                            let run = data.runs.first { $0.source == source }
-                            ConnectionRow(destination: .source(source), title: TaskSource.name(source), detail: synced(run)) {
-                                SourceLogo(source: source, size: 20)
-                            } status: {
-                                SourceStateChip(configured: data.session.sources[source] ?? false, run: run)
+                            if data.session.sources[source] ?? false {
+                                let run = data.runs.first { $0.source == source }
+                                ConnectionRow(destination: .source(source), title: TaskSource.name(source), detail: synced(run)) {
+                                    SourceLogo(source: source, size: 20)
+                                } status: {
+                                    SourceStateChip(run: run)
+                                }
+                            } else {
+                                unconnected(source)
                             }
                         }
-                        ConnectionRow(destination: .source("agent"), title: "pm agent", detail: seen(data.agent) + standbyNote(data.agent)) {
-                            Lucide("bot", size: 20).foregroundStyle(Theme.secondary)
-                        } status: {
-                            if data.agent?.online == true { Chip("Running", icon: "circle-check", tint: Theme.success) }
-                            else { Chip("Not running", icon: "triangle-alert", tint: Theme.inProgress) }
+                        if !data.accounts.isEmpty {
+                            Text("Accounts").font(Theme.heading).foregroundStyle(Theme.primary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 6)
+                                .accessibilityAddTraits(.isHeader)
+                            Hairline()
+                            ForEach(sorted(data.accounts)) { account in
+                                ConnectionRow(destination: .account(account.id), title: account.login, detail: detail(account)) {
+                                    SourceLogo(source: account.provider, size: 20)
+                                } status: {
+                                    if account.state != .connected { AccountStateChip(account: account) }
+                                }
+                            }
                         }
                     }
                 }
+                .onChange(of: TaskSource.all.contains { data.session.sources[$0] ?? false }, initial: true) { _, any in connected = any }
             }
         }
     }
+
+    private func unconnected(_ source: String) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                SourceLogo(source: source, size: 20).frame(width: 24)
+                Text(TaskSource.name(source)).font(Theme.body.weight(.medium)).foregroundStyle(Theme.primary)
+                Spacer(minLength: 8)
+                Button("Connect") { router.path.append(.addAccount(source)) }
+                    .buttonStyle(.quiet).accessibilityLabel("Connect \(TaskSource.name(source))")
+            }
+            .padding(.horizontal, 24).padding(.vertical, 8)
+            Hairline()
+        }
+    }
+
+    private func sorted(_ accounts: [Account]) -> [Account] {
+        func order(_ account: Account) -> Int { Provider.all.firstIndex { $0.id == account.provider } ?? Provider.all.count }
+        return accounts.sorted { (order($0), $0.id) < (order($1), $1.id) }
+    }
+
+    private func detail(_ account: Account) -> String {
+        [Provider.named(account.provider).name, account.name == account.login ? nil : account.name].compactMap(\.self).joined(separator: ", ")
+    }
 }
 
-/// One source's page, or pm agent's.
+/// One source's page. An old link to pm agent's lands on the list; its status and settings are in Settings.
 struct SourceScreen: View {
     var source: String
 
     var body: some View {
-        if source == "agent" { AgentSourcePage() } else { SourcePage(source: source) }
-    }
-}
-
-private struct AgentSourcePage: View {
-    var body: some View {
-        VStack(spacing: 0) {
-            PageTitle("pm agent", subtitle: "Runs agents, the terminal and the editor on your Mac.")
-            Hairline()
-            Loaded(load: SourcesData.read) { data, _ in
-                Form {
-                    Section("Status") {
-                        LabeledContent(data.agent?.online == true ? "Running" : "Not running", value: seen(data.agent))
-                        if let standby = data.agent?.standby {
-                            LabeledContent("Standby" + (standby.host.map { " on \($0)" } ?? ""), value: standby.online ? "Ready" : "Not running")
-                        }
-                        if data.agent?.seenAt == nil { Text("Install with `pm agent install`.").font(Theme.small).foregroundStyle(Theme.secondary) }
-                    }
-                    // The same choices as Settings → Apps and Agents.
-                    AgentAppSection()
-                }
-                .pageForm()
-            }
-        }
+        if source == "agent" { SourcesScreen() } else { SourcePage(source: source) }
     }
 }
 
@@ -176,6 +193,7 @@ private struct SourcePage: View {
         VStack(spacing: 0) {
             PageTitle(title: name) {
                 Button { Task { await sync() } } label: { Label(syncing ? "Syncing…" : "Sync", icon: "refresh-cw") }.buttonStyle(.quiet).disabled(syncing)
+                    .help("Sync now")
             }
             Hairline()
             Loaded(load: { [source] session in
@@ -201,11 +219,10 @@ private struct SourcePage: View {
         Section("Sync") {
             HStack(spacing: 8) {
                 SourceLogo(source: source, size: 20)
-                Text(synced(run)).font(Theme.body)
+                Text(configured ? synced(run) ?? name : name).font(Theme.body)
                 Spacer()
-                SourceStateChip(configured: configured, run: run)
+                SourceStateChip(run: run)
             }
-            if !configured { Text("Connect a \(name) account, then add to it from a project.").font(Theme.small).foregroundStyle(Theme.secondary) }
             if let run, !run.ok, let worked = run.lastOkAt.flatMap(ISO8601DateFormatter.moment) {
                 LabeledContent("Last worked", value: worked.formatted(.relative(presentation: .named)))
             }
@@ -237,7 +254,7 @@ private struct SourcePage: View {
                 RichMenuPicker(selection: Binding(get: { chosen }, set: { value in Task { await chooseLinks(value, reload: reload) } }),
                                options: [.init("app", "\(name) app", mark: .source(source)), .init("web", "Browser", mark: .symbol("app-window"))])
             }
-            Text("In the web app.").font(Theme.small).foregroundStyle(Theme.secondary)
+                .help("In the web app")
         }
     }
 
@@ -354,10 +371,13 @@ struct RetainerSection: View {
     @State private var retainer: Retainer?
 
     var body: some View {
+        // Only once Biz has given a figure: setting it up is in Edit.
         VStack(spacing: 0) {
-            GroupHeader(title: "Retainer", icon: "gauge")
-            content.padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
-            Hairline()
+            if let retainer, retainer.available, retainer.usedMinutes != nil, retainer.retainerMinutes != nil {
+                GroupHeader(title: "Retainer", icon: "gauge")
+                content.padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+                Hairline()
+            }
         }
         .task(id: "\(session.revision)-\(client.retainerHours ?? 0)-\(client.retainerPeriod ?? "")") {
             retainer = try? await session.get("/clients/\(APIClient.segment(client.slug))/retainer") as Retainer
@@ -376,13 +396,8 @@ struct RetainerSection: View {
                 ProgressBar(value: Double(used) / Double(max(total, 1)), tint: retainer.over == true ? Theme.danger : Theme.accent, height: 20,
                             marker: Double(retainer.elapsedPercent ?? 0) / 100, markerLabel: "Pace", label: "Retainer used",
                             valueText: "\(retainer.percent ?? 0) percent of the retainer used, \(retainer.elapsedPercent ?? 0) percent of the \(retainer.periodName) gone")
-                Text("\(retainer.elapsedPercent ?? 0)% of the \(retainer.periodName) is gone, so about \(Retainer.duration(retainer.expectedMinutes ?? 0)) is where it should be. At this pace the \(retainer.periodName) ends at \(Retainer.duration(retainer.projectedMinutes ?? 0)). Uninvoiced time in Biz.")
-                    .font(Theme.small).foregroundStyle(Theme.secondary)
             }
-        } else if let retainer {
-            Text("\(client.retainerHours.map { String(format: "%g", $0) } ?? "")h a \(retainer.periodName). \(retainer.reason ?? "Biz could not say").").font(Theme.small).foregroundStyle(Theme.secondary)
-        } else {
-            ProgressView().controlSize(.small)
+            .help("Uninvoiced time in Biz. \(retainer.elapsedPercent ?? 0)% of the \(retainer.periodName) is gone; at this pace it ends at \(Retainer.duration(retainer.projectedMinutes ?? 0)).")
         }
     }
 }

@@ -2,10 +2,10 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FolderKanban, ListTodo, Sparkles, Wand2 } from 'lucide-react';
+import { CalendarClock, ChevronDown, FolderKanban, ListTodo, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { RichSelect, Button, Input } from '@seferdesign/ui';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, RichSelect, Button, Input } from '@seferdesign/ui';
 
 /** Makes the first plan for a day or week. A rule-based plan appears at once; the AI's follows when it is ready. */
 export default function PlanStart({ kind, date, claudeEnabled, defaultBy = 'project', past = false }) {
@@ -26,21 +26,31 @@ export default function PlanStart({ kind, date, claudeEnabled, defaultBy = 'proj
   }
 
   return (
-    <div className="grid max-w-xl gap-3 rounded-lg border border-border bg-card p-4">
-      <p className="text-sm text-muted-foreground">Nothing is booked until you approve.</p>
+    <div className="grid max-w-xl gap-3">
       {past ? <p className="text-sm text-danger" role="status">Plans cannot be made for {kind === 'week' ? 'a week' : 'a day'} before today.</p> : null}
       <label className="grid gap-1 text-sm">
-        <span className="form-label">Anything to keep in mind?</span>
-        <Input value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Optional, e.g. leave Friday afternoon open" />
+        <span className="form-label">Notes for the plan</span>
+        <Input value={instruction} onChange={(event) => setInstruction(event.target.value)} />
       </label>
       <div className="grid gap-1 text-sm">
         <span className="form-label">Plan by</span>
         <RichSelect aria-label="Plan by" value={by} onValueChange={setBy}
           options={[{ value: 'project', label: 'Project', icon: <FolderKanban /> }, { value: 'task', label: 'Task', icon: <ListTodo /> }]} />
       </div>
-      <div className="flex flex-wrap gap-2">
-        {claudeEnabled ? <Button disabled={past || Boolean(busy)} onClick={() => start(true)}><Sparkles aria-hidden="true" /> {busy === 'claude' ? 'Planning…' : `Plan my ${kind} with AI`}</Button> : null}
-        <Button variant={claudeEnabled ? 'outline' : 'default'} disabled={past || Boolean(busy)} onClick={() => start(false)}><Wand2 aria-hidden="true" /> {busy === 'rules' ? 'Planning…' : claudeEnabled ? 'Plan without AI' : `Plan my ${kind}`}</Button>
+      <div className="flex gap-px">
+        <Button className={claudeEnabled ? 'rounded-r-none' : undefined} disabled={past || Boolean(busy)} title="Nothing is booked until you approve" onClick={() => start(claudeEnabled)}>
+          <CalendarClock aria-hidden="true" /> {busy ? 'Planning…' : `Plan my ${kind}`}
+        </Button>
+        {claudeEnabled ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button className="rounded-l-none px-2" aria-label="More ways to plan" disabled={past || Boolean(busy)}><ChevronDown aria-hidden="true" /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onSelect={() => start(false)}><Wand2 aria-hidden="true" /> Plan without AI</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : null}
       </div>
     </div>
   );

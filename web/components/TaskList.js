@@ -3,13 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, Repeat2, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck, Tags } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, Repeat2, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck, Tags } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { taskWorkLeft } from '../lib/agent-runs.js';
 import { appLink, assignedLabel, clientColor, canChangeDueDate, canChangePriority, canChangeStatus, canDeleteTask, canEditDetails, canEditTitle, canHaveSubtasks, canMoveProject, asleep, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shortDay, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { canResearch, copyBranch, copyPrompt, copyTaskUrl, launch, research } from '../lib/launch.js';
-import { importance, urgencyOf } from '../lib/agenda.js';
 import { standing } from '../lib/pullrequest.js';
 import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel, priorityName, progressChip } from '../lib/task-facts.js';
 import { EstimateField } from './EstimateField.js';
@@ -36,6 +35,7 @@ import EditTitleDialog from './EditTitleDialog.js';
 import TaskDetailsDialog from './TaskDetailsDialog.js';
 import { agentMarkOf } from './agentMark.js';
 import WorkLeftBadge from './WorkLeftBadge.js';
+import { useShowMore } from './ShowMore.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger, Badge, Button } from '@seferdesign/ui';
 
 /** Where a task comes from. With `iconOnly` (a list row) its logo says it, and the name is the tooltip. */
@@ -105,14 +105,16 @@ function StateButton({ task, onChange }) {
   );
 }
 
-/** "Waiting on Dana · 3 days", "In review": the mark on a held task, with the follow-up day (red once it has come). */
-export function HoldBadge({ task }) {
+/** "Waiting on Dana", "In review": the mark on a held task, with the follow-up day (red once it has come). How long is its tooltip. */
+export function HoldBadge({ task, hideSnoozeEnded = false }) {
   if (!task.hold || task.state === 'done') return null;
   if (task.hold === 'in_review') {
-    return <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info"><Eye className="size-3" aria-hidden="true" />In review{heldFor(task) ? ` · ${heldFor(task)}` : ''}</Badge>;
+    return <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info" title={heldFor(task) ? `In review for ${heldFor(task)}` : undefined}><Eye className="size-3" aria-hidden="true" />In review</Badge>;
   }
   const due = task.snoozed_until ? Date.parse(task.snoozed_until) <= Date.now() : task.follow_up_on && task.follow_up_on <= today();
   if (task.snoozed) {
+    // Under "Snooze ended" the heading says it.
+    if (due && hideSnoozeEnded) return null;
     // Set aside in pm until a day: its own mark and words, and nobody to wait on.
     return (
       <Badge variant="outline" className="h-auto max-w-full gap-1 whitespace-normal px-1.5 py-0 text-[11px] font-normal text-info" title="Snoozed in pm only: nothing changed at its source">
@@ -123,7 +125,7 @@ export function HoldBadge({ task }) {
   const text = ['Waiting', task.hold_note ? `on ${task.hold_note}` : null].filter(Boolean).join(' ');
   return (
     <>
-      <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-warning"><Hourglass className="size-3" aria-hidden="true" />{text}{heldFor(task) ? ` · ${heldFor(task)}` : ''}</Badge>
+      <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-warning" title={heldFor(task) ? `Waiting for ${heldFor(task)}` : undefined}><Hourglass className="size-3" aria-hidden="true" />{text}</Badge>
       {task.follow_up_on ? <span className={due ? 'font-medium text-danger' : undefined}>{due ? 'Follow up now' : `Follow up ${shortDay(task.follow_up_on)}`}</span> : null}
     </>
   );
@@ -138,8 +140,9 @@ function Progress({ task, detail = false, agent = true, pullRequest = true }) {
   const mark = agent ? agentMarkOf(task) : null;
   const left = agent ? taskWorkLeft(task) : null;
   const { all, problems } = standing(task.pr_status);
-  const hasPr = pullRequest && (task.pr_count || task.pr_status);
-  const prText = [task.pr_count > 1 ? `${task.pr_count} pull requests` : 'Pull request open', ...all.map((item) => item.text)].join(' · ');
+  // A list marks a pull request only when it needs you; the task's own page always names it.
+  const hasPr = pullRequest && (task.pr_count || task.pr_status) && (detail || problems.length);
+  const prText = [task.pr_count > 1 ? `${task.pr_count} pull requests` : 'Pull request open', ...all.map((item) => item.text)].join(', ');
   const prColor = problems.length ? 'text-danger' : all.some((item) => item.tone === 'good') && !all.some((item) => item.tone === 'plain') ? 'text-success' : 'text-muted-foreground';
   return (
     <>
@@ -180,7 +183,7 @@ export function DoneButton({ task, onChange }) {
   return (
     <>
       <span role="status" className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium ${notPlanned ? 'bg-muted text-muted-foreground' : 'bg-success text-background'}`}>
-        <Icon className="size-4" aria-hidden="true" />{notPlanned ? 'Not planned' : 'Done'}{task.completed_at ? ` · ${shortDay(task.completed_at)}` : ''}
+        <Icon className="size-4" aria-hidden="true" />{notPlanned ? 'Not planned' : 'Done'}{task.completed_at ? ` ${shortDay(task.completed_at)}` : ''}
       </span>
       {task.kind === 'pr' || !canChangeStatus(task) ? null : <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ status: 'open' })}><RotateCcw aria-hidden="true" /> Reopen</Button>}
     </>
@@ -289,6 +292,17 @@ function Property({ label, children }) {
 /** A folder's name (the last part of its path). */
 const repoName = (path) => String(path).replace(/\/+$/, '').split('/').pop() || path;
 
+/** The source's logo, which opens the task there; a task with no address says its source in words. */
+function SourceLink({ task, href }) {
+  const name = `${sourceLabels[task.source] || task.source}${task.kind === 'pr' ? ' pull request' : ''}`;
+  if (!href) return <><BrandIcon source={task.source} className="size-3.5 shrink-0" /><span>{name}</span></>;
+  return (
+    <a href={href} {...linkTarget(href)} aria-label={`Open in ${name}`} title={`Open in ${name}`} className="inline-flex items-center rounded-sm p-0.5 hover:bg-accent">
+      <BrandIcon source={task.source} className="size-4 shrink-0" />
+    </a>
+  );
+}
+
 /**
  * A task's properties as labelled rows, the way Linear lists them beside an issue (a column at the right with room, two or three columns
  * after the text without): its status, priority, due day and plan, client and project, who it is for, how long it is expected to take,
@@ -303,14 +317,19 @@ function TaskProperties({ task, links, change, className = '' }) {
   const saysInReview = task.hold === 'in_review' && String(task.status || '').toLowerCase().replace(/[^a-z]/g, '') === 'inreview';
   const held = Boolean(task.hold) && task.state !== 'done' && !saysInReview;
   const estimate = estimateText(task);
-  const assignees = assigneesText(task, { always: true });
+  // One person who both has it and opened it is named once, as who has it. "Only you" is left out beside who opened it.
+  const names = (task.assignees || []).filter(Boolean);
+  const same = names.length === 1 && task.author && names[0].toLowerCase() === task.author.toLowerCase();
+  const opener = same ? null : task.author;
+  const onlyMine = !same && Boolean(opener) && names.length === 1 && task.project_assigned_only !== false;
+  const assignees = onlyMine ? null : assigneesText(task, { always: true });
   const href = sourceUrl(task, links);
   const history = task.start_date ? [`${task.start_date > now ? 'Starts' : 'Started'}`, formatDate(task.start_date)] : task.source_created_at ? ['Created', formatDate(task.source_created_at)] : null;
   return (
     <aside aria-label="Properties" className={className}>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-1 lg:gap-y-2.5">
         <Property label="Status">
-          <span className="inline-flex items-center gap-2"><StateButton task={task} onChange={change} /><span>{state}{status ? <span className="text-muted-foreground"> · {status}</span> : null}</span></span>
+          <span className="inline-flex items-center gap-2"><StateButton task={task} onChange={change} /><span title={status ? state : undefined}>{status || state}</span></span>
         </Property>
         {/* A closed task (done, or not planned) keeps its due day as text: there is nothing left to change. */}
         {canChangeDueDate(task) && task.state !== 'done'
@@ -318,7 +337,6 @@ function TaskProperties({ task, links, change, className = '' }) {
           : task.due_date ? <Property label="Due"><span title={task.state === 'done' ? undefined : 'Set at its source'}>{dayWord(task.due_date)}</span></Property> : null}
         {task.client_slug ? <Property label="Client"><ClientPill slug={task.client_slug} name={task.client_name} task={task} /></Property> : null}
         {task.project_id ? <Property label="Project"><ProjectPill id={task.project_id} name={task.project_name} /></Property> : null}
-        <Property label="Updated">{timeAgo(task.source_updated_at || task.updated_at)}</Property>
       </dl>
       {/* The rest, quieter: grey values after a hairline. */}
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-4 sm:grid-cols-3 lg:grid-cols-1 lg:gap-y-2.5 [&_dd]:text-muted-foreground">
@@ -326,14 +344,7 @@ function TaskProperties({ task, links, change, className = '' }) {
           ? <Property label="Priority"><PriorityMenu task={task} onChange={(priority) => change({ priority })} /></Property>
           : priorityLevel(task.priority) ? <Property label="Priority"><PriorityMark priority={task.priority} />{priorityLabel(task.priority)}</Property> : null}
         {task.state === 'done' ? null : <Property label="Planned"><PlanMenu task={task} withDate bare onPlan={(day) => change({ planned_for: day })} /></Property>}
-        {assignedLabel(task) ? (
-          <Property label="Assigned">
-            <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info" title={`${assignedLabel(task)}${task.assigned_at ? `, ${timeAgo(task.assigned_at)}` : ''}`}>
-              <UserRound className="size-3" aria-hidden="true" />{assignedLabel(task)}
-            </Badge>
-          </Property>
-        ) : null}
-        {assignees ? <Property label="Assignees"><span title={`Assigned to ${(task.assignees || []).join(', ')}`}>{assignees}</span></Property> : null}
+        {assignees ? <Property label="Assignee"><span title={`Assigned to ${(task.assignees || []).join(', ')}`}>{assignees}</span></Property> : null}
         {task.state !== 'done' ? <Property label="Estimate"><EstimateField task={task} onChange={(minutes) => change({ estimate_minutes: minutes })} /></Property> : estimate ? <Property label="Estimate">{estimate}</Property> : null}
         {progressChip(task) ? <Property label="Progress">{progressChip(task).title}</Property> : null}
         {held ? <Property label={task.hold === 'in_review' ? 'In review' : task.snoozed ? 'Snoozed' : 'Waiting'}><HoldBadge task={task} /></Property> : null}
@@ -346,11 +357,10 @@ function TaskProperties({ task, links, change, className = '' }) {
         {task.section ? <Property label="Section">{task.section}</Property> : null}
         {(task.labels || []).length ? <Property label="Labels">{task.labels.slice(0, 6).map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}</Property> : null}
         {history ? <Property label={history[0]}>{history[1]}</Property> : null}
-        {task.author ? <Property label="Opened by">{task.author}</Property> : null}
+        {opener ? <Property label="Opened by">{opener}</Property> : null}
         <Property label="Source">
           <span className="inline-flex min-w-0 items-center gap-1.5" title={`${sourceLabels[task.source] || task.source}${task.kind === 'pr' ? ' pull request' : ''}`}>
-            <BrandIcon source={task.source} className="size-3.5 shrink-0" />
-            {task.external_id ? (href ? <a href={href} {...linkTarget(href)} className="font-mono text-sm hover:underline">{task.external_id}</a> : <span className="font-mono text-sm">{task.external_id}</span>) : <span className="text-muted-foreground">{sourceLabels[task.source] || task.source}</span>}
+            <SourceLink task={task} href={href} />
           </span>
         </Property>
         {task.legacy_url ? <Property label="Moved from"><span className="inline-flex min-w-0 items-center gap-1.5"><BrandIcon source="linear" className="size-3.5 shrink-0" /><a href={task.legacy_url} {...linkTarget(task.legacy_url)} className="text-sm hover:underline">Linear</a></span></Property> : null}
@@ -414,14 +424,12 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
  * `leaving` (a task that the list just dropped, kept for a moment) folds the row away. `lead` is a control placed before the status circle (End of Day's carry-over checkbox, a list's select mode) and `note` a line of meta added after the chips (why the task is listed).
  * `highlight` marks what needs attention (late in red, important in amber: Focus, Urgent or High priority), and Today's list also leaves out the day a task is planned for, and any time (the list is already by day, and where a task sits says it).
  */
-/** The priority a list row says with a tint (urgent in red, high in amber), or null: the others, and a finished task, are left plain so the list stays calm. */
+/** The priority a list row marks with an icon, or null: only urgent and high, and never a finished task, so the list stays calm. */
 const rowPriority = (task) => (task.state === 'done' ? null : { 4: 'urgent', 3: 'high' }[priorityLevel(task.priority)] || null);
 
-export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, selecting = false, leaving = false, lead = null, assigned = false, acknowledge = false, note = null, body = null, children }) {
+export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, selecting = false, leaving = false, lead = null, assigned = false, bareAssigner = false, acknowledge = false, day = null, hideSnoozeEnded = false, note = null, body = null, children }) {
   const { current, change, started, remove } = useTaskChange(task, { leaveOnDone: detail });
   const fold = useFold(leaving);
-  const urgency = highlight ? urgencyOf(current, today()) : null;
-  const reason = urgency === 'important' ? importance(current) : null;
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
   const [renaming, setRenaming] = useState(false); const [detailing, setDetailing] = useState(false);
@@ -515,29 +523,28 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   if (detail) return <DetailHeader task={current} links={links} change={change} moreMenu={moreMenu} dialogs={dialogs} body={body}>{children}</DetailHeader>;
 
   return (
-    <li ref={fold} className="task-row" data-urgency={urgency || undefined} data-priority={rowPriority(current) || undefined} data-snoozed={asleep(current) || undefined} data-leaving={leaving || undefined} aria-hidden={leaving || undefined} style={depth ? { paddingLeft: `${1.25 + depth * 1.75}rem` } : undefined}>
+    <li ref={fold} className="task-row" data-snoozed={asleep(current) || undefined} data-leaving={leaving || undefined} aria-hidden={leaving || undefined} style={depth ? { paddingLeft: `${1.25 + depth * 1.75}rem` } : undefined}>
       <div className="flex min-w-0 flex-1 items-start gap-3 md:items-center">
         {lead ? <div className="pt-1 md:pt-0">{lead}</div> : null}
         <div className="pt-0.5 md:pt-0"><StateButton task={current} onChange={change} /></div>
         <div className="min-w-0 md:flex md:flex-1 md:flex-wrap md:items-center md:justify-between md:gap-x-4 md:gap-y-1">
           <div className="flex items-start gap-1.5 md:min-w-48 md:max-w-full md:flex-auto">
+            {rowPriority(current) ? <span className="mt-0.5 flex shrink-0" title={priorityLabel(current.priority)}><PriorityMark priority={current.priority} /></span> : null}
             <Link href={`/tasks/${current.id}`} className={`task-title hover:underline ${current.state === 'done' ? 'text-muted-foreground line-through' : ''}`}>
               {current.title}
             </Link>
-            {rowPriority(current) ? <span className="sr-only">, {priorityLabel(current.priority)}</span> : null}
           </div>
           <div className="task-meta">
-            {urgency === 'overdue' && !dates.some((date) => date.kind === 'overdue') ? <Badge variant="danger" className="px-1.5 py-0 text-[11px]">Overdue</Badge> : null}
-            {reason ? <Badge variant="warning" className="gap-1 px-1.5 py-0 text-[11px]">{current.focus ? <Target aria-hidden="true" /> : <Flag aria-hidden="true" />}{reason}</Badge> : null}
+            {highlight && current.focus && !closed ? <span className="inline-flex items-center text-warning" title="Focus"><Target className="size-3" aria-hidden="true" /><span className="sr-only">Focus</span></span> : null}
             {client && !project ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
             {project ? <ProjectPill id={current.project_id} name={current.project_name} client={client ? current.client_name : undefined} color={client ? clientColor(current) : undefined} /> : null}
-            {assigned && show('assigned') && assignedLabel(current) ? (
+            {assigned && show('assigned') && assignedLabel(current) && !(bareAssigner && !current.assigned_by) ? (
               <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info" title={`${assignedLabel(current)}${current.assigned_at ? `, ${timeAgo(current.assigned_at)}` : ''}`}>
-                <UserRound className="size-3" aria-hidden="true" />{assignedLabel(current)}
+                <UserRound className="size-3" aria-hidden="true" />{bareAssigner ? current.assigned_by : assignedLabel(current)}
               </Badge>
             ) : null}
             {acknowledge ? <GotIt task={current} /> : null}
-            <HoldBadge task={current} />
+            <HoldBadge task={current} hideSnoozeEnded={hideSnoozeEnded} />
             {detail || !show('source') ? null : <SourceBadge task={current} plain={!show('source_logo')} iconOnly={show('source_logo')} />}
             {!depth && current.parent_title ? (
               current.parent_id
@@ -550,7 +557,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             {current.subtask_count ? <span>{current.subtask_count} open {current.subtask_count === 1 ? 'subtask' : 'subtasks'}</span> : null}
             {current.section ? <span>{current.section}</span> : null}
             <TaskFacts task={current} />
-            {dates.filter((date) => !(highlight && (date.kind === 'planned' || date.kind === 'missed'))).map((date) => <span key={date.kind} className={date.kind === 'overdue' || date.kind === 'missed' ? 'font-medium text-danger' : date.kind === 'planned' ? 'text-foreground' : undefined}>{date.text}</span>)}
+            {dates.filter((date) => !(highlight && (date.kind === 'planned' || date.kind === 'missed')) && !(day && date.day === day && (date.kind === 'due' || date.kind === 'planned'))).map((date) => <span key={date.kind} className={date.kind === 'overdue' || date.kind === 'missed' ? 'font-medium text-danger' : date.kind === 'planned' ? 'text-foreground' : undefined}>{date.text}</span>)}
             {(current.labels || []).slice(0, 4).map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}
             {note}
           </div>
@@ -574,7 +581,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             // With an agent already on the task this starts another (the one working on it is opened from the More menu).
             <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, repos, newThread: hasThread, onStarted: started })}
               title={canLaunch ? (hasThread ? 'Start another agent for this task, in a new worktree' : 'Start an agent for this task in a new worktree') : 'Set the project\'s repository folder to launch work'}>
-              <Rocket aria-hidden="true" /> {hasThread ? 'Start a New Agent' : 'Start Agent'}
+              <Rocket aria-hidden="true" /> {hasThread ? 'Start a new agent' : 'Start agent'}
             </Button>
           )}
         </div>
@@ -609,19 +616,21 @@ export function nestTasks(tasks) {
   return rows;
 }
 
-export default function TaskList({ tasks, links, showClient, showProject, highlight = false, empty = 'Nothing here.', selectable = true, assigned = false, acknowledge = false }) {
+export default function TaskList({ tasks, links, showClient, showProject, highlight = false, empty = 'Nothing here.', selectable = true, assigned = false, bareAssigner = false, acknowledge = false, day = null, hideSnoozeEnded = false, limit = 0 }) {
   const { selecting, lead, startButton, bar, shared, barAtPage } = useListSelection(tasks ?? []);
   const shown = useLeaving(tasks ?? []);
+  const [rows, more] = useShowMore(nestTasks(shown.map((row) => row.item)), limit);
   if (!shown.length) return <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p>;
   const leavingIds = new Set(shown.filter((row) => row.leaving).map((row) => row.item.id));
   return (
     <div className="grid gap-2">
       {selectable && !shared ? startButton : null}
       <ul className="task-list">
-        {nestTasks(shown.map((row) => row.item)).map(({ task, depth }) => (
-          <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} selecting={selecting} lead={lead(task)} leaving={leavingIds.has(task.id)} assigned={assigned} acknowledge={acknowledge} />
+        {rows.map(({ task, depth }) => (
+          <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} selecting={selecting} lead={lead(task)} leaving={leavingIds.has(task.id)} assigned={assigned} bareAssigner={bareAssigner} day={day} hideSnoozeEnded={hideSnoozeEnded} acknowledge={acknowledge} />
         ))}
       </ul>
+      {more}
       {barAtPage ? null : bar}
     </div>
   );

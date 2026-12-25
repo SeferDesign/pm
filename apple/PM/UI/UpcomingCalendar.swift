@@ -48,12 +48,12 @@ struct UpcomingCalendar: View {
                 .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMedium))
                 .padding(14)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-                TaskSections(sections: [TaskSection(title: Day.label(selected) + (selected == today ? " (today)" : ""), tasks: byDay[selected] ?? [], tint: selected < today ? Theme.danger : Theme.secondary,
+                TaskSections(sections: [TaskSection(title: Day.label(selected) + (selected == today ? " (today)" : ""), tasks: byDay[selected] ?? [],
                                                     events: eventsByDay[selected] ?? [], targets: targetsByDay[selected] ?? [])],
                              empty: "Nothing is scheduled for \(Day.short(selected)).")
                 // What was finished on a past day, under a heading of its own.
                 if selected < today, let done = completed[selected], !done.isEmpty {
-                    TaskSections(sections: [TaskSection(title: "Completed", tasks: done, tint: Theme.success)])
+                    TaskSections(sections: [TaskSection(title: "Completed", tasks: done)])
                 }
             }
         }

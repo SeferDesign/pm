@@ -261,7 +261,7 @@ test('a day plan puts the pressing work around the meeting, with a reason for ea
   const noAgent = await setup([meeting], { agent: false });
   const fallback = (await noAgent.call('POST', '/plans', { kind: 'day', date: DAY })).json();
   assert.deepEqual([fallback.status, fallback.source], ['proposed', 'rules']);
-  assert.match(fallback.note, /agent is not running/);
+  assert.match(fallback.note, /Mac helper offline/);
 });
 
 test('Claude\'s plan comes back through the agent, is checked against your free time, and replaces the rule-based one', async () => {
@@ -343,7 +343,7 @@ test('locking writes one event per block to your main calendar (never a new one)
   const body = written.created[0].body;
   assert.deepEqual(body.extendedProperties.private, { pm: '1', pm_plan: String(plan.id), pm_block: plan.blocks[0].id, pm_task: '1' });
   assert.equal(body.start.timeZone, tz);
-  assert.match(body.description, /Acme Co · Site\nWhy now: 1 day overdue/);
+  assert.match(body.description, /Acme Co, Site\nWhy now: 1 day overdue/);
   // It ends with a blank line and when pm added the event, with its time zone.
   assert.match(body.description, /\n\nAdded by pm on \w{3}, \w{3} \d{1,2} @ \d{1,2}:\d{2}\s[AP]M [^\n]+$/);
   assert.equal((await call('GET', '/planning/settings')).json().target_calendar, null);

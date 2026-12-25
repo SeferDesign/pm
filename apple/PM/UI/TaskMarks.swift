@@ -28,11 +28,11 @@ extension PMTask {
             switch threadReason {
             case "process": return TaskMark(icon: "square-terminal", tint: Theme.accent, text: "Agent waiting on a process", badge: true, help: "a command it started is still running")
             case "watch": return TaskMark(icon: "git-pull-request", tint: Theme.accent, text: "Agent watching its pull request", badge: true, help: "waiting for its checks and reviews")
-            default: return TaskMark(icon: "sparkles", tint: Theme.accent, text: "Agent working")
+            default: return TaskMark(icon: "bot", tint: Theme.accent, text: "Agent working")
             }
         case "idle":
             let asked = threadReason == "question"
-            let text = [asked ? "Agent asked you" : "Agent idle", AgentTime.short(threadSince, now: now)].compactMap { $0 }.joined(separator: " · ")
+            let text = [asked ? "Agent asked you" : "Agent idle", AgentTime.short(threadSince, now: now)].compactMap { $0 }.joined(separator: " ")
             return TaskMark(icon: asked ? "message-square" : "bot", tint: asked ? Theme.inProgress : Theme.accent, text: text, badge: true,
                             help: asked ? "its last message ends on a question" : "waiting for your reply")
         default: return nil
@@ -55,7 +55,7 @@ extension PMTask {
         let plain = [status?.checks == "pending", status?.review == "review_required"]
         let tint = status?.problemTexts.isEmpty == false ? Theme.danger : good.contains(true) && !plain.contains(true) ? Theme.success : Theme.tertiary
         let facts = [status?.checksText, status?.reviewText, status?.conflictText, status?.threadsText].compactMap { $0 }
-        let text = ([(prCount ?? 0) > 1 ? "\(prCount ?? 0) pull requests" : "Pull request open"] + facts).joined(separator: " · ")
+        let text = ([(prCount ?? 0) > 1 ? "\(prCount ?? 0) pull requests" : "Pull request open"] + facts).joined(separator: ", ")
         return TaskMark(icon: "git-pull-request", tint: tint, text: text)
     }
 }
@@ -68,7 +68,8 @@ struct TaskMarks: View {
     var body: some View {
         if preview.shows(.agent), let mark = task.agentMark { icon(mark) }
         if preview.shows(.agent), let mark = task.workLeftMark { icon(mark) }
-        if preview.shows(.pullRequest), let mark = task.pullRequestMark {
+        // In a row, only a pull request that needs something (failing checks, changes asked for, conflicts).
+        if preview.shows(.pullRequest), task.prStatus?.problemTexts.isEmpty == false, let mark = task.pullRequestMark {
             // The pull request itself is its task's address; a task's own is the one that names it. It opens beside the page.
             PullRequestButton(taskId: task.id, url: task.kind == "pr" ? task.url : task.prUrl) { icon(mark).contentShape(Rectangle().inset(by: -5)) }
         }

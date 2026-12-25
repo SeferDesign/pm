@@ -1,11 +1,12 @@
 import Link from 'next/link';
-import { Ruler } from 'lucide-react';
 import { getApiData, getLinks } from '../../../lib/api.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
 import QuickLinks from '../../../components/QuickLinks.js';
 import { quickLinks } from '../../../lib/quicklinks.js';
-import { today } from '../../../lib/format.js';
+import { clientColor, today } from '../../../lib/format.js';
+import ProjectMenu from '../../../components/ProjectMenu.js';
+import { ClientPill } from '../../../components/EntityPills.js';
 import { hasTimeline, targetSourceText, targetSummary } from '../../../lib/timeline.js';
 import { sourceLabels } from '../../../lib/format.js';
 import Notice from '../../../components/Notice.js';
@@ -16,20 +17,20 @@ import ProjectForm from '../../../components/ProjectForm.js';
 import ProjectNotifications from '../../../components/ProjectNotifications.js';
 import ProjectLaunchButtons from '../../../components/ProjectLaunchButtons.js';
 import TaskList from '../../../components/TaskList.js';
-import { Button, Tabs, TabsContent, TabsList, TabsTrigger, PageHeading } from '@seferdesign/ui';
+import { Tabs, TabsContent, TabsList, TabsTrigger, PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Project' };
 
-/** The project's dates and how far along it is: a line from its start to its target with the milestones and today, or a nudge to set a target. */
+/** The project's dates and how far along it is: a line from its start to its target with the milestones and today. Nothing until it has dates. */
 function Timeline({ project }) {
   const now = today();
-  const summary = [targetSummary(project, now), targetSourceText(project, sourceLabels)].filter(Boolean).join(' · ');
-  if (!hasTimeline(project) && !project.progress?.total) return null;
+  const summary = [targetSummary(project, now), targetSourceText(project, sourceLabels)].filter(Boolean).join(', ');
+  if (!hasTimeline(project)) return null;
   return (
     <section aria-label="Timeline" className="grid gap-3 rounded-lg border border-border bg-card p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-sm font-semibold">Timeline</h2>
-        <p className="text-sm text-muted-foreground">{summary || <>No target date. <Link href={`/projects/${project.id}?tab=settings`} className="underline-offset-4 hover:underline">Set one in Settings.</Link></>}</p>
+        {summary ? <p className="text-sm text-muted-foreground">{summary}</p> : null}
       </div>
       <ProjectTimeline projects={[project]} today={now} />
       <ProjectProgress progress={project.progress} />
@@ -43,26 +44,28 @@ export default async function ProjectPage({ params, searchParams }) {
   const [{ data: project, error }, links, accountData, pmNotes, notificationChoices] = await Promise.all([getApiData(`/projects/${id}?state=${state}`), getLinks(), getApiData('/accounts'), getApiData(`/notes/pm?project=${id}`), getApiData('/notifications/settings')]);
   if (error) return <Notice>{error}</Notice>;
   const accounts = accountData.data?.accounts || [];
+  // Notes have a tab only once there is one (New note is in the menu).
+  const hasNotes = Boolean(pmNotes.data?.length);
 
   return (
     <>
       <PageHeading title={project.name} description={(
-        <>
-          <Link href={`/clients/${project.client_slug}`} className="hover:underline">{project.client_name}</Link>
-          {project.status !== 'active' ? <span className="capitalize"> · {project.status}</span> : null}
-          {project.description ? <> · {project.description}</> : null}
-        </>
+        <span className="flex flex-wrap items-center gap-2">
+          <ClientPill slug={project.client_slug} name={project.client_name} color={clientColor(project)} />
+          {project.status !== 'active' ? <span className="capitalize">{project.status}</span> : null}
+          {project.description ? <span>{project.description}</span> : null}
+        </span>
       )}>
         <NewTaskDialog client={{ slug: project.client_slug }} project={{ id: project.id }} />
-        <Button asChild size="sm" variant="outline"><Link href={`/workflows/scope?project=${project.id}`}><Ruler aria-hidden="true" /> Scope Work</Link></Button>
         <ProjectLaunchButtons project={project} />
+        <ProjectMenu project={project} />
       </PageHeading>
       <QuickLinks items={quickLinks([project], links)} />
       <Timeline project={project} />
-      <Tabs defaultValue={['tasks', 'notes', 'settings'].includes(tab) ? tab : 'tasks'}>
+      <Tabs defaultValue={['tasks', 'settings', ...(hasNotes ? ['notes'] : [])].includes(tab) ? tab : 'tasks'}>
         <TabsList>
           <TabsTrigger value="tasks">Tasks</TabsTrigger>
-          <TabsTrigger value="notes">Notes</TabsTrigger>
+          {hasNotes ? <TabsTrigger value="notes">Notes</TabsTrigger> : null}
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
         <TabsContent value="tasks" className="grid gap-3 pt-2">

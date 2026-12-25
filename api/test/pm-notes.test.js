@@ -388,7 +388,7 @@ test('the list shows a snippet, finds words in a note\'s text or client, and pag
   await call('POST', '/v1/notes/pm', { title: 'Kickoff', content: '# Kickoff\n\nWe agreed the **launch** is in March.\n\n- [ ] Send Dana the quote', project: project.id });
   await call('POST', '/v1/notes/pm', { title: 'Ideas', content: '# Ideas\n\nSomething else' });
   const all = (await call('GET', '/v1/notes/pm')).json();
-  assert.deepEqual([all[1].snippet, all[1].content], ['We agreed the launch is in March. · Send Dana the quote', undefined]);
+  assert.deepEqual([all[1].snippet, all[1].content], ['We agreed the launch is in March.', undefined]);
   const found = (await call('GET', '/v1/notes/pm?q=DANA')).json();
   assert.deepEqual(found.map((note) => [note.title, note.snippet]), [['Kickoff', 'Send Dana the quote']]);
   assert.equal((await call('GET', '/v1/notes/pm?q=acme')).json().length, 1);

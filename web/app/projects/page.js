@@ -19,9 +19,9 @@ export default async function ProjectsPage({ searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Projects" description="A client’s task sources and code folders.">
-        <Button asChild size="sm" variant="outline"><Link href="/workflows/scope"><Ruler aria-hidden="true" /> Scope a Project</Link></Button>
-        <Button asChild size="sm"><Link href="/projects/new"><Plus aria-hidden="true" /> Add Project</Link></Button>
+      <PageHeading title="Projects">
+        <Button asChild size="sm" variant="outline"><Link href="/workflows/scope"><Ruler aria-hidden="true" /> Scope a project</Link></Button>
+        <Button asChild size="sm"><Link href="/projects/new"><Plus aria-hidden="true" /> Add project</Link></Button>
       </PageHeading>
       <FilterBar action="/projects" active={Boolean(params.q || params.client || params.status)} search={{ name: 'q', defaultValue: params.q, className: 'w-full sm:w-56' }}>
         <FilterSelect name="client" defaultValue={params.client || ''} className="w-48" aria-label="Client"

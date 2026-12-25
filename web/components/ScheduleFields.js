@@ -76,7 +76,7 @@ export function AgentSchedule({ agent, repos = [], designReady = false, onChange
 }
 
 /** A task page's rows for its schedule: Repeats (tasks made in pm), Shows (a repeating one) and Agent. Each change is saved at once. */
-export function ScheduleProperties({ task, Property }) {
+export function ScheduleProperties({ task, Property, only = null }) {
   const router = useRouter();
   const [schedule, setSchedule] = useState(task.schedule ?? null);
   const [designReady, setDesignReady] = useState(false);
@@ -107,10 +107,11 @@ export function ScheduleProperties({ task, Property }) {
   const agent = schedule?.agent ?? null;
   return (
     <>
-      {repeats ? <Property label="Repeats"><RepeatSelect rule={schedule?.repeat ?? null} due={task.due_date} onChange={(repeat) => save({ repeat })} /></Property> : null}
-      {schedule?.repeat ? <Property label="Shows"><ShowSelect days={schedule.show_days} onChange={(show_days) => save({ show_days })} /></Property> : null}
-      {canRun || agent ? (
-        <Property label="Agent">
+      {!only && repeats ? <Property label="Repeats"><RepeatSelect rule={schedule?.repeat ?? null} due={task.due_date} onChange={(repeat) => save({ repeat })} /></Property> : null}
+      {!only && schedule?.repeat ? <Property label="Shows"><ShowSelect days={schedule.show_days} onChange={(show_days) => save({ show_days })} /></Property> : null}
+      {only === 'agent' && (canRun || agent) ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-muted-foreground">When due</span>
           <AgentSchedule agent={agent} repos={task.project_repos || []} designReady={designReady} onChange={(next) => save({ agent: next })} />
           {agent?.type === 'coding' ? (
             <>
@@ -119,7 +120,7 @@ export function ScheduleProperties({ task, Property }) {
             </>
           ) : null}
           {schedule?.run_error ? <span className="w-full text-xs text-danger" role="alert">{schedule.run_error}</span> : null}
-        </Property>
+        </div>
       ) : null}
     </>
   );

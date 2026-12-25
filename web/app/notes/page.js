@@ -1,13 +1,12 @@
 import Link from 'next/link';
-import { Handshake, Layers, NotebookPen, Trash2, Users } from 'lucide-react';
+import { Layers, NotebookPen, Trash2, Users } from 'lucide-react';
 import { getApiData, query } from '../../lib/api.js';
 import NewNoteButton from '../../components/NewNoteButton.js';
 import NotesSyncStatus from '../../components/NotesSyncStatus.js';
 import FilterBar from '../../components/FilterBar.js';
-import FilterSelect from '../../components/FilterSelect.js';
-import Notice from '../../components/Notice.js';
+import NotesMenu from '../../components/NotesMenu.js';import Notice from '../../components/Notice.js';
 import PmNotesList from '../../components/PmNotesList.js';
-import { ColorDot, Button, PageHeading } from '@seferdesign/ui';
+import { ColorDot, Button, FilterMenu, PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Notes' };
 
@@ -30,21 +29,23 @@ export default async function NotesPage({ searchParams }) {
   const more = new URLSearchParams(Object.entries({ ...params, limit: String(shown + pageSize) }).filter(([, value]) => value));
   return (
     <>
-      <PageHeading title="Notes" description="Synced with ~/.pm/notes on your Mac.">
-        <Button asChild size="sm" variant="outline"><Link href="/workflows/meeting"><Handshake aria-hidden="true" /> New Meeting</Link></Button>
-        <NewNoteButton />
+      <PageHeading title="Notes">
+        <NewNoteButton variant="default" />
+        <NotesMenu />
       </PageHeading>
       {sync && !deleted ? <NotesSyncStatus initial={sync} /> : null}
-      <FilterBar action="/notes" active={filtered || deleted} formKey={`${params.q}|${params.client}|${params.project}|${params.view}`}
-        search={{ name: 'q', defaultValue: params.q, placeholder: 'Search titles, text, clients and projects…', className: 'w-full sm:w-60' }}>
-        <FilterSelect name="view" defaultValue={deleted ? 'deleted' : ''} className="w-48" aria-label="Show"
-          options={[{ value: '', label: 'Notes', icon: <NotebookPen /> }, { value: 'deleted', label: 'Recently deleted', icon: <Trash2 /> }]} />
-        <FilterSelect name="client" defaultValue={params.client || ''} className="w-44" aria-label="Client"
-          options={[{ value: '', label: 'All clients', icon: <Users /> }, ...(clients || []).map((client) => ({ value: client.slug, label: client.name, icon: <ColorDot color={client.color} /> }))]} />
-        <FilterSelect name="project" defaultValue={params.project || ''} className="w-44" aria-label="Project"
-          options={[{ value: '', label: 'All projects', icon: <Layers /> }, ...(projects || []).map((project) => ({ value: String(project.id), label: project.name, description: params.client ? undefined : project.client_name }))]} />
+      <FilterBar action="/notes" active={filtered || deleted} formKey={`${params.q}|${params.client}|${params.project}|${params.view}`} submit={null}
+        search={{ name: 'q', defaultValue: params.q, placeholder: 'Search notes', className: 'w-full sm:w-60' }}>
+        <FilterMenu key={`${params.client}|${params.project}|${params.view}`}
+          filters={[
+            { name: 'client', label: 'Client', icon: <Users />, value: params.client || '',
+              options: [{ value: '', label: 'All clients', icon: <Users /> }, ...(clients || []).map((client) => ({ value: client.slug, label: client.name, icon: <ColorDot color={client.color} /> }))] },
+            { name: 'project', label: 'Project', icon: <Layers />, value: params.project || '',
+              options: [{ value: '', label: 'All projects', icon: <Layers /> }, ...(projects || []).map((project) => ({ value: String(project.id), label: project.name, description: params.client ? undefined : project.client_name }))] },
+            { name: 'view', label: 'Recently deleted', icon: <Trash2 />, value: deleted ? 'deleted' : '',
+              options: [{ value: '', label: 'Notes', icon: <NotebookPen /> }, { value: 'deleted', label: 'Recently deleted', icon: <Trash2 /> }] }
+          ]} />
       </FilterBar>
-      {deleted ? <p className="text-sm text-muted-foreground">Deleted in the last 30 days.</p> : null}
       <PmNotesList notes={notes} deleted={deleted}
         empty={deleted ? 'Nothing deleted in the last 30 days.' : filtered ? 'No notes match.' : "No notes yet. Start one here, or on a client's or project's Notes tab."} />
       {data.length > shown ? <div className="flex justify-center"><Button asChild variant="outline" size="sm"><Link href={`/notes?${more}`}>Show more</Link></Button></div> : null}

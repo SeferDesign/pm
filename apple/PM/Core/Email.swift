@@ -66,7 +66,7 @@ nonisolated struct Email: Decodable, Hashable, Identifiable, Sendable {
 
     /// "Dana Lee · 25 minutes ago · 3 messages".
     var summary: String {
-        [woke == true ? "Snooze ended" : nil, fromName, whenText, (messages ?? 0) > 1 ? "\(messages ?? 0) messages" : nil].compactMap { $0 }.joined(separator: " · ")
+        [woke == true ? "Snooze ended" : nil, fromName, whenText, (messages ?? 0) > 1 ? "\(messages ?? 0) messages" : nil].compactMap { $0 }.joined(separator: ", ")
     }
     /// "25 minutes ago".
     var whenText: String? {

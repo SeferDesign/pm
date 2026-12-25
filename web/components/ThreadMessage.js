@@ -145,13 +145,13 @@ function MessageDialog({ taskId, threadId, label, onOpenChange }) {
           ) : null}
         </div>
         {skills && !skills.length ? (
-          <p className="text-xs text-muted-foreground">No skills yet (pm agent lists them after starting). You can type /name.</p>
+          <p className="text-xs text-muted-foreground">No skills yet (the Mac helper lists them after starting). You can type /name.</p>
         ) : null}
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={waitForReply} onChange={(event) => setWaitForReply(event.target.checked)} />
           <span>
             Wait for the reply
-            <span className="block text-xs text-muted-foreground">Replies show when the agent’s turn ends, if pm agent is running.</span>
+            <span className="block text-xs text-muted-foreground">Replies show when the agent’s turn ends, if the Mac helper is running.</span>
           </span>
         </label>
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -12,9 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem
 import ClientPicker from './workflow/ClientPicker.js';
 import DecisionRow from './workflow/DecisionRow.js';
 import DraftBox from './workflow/DraftBox.js';
-import WorkflowSteps from './workflow/WorkflowSteps.js';
 
-const steps = [{ key: 'who', title: 'Who and when' }, { key: 'tasks', title: 'Everything open' }, { key: 'note', title: 'Status note' }, { key: 'away', title: 'Away message' }, { key: 'review', title: 'Review and apply' }];
 const kinds = [{ key: 'away', label: 'Away for a while' }, { key: 'handoff', label: 'Hand over to someone' }, { key: 'pause', label: 'Pause the client' }];
 const choiceList = (handOver) => [[{ key: 'leave', label: 'Leave as it is', icon: Check }, { key: 'snooze', label: 'Set aside until…', icon: Moon }, ...(handOver ? [{ key: 'hand_over', label: 'Hand over', icon: Handshake }] : [])], [{ key: 'drop', label: 'Drop', icon: Trash2, danger: true }]];
 const groups = [{ key: 'open', title: 'Open' }, { key: 'waiting', title: 'Waiting on someone' }, { key: 'in_review', title: 'In review' }];
@@ -40,12 +38,11 @@ function GroupChoice({ label, onPick, handOver }) {
 }
 
 /**
- * Hand off or pause a client: who and when, a decision for every open task (leave, set aside until a day, hand over, drop), a status note and an
- * away message AI can draft, then one step that applies it all. Nothing is written before that step.
+ * Hand off or pause a client: one form (who and when, a decision for every open task, a status note and an away message AI can draft) and a
+ * review, whose button applies it all. Nothing is written before that.
  */
 export default function ClientPause({ clients, initialClient = '' }) {
-  const [step, setStep] = useState('who');
-  const [reached, setReached] = useState('who');
+  const [reviewing, setReviewing] = useState(false);
   const [slug, setSlug] = useState(initialClient);
   const [kind, setKind] = useState('away');
   const [from, setFrom] = useState(today());
@@ -66,19 +63,19 @@ export default function ClientPause({ clients, initialClient = '' }) {
 
   const client = clients.find((item) => item.slug === slug);
   const key = `${slug}|${from}|${to}`;
-  const go = (next) => { setStep(next); setReached((now) => (steps.findIndex((item) => item.key === next) > steps.findIndex((item) => item.key === now) ? next : now)); };
   const tasks = useMemo(() => (list ? groups.flatMap((group) => list.tasks[group.key].map((task) => ({ ...task, group: group.key }))) : []), [list]);
 
-  // Read what is open when the tasks step is opened (again when who or when changed). Reading changes nothing.
+  // Read what is open once a client is chosen (again when who or when changed). Reading changes nothing.
   useEffect(() => {
-    if (step !== 'tasks' || !slug || loadedFor === key) return undefined;
+    if (!slug || !from || loadedFor === key) return undefined;
     let live = true;
     setList(null);
+    setProblem(null);
     apiFetch(`/workflows/client-pause/${encodeURIComponent(slug)}?from=${from}${to ? `&to=${to}` : ''}`)
       .then((found) => { if (live) { setList(found); setLoadedFor(key); setPicks({}); } })
       .catch((failure) => live && setProblem(failure.message));
     return () => { live = false; };
-  }, [step, slug, from, to, key, loadedFor]);
+  }, [slug, from, to, key, loadedFor]);
 
   const backDay = to ? addDays(to, 1) : addDays(from, 1);
   const pick = (id, action) => setPicks((now) => ({ ...now, [id]: { action, until: action === 'snooze' ? now[id]?.until || backDay : action === 'hand_over' ? now[id]?.until || to || '' : '' } }));
@@ -88,7 +85,7 @@ export default function ClientPause({ clients, initialClient = '' }) {
   const changes = decisions.filter((item) => item.action !== 'leave');
   const count = (action) => decisions.filter((item) => item.action === action).length;
   const draftBody = (purpose) => ({ purpose, kind, from, ...(to && { to }), ...(handedTo.trim() && { handed_to: handedTo.trim() }), decisions });
-  const canGoOn = step === 'who' ? Boolean(client && from && (!to || to >= from) && (kind !== 'handoff' || handedTo.trim())) : true;
+  const ready = Boolean(client && from && (!to || to >= from) && (kind !== 'handoff' || handedTo.trim()) && loadedFor === key);
 
   const apply = useCallback(async () => {
     setApplying(true);
@@ -120,51 +117,64 @@ export default function ClientPause({ clients, initialClient = '' }) {
     );
   }
 
-  return (
-    <WorkflowSteps steps={steps} current={step} reached={reached} onGo={go} canGoOn={canGoOn}
-      finish={(
-        <Button type="button" onClick={apply} disabled={applying || !client || (count('drop') > 0 && !confirmDrops)}>
-          {applying ? <Spinner /> : null}{applying ? 'Applying…' : changes.length ? `Apply ${changes.length} change${changes.length === 1 ? '' : 's'}` : 'Apply'}
-        </Button>
-      )}>
-      {step === 'who' ? (
-        <div className="grid max-w-2xl gap-4">
-          <div className="grid gap-1 text-sm"><span className="form-label">Client</span><ClientPicker clients={clients.filter((item) => item.status !== 'done')} value={slug} onChange={(next) => { setSlug(next); setLoadedFor(''); }} /></div>
-          <div className="grid gap-1.5 text-sm">
-            <span id="client-pause-kind" className="form-label">What is it</span>
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="client-pause-kind">
-              {kinds.map((item) => (
-                <button key={item.key} type="button" role="radio" aria-checked={kind === item.key} onClick={() => setKind(item.key)}
-                  className={cn('rounded-md border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50', kind === item.key ? 'border-primary/45 bg-primary/10 font-medium' : 'border-border text-muted-foreground hover:text-foreground')}>{item.label}</button>
-              ))}
-            </div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm"><span className="form-label">From</span><Input type="date" value={from} onChange={(event) => { setFrom(event.target.value); setLoadedFor(''); }} required /></label>
-            <label className="grid gap-1 text-sm"><span className="form-label">Back on <span className="font-normal text-muted-foreground">(optional)</span></span><Input type="date" value={to} min={from} onChange={(event) => { setTo(event.target.value); setLoadedFor(''); }} /></label>
-          </div>
-          <label className="grid gap-1 text-sm">
-            <span className="form-label">{kind === 'handoff' ? 'Who takes it' : 'Someone covering'} {kind === 'handoff' ? null : <span className="font-normal text-muted-foreground">(optional; needed to hand tasks over)</span>}</span>
-            <Input value={handedTo} onChange={(event) => setHandedTo(event.target.value)} maxLength={120} placeholder="A name, as you would write it" />
-          </label>
-          {client?.status === 'paused' ? <p className="text-sm text-muted-foreground">{client.name} is already paused.</p> : null}
-        </div>
-      ) : null}
+  const problemLine = problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null;
 
-      {step === 'tasks' ? (
-        <div className="grid gap-4">
-          <p className="text-sm text-muted-foreground">Nothing changes until the last step. Dropping closes the task at its source.</p>
-          {!list ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Reading what is open…</p> : null}
+  if (reviewing) {
+    return (
+      <div className="grid max-w-2xl gap-3">
+        <p className="text-sm"><span className="font-medium">{client.name}</span> from {dayLabel(from)}{to ? ` to ${dayLabel(to)}` : ''}{handedTo.trim() ? `, covered by ${handedTo.trim()}` : ''}.</p>
+        {changes.length ? (
+          <ul className="grid gap-1 text-sm">{changes.map((item) => <li key={item.task_id} className="rounded-md border border-border bg-card px-3 py-1.5"><span className="font-medium">{tasks.find((task) => task.id === item.task_id)?.title}</span><span className="block text-xs text-muted-foreground">{decisionText(item, handedTo.trim())}</span></li>)}</ul>
+        ) : <p className="text-sm text-muted-foreground">No tasks change.</p>}
+        {count('drop') ? (
+          <label className="flex items-start gap-2 text-sm text-danger"><input type="checkbox" className="mt-1" checked={confirmDrops} onChange={(event) => setConfirmDrops(event.target.checked)} />
+            Close {count('drop')} task{count('drop') === 1 ? '' : 's'} at their source (GitHub: as not planned)</label>
+        ) : null}
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={setStatus} onChange={(event) => setSetStatus(event.target.checked)} /> Set {client.name} to Paused{to ? ` until ${dayLabel(to)}` : ''}</label>
+        {problemLine}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={() => setReviewing(false)} disabled={applying}>Back</Button>
+          <Button type="button" onClick={apply} disabled={applying || (count('drop') > 0 && !confirmDrops)}>
+            {applying ? <Spinner /> : null}{applying ? 'Applying…' : changes.length ? `Apply ${changes.length} change${changes.length === 1 ? '' : 's'}` : 'Apply'}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form className="grid max-w-2xl gap-6" onSubmit={(event) => { event.preventDefault(); if (ready) setReviewing(true); }}>
+      <div className="grid gap-4">
+        <div className="grid gap-1 text-sm"><span className="form-label">Client</span><ClientPicker clients={clients.filter((item) => item.status !== 'done')} value={slug} onChange={(next) => { setSlug(next); setLoadedFor(''); }} /></div>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Kind">
+          {kinds.map((item) => (
+            <button key={item.key} type="button" role="radio" aria-checked={kind === item.key} onClick={() => setKind(item.key)}
+              className={cn('rounded-md border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50', kind === item.key ? 'border-primary/45 bg-primary/10 font-medium' : 'border-border text-muted-foreground hover:text-foreground')}>{item.label}</button>
+          ))}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm"><span className="form-label">From</span><Input type="date" value={from} onChange={(event) => { setFrom(event.target.value); setLoadedFor(''); }} required /></label>
+          <label className="grid gap-1 text-sm"><span className="form-label">Back on</span><Input type="date" value={to} min={from} onChange={(event) => { setTo(event.target.value); setLoadedFor(''); }} /></label>
+        </div>
+        <label className="grid gap-1 text-sm"><span className="form-label">Covered by</span>
+          <Input value={handedTo} onChange={(event) => setHandedTo(event.target.value)} maxLength={120} required={kind === 'handoff'} />
+        </label>
+        {client?.status === 'paused' ? <p className="text-sm text-muted-foreground">{client.name} is already paused.</p> : null}
+      </div>
+
+      {client ? (
+        <>
+          {!list && !problem ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Loading tasks…</p> : null}
           {list ? groups.map((group) => (list.tasks[group.key].length ? (
             <section key={group.key} className="grid gap-2" aria-label={group.title}>
-              <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-medium text-muted-foreground">{group.title} <span className="font-normal">{list.tasks[group.key].length}</span></h2>
+              <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-medium text-muted-foreground">{group.title}</h2>
                 <GroupChoice label={group.title} handOver={Boolean(handedTo.trim())} onPick={(action) => pickAll(group.key, action)} /></div>
               <ul className="grid gap-1.5">
                 {list.tasks[group.key].map((task) => {
                   const action = actionOf(task.id);
                   return (
                     <DecisionRow key={task.id} choices={choiceList(Boolean(handedTo.trim()))} value={action} onChange={(next) => pick(task.id, next)} tone={action === 'drop' ? 'danger' : undefined}
-                      detail={task.hold === 'waiting' ? `Waiting on ${task.hold_note || 'someone'}${task.follow_up_on ? ` · follow up ${dayLabel(task.follow_up_on)}` : ''}` : task.planned_for || task.due_date ? `For ${dayLabel(task.planned_for || task.due_date)}` : undefined}>
+                      detail={task.hold === 'waiting' ? `Waiting on ${task.hold_note || 'someone'}${task.follow_up_on ? `, follow up ${dayLabel(task.follow_up_on)}` : ''}` : task.planned_for || task.due_date ? `For ${dayLabel(task.planned_for || task.due_date)}` : undefined}>
                       <span className="font-medium">{task.title}</span> <span className="text-xs text-muted-foreground">{task.project_name}</span>
                       {action === 'snooze' || (action === 'hand_over') ? (
                         <label className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">{action === 'snooze' ? 'Until' : 'Follow up on'}
@@ -178,51 +188,31 @@ export default function ClientPause({ clients, initialClient = '' }) {
               </ul>
             </section>
           ) : null)) : null}
-          {list && !tasks.length ? <p className="text-sm text-muted-foreground">Nothing is open for {client?.name}.</p> : null}
-          {list?.tasks.truncated ? <p className="text-sm text-muted-foreground">There are more open tasks than are listed here.</p> : null}
+          {list && !tasks.length ? <p className="text-sm text-muted-foreground">No open tasks.</p> : null}
+          {list?.tasks.truncated ? <p className="text-sm text-muted-foreground">Not every open task is listed.</p> : null}
           {list?.events.length ? (
             <section className="grid gap-1.5" aria-label="Meetings">
-              <h2 className="text-sm font-medium text-muted-foreground">Meetings that may involve {client.name}</h2>
+              <h2 className="text-sm font-medium text-muted-foreground" title="Matched by name">Meetings</h2>
               <ul className="grid gap-1 text-sm">{list.events.map((event) => <li key={event.key} className="rounded-md border border-border px-3 py-1.5">{event.title} <span className="text-xs text-muted-foreground">{dayLabel(event.days[0])}</span></li>)}</ul>
-              <p className="text-xs text-muted-foreground">Matched by name, so only a guess.</p>
             </section>
           ) : null}
-        </div>
-      ) : null}
 
-      {step === 'note' ? (
-        <div className="grid gap-3">
-          <p className="text-sm text-muted-foreground">For whoever covers, or for you. Saved as a note on {client?.name} when you apply, if ticked.</p>
-          <label className="grid gap-1 text-sm"><span className="form-label">Title</span><Input value={noteTitle} onChange={(event) => setNoteTitle(event.target.value)} maxLength={120} placeholder={`${client?.name ?? 'Client'}: status note`} /></label>
-          <DraftBox label="Status note" path={`/workflows/client-pause/${encodeURIComponent(slug)}/draft`} body={draftBody('handoff-note')} value={note} onChange={setNote} />
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={saveNote} onChange={(event) => setSaveNote(event.target.checked)} /> Save it as a note on {client?.name}</label>
-        </div>
-      ) : null}
-
-      {step === 'away' ? (
-        <div className="grid gap-3">
-          <p className="text-sm text-muted-foreground">Optional. Copy it into your mail; pm doesn’t send it.</p>
+          <div className="grid gap-3">
+            <DraftBox label="Status note" path={`/workflows/client-pause/${encodeURIComponent(slug)}/draft`} body={draftBody('handoff-note')} value={note} onChange={setNote} />
+            {note.trim() ? (
+              <>
+                <label className="grid gap-1 text-sm"><span className="form-label">Note title</span><Input value={noteTitle} onChange={(event) => setNoteTitle(event.target.value)} maxLength={120} placeholder={`${client.name}: status note`} /></label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={saveNote} onChange={(event) => setSaveNote(event.target.checked)} /> Save as a note on {client.name}</label>
+              </>
+            ) : null}
+          </div>
           <DraftBox label="Away message" subject path={`/workflows/client-pause/${encodeURIComponent(slug)}/draft`} body={draftBody('away-message')} value={away.body} onChange={(body) => setAway((now) => ({ ...now, body }))}
-            subjectValue={away.subject} onSubjectChange={(subject) => setAway((now) => ({ ...now, subject }))} rows={7} />
-        </div>
+            subjectValue={away.subject} onSubjectChange={(subject) => setAway((now) => ({ ...now, subject }))} rows={5} />
+        </>
       ) : null}
-
-      {step === 'review' ? (
-        <div className="grid max-w-2xl gap-3">
-          <p className="text-sm">{client ? <><span className="font-medium">{client.name}</span> from {dayLabel(from)}{to ? ` to ${dayLabel(to)}` : ''}{handedTo.trim() ? `, covered by ${handedTo.trim()}` : ''}.</> : 'Choose a client first.'}</p>
-          {changes.length ? (
-            <ul className="grid gap-1 text-sm">{changes.map((item) => <li key={item.task_id} className="rounded-md border border-border bg-card px-3 py-1.5"><span className="font-medium">{tasks.find((task) => task.id === item.task_id)?.title}</span><span className="block text-xs text-muted-foreground">{decisionText(item, handedTo.trim())}</span></li>)}</ul>
-          ) : <p className="text-sm text-muted-foreground">No tasks change.</p>}
-          {count('drop') ? (
-            <label className="flex items-start gap-2 text-sm text-danger"><input type="checkbox" className="mt-1" checked={confirmDrops} onChange={(event) => setConfirmDrops(event.target.checked)} />
-              Close {count('drop')} task{count('drop') === 1 ? '' : 's'} at their source (GitHub: as not planned)</label>
-          ) : null}
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={setStatus} onChange={(event) => setSetStatus(event.target.checked)} /> Set {client?.name} to Paused, so it is not planned{to ? ` (resume it on ${dayLabel(to)})` : ''}</label>
-          <p className="text-sm text-muted-foreground">{saveNote && note.trim() ? 'The status note is saved on the client.' : 'No status note is saved.'}</p>
-        </div>
-      ) : null}
-      {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
-    </WorkflowSteps>
+      {problemLine}
+      <div><Button type="submit" disabled={!ready}>Review</Button></div>
+    </form>
   );
 }
 

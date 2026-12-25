@@ -34,7 +34,7 @@ nonisolated struct PlaceChoice: Identifiable, Hashable, Sendable {
     }
 
     init(_ location: SourceLocation, accounts: Bool) {
-        self.init(reference: location.reference, title: location.name, detail: [location.path, accounts ? location.account : nil].compactMap { $0 }.joined(separator: " · "), kind: location.kind.capitalized, identity: "\(location.kind):\(location.id)")
+        self.init(reference: location.reference, title: location.name, detail: [location.path, accounts ? location.account : nil].compactMap { $0 }.joined(separator: ", "), kind: location.kind.capitalized, identity: "\(location.kind):\(location.id)")
     }
 
     init(_ repo: GithubRepo, accounts: Bool) {

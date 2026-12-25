@@ -25,7 +25,7 @@ function EmailDialog({ email, onClose, onGone }) {
       <DialogContent className="h-[min(92vh,60rem)] max-w-6xl grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden sm:w-[min(94vw,76rem)] [&>*]:min-w-0">
         <div className="grid gap-1 pr-6">
           <DialogTitle>{email.subject}</DialogTitle>
-          <DialogDescription className="sr-only">{emailMeta(email).join(' · ')}</DialogDescription>
+          <DialogDescription className="sr-only">{emailMeta(email).join(', ')}</DialogDescription>
         </div>
         <EmailThread email={email} autoFocus fill refresh={round} onSent={onGone} />
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">

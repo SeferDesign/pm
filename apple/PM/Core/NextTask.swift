@@ -76,7 +76,7 @@ nonisolated struct AttentionSummary: Equatable {
         var parts: [String] = []
         if count > 0 { parts.append("\(count) \(count == 1 ? "needs" : "need") you") }
         if runningAgents > 0 { parts.append("\(runningAgents) \(runningAgents == 1 ? "agent" : "agents") running") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 }
 
@@ -92,7 +92,7 @@ extension AppSession {
             return "Nothing is waiting: no task that is overdue, or planned or due today or tomorrow is free to start."
         }
         await launch(task: task)
-        return banner?.text ?? "Asked pm agent to start \(task.title)."
+        return banner?.text ?? "Asked the Mac helper to start \(task.title)."
     }
 
     /// Makes a task in a project, at the project's own source, assigned to you (what the New task form and `pm new` do).

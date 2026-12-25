@@ -35,7 +35,7 @@ export const draftLimit = 100000;
  */
 export async function createDraft({ store, agentStatus, userId = null, purpose, title, projectId = null, ref = null, build }) {
   if (!draftPurposes.includes(purpose)) throw Object.assign(new Error(`Unknown draft: ${purpose}`), { status: 400 });
-  if (!(await agentStatus()).ai_online) throw Object.assign(new Error('AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`'), { status: 409 });
+  if (!(await agentStatus()).ai_online) throw Object.assign(new Error('Mac helper offline. Start it with `pm agent install`'), { status: 409 });
   const planning = await loadPlanning(store, userId).catch(() => ({}));
   return store.createLaunch({ projectId, action: 'ai', title, options: { purpose, draft: true, ref, request: build(planning.claude_model || null) } });
 }

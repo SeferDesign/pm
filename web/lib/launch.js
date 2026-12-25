@@ -65,7 +65,7 @@ export async function launch({ taskId, projectId, action = 'agent', app, newThre
     // An agent started for a task that was not started also started the task, at its source: `onStarted` shows it.
     if (started) onStarted?.();
     if (!agent.online) {
-      toast.warning('Queued, but pm agent is not running', {
+      toast.warning('Queued. Mac helper offline', {
         id,
         description: 'Run `pm agent install` on your Mac. Launches wait 10 minutes.'
       });
@@ -94,7 +94,7 @@ async function follow(launchId, id, { success, failure }) {
       return false;
     }
   }
-  progressToast('Still waiting for pm agent', { id, description: 'See Launches for the result.' });
+  progressToast('Still waiting for the Mac helper', { id, description: 'See Launches for the result.' });
   return 'queued';
 }
 
@@ -120,7 +120,7 @@ export async function research({ taskId, onStarted }) {
     if (started) onStarted?.();
     announceRun();
     if (!agent.online) {
-      toast.warning('Queued, but pm agent is not running', {
+      toast.warning('Queued. Mac helper offline', {
         id,
         description: 'Run `pm agent install` on your Mac. Launches wait 10 minutes.'
       });
@@ -146,7 +146,7 @@ export async function design({ taskId, onStarted }) {
     if (started) onStarted?.();
     announceRun();
     if (!agent.online) {
-      toast.warning('Queued, but pm agent is not running', {
+      toast.warning('Queued. Mac helper offline', {
         id,
         description: 'Run `pm agent install` on your Mac. Launches wait 10 minutes.'
       });
@@ -216,7 +216,7 @@ export async function readLastMessage({ taskId, threadId, label, link }) {
   show({ loading: true });
   try {
     const { agent, launch } = await apiFetch('/launches', { method: 'POST', body: { action: 'read-thread', task_id: taskId, thread_id: threadId } });
-    if (!agent.online) return show({ error: 'pm agent is not running. Run `pm agent install` on your Mac, then try again.' });
+    if (!agent.online) return show({ error: 'Mac helper offline. Run `pm agent install` on your Mac, then try again.' });
     // pm agent answers within a second or two; it gives up on a launch nobody took after ten minutes, so this stops sooner.
     for (let tries = 0; tries < 40 && mine === readNumber; tries += 1) {
       await wait(tries ? 750 : 400);
@@ -224,7 +224,7 @@ export async function readLastMessage({ taskId, threadId, label, link }) {
       if (current.status === 'done') return show({ reply: current.output?.reply || '', link: current.result_url || link });
       if (current.status === 'failed' || current.status === 'expired') return show({ error: current.message || 'Could not read the thread' });
     }
-    return show({ error: 'pm agent did not answer. Is it running on your Mac?' });
+    return show({ error: 'Mac helper did not answer. Is it running on your Mac?' });
   } catch (error) {
     return show({ error: error.message });
   }
@@ -241,7 +241,7 @@ export async function sendThreadMessage({ taskId, threadId, text, waitForReply =
   try {
     const { agent, launch: queued } = await apiFetch('/launches', { method: 'POST', body: { action: 'message', task_id: taskId, thread_id: threadId, text, ...(waitForReply && { wait: true }) } });
     if (!agent.online) {
-      toast.warning('Queued, but pm agent is not running', {
+      toast.warning('Queued. Mac helper offline', {
         id,
         description: 'Run `pm agent install` on your Mac. Messages wait 10 minutes.'
       });

@@ -14,7 +14,7 @@ struct EndOfDaySection: View {
         VStack(spacing: 0) {
             Hairline()
             HStack(spacing: 0) {
-                GroupHeader(title: "End of day", count: wrapup?.unfinished.count, icon: "sunset", collapsed: $folded)
+                GroupHeader(title: "End of day", icon: "sunset", collapsed: $folded)
                 if !folded, wrapup != nil {
                     Button { copy() } label: { Label("Copy", icon: "clipboard").labelStyle(.titleAndIcon) }
                         .buttonStyle(.quiet).padding(.trailing, 14).accessibilityLabel("Copy the end of day as markdown")
@@ -57,7 +57,7 @@ struct WrapupContent: View {
             if wrapup.done.isEmpty {
                 EmptyNote(text: "Nothing finished today yet.")
             } else {
-                TaskSections(sections: [TaskSection(title: "Done", tasks: wrapup.done, tint: Theme.success, icon: "circle-check")])
+                TaskSections(sections: [TaskSection(title: "Done", tasks: wrapup.done, icon: "circle-check")])
             }
             HStack(spacing: 8) {
                 Text("Still open").font(Theme.heading).foregroundStyle(Theme.primary)

@@ -32,9 +32,9 @@ struct ReviewContent: View {
                     }
                     .padding(.horizontal, 20).padding(.vertical, 8)
                     TaskSections(sections: [
-                        TaskSection(title: "Done", tasks: client.finished, tint: Theme.success, icon: "circle-check"),
-                        TaskSection(title: past ? "Not finished" : "Slipped", tasks: client.slipped, tint: Theme.danger, icon: "circle-alert"),
-                        TaskSection(title: "In progress", tasks: client.active, tint: Theme.accent, icon: "circle-dot"),
+                        TaskSection(title: "Done", tasks: client.finished, icon: "circle-check"),
+                        TaskSection(title: past ? "Not finished" : "Slipped", tasks: client.slipped, icon: "circle-alert"),
+                        TaskSection(title: "In progress", tasks: client.active, icon: "circle-dot"),
                         TaskSection(title: "Waiting", tasks: client.waiting, icon: "hourglass"),
                         TaskSection(title: "Coming up", tasks: client.upcoming, icon: "calendar-days")
                     ], showClient: false)

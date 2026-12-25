@@ -56,7 +56,7 @@
         }
       ],
       "over_after_moves_minutes": 0,
-      "message": "Jun 13 has 7h planned in a 6h day, and 2 tasks are due that week.",
+      "message": "Jun 13 is 1h over",
       "suggestion": "Push 1 task (1h) to Jun 14."
     },
     {
@@ -110,7 +110,7 @@
       "kind": "day",
       "day": "2030-06-13",
       "week_start": "2030-06-10",
-      "message": "Jun 13 has 7h planned in a 6h day, and 2 tasks are due that week.",
+      "message": "Jun 13 is 1h over",
       "suggestion": "Push 1 task (1h) to Jun 14.",
       "planned_minutes": 420,
       "capacity_minutes": 360,

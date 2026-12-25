@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { startRegistration } from '@simplewebauthn/browser';
 import { KeyRound, Trash2 } from 'lucide-react';
-import { Button, Input, Badge, Card, CardContent, CardDescription, CardHeader, CardTitle, Alert, AlertDescription, Spinner, Empty, EmptyDescription } from '@seferdesign/ui';
+import { Button, Input, Badge, Card, CardContent, CardHeader, CardTitle, Alert, AlertDescription, Spinner, Empty, EmptyDescription } from '@seferdesign/ui';
 
 export default function SecuritySettings({ initialSettings }) {
   const [settings, setSettings] = useState(initialSettings);
@@ -101,7 +101,6 @@ export default function SecuritySettings({ initialSettings }) {
         <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
           <div className="grid gap-1">
             <CardTitle>Two-factor authentication</CardTitle>
-            <CardDescription>Require an authenticator code whenever this account signs in.</CardDescription>
           </div>
           <Badge className="shrink-0" variant={settings.otp_enabled ? 'success' : 'secondary'}>
             {settings.otp_enabled ? 'Enabled' : 'Disabled'}
@@ -156,7 +155,6 @@ export default function SecuritySettings({ initialSettings }) {
       <Card>
         <CardHeader>
           <CardTitle>Passkeys</CardTitle>
-          <CardDescription>Sign in securely with a device or security key, without entering your password.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">

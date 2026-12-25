@@ -1,12 +1,12 @@
 import Link from 'next/link';
-import { clientColor, plural, timeAgo, today } from '../lib/format.js';
+import { clientColor, plural, today } from '../lib/format.js';
 import { targetSummary } from '../lib/timeline.js';
 import ProjectProgress from './ProjectProgress.js';
 import { quickLinks } from '../lib/quicklinks.js';
 import QuickLinks from './QuickLinks.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, ColorDot } from '@seferdesign/ui';
 
-export default function ProjectCard({ project, links }) {
+export default function ProjectCard({ project, links, hideClient = false }) {
   const shortcuts = quickLinks([project], links);
   return (
     <Card className="gap-3 py-4">
@@ -15,19 +15,16 @@ export default function ProjectCard({ project, links }) {
           <ColorDot color={clientColor(project)} className="size-2" />
           <Link href={`/projects/${project.id}`} className="hover:underline">{project.name}</Link>
         </CardTitle>
-        <CardDescription>
-          <Link href={`/clients/${project.client_slug}`} className="hover:text-foreground">{project.client_name}</Link>
-          {' · '}{plural(Number(project.open_count), 'open task')}
-          {Number(project.active_count) ? ` · ${project.active_count} in progress` : ''}
+        <CardDescription className="flex flex-wrap gap-x-3">
+          {hideClient ? null : <Link href={`/clients/${project.client_slug}`} className="hover:text-foreground">{project.client_name}</Link>}
+          <span>{plural(Number(project.open_count), 'open task')}</span>
         </CardDescription>
       </CardHeader>
-      <CardContent className="px-4 text-xs text-muted-foreground">
-        <div className="mb-2"><QuickLinks items={shortcuts} compact /></div>
-        {project.target_date ? <p className="mb-2 text-foreground">{targetSummary(project, today())}</p> : null}
-        <ProjectProgress progress={project.progress} className="mb-2" />
-        {!shortcuts.length ? 'No sources yet' : null}
-        {project.last_activity_at ? ` · active ${timeAgo(project.last_activity_at)}` : ''}
-        {!project.repos?.length ? ' · no repository folder' : project.repos.length > 1 ? ` · ${project.repos.length} folders` : ''}
+      <CardContent className="grid gap-2 px-4 text-xs text-muted-foreground empty:hidden">
+        {shortcuts.length ? <QuickLinks items={shortcuts} compact /> : <span>No sources yet</span>}
+        {project.target_date ? <p className="text-foreground">{targetSummary(project, today())}</p> : null}
+        <ProjectProgress progress={project.progress} />
+        {!project.repos?.length ? <span>No repository folder</span> : null}
       </CardContent>
     </Card>
   );

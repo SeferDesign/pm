@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Circle, CircleCheck, ListPlus, Sparkles } from 'lucide-react';
+import { Circle, CircleCheck, ListPlus, ListTodo } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { sourceLabels, today } from '../lib/format.js';
@@ -67,7 +67,7 @@ export default function NoteTasksDialog({ note, selection, lines = null, onClose
           setProblem(answer.message || 'AI could not answer');
           setPhase('failed');
         } else if (Date.now() - started > giveUpAfter) {
-          setProblem('No answer from AI yet. Is pm agent running?');
+          setProblem('No answer from AI yet. Is the Mac helper running?');
           setPhase('failed');
         } else {
           timer = setTimeout(() => poll(id), pollEvery);
@@ -129,11 +129,11 @@ export default function NoteTasksDialog({ note, selection, lines = null, onClose
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next && phase !== 'creating') onClose(); }}>
       <DialogContent className="max-h-[90dvh] gap-3 overflow-y-auto sm:max-w-2xl">
-        <DialogTitle className="flex items-center gap-2">{lines ? <ListPlus className="size-4" aria-hidden="true" /> : <Sparkles className="size-4" aria-hidden="true" />} {lines ? 'Tasks from your checklist' : 'Tasks from your note'}</DialogTitle>
+        <DialogTitle className="flex items-center gap-2">{lines ? <ListPlus className="size-4" aria-hidden="true" /> : <ListTodo className="size-4" aria-hidden="true" />} {lines ? 'Tasks from your checklist' : 'Tasks from your note'}</DialogTitle>
         <DialogDescription>{lines ? 'Each chosen item becomes a task, linked from the note.' : 'Suggested from your selection or the whole note.'}</DialogDescription>
 
         {phase === 'asking' ? (
-          <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Spinner /> Asking AI through pm agent on your Mac…</p>
+          <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Spinner /> Asking AI through the Mac helper on your Mac…</p>
         ) : null}
         {phase === 'none' ? <p className="py-4 text-sm text-muted-foreground">AI found nothing to do in that text.</p> : null}
 

@@ -3,7 +3,7 @@ import Notice from '../../../components/Notice.js';
 import { PageHeading } from '@seferdesign/ui';
 import ProjectForm from '../../../components/ProjectForm.js';
 
-export const metadata = { title: 'Add Project' };
+export const metadata = { title: 'Add project' };
 
 export default async function NewProjectPage({ searchParams }) {
   const query = await searchParams;
@@ -12,7 +12,7 @@ export default async function NewProjectPage({ searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Add Project" description="Keep its tasks in pm, or connect a source." />
+      <PageHeading title="Add project" description="Keep its tasks in pm, or connect a source." />
       <ProjectForm clients={data} defaultClient={client} accounts={accounts.data?.accounts || []} />
     </>
   );

@@ -55,11 +55,14 @@ nonisolated enum Day {
 
     static func date(_ day: String) -> Date? { parser.date(from: "\(day)T12:00") }
 
-    static func string(_ date: Date) -> String { String(parser.string(from: date).prefix(10)) }
+    /// The day a date falls on in this Mac's time zone (a date picker's choice, or now).
+    static func string(_ date: Date) -> String { today(now: date) }
+
+    private static func utcString(_ date: Date) -> String { String(parser.string(from: date).prefix(10)) }
 
     static func adding(_ days: Int, to day: String) -> String {
         guard let date = date(day), let moved = calendar.date(byAdding: .day, value: days, to: date) else { return day }
-        return string(moved)
+        return utcString(moved)
     }
 
     static func monday(of day: String) -> String {

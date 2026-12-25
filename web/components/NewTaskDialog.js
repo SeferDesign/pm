@@ -17,7 +17,7 @@ import { AgentSchedule, RepeatSelect, ShowSelect } from './ScheduleFields.js';
 import { zone } from '../lib/repeat.js';
 import { PriorityMark } from './PriorityMenu.js';
 import { suggestedAgentType } from '../lib/agent-types.js';
-import MarkdownField, { PreviewToggle } from './MarkdownField.js';
+import MarkdownField from './MarkdownField.js';
 import { clearDraft, readDraft, saveDraft } from '../lib/task-draft.js';
 
 const remembered = 'pm.newTask';
@@ -44,7 +44,7 @@ function lastChoice() {
  * A form closed without making the task is remembered (SDC-251, lib/task-draft.js): the next plain New task opens with the title, description
  * and options as they were left, unless it was closed with the Cancel button, which throws it away. A form started from a comment's text, and a subtask's, start from scratch and leave the draft alone.
  */
-export default function NewTaskDialog({ client = null, project = null, parent = null, initial = null, onCreated, size = 'sm', variant = 'outline', label = parent ? 'Add subtask' : 'New Task', open: controlledOpen, onOpenChange }) {
+export default function NewTaskDialog({ client = null, project = null, parent = null, initial = null, onCreated, size = 'sm', variant = 'outline', className, label = parent ? 'Add subtask' : 'New task', open: controlledOpen, onOpenChange }) {
   const router = useRouter();
   const fixedClient = client?.slug || null;
   const fixedProject = project?.id ?? null;
@@ -64,7 +64,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   const [body, setBody] = useState('');
   // The editor keeps its own text; a new key empties it after a task is made.
   const [bodyKey, setBodyKey] = useState(0);
-  const [previewing, setPreviewing] = useState(false);
+
   const [assignToMe, setAssignToMe] = useState(true);
   const [dueDate, setDueDate] = useState('');
   // The size (XS to XL) as minutes: none unless chosen, and then the task has no estimate.
@@ -225,7 +225,6 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     setTitle('');
     setBody('');
     setBodyKey((key) => key + 1);
-    setPreviewing(false);
     setDueDate('');
     setEstimate(null);
     setPriority('none');
@@ -296,7 +295,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   const cannotCreate = busy || !title.trim() || (!parent && (!projectId || (destinations !== null && !destination)));
 
   // Beside the buttons: why Create is not available yet, or else the key that does it.
-  const hint = busy ? null : !title.trim() ? 'Add a title' : !parent && !projectId ? (clientSlug ? 'Choose a project' : 'Choose a client and project') : null;
+  const hint = busy || !title.trim() ? null : !parent && !projectId ? (clientSlug ? 'Choose a project' : 'Choose a client and project') : null;
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
   // ⌘↩ (Ctrl+↩) makes the task from anywhere in the form, the description included (where ↩ is a new line), as the main button does.
@@ -315,10 +314,10 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
 
   return (
     <>
-      {controlled ? null : <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)}><Plus aria-hidden="true" /> {label}</Button>}
+      {controlled ? null : <Button type="button" variant={variant} size={size} className={className} onClick={() => setOpen(true)}><Plus aria-hidden="true" /> {label}</Button>}
       <Dialog open={open} onOpenChange={changeOpen}>
         <DialogContent draggable className="max-w-2xl gap-0 p-0">
-          <DialogTitle className="sr-only">{parent ? 'New Subtask' : 'New Task'}</DialogTitle>
+          <DialogTitle className="sr-only">{parent ? 'New subtask' : 'New task'}</DialogTitle>
           <DialogDescription className="sr-only">{parent ? 'Created as a subtask at the task’s source.' : 'Choose where to create it.'}</DialogDescription>
           <form ref={formRef} className={cn('grid', !ready && 'pointer-events-none opacity-0')} onSubmit={(event) => create(event, mainType)}>
             <div className="grid gap-3 px-4 pb-3 pt-4">
@@ -358,7 +357,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
               <div className="-mt-1 border-t border-border/70" aria-hidden="true" />
               {/* A fixed height that scrolls inside: a description that grew the dialog moved it (it is centred) on every new line. */}
               <div className="max-h-[min(12rem,35vh)] overflow-y-auto">
-                <MarkdownField key={bodyKey} value={body} onChange={setBody} ariaLabel="Description" placeholder="Add a description…" minHeight="min(12rem, 35vh)" compact preview={previewing} />
+                <MarkdownField key={bodyKey} value={body} onChange={setBody} ariaLabel="Description" placeholder="Add a description…" minHeight="min(12rem, 35vh)" compact />
               </div>
               {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
               {open && !parent && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Add a client with a project first.</p> : null}
@@ -393,7 +392,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                   <label className="flex items-center gap-1.5 px-1 text-xs" title="Open a pull request when an agent finishes this task. Defaults to the project setting."><input type="checkbox" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a PR</label>
                   <label className="flex items-center gap-1.5 px-1 text-xs" title="Merge when an agent finishes this task. Defaults to the project setting."><input type="checkbox" checked={autoMerge} onChange={(event) => setAutoMerge(event.target.checked)} /> Merge</label>
                 </>}
-                <PreviewToggle preview={previewing} onChange={setPreviewing} className="ml-auto" />
+
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2">
@@ -401,17 +400,17 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
               <Button type="button" variant="ghost" size="sm" onClick={cancel}>Cancel</Button>
               {!parent && !agent ? (
                 <AgentSplitButton submit disabled={cannotCreate} className="" menuLabel="More ways to create"
-                  label={busy ? 'Creating…' : mainType === 'coding' ? 'Create & Code' : mainType === 'research' ? 'Create & Research' : mainType === 'design' ? 'Create & Design' : 'Create'}
+                  label={busy ? 'Creating…' : mainType === 'coding' ? 'Create & Code' : mainType === 'research' ? 'Create & Research' : mainType === 'design' ? 'Create & Design' : 'Create task'}
                   icon={mainType === 'coding' ? <Rocket aria-hidden="true" /> : mainType === 'research' ? <Search aria-hidden="true" /> : mainType === 'design' ? <Palette aria-hidden="true" /> : <Plus aria-hidden="true" />}
                   title={mainType === 'coding' ? 'Make the task and start a coding agent on it' : mainType === 'research' ? 'Make the task and have the AI research it' : mainType === 'design' ? 'Make the task and have the AI design it in your connected design tools' : 'Make the task'}
                   groups={[[
                     mainType !== 'coding' && canStartAgent ? <DropdownMenuItem key="code" onSelect={(event) => create(event, 'coding')}><Rocket aria-hidden="true" /> Create &amp; Code <span className="ml-3 text-xs text-muted-foreground">An agent in a worktree</span></DropdownMenuItem> : null,
                     mainType !== 'research' ? <DropdownMenuItem key="research" onSelect={(event) => create(event, 'research')}><Search aria-hidden="true" /> Create &amp; Research <span className="ml-3 text-xs text-muted-foreground">The AI looks it up</span></DropdownMenuItem> : null,
                     mainType !== 'design' && designReady ? <DropdownMenuItem key="design" onSelect={(event) => create(event, 'design')}><Palette aria-hidden="true" /> Create &amp; Design <span className="ml-3 text-xs text-muted-foreground">The AI works in Doop or Figma</span></DropdownMenuItem> : null,
-                    mainType ? <DropdownMenuItem key="plain" onSelect={(event) => create(event, null)}><Plus aria-hidden="true" /> Create <span className="ml-3 text-xs text-muted-foreground">No agent</span></DropdownMenuItem> : null
+                    mainType ? <DropdownMenuItem key="plain" onSelect={(event) => create(event, null)}><Plus aria-hidden="true" /> Create task <span className="ml-3 text-xs text-muted-foreground">No agent</span></DropdownMenuItem> : null
                   ]]} />
               ) : (
-                <Button type="submit" size="sm" disabled={cannotCreate}><Plus aria-hidden="true" /> {busy ? 'Creating…' : parent ? 'Create subtask' : 'Create'}</Button>
+                <Button type="submit" size="sm" disabled={cannotCreate}><Plus aria-hidden="true" /> {busy ? 'Creating…' : parent ? 'Create subtask' : 'Create task'}</Button>
               )}
             </div>
           </form>

@@ -8,7 +8,7 @@ nonisolated enum AppLink {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, attention, inProgress, week, clientPause, plan, upcoming, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, prWrapUp, scope, waitingSweep, sources, accounts
+    case today, attention, inProgress, week, clientPause, plan, upcoming, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, prWrapUp, scope, waitingSweep, sources
 
     var id: String { rawValue }
 
@@ -21,7 +21,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
     /// SDC-281) is reached from Plan. The Go menu and the launcher still open them.
     static let unlisted: [Route] = [.inProgress, .week]
     /// The pages under Settings (the toolbar's Settings on the Mac and iPad, More on the iPhone).
-    static let settingsPages: [Route] = [.sources, .accounts, .agentRuns, .usage]
+    static let settingsPages: [Route] = [.sources, .agentRuns, .usage]
     static let pages: [Route] = sidebarOrder + unlisted + settingsPages
 
     var title: String {
@@ -38,14 +38,13 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .notes: "Notes"
         case .projects: "Projects"
         case .clients: "Clients"
-        case .onboarding: "Onboard Client"
+        case .onboarding: "Add client"
         case .clientPause: "Hand Off or Pause a Client"
         case .meeting: "New Meeting"
         case .prWrapUp: "Wrap Up"
         case .scope: "Scope a Project"
-        case .waitingSweep: "Sweep Follow-ups"
+        case .waitingSweep: "Follow-ups"
         case .sources: "Sources"
-        case .accounts: "Accounts"
         }
     }
 
@@ -70,7 +69,6 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .scope: "ruler"
         case .waitingSweep: "hourglass"
         case .sources: "plug"
-        case .accounts: "key-round"
         }
     }
 
@@ -271,7 +269,7 @@ final class AppRouter {
         case .project: route = .projects
         case .client: route = .clients
         case .note, .followUp: route = .notes
-        case .account, .addAccount: route = .accounts
+        case .account, .addAccount: route = .sources
         case .source: route = .sources
         case .task(let id): openTask(id); return
         case .route(let route): show(route); return
@@ -369,9 +367,10 @@ final class AppRouter {
         case ("connections", let tab?):
             // connections/accounts/4 and connections/sources/linear open that one's page.
             let item = parts.dropFirst(2).first
-            if tab == "accounts" { if let id = item.flatMap(Int.init) { open(.account(id)) } else { show(.accounts) } }
+            if tab == "accounts" { if let id = item.flatMap(Int.init) { open(.account(id)) } else { show(.sources) } }
             else if let item { open(.source(item)) } else { show(.sources) }
-        case ("accounts", let id?): if let id = Int(id) { open(.account(id)) } else { show(.accounts) }
+        case ("accounts", let id?): if let id = Int(id) { open(.account(id)) } else { show(.sources) }
+        case ("accounts", nil): show(.sources)
         case ("sources", let name?): open(.source(name))
         case ("connections", _): show(.sources)
         case (let name?, _): if let route = Route.allCases.first(where: { $0.rawValue.lowercased() == name.lowercased() || $0.title.lowercased() == name.lowercased() }) { show(route) }

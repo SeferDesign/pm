@@ -6,7 +6,7 @@ Mac, in the app you chose. The choice is saved per person, so everyone who uses 
 - **Open terminal in**: Rex (default), Ghostty, iTerm 2 or Terminal.
 - **Open editor in**: Zed (default) or VS Code.
 
-Change them under **Connections → Sources → pm agent** on the web, or **Settings → Apps and Agents** in the Mac, iPhone and iPad apps
+Change them under **Settings → Mac helper** on the web, or **Settings → Apps and Agents** in the Mac, iPhone and iPad apps
 (`terminal_app` and `editor_app` in `GET`/`PATCH /preferences`). The API reads them when a launch is queued and puts them in its
 options, so `pm agent` needs no account of its own. A launch queued before this existed (`rex`) is a terminal launch.
 

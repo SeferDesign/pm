@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getApiData, getLinks, query } from '../lib/api.js';
 import { ArrowDownAZ, ArrowUpDown, CalendarCheck, CalendarClock, CalendarOff, CalendarRange, CalendarX2, CircleCheck, CircleDot, CircleX, Circle, Clock, Eye, FolderKanban, Hourglass, Layers, Moon, SignalHigh, SignalLow, SignalMedium, Siren, SignalZero, Target, User, UserX, Users } from 'lucide-react';
-import { plural, sourceLabels, today } from '../lib/format.js';
+import { sourceLabels, today } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
 import { SelectButton, TaskSelection } from './BulkBar.js';
 import FilterBar from './FilterBar.js';
@@ -50,12 +50,12 @@ export default async function TasksView({ params: asked, view }) {
   const people = assignees.data || [];
   const empty = filtered
     ? 'No tasks match. Clear the filters to see all.'
-    : <>No open tasks yet. Connect GitHub, ClickUp, Linear, Jira or Bitbucket under <Link href="/connections/accounts" className="underline underline-offset-4">Accounts</Link> to pull in your assigned tasks, or add one here.</>;
+    : <>No open tasks yet. Connect GitHub, ClickUp, Linear, Jira or Bitbucket under <Link href="/connections/sources" className="underline underline-offset-4">Sources</Link> to pull in your assigned tasks, or add one here.</>;
 
   return (
     <TaskSelection tasks={tasks.data}>
-      <PageHeading title={view?.name ?? 'Tasks'} description={view ? plural(tasks.data.length, 'task') : `${plural(tasks.data.length, 'task')} from GitHub, ClickUp, Linear, Jira, Bitbucket and pm.`}>
-        {picked === 'waiting' ? <Button asChild size="sm" variant="outline"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Sweep follow-ups</Link></Button> : null}
+      <PageHeading title={view?.name ?? 'Tasks'}>
+        {picked === 'waiting' ? <Button asChild size="sm" variant="outline"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Follow-ups</Link></Button> : null}
         {view ? <ViewMenu views={views} view={view} /> : Object.keys(current).length ? <SaveViewButton views={views} filters={current} /> : null}
         <NewTaskDialog />
       </PageHeading>
@@ -88,7 +88,7 @@ export default async function TasksView({ params: asked, view }) {
       {params.stale === 'true' ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <SettingSelect name="stale_days" label="Stale after" value={String(staleDays)} options={staleOptions(staleDays)} />
-          <span>Untouched for that long, stalest first.</span>
+          
         </div>
       ) : null}
       <TaskList tasks={tasks.data} links={links} empty={empty} />

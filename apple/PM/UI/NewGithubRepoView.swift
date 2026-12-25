@@ -41,7 +41,7 @@ final class NewRepoDraft {
             let found: GithubOwners = try await session.get("/accounts/github/owners")
             owners = found.owners
             if let first = found.owners.first, chosen == nil { owner = first.key }
-            if found.owners.isEmpty { problem = found.problems?.first ?? "Connect GitHub under Accounts." }
+            if found.owners.isEmpty { problem = found.problems?.first ?? "Connect GitHub under Sources." }
         } catch {
             problem = error.localizedDescription
         }
@@ -83,11 +83,7 @@ struct NewRepoSection: View {
             Toggle(isOn: $draft.on) { HStack(spacing: 6) { SourceLogo(source: "github", size: 14); Text("Make a GitHub repository for it") } }
             if draft.on && connected { NewRepoFields(draft: draft, project: project) }
         } footer: {
-            if draft.on && !connected {
-                Text("Connect GitHub under Accounts.").foregroundStyle(Theme.danger)
-            } else {
-                Text("Starts empty and is added to the project.")
-            }
+            if draft.on && !connected { Text("Connect GitHub under Sources.").foregroundStyle(Theme.danger) }
         }
         .task(id: draft.on && connected) { if draft.on && connected { await draft.loadOwners(session) } }
     }

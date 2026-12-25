@@ -8,17 +8,16 @@ import { clientColor } from '../lib/format.js';
 import {
   ago, applyProjectSkips, browserChangeEvent, browserStorageKey, channelLabels, newestId, readBrowserSetting, sectionCount, setupProblem, testLines, toggleSkip, wantsPush
 } from '../lib/notifications.js';
-import { ColorDot, RichSelect, Alert, AlertDescription, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Spinner } from '@seferdesign/ui';
+import { ColorDot, RichSelect, Alert, AlertDescription, Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Spinner } from '@seferdesign/ui';
 
 const channelIcons = { neither: <BellOff />, push: <Smartphone />, email: <Mail />, both: <BellRing /> };
 
 function Toggle({ checked, onChange, label, description, disabled = false, children }) {
   return (
-    <label className="flex items-start gap-3 py-1.5">
+    <label className="flex items-start gap-3 py-1.5" title={description}>
       <input type="checkbox" className="mt-1 size-4 shrink-0" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{label}</span>
-        {description ? <span className="block text-sm text-muted-foreground">{description}</span> : null}
         {children}
       </span>
     </label>
@@ -45,7 +44,7 @@ function DigestView({ digest }) {
           <ul className="mt-1 grid gap-0.5">
             {section.items.map((item, index) => (
               <li key={`${item.title}-${index}`} className="text-muted-foreground">
-                <span className="text-foreground">{item.title}</span>{item.detail ? ` · ${item.detail}` : ''}
+                <span className="text-foreground">{item.title}</span>{item.detail ? `, ${item.detail}` : ''}
               </li>
             ))}
             {section.more ? <li className="text-muted-foreground">and {section.more} more</li> : null}
@@ -69,7 +68,6 @@ function ProjectSkips({ settings, projects, onChange }) {
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       <span className="form-label">Skip for a project</span>
-      <p className="text-sm text-muted-foreground">Mute kinds of notification per project.</p>
       {ids.map((id) => {
         const project = byId.get(id);
         const skipped = skips[id] || [];
@@ -78,7 +76,7 @@ function ProjectSkips({ settings, projects, onChange }) {
           <div key={id} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5 rounded-md border p-3" role="group" aria-label={`Skip for ${name}`}>
             <div className="flex min-w-0 items-center gap-2">
               <ColorDot color={clientColor({ client_color: project?.client_color })} />
-              <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}{project?.client_name ? <span className="font-normal text-muted-foreground"> · {project.client_name}</span> : null}</span>
+              <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}{project?.client_name ? <span className="font-normal text-muted-foreground">, {project.client_name}</span> : null}</span>
               <Button type="button" variant="ghost" size="icon" aria-label={`Stop skipping anything for ${name}`}
                 onClick={() => { setAdded(added.filter((other) => other !== id)); if (skipped.length) onChange({ [id]: [] }); }}>
                 <X />
@@ -96,7 +94,6 @@ function ProjectSkips({ settings, projects, onChange }) {
           </div>
         );
       })}
-      {!ids.length ? <p className="text-sm text-muted-foreground">Nothing is skipped for any project.</p> : null}
       {options.length ? (
         <RichSelect className="w-full sm:w-72" aria-label="Add a project to skip notifications for" value="" placeholder="Add a project…" options={options}
           onValueChange={(id) => setAdded([...added, id])} />
@@ -203,7 +200,6 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
       <Card>
         <CardHeader>
           <CardTitle>Notifications</CardTitle>
-          <CardDescription>Pick a way to hear from pm. Nothing is sent until you do.</CardDescription>
         </CardHeader>
         <CardContent className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5">
@@ -211,7 +207,6 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
             <RichSelect className="w-full sm:w-72" aria-label="Notification channel" value={settings.channel}
               options={settings.channels.map((channel) => ({ value: channel, label: channelLabels[channel]?.label || channel, description: channelLabels[channel]?.description, icon: channelIcons[channel] }))}
               onValueChange={(channel) => save({ channel })} />
-            {none ? <p className="text-sm text-muted-foreground">Nothing is sent. Recent notifications are below.</p> : null}
             {settings.email && (settings.channel === 'email' || settings.channel === 'both') ? <p className="text-sm text-muted-foreground">Email goes to {settings.email}.</p> : null}
             {(problems || []).map((problem) => <Alert key={problem} variant="info"><AlertDescription>{problem}</AlertDescription></Alert>)}
             {settings.delivery_error ? <Alert variant="destructive"><AlertDescription>The last attempt to send failed: {settings.delivery_error}</AlertDescription></Alert> : null}
@@ -233,7 +228,6 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
             <Toggle label="Morning digest" description="Today’s plan, overdue work, pull requests and overnight changes."
               checked={settings.digest} onChange={(digestOn) => save({ digest: digestOn })}>
               <span className="mt-1.5 block"><TimeField label="Send at" value={settings.digest_time} disabled={!settings.digest} onChange={(digest_time) => save({ digest_time })} /></span>
-              <span className="mt-1 block text-xs text-muted-foreground">In your planning time zone ({settings.timezone}).</span>
             </Toggle>
             <Toggle label="Quiet hours" description="Notifications and the digest wait; day-old ones are dropped."
               checked={settings.quiet_hours} onChange={(quiet_hours) => save({ quiet_hours })}>
@@ -256,7 +250,6 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
             </Button>
             {saving ? <span className="text-sm text-muted-foreground">Saving…</span> : null}
           </div>
-          {none ? <p className="-mt-3 text-sm text-muted-foreground">Choose push, email or both to send a test or the digest.</p> : null}
           {result ? (
             <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 text-sm" role="status">
               {testLines(result).map((line) => (
@@ -273,7 +266,6 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
       <Card>
         <CardHeader>
           <CardTitle>Where push goes</CardTitle>
-          <CardDescription>iPhone, iPad, and Mac through the PM app.</CardDescription>
         </CardHeader>
         <CardContent className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
@@ -296,7 +288,6 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
       <Card>
         <CardHeader>
           <CardTitle>In this browser</CardTitle>
-          <CardDescription>This browser only, while pm is open.</CardDescription>
         </CardHeader>
         <CardContent>
           <Toggle label="Show them in this browser" checked={browser.enabled} onChange={chooseBrowser}
@@ -307,7 +298,6 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
       <Card>
         <CardHeader>
           <CardTitle>Recent</CardTitle>
-          <CardDescription>Sent or not.</CardDescription>
         </CardHeader>
         <CardContent>
           {inbox.notifications.length ? (

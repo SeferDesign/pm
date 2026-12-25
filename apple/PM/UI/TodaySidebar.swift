@@ -66,7 +66,7 @@ struct PlanActions: View {
                         .help("Re-plan the day. Replaces your edits")
                 }
             } else {
-                Button { open() } label: { Label("Plan my day", icon: "sparkles") }.buttonStyle(.prominent)
+                Button { open() } label: { Label("Plan my day", icon: "calendar-clock") }.buttonStyle(.prominent)
             }
         }
     }
@@ -118,10 +118,7 @@ struct TodayAgendaView: View {
 
     @ViewBuilder private func planBar(_ plan: Plan?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(Day.label(day)).font(Theme.heading)
-                Text(status(plan)).font(Theme.small).foregroundStyle(Theme.secondary)
-            }
+            if let plan { Text(plan.statusText).font(Theme.small).foregroundStyle(Theme.secondary) }
             FlowLayout(spacing: 8) {
                 if let plan {
                     if plan.isLocked || plan.isDrafting {
@@ -133,20 +130,18 @@ struct TodayAgendaView: View {
                             .help("Re-plan the day. Replaces your edits")
                     }
                 } else {
-                    Button { open() } label: { Label("Plan my day", icon: "sparkles") }.buttonStyle(.prominent)
+                    Button { open() } label: { Label("Plan my day", icon: "calendar-clock") }.buttonStyle(.prominent)
                 }
             }
         }
         .padding(14)
     }
 
-    private func status(_ plan: Plan?) -> String { plan?.statusText ?? "Not planned yet" }
-
     // MARK: Events and blocks
 
     @ViewBuilder private var events: some View {
         let birthdays = agenda.events.filter(\.isBirthday)
-        GroupHeader(title: "Events", count: agenda.events.count - birthdays.count, icon: "calendar-days")
+        GroupHeader(title: "Events", icon: "calendar-days")
         BirthdayStrip(entries: birthdays.map { EventEntry(event: $0, day: day) })
         if let problem = agenda.problem {
             Text(problem).font(Theme.small).foregroundStyle(Theme.danger).padding(.horizontal, 14).padding(.vertical, 8)
@@ -166,7 +161,7 @@ struct TodayAgendaView: View {
         let blocks = agenda.plan.map { $0.isDrafting ? [] : $0.blocks } ?? []
         let rows = TodaySchedule.rows(blocks: blocks, events: agenda.events, day: day)
         if !rows.isEmpty {
-            GroupHeader(title: "Schedule", count: rows.count, icon: "clock")
+            GroupHeader(title: "Schedule", icon: "clock")
             ForEach(rows) { row in
                 switch row {
                 case .block(let block):

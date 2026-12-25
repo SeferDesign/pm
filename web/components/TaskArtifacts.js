@@ -90,7 +90,7 @@ function FileRow({ file }) {
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="grid min-w-0 flex-1">
         <span className="truncate text-sm font-medium" title={title}>{title}</span>
-        <span className="text-xs text-muted-foreground">{[kind, fileSize(file.size)].filter(Boolean).join(' · ')}</span>
+        <span className="text-xs text-muted-foreground">{[kind, fileSize(file.size)].filter(Boolean).join(', ')}</span>
       </span>
       <ExternalLink className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
     </a>

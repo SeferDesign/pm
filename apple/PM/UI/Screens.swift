@@ -45,24 +45,22 @@ struct TodayScreen: View {
         .help(combinable ? "Tasks and the plan side by side, or the plan in a sidebar" : "Plan the day to see tasks beside it")
     }
 
-    #if !os(macOS)
-    /// The previous and next day, and back to today: with the day's name, under the title on a narrow screen. (On the Mac they are in the window's toolbar.)
+    /// The previous and next day, and back to today: with the day's name, under the title on a narrow screen.
     private var dayButtons: some View {
         HStack(spacing: 8) {
+            #if !os(macOS)
             if !phone { layoutPicker }
+            #endif
             Button { day = Day.adding(-1, to: day) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).help("Previous day").accessibilityLabel("Previous day")
-            Button("Today") { day = Day.today() }.buttonStyle(.quiet).disabled(day == Day.today())
+            Button { day = Day.today() } label: { Lucide("calendar-check") }.buttonStyle(.quiet).disabled(day == Day.today()).help("Back to today").accessibilityLabel("Back to today")
             Button { day = Day.adding(1, to: day) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).help("Next day").accessibilityLabel("Next day")
         }
     }
-    #endif
 
     private var titleActions: some View {
         HStack(spacing: 16) {
             if showsPlanInTitle, planKnown { PlanActions(day: day, plan: plan) }
-            #if !os(macOS)
             dayButtons
-            #endif
         }
     }
 
@@ -71,7 +69,7 @@ struct TodayScreen: View {
             // New task and Sync are toolbar items, not buttons on the page.
             // Named for the day (Today, Tomorrow, Yesterday, with its date beside it; else "Mon, Dec 15"). Under it, the plan's status (always a line, so the bar is as
             // tall on every day); in the combined view the plan's buttons are beside the arrows.
-            PageTitle(title: Day.pageTitle(day), subtitle: planKnown ? (plan?.statusText ?? "Not planned") : " ", detail: Day.pageTitleDate(day)) { titleActions }.syncToolbar()
+            PageTitle(title: Day.pageTitle(day), subtitle: planKnown ? (plan?.statusText ?? " ") : " ", detail: Day.pageTitleDate(day)) { titleActions }.syncToolbar()
             Hairline()
             Loaded(load: { [day] session in try await Self.load(session, day: day) }) { content, _ in
                 page(content)
@@ -80,14 +78,10 @@ struct TodayScreen: View {
             .id(day)
         }
         #if os(macOS)
-        // The switch and the day's arrows are in the window's toolbar, as Plan's and Upcoming's are; the plan's buttons stay in the title row.
+        // The switch is in the window's toolbar, as Plan's is; the day's arrows and the plan's buttons stay in the title row.
         .macTrailingToolbar()
         .toolbar {
-            ToolbarItemGroup(placement: .principal) {
-                layoutPicker
-                StepControl(previousHelp: "Previous day", nextHelp: "Next day", atToday: day == Day.today(),
-                            previous: { day = Day.adding(-1, to: day) }, today: { day = Day.today() }, next: { day = Day.adding(1, to: day) })
-            }
+            ToolbarItem(placement: .principal) { layoutPicker }
         }
         #endif
         .onChange(of: day) { planKnown = false }
@@ -155,7 +149,6 @@ struct TodayScreen: View {
         // What follows the combined columns: tomorrow (folded), and the tasks waiting on someone else.
         let later = Self.agendaSections(content, combined: true) + Self.waitingSections(content.waiting)
         VStack(spacing: 0) {
-            if content.day == Day.today() { NeedsYouStrip() }
             CapacityBannerLoader(from: content.day, to: content.day == Day.today() ? Day.adding(1, to: content.day) : content.day)
             if combined {
                 ScrollView {
@@ -198,7 +191,7 @@ struct TodayScreen: View {
         return CombinedDay.rows(day: content.day, today: today, tasks: tasks, events: content.events, blocks: blocks, lunch: lunch, free: free)
     }
 
-    /// Today: Overdue, Today (no header) and Tomorrow (folded at first), each with its events among its tasks. Another day: that day alone, and what was finished on it.
+    /// Today: Overdue, Today (its header only below overdue rows, so they read apart) and Tomorrow (folded at first), each with its events among its tasks. Another day: that day alone, and what was finished on it.
     /// `combined`: only what the combined view does not draw itself (tomorrow, on today).
     /// `withEvents` off (Separate: the sidebar lists them): the tasks alone.
     static func agendaSections(_ content: Content, today: String = Day.today(), combined: Bool = false, withEvents: Bool = true) -> [TaskSection] {
@@ -208,16 +201,16 @@ struct TodayScreen: View {
             DayAgenda.entries(day: day, today: today, tasks: tasks, events: withEvents ? content.events.filter { $0.days.contains(day) } : [], times: times)
         }
         func section(_ title: String, _ day: String, headerless: Bool = false, folded: Bool = false) -> TaskSection {
-            TaskSection(title: title, tasks: [], entries: entries(day, open.filter { $0.scheduledDay == day }), headerless: headerless, foldedAtStart: folded)
+            TaskSection(title: title, tasks: [], day: day, entries: entries(day, open.filter { $0.scheduledDay == day }), headerless: headerless, foldedAtStart: folded)
         }
         if combined { return content.day == today ? [section("Tomorrow", Day.adding(1, to: today), folded: true)] : [] }
         if content.day == today {
             let late = open.filter { ($0.scheduledDay ?? today) < today }
-            return [TaskSection(title: "Overdue", tasks: [], tint: Theme.danger, entries: DayAgenda.entries(day: today, today: today, tasks: late, events: [])),
-                    section("Today", today, headerless: true), section("Tomorrow", Day.adding(1, to: today), folded: true)]
+            return [TaskSection(title: "Overdue", tasks: [], limit: 5, entries: DayAgenda.entries(day: today, today: today, tasks: late, events: [])),
+                    section("Today", today, headerless: late.isEmpty), section("Tomorrow", Day.adding(1, to: today), folded: true)]
         }
         return [section(Day.relative(content.day, today: today) == Day.short(content.day) ? Day.label(content.day) : Day.relative(content.day, today: today), content.day, headerless: true),
-                TaskSection(title: "Completed", tasks: content.completed, tint: Theme.success, icon: "circle-check")]
+                TaskSection(title: "Completed", tasks: content.completed, icon: "circle-check")]
     }
 
     /// The Overdue, Today and Tomorrow sections of the upcoming buckets. A waiting task is not worked on, so it is listed under Waiting instead.
@@ -230,7 +223,7 @@ struct TodayScreen: View {
         let waiting = tasks.filter { $0.isWaiting && !$0.isSnoozed }
         let due = waiting.filter { $0.followUpDue(today: today) }.sorted { ($0.followUpOn ?? "") < ($1.followUpOn ?? "") }
         let rest = waiting.filter { !$0.followUpDue(today: today) }.sorted { ($0.holdSince ?? "") < ($1.holdSince ?? "") }
-        return [TaskSection(title: "Follow up", tasks: due, tint: Theme.danger, icon: "hourglass"), TaskSection(title: "Waiting", tasks: rest, icon: "hourglass")]
+        return [TaskSection(title: "Follow up", tasks: due, icon: "hourglass"), TaskSection(title: "Waiting", tasks: rest, icon: "hourglass")]
     }
 }
 
@@ -252,19 +245,19 @@ struct InProgressScreen: View {
                         if let host = overview.agent.standingBy {
                             Text("Your Mac is offline. \(host) runs AI work only.").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.top, 12)
                         } else if !overview.agent.online {
-                            Text("pm agent is not running, so launches will wait. Run `pm agent install` on this Mac.").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.top, 12)
+                            Text("The Mac helper is not running, so launches will wait. Run `pm agent install` on this Mac.").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.top, 12)
                         }
                         TodayPlanCard().padding(.horizontal, 20).padding(.vertical, 12)
                         // Snoozed tasks still asleep sit in a group of their own, the soonest to wake first.
                         let sleeping = Dictionary((overview.focus + overview.active).filter(\.isAsleep).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }).values.sorted(by: PMTask.wakesSooner)
                         TaskSections(sections: [
-                            TaskSection(title: "Agents", tasks: (overview.agents ?? []).sorted { ($0.threadStatus == "needs_you" ? 0 : 1) < ($1.threadStatus == "needs_you" ? 0 : 1) }, icon: "sparkles"),
-                            TaskSection(title: "Focus", tasks: overview.focus.filter { !$0.isAsleep }, tint: Theme.inProgress, icon: "target"),
+                            TaskSection(title: "Agents", tasks: (overview.agents ?? []).sorted { ($0.threadStatus == "needs_you" ? 0 : 1) < ($1.threadStatus == "needs_you" ? 0 : 1) }, icon: "bot"),
+                            TaskSection(title: "Focus", tasks: overview.focus.filter { !$0.isAsleep }, icon: "target"),
                             TaskSection(title: "In progress", tasks: overview.active.filter { !$0.focus && !$0.isAsleep }, icon: "circle-dot"),
                             TaskSection(title: "Sleeping", tasks: sleeping, icon: "moon")
                         ], empty: "Nothing in progress. Focus a task to pin it here.")
                         if !overview.projects.isEmpty {
-                            GroupHeader(title: "Active projects", count: overview.projects.count, icon: "folder-kanban", collapsed: $projectsFolded)
+                            GroupHeader(title: "Active projects", icon: "folder-kanban", collapsed: $projectsFolded)
                             if !projectsFolded {
                                 ForEach(overview.projects) { project in
                                     ProjectRow(project: project).onTapGesture { router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }
@@ -491,7 +484,7 @@ struct TasksScreen: View {
     /// The filters, as chips of the `FilterBar`: the search, the state, then only the ones that are set (or being chosen), the Filter menu with
     /// the rest.
     @ViewBuilder private var chips: some View {
-        SearchChip("Filter tasks", text: $filters.query)
+        SearchField("Search", text: $filters.query).frame(width: 200)
         statePicker
         if shows("source", set: filters.source != "all") { sourcePicker }
         if shows("client", set: filters.client != "all") { clientPicker }

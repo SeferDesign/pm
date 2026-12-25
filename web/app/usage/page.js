@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Calendar, CalendarDays, CalendarRange } from 'lucide-react';
 import { getApiData, query } from '../../lib/api.js';
-import { costText, tokensText } from '../../lib/format.js';
+import { costText, shortDay, tokensText } from '../../lib/format.js';
 import FilterSelect from '../../components/FilterSelect.js';
 import FilterBar from '../../components/FilterBar.js';
 import Notice from '../../components/Notice.js';
@@ -52,16 +52,17 @@ export default async function UsagePage({ searchParams }) {
   const peak = Math.max(...data.series.map((item) => item.cost_usd), 0.0001);
   return (
     <>
-      <PageHeading title="Usage" description="Agent usage on this Mac. Costs are estimates at list price." />
-      <FilterBar action="/usage" submit="Show">
+      <PageHeading title={<span title="Agent usage on this Mac, estimated at list price">Usage</span>} />
+      {data.series.length || params.by || params.days ? <FilterBar action="/usage" submit="Show">
         <FilterSelect name="by" defaultValue={by} className="w-40" aria-label="Group by" options={Object.entries(groupings).map(([value, text]) => ({ value, label: text, icon: groupingIcons[value] }))} />
-      </FilterBar>
+      </FilterBar> : null}
       <UsageReading reading={data.reading} />
       <UsageLimits limits={data.limits} />
+      {data.series.length ? (
       <section className="grid gap-1 rounded-lg border border-border bg-card p-4">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="text-2xl font-semibold tabular-nums" aria-label={`Estimated cost ${costText(data.totals)}`}>{costText(data.totals)}</span>
-          <span className="text-sm text-muted-foreground">estimated cost, {data.from} to {data.to}</span>
+          <span className="text-sm text-muted-foreground">estimated cost, {shortDay(data.from)} to {shortDay(data.to)}</span>
         </div>
         <p className="text-sm text-muted-foreground">
           {tokensText(data.totals.total_tokens)} tokens: {tokensText(data.totals.input_tokens)} in, {tokensText(data.totals.output_tokens)} out, {tokensText(data.totals.cache_read_tokens + data.totals.cache_creation_tokens)} cached.
@@ -73,8 +74,9 @@ export default async function UsagePage({ searchParams }) {
               <div key={item.period} className="min-w-1 flex-1 rounded-t bg-primary/70" style={{ height: `${Math.max((item.cost_usd / peak) * 100, 2)}%` }} title={`${label[by](item.period)}: ${costText(item)}, ${tokensText(item.total_tokens)} tokens`} />
             ))}
           </div>
-        ) : <p className="text-sm text-muted-foreground">No usage yet. `pm agent` reads the logs every few minutes.</p>}
+        ) : null}
       </section>
+      ) : <p className="text-sm text-muted-foreground">No usage yet.</p>}
       <CostTable title={groupings[by]} rows={[...data.series].reverse()} name={(row) => label[by](row.period)} />
       <CostTable title="By model" rows={data.by_model} name={(row) => row.model} />
       <CostTable title="By client" rows={data.by_client} name={(row) => row.client_name || 'No client'} link={(row) => (row.client_slug ? `/clients/${row.client_slug}` : '/clients')} />

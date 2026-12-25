@@ -14,8 +14,7 @@ export default async function ClientPausePage({ searchParams }) {
   const open = chosen ? await getApiData(`/workflows/client-pause/${encodeURIComponent(chosen.slug)}?brief=true`) : null;
   return (
     <>
-      <PageHeading title="Hand Off or Pause a Client"
-        description="Pause or hand off a client while you’re away." />
+      <PageHeading title="Hand Off or Pause a Client" />
       {open?.data?.pause ? <ResumePanel client={chosen} pause={open.data.pause} /> : <ClientPause clients={clients} initialClient={chosen?.slug ?? ''} />}
     </>
   );

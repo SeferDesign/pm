@@ -86,17 +86,6 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     }
   }
 
-  async function remove() {
-    if (!window.confirm(`Remove ${project.name} from pm?`)) return;
-    try {
-      await apiFetch(`/projects/${project.id}`, { method: 'DELETE' });
-      router.push('/projects');
-      router.refresh();
-    } catch (failure) {
-      toast.error('Could not remove the project', { description: failure.message });
-    }
-  }
-
   return (
     <form onSubmit={submit} className="grid w-full max-w-3xl gap-6">
       <FormSection title="General" description="What the project is called and where it stands.">
@@ -281,8 +270,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
 
       {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
       <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 border-t border-border bg-background/95 px-1 py-3 backdrop-blur">
-        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : project ? 'Save' : 'Add Project'}</Button>
-        {project ? <Button type="button" variant="ghost" className="ml-auto text-danger" onClick={remove}>Remove project</Button> : null}
+        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : project ? 'Save' : 'Add project'}</Button>
       </div>
     </form>
   );

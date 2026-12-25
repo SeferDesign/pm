@@ -3,7 +3,7 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
-// The web app's Accounts pages: a list of connected accounts, each opening a page of its own, and a form to connect one.
+// An account's page, and the form to connect one. The list is on the Sources page.
 
 struct AccountStateChip: View {
     var account: Account
@@ -15,50 +15,6 @@ struct AccountStateChip: View {
         case .disabled: Chip("Disabled", icon: "ban")
         case .notChecked: Chip("Not checked yet", icon: "circle-dashed")
         }
-    }
-}
-
-struct AccountsScreen: View {
-    @Environment(AppRouter.self) private var router
-
-    var body: some View {
-        VStack(spacing: 0) {
-            PageTitle(title: "Accounts") {
-                Menu {
-                    ForEach(Provider.all) { provider in
-                        Button { router.path.append(.addAccount(provider.id)) } label: { Label(provider.name, source: provider.id) }
-                    }
-                    .menuIcons()
-                } label: {
-                    Label("Add account", icon: "plus")
-                }
-                .menuStyle(.button).buttonStyle(.quiet).fixedSize()
-            }
-            Hairline()
-            Loaded(load: { session in (try await session.get("/accounts") as Accounts).accounts }) { accounts, _ in
-                ScrollView {
-                    if accounts.isEmpty { EmptyNote(text: "No accounts connected.") }
-                    LazyVStack(spacing: 0) {
-                        ForEach(sorted(accounts)) { account in
-                            ConnectionRow(destination: .account(account.id), title: account.login, detail: detail(account)) {
-                                SourceLogo(source: account.provider, size: 20)
-                            } status: {
-                                AccountStateChip(account: account)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func sorted(_ accounts: [Account]) -> [Account] {
-        func order(_ account: Account) -> Int { Provider.all.firstIndex { $0.id == account.provider } ?? Provider.all.count }
-        return accounts.sorted { (order($0), $0.id) < (order($1), $1.id) }
-    }
-
-    private func detail(_ account: Account) -> String {
-        [Provider.named(account.provider).name, account.name == account.login ? nil : account.name].compactMap(\.self).joined(separator: " · ")
     }
 }
 
@@ -114,7 +70,7 @@ struct AccountScreen: View {
     private func page(_ account: Account, status: ProviderStatus?, reload: @escaping () async -> Void) -> some View {
         let provider = Provider.named(account.provider)
         return VStack(spacing: 0) {
-            PageTitle(account.login, subtitle: provider.reads)
+            PageTitle(account.login)
             Hairline()
             Form {
                 connectionSection(account, provider: provider, reload: reload)
@@ -124,8 +80,6 @@ struct AccountScreen: View {
                 if account.provider == "biz", let status { BizEnvironmentSection(status: status, connected: true, changed: reload) }
                 Section {
                     Button(role: .destructive) { deleting = true } label: { Label("Delete account", icon: "trash-2") }.foregroundStyle(Theme.danger)
-                } footer: {
-                    Text("Projects pinned to it use any account. Access isn’t revoked at \(provider.name).")
                 }
             }
             .pageForm()
@@ -133,6 +87,8 @@ struct AccountScreen: View {
         }
         .confirmationDialog("Delete \(account.login)?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete account", role: .destructive) { Task { await remove(account) } }
+        } message: {
+            Text("Projects pinned to it use any account. Access isn’t revoked at \(provider.name).")
         }
         .sheet(isPresented: $newToken) {
             NavigationStack {
@@ -184,9 +140,8 @@ struct AccountScreen: View {
             }
         } header: {
             Text("Use for you")
-        } footer: {
-            Text("Pick planning calendars in Settings → Planning.")
         }
+        .help("Pick planning calendars in Settings → Planning")
     }
 
     private func check(_ account: Account, reload: () async -> Void) async {

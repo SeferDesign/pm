@@ -49,7 +49,7 @@ export function wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, st
   // Asks the AI (through `pm agent`, like a call's summary) to draft what shipped and a line for the client.
   v1.post('/tasks/:id/wrap-up/draft', async (req, res) => {
     const task = await findTask(req.params.id);
-    if (!(await agentStatus()).ai_online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    if (!(await agentStatus()).ai_online) fail(409, 'Mac helper offline. Start it with `pm agent install`');
     const pulls = mergedPulls(await store.listThreads(task.id));
     const read = await readPulls(task, pulls);
     const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));
@@ -64,7 +64,7 @@ export function wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, st
     const draft = launch.status === 'done' ? readWrapUpDraft(launch.output) : null;
     res.json({
       id: launch.id, status: launch.status, outcome: draft?.outcome ?? null, client_update: draft?.client_update ?? null,
-      message: launch.status === 'failed' ? launch.message : launch.status === 'expired' ? 'pm agent did not pick this up. Is it running?' : null
+      message: launch.status === 'failed' ? launch.message : launch.status === 'expired' ? 'Mac helper did not pick this up. Is it running?' : null
     });
   });
 

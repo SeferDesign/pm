@@ -33,7 +33,7 @@ test('the New Task dialog is done from the keyboard, Tab reaching the title, des
   await page.getByLabel('Password', { exact: true }).fill(user.password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible();
-  await page.getByRole('button', { name: 'New Task' }).first().click();
+  await page.getByRole('button', { name: 'New task' }).first().click();
 
   const title = page.getByLabel('Title', { exact: true });
   await expect(title).toBeFocused();
@@ -60,8 +60,8 @@ test('the New Task dialog is done from the keyboard, Tab reaching the title, des
   await expect(page.getByLabel('Description', { exact: true })).toBeFocused();
 
   // On past the options (any of them may be there), to Create, which is lit by then.
-  const create = page.getByRole('button', { name: 'Create', exact: true });
-  for (let step = 0; step < 12 && !(await create.evaluate((node) => node === node.ownerDocument.activeElement)); step += 1) await page.keyboard.press('Tab');
+  const create = page.getByRole('button', { name: 'Create task', exact: true });
+  for (let step = 0; step < 14 && !(await create.evaluate((node) => node === node.ownerDocument.activeElement)); step += 1) await page.keyboard.press('Tab');
   await expect(create).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: 'More ways to create' })).toBeFocused();

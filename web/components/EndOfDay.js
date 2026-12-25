@@ -14,11 +14,11 @@ export default async function EndOfDay() {
   if (!data) return null;
   return (
     <div id="end-of-day" className="scroll-mt-4">
-      <CollapsibleSection id="today.endofday" title="End of day" note={`${data.done.length} done · ${data.unfinished.length} still open`} defaultCollapsed>
+      <CollapsibleSection id="today.endofday" title="End of day" defaultCollapsed>
         <div className="grid gap-4">
           <section className="grid gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-medium text-muted-foreground">Done <span className="font-normal">{data.done.length}</span></h3>
+              <h3 className="text-sm font-medium text-muted-foreground">Done</h3>
               <div className="ml-auto"><CopyButton text={data.markdown} label="Copy as markdown" /></div>
             </div>
             {data.done.length ? (

@@ -81,6 +81,6 @@ nonisolated struct ScopeDrafts: Sendable {
     var summary: String {
         let kept = keptTasks
         let minutes = kept.reduce(0) { $0 + $1.minutes }
-        return "\(kept.count) task\(kept.count == 1 ? "" : "s")" + (minutes > 0 ? " · \(Clock.duration(minutes)) estimated" : "")
+        return "\(kept.count) task\(kept.count == 1 ? "" : "s")" + (minutes > 0 ? ", \(Clock.duration(minutes)) estimated" : "")
     }
 }

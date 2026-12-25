@@ -23,14 +23,14 @@ export default async function ConnectAccountPage({ params }) {
 
   return (
     <>
-      <BackLink href="/connections/accounts">Accounts</BackLink>
-      <PageHeading title={<span className="flex items-center gap-3"><BrandIcon source={provider} className="size-7" />Connect {info.label}</span>} description={info.reads} />
+      <BackLink href="/connections/sources">Sources</BackLink>
+      <PageHeading title={<span className="flex items-center gap-3"><BrandIcon source={provider} className="size-7" />Connect {info.label}</span>} />
       <div className="grid max-w-3xl gap-4">
         {provider === 'biz' ? (
           <Panel title="Which Biz"><BizEnvironment environment={status.environment} environments={status.environments} webUrl={status.web_url} connected={connected} /></Panel>
         ) : null}
         {status.token_connect ? (
-          <Panel title="API token">{provider === 'jira' ? <JiraConnectForm done="/connections/accounts" /> : <TokenConnectForm provider={provider} done="/connections/accounts" />}</Panel>
+          <Panel title="API token">{provider === 'jira' ? <JiraConnectForm done="/connections/sources" /> : <TokenConnectForm provider={provider} done="/connections/sources" />}</Panel>
         ) : status.oauth ? (
           <Panel title="Sign in" note={provider === 'biz' ? 'Local Biz must be running.' : null}><div><ConnectButton provider={provider} /></div></Panel>
         ) : (
@@ -41,7 +41,7 @@ export default async function ConnectAccountPage({ params }) {
           </Panel>
         )}
         {status.token_option ? (
-          <Panel title="Or use a personal access token"><TokenConnectForm provider={provider} done="/connections/accounts" /></Panel>
+          <Panel title="Or use a personal access token"><TokenConnectForm provider={provider} done="/connections/sources" /></Panel>
         ) : null}
         {status.environment_token ? <p className="text-sm text-muted-foreground">{info.env} is set, and is tried after connected accounts.</p> : null}
       </div>

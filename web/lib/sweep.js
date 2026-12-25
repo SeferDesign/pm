@@ -1,5 +1,5 @@
 /**
- * The Waiting-on sweep (Sweep Follow-ups): every task waiting on someone whose follow-up day has come, one at a time. What you do with
+ * The Waiting-on sweep (Follow-ups): every task waiting on someone whose follow-up day has come, one at a time. What you do with
  * each is counted for the one-line recap at the end. The Apple app's `WaitingSweep` does the same, with the same words.
  */
 import { addDays } from './schedule.js';

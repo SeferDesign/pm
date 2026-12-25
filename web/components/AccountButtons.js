@@ -15,7 +15,7 @@ import { Badge, Button } from '@seferdesign/ui';
 const labels = Object.fromEntries(Object.entries(providerInfo).map(([provider, info]) => [provider, info.label]));
 
 /** Sends the browser to the provider's sign-in page; it sends it back to /connect/<provider>/callback. False if it could not start. */
-async function startSignIn(provider, returnTo = '/connections/accounts') {
+async function startSignIn(provider, returnTo = '/connections/sources') {
   try {
     const { url } = await apiFetch(`/accounts/${provider}/authorize`, { method: 'POST', body: { return_to: returnTo, origin: window.location.origin } });
     window.location.assign(url);
@@ -27,7 +27,7 @@ async function startSignIn(provider, returnTo = '/connections/accounts') {
 }
 
 /** Sends the browser to GitHub or ClickUp to sign in; they send it back to /connect/<provider>/callback. */
-export function ConnectButton({ provider, disabled, returnTo = '/connections/accounts' }) {
+export function ConnectButton({ provider, disabled, returnTo = '/connections/sources' }) {
   const [busy, setBusy] = useState(false);
   async function connect() {
     setBusy(true);
@@ -142,7 +142,7 @@ export function DeleteAccount({ account }) {
     try {
       await apiFetch(`/accounts/${account.id}`, { method: 'DELETE' });
       toast.success(`Deleted ${label}`);
-      router.push('/connections/accounts');
+      router.push('/connections/sources');
       router.refresh();
     } catch (error) {
       toast.error(`Could not delete ${account.login}`, { description: error.message });

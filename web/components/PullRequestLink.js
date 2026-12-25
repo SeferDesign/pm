@@ -91,14 +91,14 @@ function PullRequestDetails({ task, url }) {
         </p>
         <p className="text-xs text-muted-foreground">
           <span className="text-success">+{details.additions.toLocaleString('en')}</span> <span className="text-danger">−{details.deletions.toLocaleString('en')}</span>
-          {' · '}{plural(details.changed_files, 'file')}{' · '}{plural(details.commit_count, 'commit')}
+          {', '}{plural(details.changed_files, 'file')}{', '}{plural(details.commit_count, 'commit')}
         </p>
         {details.labels.length ? <div className="flex flex-wrap gap-1">{details.labels.map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}</div> : null}
         {state === 'Open' || state === 'Draft' ? <p className="flex flex-wrap gap-x-3 gap-y-1 text-sm"><PullRequestStanding status={standing} /></p> : null}
       </div>
 
       {checks.length ? (
-        <Section title={`Checks · ${checkSummary(details.checks)}`}>
+        <Section title={`Checks: ${checkSummary(details.checks)}`}>
           <ul className="grid gap-1 text-sm">
             {checks.map((check) => {
               const look = checkLook[check.state] || checkLook.pending;
@@ -121,7 +121,7 @@ function PullRequestDetails({ task, url }) {
               return (
                 <li key={reviewer.name} className="flex items-start gap-2">
                   <ReviewIcon className={cn('mt-0.5 size-4 shrink-0', reviewer.state === 'approved' ? 'text-success' : reviewer.state === 'changes_requested' ? 'text-danger' : 'text-muted-foreground')} aria-hidden="true" />
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{reviewer.name} <span className="text-muted-foreground">· {reviewerState(reviewer)}</span></span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{reviewer.name} <span className="text-muted-foreground">{reviewerState(reviewer)}</span></span>
                 </li>
               );
             })}
@@ -130,7 +130,7 @@ function PullRequestDetails({ task, url }) {
       ) : null}
 
       {details.threads.length ? (
-        <Section title={`Open comments · ${details.threads.length}`}>
+        <Section title="Open comments">
           <ul className="grid gap-2 text-sm">
             {details.threads.slice(0, 5).map((thread, index) => (
               <li key={`${thread.path}-${thread.line}-${index}`} className="grid gap-0.5 rounded-md border border-border px-2.5 py-1.5">

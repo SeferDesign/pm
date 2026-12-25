@@ -50,7 +50,7 @@ struct WrapUpRow: View {
                         Chip(item.mergedText, icon: "git-merge", tint: Theme.accent).fixedSize()
                         if item.task.isDone { Chip("Done", icon: "circle-check", tint: Theme.success).fixedSize() }
                     }
-                    let place = [item.task.clientName, item.task.projectName].compactMap { $0 }.joined(separator: " · ")
+                    let place = [item.task.clientName, item.task.projectName].compactMap { $0 }.joined(separator: ", ")
                     if !place.isEmpty { Text(place).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
@@ -178,12 +178,12 @@ private struct WrapUpQueueView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle("Wrap Up", subtitle: "Tasks merged in the last 30 days, not wrapped up.")
+            PageTitle("Wrap Up")
             Hairline()
             Loaded(load: { session in try await session.get("/wrap-ups") as WrapUpQueue }) { queue, _ in
                 ScrollView {
                     if queue.items.isEmpty {
-                        EmptyNote(text: "Nothing to wrap up. Tasks show here once their pull request merges; others via Wrap up… in their menu.")
+                        EmptyNote(text: "Nothing to wrap up.")
                     } else {
                         LazyVStack(spacing: 0) {
                             WrapUpRows(items: queue.items, open: open)
@@ -220,7 +220,7 @@ private struct WrapUpFlow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Wrap Up", subtitle: "Finish it, record what shipped and tell the client.") {
+            PageTitle(title: "Wrap Up") {
                 Button(action: back) { Label("All merged work", icon: "chevron-left") }.buttonStyle(.quiet)
             }
             Hairline()
@@ -248,7 +248,7 @@ private struct WrapUpFlow: View {
             Section {
                 VStack(alignment: .leading, spacing: 4) {
                     Button { router.openTask(task.id) } label: { Text(task.title).font(Theme.heading).foregroundStyle(Theme.primary).multilineTextAlignment(.leading) }.buttonStyle(.plain)
-                    Text([task.clientName, task.projectName, task.isDone ? "Done" : nil].compactMap { $0 }.joined(separator: " · ")).font(Theme.small).foregroundStyle(Theme.secondary)
+                    Text([task.clientName, task.projectName, task.isDone ? "Done" : nil].compactMap { $0 }.joined(separator: ", ")).font(Theme.small).foregroundStyle(Theme.secondary)
                 }
                 if details.pulls.isEmpty {
                     Text("No merged pull request. You can still record the outcome.").font(Theme.small).foregroundStyle(Theme.secondary)
@@ -267,11 +267,11 @@ private struct WrapUpFlow: View {
                 TextField("What shipped, and anything to watch…", text: $outcome, axis: .vertical).lineLimit(4...14)
                     .accessibilityLabel("What shipped")
                 if let draftProblem { Text(draftProblem).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
-                Button { draft() } label: { Label(drafting ? "Drafting…" : "Draft with AI", icon: "sparkles") }
+                Button { draft() } label: { Label(drafting ? "Drafting…" : "Draft with AI", icon: "wand") }
                     .buttonStyle(.quiet).disabled(drafting || !details.agentOnline)
-                    .help(details.agentOnline ? "AI drafts it from the task and its pull requests, through pm agent" : "AI runs through pm agent on your Mac, and it is not running")
+                    .help(details.agentOnline ? "From the task and its pull requests" : "Run `pm agent install` on your Mac.")
             } header: { Text("What shipped") } footer: {
-                if !details.agentOnline { Text("AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`, or write it by hand.") }
+                if !details.agentOnline { Text("Mac helper offline").help("Run `pm agent install` on your Mac.") }
             }
 
             Section {
@@ -353,7 +353,7 @@ private struct WrapUpFlow: View {
                         draftProblem = answer.message ?? "AI could not answer"
                         return
                     default:
-                        if Date().timeIntervalSince(began) > 240 { draftProblem = "No answer from AI yet. Is pm agent running?"; return }
+                        if Date().timeIntervalSince(began) > 240 { draftProblem = "No answer from AI yet. Is the Mac helper running?"; return }
                     }
                 }
             } catch is CancellationError {
@@ -423,7 +423,7 @@ private struct PullView: View {
             if let details = pull.details {
                 Text(([pull.label, pull.mergedAt.flatMap(ISO8601DateFormatter.moment).map { "merged \($0.formatted(.relative(presentation: .named, unitsStyle: .wide)))" },
                        "\(details.changedFiles) \(details.changedFiles == 1 ? "file" : "files") changed, +\(details.additions) −\(details.deletions)",
-                       details.author.map { "by \($0)" }, (details.labels ?? []).isEmpty ? nil : details.labels?.joined(separator: ", ")]).compactMap { $0 }.joined(separator: " · "))
+                       details.author.map { "by \($0)" }, (details.labels ?? []).isEmpty ? nil : details.labels?.joined(separator: ", ")]).compactMap { $0 }.joined(separator: ", "))
                     .font(Theme.small).foregroundStyle(Theme.secondary)
                 if let body = details.body, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     DisclosureGroup("Description") { MarkdownView(source: body).padding(.top, 4) }.font(Theme.small)

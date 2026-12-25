@@ -15,7 +15,7 @@ export default async function MeetingFollowUpPage({ params }) {
   const { note, attendees, status } = meeting.data;
   return (
     <>
-      <PageHeading title="Meeting Follow-up" description={<><Link href={`/notes/${note.id}`} className="hover:underline">{note.title}</Link>{note.client ? ` · ${note.client.name}` : ''}</>} />
+      <PageHeading title="Meeting Follow-up" description={<><Link href={`/notes/${note.id}`} className="hover:underline">{note.title}</Link>{note.client ? <span className="ml-3">{note.client.name}</span> : null}</>} />
       <MeetingFollowUp note={note} attendees={attendees} projects={projects.data} clients={clients.data} status={status} />
     </>
   );

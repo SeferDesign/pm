@@ -74,7 +74,7 @@ function LinkTaskDialog({ email, onClose, onLinked }) {
               <button type="button" disabled={busy} className="flex w-full flex-col items-start gap-0.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted disabled:opacity-50"
                 onClick={async () => { setBusy(true); if (await linkTask(email, task.id)) onLinked(); else setBusy(false); }}>
                 <span>{task.title}</span>
-                <span className="text-xs text-muted-foreground">{[task.client_name, task.project_name, task.external_id, task.state === 'done' ? 'Done' : null].filter(Boolean).join(' · ')}</span>
+                <span className="text-xs text-muted-foreground">{[task.client_name, task.project_name, task.external_id, task.state === 'done' ? 'Done' : null].filter(Boolean).join(', ')}</span>
               </button>
             </li>
           ))}
@@ -141,7 +141,7 @@ export function TaskEmails({ emails }) {
             <Mail className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <a href={email.url} {...(email.opens_in === 'apple_mail' ? {} : { target: '_blank', rel: 'noreferrer' })} className="font-medium hover:underline">{email.subject || '(no subject)'}</a>
-              <p className="text-xs text-muted-foreground">{[email.from_name || email.from_email, timeAgo(email.created_at) === 'never' ? null : `connected ${timeAgo(email.created_at)}`].filter(Boolean).join(' · ')}</p>
+              <p className="text-xs text-muted-foreground">{[email.from_name || email.from_email, timeAgo(email.created_at) === 'never' ? null : `connected ${timeAgo(email.created_at)}`].filter(Boolean).join(', ')}</p>
             </div>
           </li>
         ))}

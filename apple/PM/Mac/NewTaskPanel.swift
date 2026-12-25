@@ -72,7 +72,7 @@ final class NewTaskPanel: NSPanel {
         guard !SelectedText.hasAccess, !Self.warnedAboutAccess else { return }
         Self.warnedAboutAccess = true
         ToastPanel.shared.show(.failure, "pm can’t read your selection until it is allowed in Accessibility. Turn pm on there (use + to add it from Applications if it is not listed).",
-                               action: BannerAction(label: "Open Settings") { NSWorkspace.shared.open(SelectedText.settingsURL) })
+                               action: BannerAction(label: "Open settings") { NSWorkspace.shared.open(SelectedText.settingsURL) })
     }
 
     private var reading = false

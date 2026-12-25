@@ -12,7 +12,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         switch self {
         case .launcher, .launcherInApp: "Open the launcher"
         case .newTask, .newTaskInApp: "New task"
-        case .decide: "Open Decide"
+        case .decide: "Open decide"
         case .syncInApp: "Sync"
         case .recordInApp: "New recording"
         }

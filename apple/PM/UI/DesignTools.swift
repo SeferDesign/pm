@@ -60,15 +60,13 @@ struct DesignToolsField: View {
                     Text("Couldn’t load your design tools.").font(Theme.small).foregroundStyle(Theme.secondary)
                     Button { Task { await load() } } label: { Label("Retry", icon: "refresh-cw") }.buttonStyle(.quiet)
                 }
-            } else if loaded != nil, tools.isEmpty {
-                Text("Add a design app to offer Design on tasks.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             ForEach(tools) { tool in
                 HStack(spacing: 8) {
                     Lucide(DesignTool.icon(tool.kind)).foregroundStyle(Theme.secondary)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(tool.name).font(Theme.body.weight(.medium)).lineLimit(1)
-                        Text(tool.server + (tool.url.map { " · \($0)" } ?? "")).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle)
+                        Text(tool.url ?? tool.server).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle)
                     }
                     Spacer(minLength: 8)
                     Button { editing = tool } label: { Lucide("pencil") }.buttonStyle(.quiet).accessibilityLabel("Edit \(tool.name)").help("Edit")
@@ -77,8 +75,6 @@ struct DesignToolsField: View {
                 }
                 .padding(.vertical, 4)
             }
-            Text("Design uses these through Claude Code’s MCP servers. It can’t touch your files or run commands.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .task { await load() }
         .sheet(item: $editing) { tool in
@@ -132,8 +128,6 @@ struct DesignToolForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(draft.id == nil ? "Connect a design tool" : "Edit design tool").font(Theme.heading)
-            Text("Connected through Claude Code’s MCP servers. pm keeps no logins.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
             LabeledContent("Tool") {
                 RichMenuPicker(selection: $draft.kind, options: DesignTool.kinds.map { .init($0.id, $0.name, mark: .symbol($0.icon)) })
             }

@@ -1,4 +1,4 @@
-import { Bot, GitPullRequest, MessageSquare, MessageSquareWarning, Sparkles, SquareTerminal } from 'lucide-react';
+import { Bot, GitPullRequest, LoaderCircle, MessageSquare, MessageSquareWarning, SquareTerminal } from 'lucide-react';
 import { shortAgo } from '../lib/agent-runs.js';
 
 // What the agent is doing on a task, as a mark that is quiet in a list: its shape and colour differ, and its name is its tooltip and label.
@@ -6,7 +6,7 @@ import { shortAgo } from '../lib/agent-runs.js';
 // the one state that asks something of you.
 const agentMarks = {
   needs_you: { Icon: MessageSquareWarning, color: 'text-warning', text: 'Agent needs you', badge: true },
-  working: { Icon: Sparkles, color: 'text-info', text: 'Agent working' },
+  working: { Icon: LoaderCircle, color: 'text-info', text: 'Agent working' },
   idle: { Icon: Bot, color: 'text-info', text: 'Agent idle', badge: true, hint: 'waiting for your reply' }
 };
 
@@ -23,5 +23,5 @@ export function agentMarkOf(task, now = Date.now()) {
   const asked = task.thread_reason === 'question';
   const since = shortAgo(task.thread_since, now);
   const text = asked ? 'Agent asked you' : base.text;
-  return { ...base, Icon: asked ? MessageSquare : base.Icon, color: asked ? 'text-warning' : base.color, text: since && since !== 'now' ? `${text} · ${since}` : text, hint: asked ? 'its last message ends on a question' : base.hint };
+  return { ...base, Icon: asked ? MessageSquare : base.Icon, color: asked ? 'text-warning' : base.color, text, hint: [asked ? 'its last message ends on a question' : base.hint, since && since !== 'now' ? `for ${since}` : null].filter(Boolean).join(', ') || undefined };
 }

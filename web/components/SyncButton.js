@@ -8,6 +8,9 @@ import { syncSources } from '../lib/client-sync.js';
 import { plural, sourceLabels, timeAgo } from '../lib/format.js';
 import { Button, SidebarMenuButton } from '@seferdesign/ui';
 
+// How long without a sync before the sidebar says so: well past the slowest timed sync.
+const staleAfter = 2 * 60 * 60 * 1000;
+
 /** Refreshes every source (or one), then reloads the page's data. `sidebar` renders it as a sidebar menu item. */
 export default function SyncButton({ source, label = 'Sync', variant = 'outline' }) {
   const router = useRouter();
@@ -27,6 +30,8 @@ export default function SyncButton({ source, label = 'Sync', variant = 'outline'
   const lastSync = runs?.map((run) => run.finished_at).filter(Boolean).sort().at(-1);
   const failing = runs?.filter((run) => run.finished_at && !run.ok) ?? [];
 
+  const stale = Boolean(lastSync) && Date.now() - Date.parse(lastSync) > staleAfter;
+
   async function sync() {
     setBusy(true);
     if (await syncSources({ source })) {
@@ -41,8 +46,9 @@ export default function SyncButton({ source, label = 'Sync', variant = 'outline'
     : 'Sync all sources';
 
   if (variant === 'sidebar') {
-    // Like the Mac sidebar: a small, quiet "Last synced 5 minutes ago" line that a click also starts a sync from.
-    const text = busy ? 'Syncing…' : !runs ? label : lastSync ? `Last synced ${timeAgo(lastSync)}` : 'Not synced yet';
+    // Like the Mac sidebar: nothing while the sources are fine. A sync under way, one that failed or one long overdue says so, and a click syncs.
+    if (!busy && !failing.length && !stale) return null;
+    const text = busy ? 'Syncing…' : failing.length ? 'Sync problem' : `Last synced ${timeAgo(lastSync)}`;
     return (
       <SidebarMenuButton type="button" size="sm" tooltip={busy ? 'Syncing…' : status} onClick={sync} disabled={busy} aria-busy={busy} aria-label={busy ? 'Syncing' : status} className="text-muted-foreground">
         <span className="relative flex size-4 shrink-0 items-center justify-center">

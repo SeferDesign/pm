@@ -231,7 +231,7 @@ test('a waiting task leaves the schedule (its day is its follow-up day), shows u
   assert.deepEqual(due.map((task) => task.title), ['Quote sent']);
   assert.deepEqual(followUpNotification(due[0]), {
     kind: 'overdue', key: 'follow_up:1:2026-12-14', task_id: 1, client_id: acme.id, project_id: null, url: '/tasks/1',
-    title: 'Follow up: Quote sent', body: 'Acme Co · waiting on Dana · follow up Dec 14'
+    title: 'Follow up: Quote sent', body: 'Acme Co, waiting on Dana, follow up Dec 14'
   });
   assert.match(rankCandidates(tasks, { days: ['2026-12-14'], today: '2026-12-14' })[0].why.join(), /time to follow up with Dana/);
 

@@ -32,7 +32,7 @@ struct SnoozeMenuItems: View {
         let now = Date.now
         Section {
             ForEach(SnoozeChoice.choices(now: now)) { choice in
-                Button("\(choice.title) · \(choice.note(now: now))", icon: choice.icon) { choose(choice) }
+                Button("\(choice.title), \(choice.note(now: now))", icon: choice.icon) { choose(choice) }
             }
             Button("Pick a date and time…", icon: "calendar-clock", action: pick)
         }

@@ -17,7 +17,7 @@ struct UpdateTests {
         #expect(AppSession.end(of: try state(#"{"status":"done","message":"Updated pm and installed it on this Mac","output":{"state":"installed"}}"#))
             == .ended(true, "Updated pm and installed it on this Mac"))
         #expect(AppSession.end(of: try state(#"{"status":"failed","message":"make: *** [install-mac] Error 2"}"#)) == .ended(false, "make: *** [install-mac] Error 2"))
-        #expect(AppSession.end(of: try state(#"{"status":"expired"}"#)) == .ended(false, "pm agent did not pick the update up. Is it running?"))
+        #expect(AppSession.end(of: try state(#"{"status":"expired"}"#)) == .ended(false, "The Mac helper did not pick the update up. Is it running?"))
     }
 
     @Test func aRepositoryOnAnotherBranchAsksBeforeSwitchingToMain() throws {

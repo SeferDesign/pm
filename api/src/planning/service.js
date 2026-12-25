@@ -349,7 +349,7 @@ async function draftPlan(deps, context, { instruction, claude, device = false, n
       if (device) request.via = 'device';
       status = 'drafting';
     } else {
-      note = 'pm agent is not running on your Mac, so this is the rule-based plan. Start it with `pm agent install` to have AI plan.';
+      note = 'Mac helper offline, so this is the rule-based plan. Start it with `pm agent install` to have AI plan.';
     }
   }
   return { status, source: 'rules', summary: summaryOf(ready, deferred, context.days), note, blocks: ready, deferred, considered: [...context.candidates.map((task) => task.id), ...pinned.map((block) => block.task_id)], request };
@@ -429,7 +429,7 @@ export async function revisePlan(deps, plan, instruction, { device = false, now 
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events, pinned });
   if (plan.end_date < context.today) fail(409, 'That plan is for days before today, so it cannot be revised');
   if (!context.settings.use_claude) fail(409, 'AI is switched off in the planning settings');
-  if (!device && !(await deps.agentOnline())) fail(409, 'pm agent is not running on your Mac, and the AI runs through it. Start it with `pm agent install`');
+  if (!device && !(await deps.agentOnline())) fail(409, 'Mac helper offline. Start it with `pm agent install`');
   const request = planningRequest({
     days: context.days, candidates: context.candidates, settings: context.settings, zone: context.zone, now, instruction, by: context.by,
     previous: { blocks: plan.blocks.filter((block) => !block.removed && !block.pinned) }
@@ -642,7 +642,7 @@ function eventDescription(task, block, listed = [], { links, locale, zone } = {}
     return `${[links.app ? `App: ${anchor(links.app)}` : null, `Web: ${anchor(links.web)}`].filter(Boolean).join('<br>')}<br><br>${added}`;
   }
   return [
-    [task?.client_name, task?.project_name].filter(Boolean).join(' · '), block.reason ? `Why now: ${localizeTimes(block.reason, locale)}` : null,
+    [task?.client_name, task?.project_name].filter(Boolean).join(', '), block.reason ? `Why now: ${localizeTimes(block.reason, locale)}` : null,
     listed.length ? `Tasks:\n${listed.map((item) => `- ${item.title}${item.url ? ` ${item.url}` : ''}`).join('\n')}` : task?.url ? `Task: ${task.url}` : null,
   ].filter(Boolean).join('\n') + `\n\n${added}`;
 }

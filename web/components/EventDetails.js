@@ -42,7 +42,7 @@ export default function EventDetails({ event, day, open, onOpenChange }) {
             {event.calendar ? (
               <SheetDescription className="inline-flex items-center gap-2">
                 <span className="size-2.5 rounded-full border-2" style={{ borderColor: event.color || 'currentColor' }} aria-hidden="true" />
-                <span>{event.calendar}{event.account ? <span className="text-muted-foreground"> · {event.account}</span> : null}</span>
+                <span>{event.calendar}{event.account ? <span className="ml-2 text-muted-foreground">{event.account}</span> : null}</span>
               </SheetDescription>
             ) : null}
           </div>

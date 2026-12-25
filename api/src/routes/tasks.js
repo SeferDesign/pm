@@ -131,7 +131,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     if (given !== undefined && !isDay(given)) fail(400, 'today must be a day like 2026-12-17');
     const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));
     const note = planning.use_claude === false ? 'AI is switched off in the planning settings, so this is a plain template.'
-      : !(await agentStatus()).ai_online ? 'AI runs through pm agent on your Mac, and it is not running, so this is a plain template. Start it with `pm agent install`.' : null;
+      : !(await agentStatus()).ai_online ? 'Mac helper offline, so this is a plain template. Start it with `pm agent install`.' : null;
     if (note) return res.json({ id: null, status: 'done', task_id: task.id, fallback: true, message: fallbackNudge(task), note });
     const request = nudgeRequest({ task, today: given || new Date().toISOString().slice(0, 10), model: planning.claude_model || null });
     const launch = await store.createLaunch({ projectId: task.project_id ?? null, action: 'ai', title: `Chaser for ${task.title}`.slice(0, 200), options: { purpose: 'nudge', task_id: task.id, request } });
@@ -143,7 +143,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     const task = await store.getTask(launch.options.task_id);
     const settled = ['done', 'failed', 'expired'].includes(launch.status);
     const written = launch.status === 'done' ? readNudge(launch.output) : '';
-    const reason = launch.status === 'failed' ? launch.message || 'AI could not answer' : launch.status === 'expired' ? 'pm agent did not pick this up. Is it running?' : !written && launch.status === 'done' ? 'AI wrote nothing' : null;
+    const reason = launch.status === 'failed' ? launch.message || 'AI could not answer' : launch.status === 'expired' ? 'Mac helper did not pick this up. Is it running?' : !written && launch.status === 'done' ? 'AI wrote nothing' : null;
     // A chaser the AI could not write is still given, as the template, with why.
     res.json({
       id: launch.id, status: settled ? 'done' : launch.status, task_id: launch.options.task_id,
@@ -300,7 +300,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     if (!/^[\w.:@-]{1,64}$/.test(threadId)) fail(400, 'That is not a thread id or link: copy it from T3 Code');
     if (isLink && given.length > 1000) fail(400, 'That link is too long');
     const thread = await store.addThread(task.id, { thread_id: threadId, link: isLink ? given : '' }) || fail(409, 'pm already follows that thread for this task');
-    res.status(201).json({ ...thread, message: 'Connected the thread. pm agent will look at it shortly' });
+    res.status(201).json({ ...thread, message: 'Connected the thread. The Mac helper will look at it shortly' });
   });
   // Disconnects a thread that was connected by hand (`id`: its row in the task's `thread_states`).
   v1.delete('/tasks/:id/threads/:thread', async (req, res) => {
@@ -689,7 +689,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     if (schedule) await saveSchedule(store, await store.getTask(saved.id), schedule, { userId: req.authUserId ?? null });
     sync({ sources: [destination.source], projectIds: [project.id] }).catch(() => {});
     const made = await store.getTaskByExternalId(destination.source, created.external_id);
-    res.status(201).json({ ...made, message: `Created ${created.external_id} in ${destination.source === 'pm' ? destination.name : destination.label.replace(/^[^·]+· /, '')}${made.show_on ? `, showing ${made.show_on}` : ''}${unset}` });
+    res.status(201).json({ ...made, message: `Created ${created.external_id} in ${destination.source === 'pm' ? destination.name : destination.label.replace(/^[^:]+: /, '')}${made.show_on ? `, showing ${made.show_on}` : ''}${unset}` });
   });
   // What the Workflows change tasks with: the same as PATCH /tasks/:id, so a task is changed one way wherever the change starts.
   return { changeTask };

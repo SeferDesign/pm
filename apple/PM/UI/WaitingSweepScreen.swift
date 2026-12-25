@@ -2,7 +2,7 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
-/// Sweep Follow-ups: the same page as the web app's. Every task waiting on someone whose follow-up day has come, one at a time (the
+/// Follow-ups: the same page as the web app's. Every task waiting on someone whose follow-up day has come, one at a time (the
 /// longest overdue first), each with Nudge (the AI drafts a chaser to whoever it waits on, to edit and copy), Snooze (a new follow-up day),
 /// Resolve (no longer waiting: back to active) and Drop, ending in a one-line recap. Nothing is sent from here, and Nudge and Snooze change
 /// only pm. The list is taken when the page opens, so acting on one does not reshuffle the rest.
@@ -23,7 +23,7 @@ struct WaitingSweepScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle("Sweep Follow-ups", subtitle: "Follow-ups that are due.").syncToolbar()
+            PageTitle("Follow-ups").syncToolbar()
             Hairline()
             if !loaded {
                 EmptyNote(text: "Loading…")
@@ -74,7 +74,6 @@ struct WaitingSweepScreen: View {
 
     private var footer: some View {
         HStack {
-            Text("Nothing is sent from here.").font(Theme.small).foregroundStyle(Theme.tertiary)
             Spacer()
             Button { finish(.skipped) } label: { HStack(spacing: 6) { ShortcutHint(text: "⌘→"); Text("Skip"); Lucide("chevron-right", size: 12) } }
                 .buttonStyle(.quiet).keyboardShortcut(.rightArrow, modifiers: .command).help("Leave it for now (⌘→)")
@@ -84,14 +83,10 @@ struct WaitingSweepScreen: View {
     }
 
     private var nothingDue: some View {
-        let next = WaitingSweep.nextFollowUp(waiting)
         let count = waiting.filter { $0.isWaiting && !$0.isSnoozed }.count
         return VStack(alignment: .leading, spacing: 10) {
-            Lucide("circle-check", size: 32).foregroundStyle(Theme.success)
             Text("No follow-ups are due").font(Theme.heading)
-            Text(count == 0 ? "Nothing is waiting on anyone." : "\(count) \(count == 1 ? "task is" : "tasks are") still waiting on someone\(next.map { ", the next to follow up on \(Day.short($0))" } ?? "").")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
-            Button { router.tasksState = "waiting"; router.show(.tasks) } label: { Label("See what is waiting", icon: "hourglass") }.buttonStyle(.quiet)
+            if count > 0 { Button { router.tasksState = "waiting"; router.show(.tasks) } label: { Label("See what is waiting", icon: "hourglass") }.buttonStyle(.quiet) }
             Spacer(minLength: 0)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
@@ -264,7 +259,7 @@ private struct NudgeEditor: View {
             while answer.status != "done" {
                 guard let id = answer.id else { break }
                 if Date().timeIntervalSince(started) > 240 {
-                    note = "No answer from AI yet. Is pm agent running? Write it yourself or draft again."
+                    note = "No answer from AI yet. Is the Mac helper running? Write it yourself or draft again."
                     phase = .ready
                     return
                 }

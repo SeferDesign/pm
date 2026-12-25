@@ -130,5 +130,5 @@ test('how the last reading of the logs went is kept and says what is wrong with 
   assert.match(bad.warnings[1], /price list/);
   // Nothing sent for hours says the agent may not be running.
   const stale = presentReading({ as_of: new Date(Date.now() - 5 * 3600_000).toISOString(), files: 1, messages: 1, skipped_lines: 0 });
-  assert.match(stale.warnings[0], /5 hours.*pm agent/);
+  assert.match(stale.warnings[0], /5 hours.*Mac helper/);
 });

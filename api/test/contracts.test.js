@@ -165,7 +165,7 @@ test('the capacity answer is the one the clients are tested against', { skip }, 
   await plan({ external_id: 'SDC-23', title: 'Update the sitemap', due_date: '2030-06-14' }, null);
   const actual = await contract(app, 'capacity', '/v1/capacity?from=2030-06-10&to=2030-06-16');
   assert.equal(actual.warnings.length, 1);
-  assert.match(actual.warnings[0].message, /^Jun 13 has 7h planned in a 6h day, and 2 tasks are due that week\.$/);
+  assert.match(actual.warnings[0].message, /^Jun 13 is 1h over$/);
 });
 
 // A client with a retainer and no Biz tie: what every client reads when Biz cannot say.

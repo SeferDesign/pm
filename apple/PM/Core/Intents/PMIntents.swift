@@ -35,7 +35,7 @@ struct StartTaskIntent: AppIntent {
         let session = Shared.session
         session.banner = nil
         await session.launch(task: detail.task)
-        let said = session.banner?.text ?? "Asked pm agent to start \(task.title)."
+        let said = session.banner?.text ?? "Asked the Mac helper to start \(task.title)."
         return .result(dialog: IntentDialog(stringLiteral: said))
     }
 }

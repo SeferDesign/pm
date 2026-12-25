@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { Check, Frame, Palette, PenTool, Pencil, Plus, Trash2 } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
-import { RichSelect, Button, Input, Textarea, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
+import { RichSelect, Button, Input, Textarea, Dialog, DialogContent, DialogTitle } from '@seferdesign/ui';
 
 /** What each kind of design tool is called and shown as (there is no logo for them as there is for sources). */
 export const designKindLabels = { doop: 'Doop', figma: 'Figma', other: 'Another tool' };
@@ -29,9 +29,8 @@ function ToolDialog({ tool, servers, onSave, onOpenChange }) {
   }
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent aria-describedby={undefined}>
         <DialogTitle>{tool.id ? 'Edit design tool' : 'Add a design tool'}</DialogTitle>
-        <DialogDescription>Connected through Claude Code’s MCP servers. pm keeps no logins.</DialogDescription>
         <form onSubmit={save} className="grid gap-3">
           <label className="grid gap-1 text-sm">
             <span className="form-label">Tool</span>
@@ -42,14 +41,12 @@ function ToolDialog({ tool, servers, onSave, onOpenChange }) {
             <Input value={draft.name} onChange={set('name')} placeholder={draft.kind === 'other' ? 'Penpot' : designKindLabels[draft.kind]} />
           </label>
           <label className="grid gap-1 text-sm">
-            <span className="form-label">MCP server in Claude Code</span>
-            <Input value={draft.server} onChange={set('server')} placeholder={defaultServer || 'penpot'} />
-            <span className="form-help">The name <code>claude mcp list</code> shows for it{defaultServer ? `; ${designKindLabels[draft.kind]} is usually ` : ''}{defaultServer ? <code>{defaultServer}</code> : null}.</span>
+            <span className="form-label">Server name</span>
+            <Input value={draft.server} onChange={set('server')} placeholder={defaultServer || 'penpot'} title="Its name in Claude Code" />
           </label>
           <label className="grid gap-1 text-sm">
             <span className="form-label">Address (optional)</span>
             <Input value={draft.url} onChange={set('url')} placeholder={draft.kind === 'doop' ? 'http://localhost:3100' : 'https://…'} />
-            <span className="form-help">Your instance’s address, such as a local Doop.</span>
           </label>
           <label className="grid gap-1 text-sm">
             <span className="form-label">Notes for the agent (optional)</span>
@@ -99,14 +96,14 @@ export default function DesignTools({ tools: initial, servers }) {
               <span className="text-muted-foreground [&_svg]:size-4">{designKindIcons[tool.kind]}</span>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{tool.name}</div>
-                <div className="truncate text-xs text-muted-foreground">{tool.server}{tool.url ? ` · ${tool.url}` : ''}</div>
+                <div className="truncate text-xs text-muted-foreground" title={tool.server}>{tool.url || tool.server}</div>
               </div>
               <Button type="button" variant="ghost" size="icon" aria-label={`Edit ${tool.name}`} title="Edit" onClick={() => setEditing(tool)}><Pencil aria-hidden="true" /></Button>
               <Button type="button" variant="ghost" size="icon" aria-label={`Disconnect ${tool.name}`} title="Disconnect" onClick={() => remove(tool)}><Trash2 aria-hidden="true" /></Button>
             </li>
           ))}
         </ul>
-      ) : <p className="text-muted-foreground">Add a design app to offer Design on tasks.</p>}
+      ) : null}
       <div><Button type="button" size="sm" variant="outline" onClick={() => setEditing({})}><Plus aria-hidden="true" /> Connect a design tool</Button></div>
       {editing ? <ToolDialog tool={editing} servers={servers || {}} onSave={save} onOpenChange={(open) => { if (!open) setEditing(null); }} /> : null}
     </div>

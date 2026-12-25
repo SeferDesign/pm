@@ -8,7 +8,7 @@ const at = '2026-12-09T11:50:00Z';
 
 test('the notes sync line says whether the Mac copy is in step, waiting, failing or not being kept', () => {
   assert.equal(notesSyncLine({ agent: { online: false }, last: null }, now).tone, 'idle');
-  assert.match(notesSyncLine({ agent: { online: false }, last: { ok: true, at } }, now).text, /isn't running.*10 minutes ago/);
+  assert.match(notesSyncLine({ agent: { online: false }, last: { ok: true, at } }, now).text, /Mac helper offline.*10 minutes ago/);
   assert.equal(notesSyncLine({ agent: online, last: null }, now).tone, 'idle');
   assert.deepEqual(notesSyncLine({ agent: online, last: { ok: false, at, error: 'the folder is missing' } }, now), { tone: 'bad', text: 'The last sync failed 10 minutes ago: the folder is missing' });
   assert.match(notesSyncLine({ agent: online, last: { ok: true, at }, waiting: 1 }, now).text, /^1 note is waiting/);

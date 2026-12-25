@@ -7,18 +7,13 @@ import { dayLabel } from '../../lib/plan.js';
 import { addDays, mondayOf } from '../../lib/schedule.js';
 import CopyButton from '../../components/CopyButton.js';
 import Notice from '../../components/Notice.js';
+import PlanSwitch from '../../components/PlanSwitch.js';
 import StartOfWeek from '../../components/StartOfWeek.js';
 import StartOfWeekRetainers from '../../components/StartOfWeekRetainers.js';
 import WeekReview from '../../components/WeekReview.js';
 import { Button, PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Week' };
-
-const descriptions = {
-  past: 'What got done and what’s still open.',
-  current: 'Review the week, settle what needs a decision, then plan.',
-  future: 'Settle what’s behind, then plan the week.'
-};
 
 /**
  * Week (SDC-281), the Start of Week kickoff and the Weekly Review in one page, by where the week is. A week to come is the kickoff alone;
@@ -41,12 +36,13 @@ export default async function WeekPage({ searchParams }) {
   const retainers = mode === 'past' ? null : getApiData('/retainers');
   return (
     <>
-      <PageHeading title="Week" detail={`${dayLabel(start)} to ${dayLabel(end)}`} description={descriptions[mode]}>
+      <PageHeading title="Week" detail={`${dayLabel(start)} to ${dayLabel(end)}`}>
         <Button asChild variant="outline" size="icon" aria-label="Previous week"><Link href={here(addDays(start, -7))}><ChevronLeft aria-hidden="true" /></Link></Button>
         {mode === 'current' ? null : <Button asChild variant="outline" size="sm"><Link href="/week">This Week</Link></Button>}
         <Button asChild variant="outline" size="icon" aria-label="Next week"><Link href={here(addDays(start, 7))}><ChevronRight aria-hidden="true" /></Link></Button>
         <CopyButton text={mode === 'past' ? review.data.markdown : kickoff.data.markdown} label="Copy as markdown" />
       </PageHeading>
+      <div><PlanSwitch current="overview" date={start} /></div>
       {mode === 'past' ? <WeekReview review={review.data} links={links} mode="past" /> : (
         <StartOfWeek kickoff={kickoff.data} links={links}
           review={mode === 'current' ? <WeekReview review={review.data} links={links} mode="current" /> : null}

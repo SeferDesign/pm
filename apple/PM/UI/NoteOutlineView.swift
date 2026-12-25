@@ -37,7 +37,7 @@ struct NoteOutlineView: View {
             if let failure {
                 problem("Could not load this client's tasks: \(failure)")
             } else if let outline, outline.client == nil {
-                problem("This note has no client, so there are no tasks to show.", retry: false)
+                problem("No client on this note.", retry: false)
             } else if outline == nil, loading, !compact {
                 VStack { ProgressView().controlSize(.small).padding(.top, 24); Spacer(minLength: 0) }
                     .frame(maxWidth: .infinity).background(embedded ? Color.clear : Theme.sidebar)
@@ -159,7 +159,8 @@ struct NoteOutlineView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(task.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(2).multilineTextAlignment(.leading)
                             if let due = task.dueDate {
-                                Text(due < Day.today() ? "Overdue · \(due)" : "Due \(due)").font(Theme.tiny).foregroundStyle(due < Day.today() ? Theme.danger : Theme.secondary)
+                                Label(Day.short(due), icon: due < Day.today() ? "calendar-x" : "flag").font(Theme.tiny).foregroundStyle(due < Day.today() ? Theme.danger : Theme.secondary)
+                                    .accessibilityLabel("\(due < Day.today() ? "Overdue" : "Due") \(Day.short(due))")
                             }
                         }
                         Spacer(minLength: 0)

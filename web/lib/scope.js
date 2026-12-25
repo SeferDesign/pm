@@ -38,11 +38,11 @@ export function groupTasks(tasks, milestones) {
   return [...groups, loose].filter((group) => group.items.length);
 }
 
-/** "12 tasks · 46h estimated" for the ones that will be made. */
+/** "12 tasks, 46h estimated" for the ones that will be made. */
 export function summaryText(tasks) {
   const list = keptTasks(tasks);
   const minutes = list.reduce((sum, task) => sum + (task.minutes || 0), 0);
-  return `${list.length} task${list.length === 1 ? '' : 's'}${minutes ? ` · ${durationText(minutes)} estimated` : ''}`;
+  return `${list.length} task${list.length === 1 ? '' : 's'}${minutes ? `, ${durationText(minutes)} estimated` : ''}`;
 }
 
 /** What one task is sent as (`POST /tasks`), without its project and place: a due date only where the place has them. */

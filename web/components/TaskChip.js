@@ -72,7 +72,7 @@ function TaskChip({ link, href, anchor }) {
       {link || !task ? null : <BrandIcon source={task.source} className="size-3 opacity-70" title={sourceLabels[task.source] || task.source} />}
     </>
   );
-  const title = !task ? undefined : kind === 'task' ? `${task.title} (${label})` : kind === 'project' && task.detail ? `${task.title} · ${task.detail}` : task.title;
+  const title = !task ? undefined : kind === 'task' ? `${task.title} (${label})` : kind === 'project' && task.detail ? `${task.title}, ${task.detail}` : task.title;
   return link
     ? <Link href={page.href} className="task-chip" title={title}>{inside}</Link>
     : <a href={href} target="_blank" rel="noopener noreferrer" className="task-chip" title={title}>{inside}</a>;

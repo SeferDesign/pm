@@ -142,7 +142,7 @@ nonisolated struct Mention: Decodable, Hashable, Identifiable, Sendable {
 
     /// "by Dana · Can you look at this?": who and what they said.
     var summary: String {
-        [by.map { "by \($0)" }, excerpt.flatMap { $0.isEmpty ? nil : $0 }].compactMap { $0 }.joined(separator: " · ")
+        [by.map { "by \($0)" }, excerpt.flatMap { $0.isEmpty ? nil : $0 }].compactMap { $0 }.joined(separator: ", ")
     }
     /// "2 hours ago".
     var whenText: String? {

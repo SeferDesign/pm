@@ -236,7 +236,7 @@ final class AppSession {
 
     var agentOnline: Bool { overview?.agent.online ?? false }
     /// What to say while the agent on the Mac is not there.
-    var agentOfflineLine: String { overview?.agent.standingBy.map { "Mac offline · AI on \($0)" } ?? "pm agent offline" }
+    var agentOfflineLine: String { overview?.agent.standingBy.map { "Mac offline, AI on \($0)" } ?? "Mac helper offline" }
     /// When the sources were last read: the latest finish among them, as the overview reports it.
     var lastSynced: Date? { overview?.sync.compactMap { $0.finishedAt.flatMap(ISO8601DateFormatter.moment) }.max() }
 
@@ -587,7 +587,7 @@ final class AppSession {
             // An agent started for a task that was not started also started the task: lists and pages show it.
             if queued.message != nil { didChangeData() }
             guard queued.agent.online else {
-                show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
+                show(.failure, "Queued, but the Mac helper is not running. Run `pm agent install` on this Mac.")
                 return
             }
             for _ in 0..<40 {
@@ -603,7 +603,7 @@ final class AppSession {
                 default: continue
                 }
             }
-            show(.progress, "Still waiting for pm agent.")
+            show(.progress, "Still waiting for the Mac helper.")
         } catch {
             show(.failure, error.localizedDescription)
         }
@@ -621,7 +621,7 @@ final class AppSession {
             // Also when it did not start the task: the Agents section lists the run now.
             didChangeData()
             guard queued.agent.online else {
-                show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
+                show(.failure, "Queued, but the Mac helper is not running. Run `pm agent install` on this Mac.")
                 return
             }
             show(.success, "The AI is researching this task. It will comment on it, mentioning you, and move it to In Review.")
@@ -642,7 +642,7 @@ final class AppSession {
             // Also when it did not start the task: the Agents section lists the run now.
             didChangeData()
             guard queued.agent.online else {
-                show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
+                show(.failure, "Queued, but the Mac helper is not running. Run `pm agent install` on this Mac.")
                 return
             }
             show(.success, "The AI is designing for this task. It will comment on it, mentioning you, and move it to In Review.")
@@ -683,7 +683,7 @@ final class AppSession {
         do {
             let queued: LaunchResult = try await client().send("POST", "/launches", body: ThreadMessageBody(taskId: taskId, threadId: threadId, text: text, wait: waitForReply ? true : nil))
             guard queued.agent.online else {
-                show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
+                show(.failure, "Queued, but the Mac helper is not running. Run `pm agent install` on this Mac.")
                 return .queued
             }
             if waitForReply {
@@ -702,7 +702,7 @@ final class AppSession {
                 default: continue
                 }
             }
-            show(.progress, "Still waiting for pm agent.")
+            show(.progress, "Still waiting for the Mac helper.")
             return .queued
         } catch {
             show(.failure, error.localizedDescription)
@@ -725,7 +725,7 @@ final class AppSession {
         do {
             let queued: LaunchResult = try await client().send("POST", "/launches", body: ThreadReadBody(taskId: taskId, threadId: threadId))
             guard queued.agent.online else {
-                show { $0.loading = false; $0.error = "pm agent is not running. Run `pm agent install` on this Mac, then try again." }
+                show { $0.loading = false; $0.error = "The Mac helper is not running. Run `pm agent install` on this Mac, then try again." }
                 return
             }
             for attempt in 0..<40 {
@@ -742,7 +742,7 @@ final class AppSession {
                 default: continue
                 }
             }
-            show { $0.loading = false; $0.error = "pm agent did not answer. Is it running on this Mac?" }
+            show { $0.loading = false; $0.error = "The Mac helper did not answer. Is it running on this Mac?" }
         } catch {
             show { $0.loading = false; $0.error = error.localizedDescription }
         }

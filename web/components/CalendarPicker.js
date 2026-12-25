@@ -93,11 +93,10 @@ export default function CalendarPicker({ calendars, target = null }) {
           <div className="flex items-center gap-2 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
             <span className="flex-1 truncate font-medium">{group.login}</span>
             {group.off ? (
-              <span>Calendars are off for you. Switch them on in <Link href="/connections/accounts" className="underline underline-offset-4">Accounts</Link></span>
+              <span>Calendars are off for you. Switch them on in <Link href="/connections/sources" className="underline underline-offset-4">Sources</Link></span>
             ) : (
               <>
                 <button type="button" className="underline-offset-4 hover:underline" onClick={() => set(group.calendars, true)}>Use all</button>
-                <span aria-hidden="true">·</span>
                 <button type="button" className="underline-offset-4 hover:underline" onClick={() => set(group.calendars, false)}>Ignore all</button>
               </>
             )}

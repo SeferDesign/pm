@@ -14,7 +14,7 @@ lists your Google accounts with each one's email on or off, and reads **Email In
 
 ## Where email links open
 
-With **Email** on, each account also has **Open in**, yours alone, on the Accounts page (web and Apple apps). It decides what a task's
+With **Email** on, each account also has **Open in**, yours alone, on the account's page (web and Apple apps). It decides what a task's
 **Emails** and the link in a description made from an email open:
 
 - **Gmail on the web** (the default): `https://mail.google.com/mail/?authuser=<account>#all/<conversation>`, which picks the right account when you
@@ -73,7 +73,7 @@ that were on it, which is what suggests a client next time; deleted with the tas
 It uses the Google connection that planning uses, with one more scope, `gmail.modify` (read, archive and send, never delete for good).
 
 1. In the Google Cloud project ([planning.md](planning.md#one-time-setup-google)), enable the **Gmail API** and add the scope to the consent screen.
-2. **Accounts**: connect Google again for each account whose mail should show. An account connected before email says
+2. **Sources**: connect Google again for each account whose mail should show. An account connected before email says
    *Reconnect … (Accounts) to include its email* on Needs Me until then.
 3. Switch **Email** on for that account (Accounts → Google, or the menu on Needs Me).
 

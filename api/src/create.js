@@ -16,7 +16,7 @@ const cache = new Map();
 const sourceOrder = ['pm', 'linear', 'clickup', 'github'];
 const byPriority = (left, right) => sourceOrder.indexOf(left.source) - sourceOrder.indexOf(right.source);
 
-const github = (repo) => ({ source: 'github', kind: 'repo', id: repo, name: repo, label: `GitHub · ${repo}` });
+const github = (repo) => ({ source: 'github', kind: 'repo', id: repo, name: repo, label: `GitHub: ${repo}` });
 
 /**
  * Where a project's new tasks can go: its GitHub repository, each ClickUp list (a followed folder or space is opened up
@@ -32,14 +32,14 @@ export async function destinationsFor(project, credentials, { fetch = globalThis
   for (const repo of project.github_repos || []) destinations.push(github(repo));
   for (const target of project.clickup_targets || []) {
     if (target.kind === 'list') {
-      destinations.push({ source: 'clickup', kind: 'list', id: String(target.id), name: target.name || String(target.id), label: `ClickUp · ${target.name || target.id}` });
+      destinations.push({ source: 'clickup', kind: 'list', id: String(target.id), name: target.name || String(target.id), label: `ClickUp: ${target.name || target.id}` });
       continue;
     }
     try {
       const found = await readWithCredentials(credentialsFor(project, 'clickup', credentials),
         (token) => resolveTarget(target, { token, fetch }), { what: `ClickUp ${target.name || target.id}` });
       for (const list of found.lists) {
-        destinations.push({ source: 'clickup', kind: 'list', id: list.id, name: list.name, label: `ClickUp · ${found.name} › ${list.name}` });
+        destinations.push({ source: 'clickup', kind: 'list', id: list.id, name: list.name, label: `ClickUp: ${found.name} › ${list.name}` });
       }
     } catch (error) {
       problems.push(error.message);
@@ -47,7 +47,7 @@ export async function destinationsFor(project, credentials, { fetch = globalThis
   }
   for (const target of project.linear_targets || []) {
     destinations.push({ source: 'linear', kind: target.kind, id: String(target.id), name: target.name || String(target.id),
-      label: `Linear · ${target.name || target.id}${target.kind === 'team' ? ' (team)' : ''}` });
+      label: `Linear: ${target.name || target.id}${target.kind === 'team' ? ' (team)' : ''}` });
   }
   // Every project can keep tasks in pm itself (native.js), and it is the default: the project is already in context, so the label is just "pm".
   destinations.push({ source: 'pm', kind: 'project', id: String(project.id), name: project.name, label: 'pm' });
@@ -204,7 +204,7 @@ export async function createTask(project, destination, input, credentials, { fet
 export async function createSubtask(project, parent, input, credentials, { fetch = globalThis.fetch, store = null, actor = null } = {}) {
   if (parent.source === 'pm') return createNativeTask(store, project, { ...input, parent }, { actor });
   const create = creators[parent.source];
-  const destination = { source: parent.source, kind: 'subtask', id: parent.external_id, name: parent.external_id, label: `${parent.source} · ${parent.external_id}` };
+  const destination = { source: parent.source, kind: 'subtask', id: parent.external_id, name: parent.external_id, label: `${parent.source}: ${parent.external_id}` };
   return readWithCredentials(credentialsFor(project, parent.source, credentials),
     (token, credential) => create(destination, { ...input, parent }, { token, credential, fetch }), { what: parent.external_id });
 }

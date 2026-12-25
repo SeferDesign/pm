@@ -3,11 +3,10 @@
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ListChecks, ListPlus, Pencil, Ruler, Sparkles, SpellCheck, Trash2 } from 'lucide-react';
+import { CircleHelp, ListChecks, ListPlus, MoreHorizontal, Pencil, Ruler, SpellCheck, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { checkCounts, checkLabel, taskItems, toggleCheckbox, withTaskLinks } from '../lib/checklist.js';
-import { wordCount } from '../lib/markdown-format.js';
 import { clearDraft, loadDraft, retryDelay, storeDraft } from '../lib/note-drafts.js';
 import { cn } from '../lib/utils.js';
 import MarkdownPreview from './MarkdownPreview.js';
@@ -18,7 +17,7 @@ import NoteRenameDialog from './NoteRenameDialog.js';
 import NoteTasksDialog from './NoteTasksDialog.js';
 import NoteTiePicker, { tieBody } from './NoteTiePicker.js';
 import { NoteSyncBadge } from './NoteSyncBadge.js';
-import { Button, Kbd } from '@seferdesign/ui';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger, Button } from '@seferdesign/ui';
 
 const saveDelay = 800;
 const spellKey = 'pm-notes-spellcheck';
@@ -48,7 +47,6 @@ export default function NoteEditor({ note: initial }) {
   const controls = useRef(null);
   const quiet = useRef(false);
   const shownText = useDeferredValue(text);
-  const words = wordCount(shownText);
   const checks = checkCounts(shownText);
   // The unticked checklist items at the caret (or in the selection) that can become tasks.
   const liftable = taskItems(text, caret.from, caret.to);
@@ -296,27 +294,37 @@ export default function NoteEditor({ note: initial }) {
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <PreviewToggle preview={mode === 'preview'} onChange={(on) => setMode(on ? 'preview' : 'write')} what="the note" />
-        <Button type="button" size="sm" variant="outline" disabled={!(selection.trim() || text.trim()) || mode !== 'write'} onClick={async () => { if (await settle()) setAsking(selection); }}
-          title={selection.trim() ? 'Ask AI to turn the highlighted text into tasks' : 'Ask AI to turn the whole note into tasks (highlight text to use just that)'}>
-          <Sparkles aria-hidden="true" /> Make tasks with AI
-        </Button>
-        <Button asChild size="sm" variant="outline" title="Have AI propose a project with tasks and milestones from this note">
-          <Link href={`/workflows/scope?note=${note.id}`} onClick={async (event) => { event.preventDefault(); if (await settle()) router.push(`/workflows/scope?note=${note.id}`); }}><Ruler aria-hidden="true" /> Scope a project</Link>
-        </Button>
         <Button asChild size="sm" variant={note.follow_up === 'pending' ? 'default' : 'outline'} title="Go through this meeting's action items and draft a recap">
           <Link href={`/workflows/meeting/${note.id}/follow-up`} onClick={async (event) => { event.preventDefault(); if (await settle()) router.push(`/workflows/meeting/${note.id}/follow-up`); }}><ListChecks aria-hidden="true" /> Follow up</Link>
         </Button>
-        <Button type="button" size="sm" variant="outline" disabled={!liftable.length || mode !== 'write'} onClick={() => setTaskLines(liftable)}
-          title={liftable.length ? `Make ${liftable.length === 1 ? 'this checklist item a task' : `these ${liftable.length} checklist items tasks`}` : 'Put the caret on an unticked checklist item (- [ ]) to make a task of it'}>
-          <ListPlus aria-hidden="true" /> {liftable.length > 1 ? `Make ${liftable.length} tasks` : 'Make a task'}
-        </Button>
         <span className="ml-auto"><NoteSyncBadge note={note} /></span>
         {checks ? <span className="text-xs text-muted-foreground tabular-nums" title="Checklist items ticked"><ListChecks className="mr-1 inline size-3.5" aria-hidden="true" />{checkLabel(checks)}</span> : null}
-        <span className="text-xs text-muted-foreground tabular-nums">{words.toLocaleString()} {words === 1 ? 'word' : 'words'}</span>
-        <span className={cn('text-xs', status === 'failed' || status === 'conflict' ? 'text-danger' : 'text-muted-foreground')} aria-live="polite">{statusText}</span>
-        <Button type="button" size="sm" variant="ghost" onClick={toggleSpell} aria-label="Spellcheck" aria-pressed={spell} title={spell ? 'Spellcheck is on' : 'Spellcheck is off'} className={spell ? '' : 'text-muted-foreground'}><SpellCheck aria-hidden="true" /></Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => setRenaming(true)} aria-label="Rename note" title="Rename the note's file"><Pencil aria-hidden="true" /></Button>
-        <Button type="button" size="sm" variant="ghost" onClick={remove} aria-label="Delete note"><Trash2 aria-hidden="true" /></Button>
+        {/* Saved is the usual state and is not said. */}
+        <span className={cn('text-xs', status === 'failed' || status === 'conflict' ? 'text-danger' : 'text-muted-foreground')} aria-live="polite">{status === 'saved' ? '' : statusText}</span>
+        <span className="inline-flex size-8 items-center justify-center text-muted-foreground" title="/ for blocks, @ to link a client, project, task or note, click a box to tick it, ⌘S saves, ⌘↩ saves and closes, ⌘F finds" role="img" aria-label="Editor shortcuts: / for blocks, @ to link, ⌘S saves, ⌘↩ saves and closes, ⌘F finds">
+          <CircleHelp className="size-4" aria-hidden="true" />
+        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button type="button" size="icon" variant="ghost" className="size-8" aria-label="More actions"><MoreHorizontal aria-hidden="true" /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuGroups groups={[
+              [
+                <DropdownMenuItem key="ai" disabled={!(selection.trim() || text.trim()) || mode !== 'write'} onSelect={async () => { if (await settle()) setAsking(selection); }}>
+                  <ListPlus aria-hidden="true" /> Make tasks with AI
+                </DropdownMenuItem>,
+                <DropdownMenuItem key="lines" disabled={!liftable.length || mode !== 'write'} onSelect={() => setTaskLines(liftable)}>
+                  <ListChecks aria-hidden="true" /> {liftable.length > 1 ? `Make ${liftable.length} tasks` : 'Make a task'}
+                </DropdownMenuItem>,
+                <DropdownMenuItem key="scope" onSelect={async () => { if (await settle()) router.push(`/workflows/scope?note=${note.id}`); }}><Ruler aria-hidden="true" /> Scope a project</DropdownMenuItem>
+              ],
+              [
+                <DropdownMenuItem key="spell" onSelect={toggleSpell}><SpellCheck aria-hidden="true" /> {spell ? 'Turn spellcheck off' : 'Turn spellcheck on'}</DropdownMenuItem>,
+                <DropdownMenuItem key="rename" onSelect={() => setRenaming(true)}><Pencil aria-hidden="true" /> Rename</DropdownMenuItem>
+              ],
+              [<DropdownMenuItem key="delete" variant="destructive" onSelect={remove}><Trash2 aria-hidden="true" /> Delete note</DropdownMenuItem>]
+            ]} />
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -345,13 +353,6 @@ export default function NoteEditor({ note: initial }) {
           <MarkdownPreview value={text} onToggleCheckbox={tick} />
         </div>
       ) : null}
-      <p className="text-xs text-muted-foreground">
-        Kept in <span className="font-mono">~/.pm/notes/{note.path}</span> on your Mac by pm agent.
-      </p>
-      <p className="text-xs text-muted-foreground">
-        <Kbd>/</Kbd> for blocks · <Kbd>@</Kbd> to link a client, project, task or note · click a box to tick it · <Kbd>⌘S</Kbd> saves · <Kbd>⌘↩</Kbd> saves and closes · <Kbd>⌘F</Kbd> finds
-      </p>
-
       <NoteTasksDialog note={note} selection={asking} lines={taskLines} onClose={() => { setAsking(null); setTaskLines(null); }} onCreated={linkTasks} />
       <NoteRenameDialog note={note} open={renaming} onOpenChange={setRenaming} onRename={rename} />
     </div>

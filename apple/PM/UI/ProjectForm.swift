@@ -103,7 +103,7 @@ struct ProjectFormView: View {
                 LabeledContent("T3 Code provider") { textField("T3's default", $draft.agentProvider) }
                 LabeledContent("T3 Code model") { textField("T3's default", $draft.agentModel) }
             } header: { Text("Code and agents") } footer: {
-                Text("Folders are on the Mac `pm agent` runs on. Merge when done: the agent merges once checks pass, or straight to the default branch without a pull request. Mark done replaces Move to In Review; GitHub issues have no In Review status.")
+                Text("Folders are on the Mac the Mac helper runs on. Merge when done: the agent merges once checks pass, or straight to the default branch without a pull request. Mark done replaces Move to In Review; GitHub issues have no In Review status.")
             }
 
             Section {

@@ -8,8 +8,8 @@ import { apiFetch } from '../lib/client-api.js';
 import { Alert, AlertDescription, Button } from '@seferdesign/ui';
 
 /**
- * Days and weeks that hold more planned work than the working day does ("Thursday has 9h planned in a 6h day, and 3 tasks are due
- * that week."), each with one button that pushes the lowest-ranked work to the next day with room.
+ * Days and weeks that hold more planned work than the working day does ("Today is 3h over"), each with one button that pushes the
+ * lowest-ranked work to the next day with room. With nothing to push, why is its tooltip.
  */
 export default function CapacityWarning({ warnings }) {
   const router = useRouter();
@@ -36,12 +36,12 @@ export default function CapacityWarning({ warnings }) {
           <TriangleAlert aria-hidden="true" />
           <AlertDescription>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="font-medium">{warning.message}</span>
+              <span className="font-medium" title={warning.moves?.length ? undefined : warning.suggestion}>{warning.message}</span>
               {warning.moves?.length ? (
                 <Button type="button" variant="outline" size="sm" className="ml-auto text-foreground" disabled={busy !== null} onClick={() => relieve(warning)}>
                   <CalendarArrowDown aria-hidden="true" />{warning.suggestion.replace(/\.$/, '')}
                 </Button>
-              ) : <span className="opacity-80">{warning.suggestion}</span>}
+              ) : null}
             </div>
           </AlertDescription>
         </Alert>

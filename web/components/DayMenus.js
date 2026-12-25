@@ -53,7 +53,7 @@ export function PlanMenu({ task, onPlan, withDate = false, bare = false }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {withDate ? (
-          <FieldButton bare={bare} label="Planned" value={task.planned_for ? `${dayWord(task.planned_for)}${missed ? ' · missed' : ''}` : 'Not planned'} empty={!task.planned_for} tone={missed ? 'danger' : undefined}
+          <FieldButton bare={bare} label="Planned" value={task.planned_for ? `${dayWord(task.planned_for)}` : 'Not planned'} empty={!task.planned_for} tone={missed ? 'danger' : undefined}
             aria-label={task.planned_for ? `Planned for ${task.planned_for}. Change the plan` : 'Plan for a day'} title="Plan this task for a day (only in pm)" />
         ) : (
           <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Plan for a day" title={task.planned_for ? `Planned for ${task.planned_for}` : 'Plan for a day'}>
@@ -98,7 +98,7 @@ export function DueMenu({ task, onChange, withDate = false, bare = false }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {withDate ? (
-          <FieldButton bare={bare} label="Due" value={task.due_date ? `${dayWord(task.due_date)}${overdue ? ' · overdue' : ''}` : 'No due date'} empty={!task.due_date} tone={overdue ? 'danger' : dueToday ? 'warning' : undefined}
+          <FieldButton bare={bare} label="Due" value={task.due_date ? `${dayWord(task.due_date)}` : 'No due date'} empty={!task.due_date} tone={overdue ? 'danger' : dueToday ? 'warning' : undefined}
             aria-label={task.due_date ? `Due ${task.due_date}. Change the due date` : 'Set a due date'} title="Change or remove the due date" />
         ) : (
           <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Change the due date" title={task.due_date ? `Due ${task.due_date}` : 'Set a due date'}>

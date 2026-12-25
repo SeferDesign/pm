@@ -134,7 +134,7 @@ export function capacityReport({ tasks, settings, today, from = today, to = addD
       const { moves, left } = movesFor(items.filter((task) => task.planned_for === day), over, day, ranked);
       entry.moves = moves;
       entry.over_after_moves_minutes = left;
-      entry.message = `${dayLabel(day, today)} has ${durationLabel(planned)} planned in a ${durationLabel(capacity)} day${entry.due_that_week ? `, and ${plural(entry.due_that_week, 'task')} ${entry.due_that_week === 1 ? 'is' : 'are'} due that week` : ''}.`;
+      entry.message = `${dayLabel(day, today)} is ${durationLabel(over)} over`;
       entry.suggestion = moves.length
         ? `Push ${plural(moves.length, 'task')} (${durationLabel(moves.reduce((sum, move) => sum + move.minutes, 0))}) to ${[...new Set(moves.map((move) => dayLabel(move.to, today)))].join(' and ')}.`
         : 'Nothing here can move: it is late or due that day.';
@@ -157,7 +157,7 @@ export function capacityReport({ tasks, settings, today, from = today, to = addD
       const { moves, left } = movesFor(items.filter((task) => task.planned_for && weekDays.includes(task.planned_for)), over, addDays(start, 6), ranked);
       entry.moves = moves;
       entry.over_after_moves_minutes = left;
-      entry.message = `${weekLabel(start, today)} has ${durationLabel(planned)} planned in ${durationLabel(capacity)} of working time${entry.due_in_week ? `, and ${plural(entry.due_in_week, 'task')} ${entry.due_in_week === 1 ? 'is' : 'are'} due` : ''}.`;
+      entry.message = `${weekLabel(start, today)} is ${durationLabel(over)} over`;
       entry.suggestion = moves.length
         ? `Push ${plural(moves.length, 'task')} (${durationLabel(moves.reduce((sum, move) => sum + move.minutes, 0))}) to ${[...new Set(moves.map((move) => dayLabel(move.to, today)))].join(' and ')}.`
         : 'Nothing here can move: it is late or due that week.';

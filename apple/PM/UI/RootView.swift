@@ -178,7 +178,6 @@ private struct Detail: View {
         case .scope: ScopeProjectScreen()
         case .waitingSweep: WaitingSweepScreen()
         case .sources: SourcesScreen()
-        case .accounts: AccountsScreen()
         case .projects, .clients: EmptyView()
         }
     }
@@ -228,13 +227,6 @@ private struct Sidebar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
-    private let work = Route.work
-    private let library = Route.library
-    /// The sections folded away, saved with the person (at the server, so the web app and every device of theirs agree).
-    @State private var folded: Set<String> = []
-
-    private nonisolated struct Preferences: Decodable, Sendable { var collapsedSections: [String] }
-
     var body: some View {
         @Bindable var router = router
         VStack(alignment: .leading, spacing: 0) {
@@ -243,9 +235,11 @@ private struct Sidebar: View {
             SidebarSearchField()
             #endif
 
+            // Two groups, apart by a gap alone.
             SidebarList {
-                section("work", "Focus", work)
-                section("library", "Browse", library)
+                items(Route.work)
+                Color.clear.frame(height: 14)
+                items(Route.library)
             }
 
             #if os(macOS)
@@ -255,7 +249,7 @@ private struct Sidebar: View {
             UpdateAvailableButton().padding(.horizontal, 4)
             ReadOnlyLine().padding(.horizontal, 4)
 
-            // Only said when something is wrong: nothing shows while the API is reachable and pm agent is online (or before the first read).
+            // Only said when something is wrong: nothing shows while the API is reachable and the Mac helper is online (or before the first read).
             if session.overviewError != nil || (session.overview != nil && !session.agentOnline) {
                 HStack(spacing: 6) {
                     Circle().fill(session.overviewError != nil ? Theme.danger : Theme.inProgress).frame(width: 7, height: 7)
@@ -263,15 +257,12 @@ private struct Sidebar: View {
                     Spacer()
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
-                .help(session.overviewError ?? "")
+                .help(session.overviewError ?? "Run `pm agent install` on your Mac.")
             } else {
                 Color.clear.frame(height: 8)
             }
         }
         .background(Theme.sidebar)
-        .task(id: session.revision) {
-            if let saved: Preferences = try? await session.get("/preferences") { folded = Set(saved.collapsedSections) }
-        }
         #if os(macOS)
         // The window opens with nothing in the sidebar focused (no ring on Today, Search or Sync): rows are clicked, not tabbed to.
         .focusable(false)
@@ -290,26 +281,10 @@ private struct Sidebar: View {
         }
     }
 
-    /// A section's name, which folds it away (and brings it back), and its pages.
-    private func section(_ id: String, _ title: String, _ routes: [Route]) -> some View {
-        SidebarSection(title, isFolded: folded.contains(id), onToggle: { fold(id) }) {
-            ForEach(routes) { route in
-                item(for: route)
-                if route == .tasks { viewItems }
-            }
-        }
-    }
-
-    private func fold(_ id: String) {
-        let before = folded
-        if folded.contains(id) { folded.remove(id) } else { folded.insert(id) }
-        let sections = folded.sorted()
-        Task {
-            do {
-                let _: Preferences = try await session.client().send("PATCH", "/preferences", body: ["collapsed_sections": sections])
-            } catch {
-                folded = before
-            }
+    private func items(_ routes: [Route]) -> some View {
+        ForEach(routes) { route in
+            item(for: route)
+            if route == .tasks { viewItems }
         }
     }
 
@@ -373,7 +348,7 @@ struct UpdateAvailableButton: View {
     var body: some View {
         if AppEnvironment.isTest {
             // The test build says so, in the warning color, so it is never taken for the live app.
-            SidebarStatusLine("Test" + (BuildStatus.branch.map { " · \($0)" } ?? " environment"), icon: "flask-conical", tone: .attention)
+            SidebarStatusLine(BuildStatus.branch.map { "Test build on \($0)" } ?? "Test build", icon: "flask-conical", tone: .attention)
                 .help("This is the test build, on the local stack, not your live pm. \(BuildStatus.runningLabel)")
         } else {
             UpdateStatusLine(session.updater)
@@ -394,18 +369,24 @@ struct ReadOnlyLine: View {
     }
 }
 
-/// "Last synced 5 minutes ago" (or "Syncing…"): the status of the last sync, which a click also starts. The Sync button itself is in
-/// the window's toolbar.
+/// The sync's line, only while something is worth saying: it is running, a source failed, or nothing has synced for an hour. A click syncs.
+/// (When it last synced is in Settings → Apps and Agents.)
 struct SyncStatusButton: View {
     @Environment(AppSession.self) private var session
+    private static let staleAfter: TimeInterval = 3600
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            SidebarStatusLine(session.isSyncing ? "Syncing…" : SyncStatus.text(session.lastSynced, now: context.date), icon: "refresh-cw",
-                              tone: .muted, isBusy: session.isSyncing) { Task { await session.sync() } }
+            let failed = (session.overview?.sync ?? []).filter { !$0.ok && $0.finishedAt != nil }.map { TaskSource.name($0.source) }
+            let stale = session.lastSynced.map { context.date.timeIntervalSince($0) > Self.staleAfter } ?? false
+            if session.isSyncing || !failed.isEmpty || stale {
+                let text = session.isSyncing ? "Syncing…" : failed.isEmpty ? SyncStatus.text(session.lastSynced, now: context.date) : "\(failed.joined(separator: ", ")) sync failed"
+                SidebarStatusLine(text, icon: failed.isEmpty || session.isSyncing ? "refresh-cw" : "triangle-alert",
+                                  tone: failed.isEmpty || session.isSyncing ? .muted : .attention, isBusy: session.isSyncing) { Task { await session.sync() } }
+                    .help("Sync all sources")
+                    .accessibilityLabel(session.isSyncing ? "Syncing" : "\(text). Sync all sources now")
+            }
         }
-        .help("Refresh every source now")
-        .accessibilityLabel(session.isSyncing ? "Syncing" : "\(SyncStatus.text(session.lastSynced)). Sync all sources now")
     }
 }
 

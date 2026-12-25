@@ -22,7 +22,7 @@ test('a day holds its working hours minus lunch and breaks, never more than the 
   assert.deepEqual([durationLabel(540), durationLabel(390), durationLabel(45), durationLabel(0)], ['9h', '6h 30m', '45m', '0m']);
 });
 
-test('a day with more planned than it holds warns, naming the hours and how many tasks are due that week', () => {
+test('a day with more planned than it holds warns, naming the hours over', () => {
   const tasks = [
     task(1, { planned_for: THURSDAY, estimate_minutes: 240 }),
     task(2, { planned_for: THURSDAY, estimate_minutes: 180 }),
@@ -34,7 +34,7 @@ test('a day with more planned than it holds warns, naming the hours and how many
   const report = capacityReport({ tasks, settings, today: TODAY, from: TODAY, to: addDays(TODAY, 6) });
   const thursday = report.days.find((day) => day.day === THURSDAY);
   assert.deepEqual([thursday.planned_minutes, thursday.capacity_minutes, thursday.over_minutes], [480, 360, 120]);
-  assert.equal(thursday.message, 'Thursday has 8h planned in a 6h day, and 3 tasks are due that week.');
+  assert.equal(thursday.message, 'Thursday is 2h over');
   const warning = report.warnings.find((item) => item.kind === 'day');
   assert.equal(warning.day, THURSDAY);
   // The lowest-ranked planned task goes first, to the next day with room, and one due that day or later stays unless it still fits.
@@ -49,7 +49,7 @@ test('late work counts against today, and a week over its hours warns even when 
   const late = [task(1, { due_date: '2030-06-03', estimate_minutes: 300 }), task(2, { planned_for: TODAY, estimate_minutes: 120 })];
   const today = capacityReport({ tasks: late, settings, today: TODAY, from: TODAY, to: TODAY });
   assert.equal(today.days[0].planned_minutes, 420);
-  assert.equal(today.days[0].message, 'Today has 7h planned in a 6h day.');
+  assert.equal(today.days[0].message, 'Today is 1h over');
   // The late task cannot move; the planned one can.
   assert.deepEqual(today.days[0].moves.map((move) => move.task_id), [2]);
 
@@ -59,7 +59,7 @@ test('late work counts against today, and a week over its hours warns even when 
   const crowded = capacityReport({ tasks: [...spread, task(50, { due_date: '2030-06-16', estimate_minutes: 60 })], settings, today: TODAY, from: TODAY, to: addDays(TODAY, 6) });
   // The only day over is a Sunday (a day off, which holds nothing), so the week is what warns.
   assert.deepEqual(crowded.warnings.map((item) => [item.kind, item.week_start]), [['week', TODAY]]);
-  assert.match(crowded.warnings[0].message, /^This week has 31h planned in 30h of working time/);
+  assert.match(crowded.warnings[0].message, /^This week is 1h over$/);
 });
 
 test('the report is available to clients and one click moves the lowest-ranked work to the next day with room', async () => {
@@ -76,7 +76,7 @@ test('the report is available to clients and one click moves the lowest-ranked w
   const report = (await call('GET', `/capacity?from=${today}&to=${addDays(today, 5)}`)).json();
   assert.equal(report.warnings.length, 1);
   assert.equal(report.warnings[0].day, tomorrow);
-  assert.match(report.warnings[0].message, /^Tomorrow has 7h planned in a 6h day/);
+  assert.match(report.warnings[0].message, /^Tomorrow is 1h over$/);
   assert.equal((await call('GET', '/capacity?from=nope')).statusCode, 400);
   assert.equal((await call('POST', '/capacity/relieve', {})).statusCode, 400);
 

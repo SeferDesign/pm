@@ -63,7 +63,7 @@ extension AppSession {
             if state.output?.state == "needs_switch" { return .switchFrom(state.output?.branch ?? "another branch") }
             return .ended(true, state.message ?? "Updated.")
         case "failed": return .ended(false, state.message ?? "The update failed.")
-        case "expired": return .ended(false, "pm agent did not pick the update up. Is it running?")
+        case "expired": return .ended(false, "The Mac helper did not pick the update up. Is it running?")
         default: return nil
         }
     }
@@ -105,7 +105,7 @@ extension AppSession {
             case nil: if let step = AppSession.step(of: state) { progress(step) }
             }
         }
-        throw UpdateError("The update is still running. See what pm agent says in its log.")
+        throw UpdateError("The update is still running. See what the Mac helper says in its log.")
     }
 }
 #endif

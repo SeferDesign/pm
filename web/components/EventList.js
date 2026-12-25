@@ -38,7 +38,7 @@ export function EventRow({ event, day }) {
   const ended = eventEnded(event, day, useNowLocal());
   return (
     <>
-      <li className="task-row event-row relative" data-event={event.key} data-ended={ended || undefined} style={event.color ? { '--event-color': event.color } : undefined}>
+      <li className="task-row event-row relative" data-event={event.key} data-ended={ended || undefined}>
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <div className={`pt-0.5 ${ended ? 'opacity-50' : ''}`}><CalendarDays className="size-4 shrink-0" style={{ color: event.color || undefined }} aria-label="Event" /></div>
           <div className="min-w-0">

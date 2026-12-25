@@ -14,7 +14,7 @@ export function EstimateField({ task, onChange }) {
   const minutes = task.estimate_minutes || null;
   const size = estimateSizeOf(minutes);
   const other = size === null ? estimateText(task) : null;
-  const placeholder = other ? `${other}${minutes ? '' : ' · source'}` : 'None';
+  const placeholder = other ? `${other}${minutes ? '' : ' (source)'}` : 'None';
   const options = [
     ...estimateSizes.map((item) => ({ value: item.size, label: item.size, description: durationText(item.minutes), icon: <Clock /> })),
     ...(minutes ? [{ value: 'none', label: 'No estimate', icon: <X /> }] : [])

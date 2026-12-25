@@ -7,7 +7,7 @@ import RetainerBar, { paceBadges } from './RetainerBar.js';
 
 /**
  * How a client's retainer stands this period: the time logged for it in Biz and not yet on an invoice, against the hours it pays for, and
- * whether that is ahead of, on or behind how far through the period it is. Nothing when the client has no retainer.
+ * whether that is ahead of, on or behind how far through the period it is. Nothing when the client has no retainer, or no figure for it yet.
  */
 export default async function RetainerPanel({ client }) {
   if (!client.retainer_hours) return null;
@@ -16,14 +16,7 @@ export default async function RetainerPanel({ client }) {
   const heading = (
     <h2 className="flex items-center gap-2 text-lg font-semibold"><Gauge className="size-4 text-muted-foreground" aria-hidden="true" />Retainer</h2>
   );
-  if (error || !data?.available) {
-    return (
-      <section className="grid gap-2">
-        {heading}
-        <p className="text-sm text-muted-foreground">{client.retainer_hours}h a {period}. {error || data?.reason}.</p>
-      </section>
-    );
-  }
+  if (error || !data?.available) return null;
   const [variant, label] = paceBadges[data.pace] || paceBadges.on_track;
   return (
     <section className="grid gap-3" data-testid="retainer">

@@ -86,7 +86,7 @@ test('notifications work on MySQL: dedupe, cursors, a PR change, overdue, a dige
   await notifier.tick();
   const digest = mail.find((sent) => sent.message.kind === 'digest');
   assert.ok(digest, 'the digest was sent');
-  assert.match(digest.message.body, /Today \(Dec 8\)\n- Plan the launch \(Acme · Site\)/);
+  assert.match(digest.message.body, /Today \(Dec 8\)\n- Plan the launch \(Acme, Site\)/);
   assert.match(digest.message.body, /Overdue\n- Late invoice/);
   assert.equal(mail.filter((sent) => sent.message.kind === 'digest').length, 1);
   assert.equal(mail[0].to, 'me@example.com');

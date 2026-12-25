@@ -1,9 +1,9 @@
 import Link from 'next/link';
+import { ChevronLeft } from 'lucide-react';
 import { getApiData } from '../../../lib/api.js';
 import NoteEditor from '../../../components/NoteEditor.js';
 import NoteOutline from '../../../components/NoteOutline.js';
 import Notice from '../../../components/Notice.js';
-import { PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Note' };
 
@@ -14,14 +14,9 @@ export default async function NotePage({ params }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title={note.title} description={(
-        <>
-          <Link href="/notes" className="hover:underline">Notes</Link>
-          {note.client ? <> · <Link href={`/clients/${note.client.slug}?tab=notes`} className="hover:underline">{note.client.name}</Link></> : null}
-          {note.project ? <> · <Link href={`/projects/${note.project.id}?tab=notes`} className="hover:underline">{note.project.name}</Link></> : null}
-          {note.task ? <> · <Link href={`/tasks/${note.task.id}`} className="hover:underline">{note.task.external_id}</Link></> : null}
-        </>
-      )} />
+      {/* The editor's own heading is the title on screen. */}
+      <h1 className="sr-only">{note.title}</h1>
+      <Link href="/notes" className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ChevronLeft className="size-4" aria-hidden="true" />Notes</Link>
       <div className={outline?.client ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]' : undefined}>
         <NoteEditor note={note} />
         {outline ? <NoteOutline outline={outline} currentTask={note.task?.id ?? null} /> : null}

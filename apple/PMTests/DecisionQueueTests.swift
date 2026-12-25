@@ -83,7 +83,7 @@ struct DecisionQueueTests {
         let email = try #require(attention.sections[0].emails.first)
         #expect(EmailAddress.list(email.to) == "Me, sam@example.com")
         #expect(EmailAddress.list(email.cc, full: true) == "Kai <kai@example.com>")
-        #expect(email.woke == true && email.summary.hasPrefix("Snooze ended · Dana Lee") && email.summary.hasSuffix("3 messages"))
+        #expect(email.woke == true && email.summary.hasPrefix("Snooze ended, Dana Lee") && email.summary.hasSuffix("3 messages"))
         // Written an hour before Gmail got it: both times show.
         #expect(email.times.sent != nil && email.times.received != nil)
         #expect(EmailTimes(sentAt: "2026-12-14T09:59:30.000Z", at: "2026-12-14T10:00:00.000Z").received == nil)

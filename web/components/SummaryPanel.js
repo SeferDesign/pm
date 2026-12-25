@@ -23,11 +23,10 @@ export default function SummaryPanel({ client }) {
             {[[7, '7 days'], [14, '14 days'], [30, '30 days']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
-        {summary ? <CopyButton text={summary.markdown} label="Copy as markdown" /> : null}
+        {summary ? <CopyButton text={summary.markdown} label={days === 7 ? 'Copy weekly summary' : 'Copy summary'} /> : null}
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       {summary ? <pre className="prose-pre">{summary.markdown}</pre> : <p className="text-sm text-muted-foreground">Loading…</p>}
-      <p className="text-xs text-muted-foreground">Done counts tasks completed since pm started watching.</p>
     </div>
   );
 }

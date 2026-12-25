@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '../lib/utils.js';
-import { formatDate, today } from '../lib/format.js';
+import { shortDay, today } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
 import { ColorDot } from '@seferdesign/ui';
 import NewTaskDialog from './NewTaskDialog.js';
@@ -15,7 +15,7 @@ function TaskRow({ task, current }) {
         <BrandIcon source={task.source} className="mt-0.5 size-3.5 shrink-0" />
         <span className="min-w-0 flex-1">
           <span className="block truncate">{task.title}</span>
-          {task.due_date ? <span className={cn('block text-xs', overdue ? 'text-danger' : 'text-muted-foreground')}>{overdue ? 'Overdue · ' : 'Due '}{formatDate(task.due_date)}</span> : null}
+          {task.due_date ? <span className={cn('block text-xs', overdue ? 'text-danger' : 'text-muted-foreground')}>{overdue ? <span className="sr-only">Overdue </span> : null}{shortDay(task.due_date)}</span> : null}
         </span>
       </Link>
     </li>

@@ -4,8 +4,11 @@ import SwiftUI
 struct TaskSection: Identifiable {
     var title: String
     var tasks: [PMTask]
-    var tint: Color = Theme.secondary
     var icon: String?
+    /// The day the section is, so a row does not repeat it.
+    var day: String?
+    /// How many tasks are listed before "Show more".
+    var limit: Int?
     /// Calendar events under the same header (Upcoming), listed before the tasks.
     var events: [EventEntry] = []
     /// Projects whose target date falls under the same header (Upcoming), listed before the events.

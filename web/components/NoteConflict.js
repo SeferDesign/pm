@@ -55,7 +55,7 @@ export default function NoteConflict({ note, original, text, disabled = false })
         </div>
       ) : null}
       {original && changes?.length === 0 ? <p className="text-muted-foreground">The two have the same text.</p> : null}
-      {original ? <p className="text-xs text-muted-foreground"><span className="text-danger">−</span> only in pm&apos;s version · <span className="text-success">+</span> only on your Mac</p> : null}
+      {original ? <p className="text-xs text-muted-foreground"><span className="text-danger">−</span> only in pm&apos;s version<span className="ml-3 text-success">+</span> only on your Mac</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button type="button" size="sm" onClick={() => settle('copy')} disabled={busy || disabled}>
           {original ? <Laptop aria-hidden="true" /> : <Check aria-hidden="true" />} {original ? 'Keep the Mac’s version' : 'Make this the note'}

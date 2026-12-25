@@ -2,8 +2,8 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
-/// Hand off or pause a client, the same as the web app's page: who and when, a decision for every open task (leave, set aside until a day, hand
-/// over, drop), a status note and an away message AI can draft, then one step that applies it all. Nothing is written before that step. A client
+/// Hand off or pause a client, the same as the web app's page: one form (who and when, a decision for every open task: leave, set aside until a
+/// day, hand over, drop, a status note and an away message AI can draft), then a review that applies it all. Nothing is written before that step. A client
 /// that is already paused or handed off shows **Resume** instead.
 struct ClientHandoffScreen: View {
     @Environment(AppSession.self) private var session
@@ -54,12 +54,9 @@ struct HandoffSteps: View {
     var clients: [Client]
     @Binding var slug: String
 
-    static let steps = [WorkflowStep(id: "who", title: "Who and when"), WorkflowStep(id: "tasks", title: "Everything open"), WorkflowStep(id: "note", title: "Status note"),
-                        WorkflowStep(id: "away", title: "Away message"), WorkflowStep(id: "review", title: "Review and apply")]
     static let kinds = [("away", "Away"), ("handoff", "Hand over"), ("pause", "Pause")]
 
-    @State private var step = "who"
-    @State private var reached = "who"
+    @State private var reviewing = false
     @State private var kind = "away"
     @State private var from = Date()
     @State private var back: Date?
@@ -89,29 +86,40 @@ struct HandoffSteps: View {
     private var decisions: [PauseDecision] { tasks.map { picks[$0.id] ?? PauseDecision(taskId: $0.id, action: "leave") } }
     private var changes: [PauseDecision] { decisions.filter { $0.action != "leave" } }
     private func count(_ action: String) -> Int { decisions.filter { $0.action == action }.count }
-    private var canGoOn: Bool { step != "who" || (client != nil && (back.map { Day.string($0) >= fromDay } ?? true) && (kind != "handoff" || cover != nil)) }
+    private var canReview: Bool { client != nil && list != nil && loadedFor == key && (toDay.map { $0 >= fromDay } ?? true) && (kind != "handoff" || cover != nil) }
 
     var body: some View {
         if let applied, let client { doneView(applied, client) } else { stepsView }
     }
 
     private var stepsView: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            WorkflowStepper(steps: Self.steps, current: step, reached: reached) { step = $0 }
-            switch step {
-            case "who": who
-            case "tasks": tasksStep
-            case "note": noteStep
-            case "away": awayStep
-            default: review
+        VStack(alignment: .leading, spacing: 16) {
+            if reviewing {
+                review
+            } else {
+                who
+                if client != nil {
+                    tasksStep
+                    noteStep
+                    DraftEditor(title: "Away message", path: "/workflows/client-pause/\(slug)/draft", body: draftBody("away-message"), showsSubject: true, subject: $awaySubject, text: $away)
+                }
             }
             if let message { Label(message, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger) }
-            WorkflowNav(steps: Self.steps, current: $step, reached: $reached, canGoOn: canGoOn) {
-                Button { Task { await apply() } } label: { Text(applying ? "Applying…" : changes.isEmpty ? "Apply" : "Apply \(changes.count) change\(changes.count == 1 ? "" : "s")") }
-                    .buttonStyle(.prominent).disabled(applying || client == nil || (count("drop") > 0 && !confirmDrops))
+            HStack(spacing: 8) {
+                if reviewing {
+                    Button("Back", icon: "chevron-left") { reviewing = false }.buttonStyle(.quiet).disabled(applying)
+                }
+                Spacer()
+                if reviewing {
+                    Button { Task { await apply() } } label: { Text(applying ? "Applying…" : changes.isEmpty ? "Apply" : "Apply \(changes.count) change\(changes.count == 1 ? "" : "s")") }
+                        .buttonStyle(.prominent).disabled(applying || client == nil || (count("drop") > 0 && !confirmDrops))
+                } else {
+                    Button("Review") { reviewing = true }.buttonStyle(.prominent).disabled(!canReview)
+                }
             }
         }
-        .task(id: step) { if step == "tasks" { await load() } }
+        .task(id: key) { await load() }
+        .onChange(of: slug) { reviewing = false }
     }
 
     private var who: some View {
@@ -120,23 +128,32 @@ struct HandoffSteps: View {
                 Text("Client").font(Theme.small).foregroundStyle(Theme.secondary)
                 RichMenuPicker(selection: $slug, options: clients.map { .init($0.slug, $0.name, detail: $0.status == "paused" ? "Paused" : nil, mark: .color(Color(hex: $0.color))) }, placeholder: "Choose a client…")
             }
-            Picker("What is it", selection: $kind) { ForEach(Self.kinds, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.segmented)
+            Picker("Type", selection: $kind) { ForEach(Self.kinds, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.segmented).labelsHidden()
             HStack(spacing: 16) {
                 DatePicker("From", selection: $from, displayedComponents: .date)
                 OptionalDay(title: "Back on", day: $back)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(kind == "handoff" ? "Who takes it" : "Someone covering (optional; needed to hand tasks over)").font(Theme.small).foregroundStyle(Theme.secondary)
-                TextField("A name", text: $handedTo).textFieldStyle(.roundedBorder)
+                Text("Covered by").font(Theme.small).foregroundStyle(Theme.secondary)
+                TextField(kind == "handoff" ? "Name" : "Name (optional)", text: $handedTo).textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Covered by")
             }
             if client?.status == "paused" { Text("\(client?.name ?? "") is already paused.").font(Theme.small).foregroundStyle(Theme.secondary) }
         }
     }
 
+    private var noteStep: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            DraftEditor(title: "Status note", path: "/workflows/client-pause/\(slug)/draft", body: draftBody("handoff-note"), text: $note)
+            if !note.isBlank {
+                TextField("\(client?.name ?? "Client"): status note", text: $noteTitle).textFieldStyle(.roundedBorder).accessibilityLabel("Note title")
+                Toggle("Save it as a note on \(client?.name ?? "the client")", isOn: $saveNote)
+            }
+        }
+    }
+
     private var tasksStep: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Nothing changes until the last step. Dropping closes the task at its source.")
-                .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             if list == nil { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Reading what is open…").font(Theme.small).foregroundStyle(Theme.secondary) } }
             if let list {
                 group("Open", list.tasks.open)
@@ -145,8 +162,8 @@ struct HandoffSteps: View {
                 if tasks.isEmpty { Text("Nothing is open for \(client?.name ?? "this client").").font(Theme.small).foregroundStyle(Theme.secondary) }
                 if !list.events.isEmpty {
                     Text("Meetings that may involve \(client?.name ?? "the client")").font(Theme.heading).foregroundStyle(Theme.primary)
-                    ForEach(list.events) { event in Text("\(event.title) · \(Day.label(event.days.first ?? ""))").font(Theme.small).foregroundStyle(Theme.secondary) }
-                    Text("Matched by name, so only a guess.").font(Theme.small).foregroundStyle(Theme.tertiary)
+                        .help("Matched by name, so only a guess")
+                    ForEach(list.events) { event in Text("\(event.title), \(Day.label(event.days.first ?? ""))").font(Theme.small).foregroundStyle(Theme.secondary) }
                 }
             }
         }
@@ -155,7 +172,7 @@ struct HandoffSteps: View {
     @ViewBuilder private func group(_ title: String, _ items: [PMTask]) -> some View {
         if !items.isEmpty {
             HStack {
-                Text("\(title) \(items.count)").font(Theme.heading).foregroundStyle(Theme.primary)
+                Text(title).font(Theme.heading).foregroundStyle(Theme.primary)
                 Spacer()
                 Menu {
                     Section { choices { pickAll(items, $0) } }
@@ -179,7 +196,7 @@ struct HandoffSteps: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(task.title).font(BrandFont.sized(13, .footnote, weight: .medium)).fixedSize(horizontal: false, vertical: true)
-                    if task.isWaiting { Text("Waiting on \(task.holdNote ?? "someone")\(task.followUpOn.map { " · follow up \(Day.label($0))" } ?? "")").font(Theme.small).foregroundStyle(Theme.secondary) }
+                    if task.isWaiting { Text("Waiting on \(task.holdNote ?? "someone")\(task.followUpOn.map { ", follow up \(Day.label($0))" } ?? "")").font(Theme.small).foregroundStyle(Theme.secondary) }
                 }
                 Spacer()
                 Menu {
@@ -208,23 +225,6 @@ struct HandoffSteps: View {
 
     private func pickAll(_ items: [PMTask], _ action: String) { items.forEach { pick($0, action) } }
 
-    private var noteStep: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("For whoever covers, or for you. Saved as a note on \(client?.name ?? "the client") when you apply, if on.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
-            TextField("\(client?.name ?? "Client"): status note", text: $noteTitle).textFieldStyle(.roundedBorder)
-            DraftEditor(title: "Status note", path: "/workflows/client-pause/\(slug)/draft", body: draftBody("handoff-note"), text: $note)
-            Toggle("Save it as a note on \(client?.name ?? "the client")", isOn: $saveNote)
-        }
-    }
-
-    private var awayStep: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Optional. Copy it into your mail; pm doesn’t send it.").font(Theme.small).foregroundStyle(Theme.secondary)
-            DraftEditor(title: "Away message", path: "/workflows/client-pause/\(slug)/draft", body: draftBody("away-message"), showsSubject: true, subject: $awaySubject, text: $away)
-        }
-    }
-
     private var review: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let client {
@@ -236,13 +236,12 @@ struct HandoffSteps: View {
                     Text(tasks.first { $0.id == item.taskId }?.title ?? "Task \(item.taskId)").font(BrandFont.sized(13, .footnote, weight: .medium))
                     Text(Self.describe(item, cover)).font(Theme.small).foregroundStyle(Theme.secondary)
                 }
-                .padding(8).frame(maxWidth: .infinity, alignment: .leading).background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             if count("drop") > 0 {
                 Toggle("Close \(count("drop")) task\(count("drop") == 1 ? "" : "s") at their source (GitHub: as not planned)", isOn: $confirmDrops).foregroundStyle(Theme.danger)
             }
             Toggle("Set \(client?.name ?? "the client") to Paused, so it is not planned\(toDay.map { " (resume it on \(Day.label($0)))" } ?? "")", isOn: $setStatus)
-            Text(saveNote && !note.isBlank ? "The status note is saved on the client." : "No status note is saved.").font(Theme.small).foregroundStyle(Theme.secondary)
         }
     }
 
@@ -271,13 +270,14 @@ struct HandoffSteps: View {
     private func load() async {
         guard !slug.isEmpty, loadedFor != key else { return }
         list = nil
+        message = nil
         do {
             let found: ClientPauseChecklist = try await session.get("/workflows/client-pause/\(slug)", query: ["from": fromDay].merging(toDay.map { ["to": $0] } ?? [:]) { $1 })
             list = found
             loadedFor = key
             picks = [:]
         } catch {
-            message = error.localizedDescription
+            if !Task.isCancelled { message = error.localizedDescription }
         }
     }
 

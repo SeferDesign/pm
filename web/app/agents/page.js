@@ -50,24 +50,26 @@ export default async function AgentRunsPage({ searchParams }) {
   const days = windows.some(([value]) => String(value) === asked) ? Number(asked) : 90;
   const { data, error } = await getApiData(`/agent-runs?days=${days}`);
   if (error) return <Notice>{error}</Notice>;
+  // The range is hidden only when no range has a run.
+  const none = data.runs === 0 && (days === 365 ? true : (await getApiData('/agent-runs?days=365')).data?.runs === 0);
   return (
     <>
-      <PageHeading title="Agent Runs" description="Agent runs and how they ended. Only T3 Code runs are followed.">
-        <div className="flex gap-1 text-sm">
+      <PageHeading title={<span title="Only T3 Code runs are followed">Agent Runs</span>}>
+        {none ? null : <div className="flex gap-1 text-sm">
           {windows.map(([value, label]) => (
             <Link key={value} href={`/agents?days=${value}`} className={value === days ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}>{label}</Link>
           ))}
-        </div>
+        </div>}
       </PageHeading>
       {data.runs === 0 ? (
-        <p className="text-sm text-muted-foreground">No agent runs in this time. Start one from a task.</p>
+        <p className="text-sm text-muted-foreground">No agent runs</p>
       ) : (
         <>
           <p className="text-sm text-muted-foreground">
             {data.runs} {data.runs === 1 ? 'run' : 'runs'}, {data.merged} ended in a merged pull request{data.followed ? ` (${Math.round((data.merged / data.followed) * 100)}% of the ${data.followed} that were followed)` : ''}.
           </p>
           <RunTable title="By app" rows={data.by_app} name={(row) => agentAppLabels[row.app] || row.app} />
-          <RunTable title="By model" rows={data.by_model} name={(row) => `${agentAppLabels[row.app] || row.app} · ${row.model || 'default model'}`} />
+          <RunTable title="By model" rows={data.by_model} name={(row) => `${agentAppLabels[row.app] || row.app}, ${row.model || 'default model'}`} />
           <RunTable title="By kind" rows={data.by_kind} name={(row) => kindLabels[row.kind] || row.kind} />
           <section className="grid gap-2">
             <h2 className="text-lg font-semibold">Latest</h2>

@@ -20,12 +20,12 @@ How they behave, for all of them:
 
 | Workflow | Where | What it does |
 |---|---|---|
-| **Onboard Client** | Clients → Onboard Client, `/workflows/onboarding` | Sets up a client or project in pm, and optionally a GitHub repository for it. Nothing is made in Linear or ClickUp. |
-| **New Meeting** | Notes → New Meeting, `/workflows/meeting` | Starts a note for a meeting, tied to a client or project, with its attendees and room for an agenda, notes and action items. A calendar event with guests, from two days back to two days ahead, has a **Make a note** button in its details (web, Mac, iPhone, iPad) that opens this form filled in: the client and project pm matches from the title, the invitation and the guests' email domains (the reason is shown under the form), the title, the day and the guests. On the Mac, **Record** does the same for a recording. |
-| **Scope a Project** | Projects → Scope a Project, a project's **Scope Work**, a note's **Scope a project**, `/workflows/scope` | AI proposes a project, its milestones and tasks from a brief, an email or a call; you edit it, and pm makes it when you confirm. |
+| **Add client** | Clients → Add client, `/clients/new` (`/workflows/onboarding` redirects) | Sets up a client, optionally with its first project and a GitHub repository for it. Nothing is made in Linear or ClickUp. |
+| **New Meeting** | Notes → New Meeting, `/workflows/meeting` | Starts a note for a meeting, tied to a client or project, with its attendees and room for an agenda, notes and action items. A calendar event with guests, from two days back to two days ahead, has a **Make a note** button in its details (web, Mac, iPhone, iPad) that opens this form filled in: the client and project pm matches from the title, the invitation and the guests' email domains (on the web the reason is the tooltip of **Client**), the title, the day and the guests. On the Mac, **Record** does the same for a recording. |
+| **Scope a project** | Projects → Scope a Project, a project's **Scope work** (in its More menu), a note's **Scope a project**, `/workflows/scope` | AI proposes a project, its milestones and tasks from a brief, an email or a call; you edit it, and pm makes it when you confirm. |
 | **Meeting Follow-up** | Notes → a note's **Follow up** button, `/workflows/meeting/<note>/follow-up`; the list of waiting meetings at `/workflows/meeting/follow-up` | Turns a meeting's action items into tasks you tick, and drafts a recap email. |
 | **Hand Off or Pause a Client** | A client's page, Clients, `/workflows/client-pause` | Going away or handing a client over: a decision for each open task, a status note, an away message, and the client out of planning until you are back. |
-| **Sweep Follow-ups** | Needs Me and Tasks → Waiting, `/workflows/waiting-sweep` | Goes through every task you are waiting on whose follow-up day has come: nudge (AI drafts a chaser), snooze, resolve or drop. See [planning.md](planning.md#sweeping-follow-ups). |
+| **Follow-ups** | Needs Me and Tasks → Waiting, `/workflows/waiting-sweep` | Goes through every task you are waiting on whose follow-up day has come: nudge (AI drafts a chaser), snooze, resolve or drop. See [planning.md](planning.md#sweeping-follow-ups). |
 | **Week** (Start of Week) | Plan and Review → Week, `/week` (`/workflows/start-of-week` redirects) | A Monday kickoff: the week ahead, what needs a decision, then the week's plan. |
 | **Wrap up** | Needs Me → *Merged, to wrap up*, a task's More menu → *Wrap up…*, `/workflows/wrap-up` | Closes the loop on a task once its pull request merged: mark it done, record what shipped, tell the client, see what is unblocked. See [Wrap up](#wrap-up). |
 
@@ -77,7 +77,7 @@ A meeting note **waits for its follow-up** (a *Follow up* badge in the Notes lis
 or recorded on the Mac. Notes that already exist are not marked: use *Follow up* on any note to go through it. A meeting left
 without a follow-up for 30 days stops being listed in the launcher.
 
-The launcher has a **Follow Up on a Meeting** command (Create) and, while meetings wait, a line in its empty state: *Meeting notes with no
+The launcher has a **Follow up on a meeting** command (Create) and, while meetings wait, a line in its empty state: *Meeting notes with no
 follow-up yet (2)*, which opens the newest. The Apple apps' follow-up makes every task in the one project and place chosen at the top
 (the web page also lets one task go *Somewhere else*).
 
@@ -206,10 +206,9 @@ task), with a menu when there is more than one.
 
 ### Starting points
 
-- **Projects → Scope a Project**, the palette's and the launcher's *Scope a Project*.
-- **A project's page → Scope Work** starts on that project (adding to it).
+- **Projects → Scope a Project**, the palette's and the launcher's *Scope a project*.
+- **A project's page → Scope work** starts on that project (adding to it).
 - **A note's page → Scope a project** starts on that note.
-- **Onboard Client → Scope the work next** goes on to it with the client (and project) just made.
 
 The web app's page is `/workflows/scope` (`?client=`, `?project=`, `?note=` preselect; `?launch=` resumes an answered proposal after a
 reload). In the Apple app (Mac, iPhone and iPad) the screen is the same flow.

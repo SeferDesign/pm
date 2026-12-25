@@ -6,7 +6,7 @@ import ClientForm from '../../../components/ClientForm.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
 import QuickLinks from '../../../components/QuickLinks.js';
-import { plural, rhythmText } from '../../../lib/format.js';
+import { rhythmText } from '../../../lib/format.js';
 import { quickLinks } from '../../../lib/quicklinks.js';
 import SummaryPanel from '../../../components/SummaryPanel.js';
 import Notice from '../../../components/Notice.js';
@@ -30,12 +30,17 @@ export default async function ClientPage({ params, searchParams }) {
   const timelined = client.projects.filter((project) => project.status !== 'done' && hasTimeline(project));
   return (
     <>
-      <PageHeading title={client.name} description={`${client.status !== 'active' ? `${client.status[0].toUpperCase()}${client.status.slice(1)} · ` : ''}${plural(client.projects.length, 'project')}${client.clickup_workspace ? ` · ClickUp: ${client.clickup_workspace.name || client.clickup_workspace.id}` : ''}${client.rhythm?.length ? ` · Planned on ${rhythmText(client.rhythm)}` : ''}`}>
-        <Button asChild size="sm" variant="outline"><Link href={`/workflows/client-pause?client=${client.slug}`}><CirclePause aria-hidden="true" /> {client.status === 'paused' ? 'Resume or Hand Off' : 'Hand Off or Pause'}</Link></Button>
+      <PageHeading title={client.name} description={client.status !== 'active' || client.rhythm?.length ? (
+        <span className="flex flex-wrap gap-x-3">
+          {client.status !== 'active' ? <span className="capitalize">{client.status}</span> : null}
+          {client.rhythm?.length ? <span>Planned on {rhythmText(client.rhythm)}</span> : null}
+        </span>
+      ) : undefined}>
+        <Button asChild size="sm" variant="ghost"><Link href={`/workflows/client-pause?client=${client.slug}`}><CirclePause aria-hidden="true" /> {client.status === 'paused' ? 'Resume or hand off' : 'Hand off or pause'}</Link></Button>
         <NewTaskDialog client={{ slug: client.slug }} />
-        <Button asChild size="sm" variant="outline"><Link href={`/projects/new?client=${client.slug}`}><Plus aria-hidden="true" /> Add Project</Link></Button>
+        <Button asChild size="sm" variant="outline"><Link href={`/projects/new?client=${client.slug}`}><Plus aria-hidden="true" /> Add project</Link></Button>
       </PageHeading>
-      <QuickLinks items={quickLinks(client.projects.filter((project) => project.status === 'active'), links, { prefix: client.projects.length > 1 })} />
+      <QuickLinks items={quickLinks(client.projects.filter((project) => project.status === 'active'), links, { prefix: false })} />
       <Tabs defaultValue={['work', 'summary', 'notes', 'settings'].includes(tab) ? tab : 'work'}>
         <TabsList>
           <TabsTrigger value="work">Work</TabsTrigger>
@@ -56,7 +61,7 @@ export default async function ClientPage({ params, searchParams }) {
           ) : null}
           <section className="grid gap-3">
             <h2 className="text-lg font-semibold">Projects</h2>
-            {client.projects.length ? <div className="project-grid">{client.projects.map((project) => <ProjectCard key={project.id} project={project} links={links} />)}</div> : <p className="text-sm text-muted-foreground">No projects.</p>}
+            {client.projects.length ? <div className="project-grid">{client.projects.map((project) => <ProjectCard key={project.id} project={project} links={links} hideClient />)}</div> : <p className="text-sm text-muted-foreground">No projects.</p>}
           </section>
         </TabsContent>
         <TabsContent value="summary" className="pt-2"><SummaryPanel client={client.slug} /></TabsContent>

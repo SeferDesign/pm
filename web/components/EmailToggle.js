@@ -9,8 +9,8 @@ import { apiFetch } from '../lib/client-api.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, Button } from '@seferdesign/ui';
 
 /**
- * Needs Me's email filter (SDC-246): a menu of your Google accounts, each with its email on or off. It reads "Email Included"
- * when any account's email is on. The choice is yours alone, and every account starts off.
+ * Needs Me's email filter (SDC-246): a menu of your Google accounts, each with its email on or off. Its button reads "Include email"
+ * until an account's email is on. The choice is yours alone, and every account starts off.
  */
 export default function EmailToggle({ accounts = [] }) {
   const router = useRouter();
@@ -38,8 +38,8 @@ export default function EmailToggle({ accounts = [] }) {
       <DropdownMenuTrigger asChild>
         {/* In the filter bar (SDC-281), as the filters beside it: only the icon while email is included, and what it is while it is not. */}
         <Button type="button" variant={on ? 'secondary' : 'outline'} size="sm" className={on ? 'border border-info/50 px-2.5 text-info [&_svg:not([class*="size-"])]:size-4' : ''} disabled={busy}
-          aria-label={on ? 'Email included' : 'Email excluded'} title={on ? 'Email included: choose which accounts' : undefined}>
-          <Mail aria-hidden="true" />{on ? null : ' Email Excluded'}
+          aria-label="Include email" title={on ? 'Include email' : undefined}>
+          {on ? <Mail aria-hidden="true" /> : <><MailX aria-hidden="true" /> Include email</>}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
@@ -52,7 +52,7 @@ export default function EmailToggle({ accounts = [] }) {
                 {account.email ? <Check className="text-info" aria-label="Included" /> : <span className="text-xs text-muted-foreground">Off</span>}
               </DropdownMenuItem>
             ))],
-          [<DropdownMenuItem key="accounts" asChild><Link href="/connections/accounts"><Settings aria-hidden="true" /> {list.length ? 'Manage Google accounts' : 'Connect a Google account'}</Link></DropdownMenuItem>]
+          [<DropdownMenuItem key="accounts" asChild><Link href="/connections/sources"><Settings aria-hidden="true" /> {list.length ? 'Manage Google accounts' : 'Connect a Google account'}</Link></DropdownMenuItem>]
         ]} />
       </DropdownMenuContent>
     </DropdownMenu>

@@ -20,7 +20,7 @@ struct IntentTests {
 
     @Test func aTaskEntityShowsItsKeyAndProject() throws {
         let entity = TaskEntity(try task(7, "Move DNS"))
-        #expect(entity.id == 7 && entity.title == "Move DNS" && entity.detail == "SDC-1 · Site")
+        #expect(entity.id == 7 && entity.title == "Move DNS" && entity.detail == "SDC-1, Site")
         #expect(TaskEntity(try task(8, "Loose", project: nil, key: nil)).detail == "")
     }
 }
@@ -70,7 +70,7 @@ struct NextTaskTests {
         let summary = AttentionSummary(overview: overview, pullRequests: [try task(3, kind: "pr", checks: "failing"), try task(4, kind: "pr")])
         #expect(summary == AttentionSummary(waitingAgents: 1, runningAgents: 1, pullRequestsNeedingAttention: 1, pullRequestsOpen: 2))
         #expect(summary.count == 2)
-        #expect(summary.text == "2 need you · 1 agent running")
+        #expect(summary.text == "2 need you, 1 agent running")
         #expect(AttentionSummary(overview: nil, pullRequests: []).text == nil)
         #expect(NextTask.current(overview: overview, today: [])?.task.id == 2)
     }

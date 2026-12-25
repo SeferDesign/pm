@@ -83,7 +83,9 @@ private struct SettingsPaneForm: View {
                 LunchSection()
                 TodayViewSection()
                 CalendarsSection()
-            case .agents: AgentAppSection()
+            case .agents:
+                MacHelperSection()
+                AgentAppSection()
             case .notifications: NotificationsSection()
             case .permissions: PermissionsSection()
             case .connection: ConnectionSection()
@@ -99,7 +101,7 @@ private struct SettingsPaneForm: View {
         }
         .formStyle(.grouped)
         // A topic with one section does not repeat its title above it; the shortcuts', Call Transcription's and Notifications' sections keep theirs.
-        .environment(\.showsSectionTitles, [.shortcuts, .callTranscription, .notifications, .planning, .appearance].contains(pane))
+        .environment(\.showsSectionTitles, [.shortcuts, .callTranscription, .notifications, .planning, .appearance, .agents].contains(pane))
         .navigationTitle(pane.title)
     }
 }
@@ -181,9 +183,8 @@ private struct GeneralSection: View {
         SettingsSection("General") {
             Toggle("Open pm when you log in", isOn: Binding(get: { launchAtLogin }, set: { setLaunchAtLogin($0) }))
             Toggle("Show pm in the menu bar", isOn: $menuBarIcon)
+                .help("Keeps global shortcuts working when the window is closed")
             if let message { Text(message).font(Theme.small).foregroundStyle(Theme.danger) }
-            Text("Keeps global shortcuts working when the window is closed.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .onAppear { launchAtLogin = SMAppService.mainApp.status == .enabled }
     }
@@ -208,20 +209,38 @@ private struct ShortcutsSections: View {
         SettingsSection("From any app") {
             ForEach(ShortcutAction.allCases.filter(\.isGlobal)) { action in
                 LabeledContent(action.title) { ShortcutRecorder(action: action) }
+                    .help(action == .newTask ? "Starts with your selected text, which needs Accessibility access" : "Works while pm is running")
             }
-            Text("Work while pm is running.").font(Theme.small).foregroundStyle(Theme.secondary)
-            Text("New task starts with your selected text. This needs Accessibility access.").font(Theme.small).foregroundStyle(Theme.secondary)
         }
         SettingsSection("In pm") {
             ForEach(ShortcutAction.allCases.filter { !$0.isGlobal }) { action in
                 LabeledContent(action.title) { ShortcutRecorder(action: action) }
             }
-            Text("Work while pm is in front.").font(Theme.small).foregroundStyle(Theme.secondary)
         }
-        Text("Click a shortcut, then press the keys you want (hold Control, Option or Command). Esc cancels.").font(Theme.small).foregroundStyle(Theme.secondary)
     }
 }
 #endif
+
+/// The Mac helper (`pm agent`), and when the sources last synced.
+private struct MacHelperSection: View {
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        SettingsSection("Status") {
+            if let agent = session.overview?.agent {
+                LabeledContent("Mac helper") {
+                    StatusText(agent.online ? "Running" : "Offline", icon: agent.online ? "circle-check" : "triangle-alert", color: agent.online ? Theme.success : Theme.inProgress)
+                }
+                .help(agent.online ? "Runs agents, the terminal and the editor on your Mac" : "Run `pm agent install` on your Mac.")
+                if let standby = agent.standby { LabeledContent("Standby" + (standby.host.map { " on \($0)" } ?? ""), value: standby.online ? "Ready" : "Offline") }
+            }
+            TimelineView(.everyMinute) { context in
+                LabeledContent("Sync", value: SyncStatus.text(session.lastSynced, now: context.date))
+            }
+        }
+        .task { if session.overview == nil { await session.loadOverview() } }
+    }
+}
 
 /// Where the app talks to: the API's address and access token.
 private struct ConnectionSection: View {
@@ -233,14 +252,14 @@ private struct ConnectionSection: View {
     var body: some View {
         SettingsSection("Connection") {
             TextField("API address", text: $url, prompt: Text(Connection.defaultURL))
+                .help("Local: http://127.0.0.1:9101. Remote: the web address plus /api.")
             SecureField("Access token", text: $token)
+                .help("API_ACCESS_TOKEN")
             HStack {
                 Button("Save") { save() }
                 Button("Test") { Task { await test() } }
                 Text(status).font(Theme.small).foregroundStyle(Theme.secondary)
             }
-            Text("Local: http://127.0.0.1:9101. Remote: the web address plus /api. Token: API_ACCESS_TOKEN.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .onAppear {
             url = session.connection.url
@@ -269,14 +288,6 @@ private struct ConnectionSection: View {
 struct AppearanceSection: View {
     @AppStorage(AppearanceMode.key) private var raw = AppearanceMode.system.rawValue
 
-    private static var device: String {
-        #if os(macOS)
-        "Mac"
-        #else
-        "device"
-        #endif
-    }
-
     var body: some View {
         SettingsSection("Appearance") {
             Picker("Theme", selection: $raw) {
@@ -290,8 +301,6 @@ struct AppearanceSection: View {
                 Spacer(minLength: 0)
             }
             .accessibilityHidden(true)
-            Text("System follows your \(Self.device)'s light or dark setting.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
             AppIconPicker()
         }
     }
@@ -303,6 +312,14 @@ private struct AppIconPicker: View {
 
     private var choice: AppIconChoice { AppIconChoice.stored(raw) }
 
+    private static var note: String {
+        #if os(macOS)
+        "A fixed icon only applies in the Dock while pm is open."
+        #else
+        "iOS asks you to confirm an icon change."
+        #endif
+    }
+
     var body: some View {
         if AppIconChoice.canChange {
             VStack(alignment: .leading, spacing: 10) {
@@ -310,6 +327,7 @@ private struct AppIconPicker: View {
                     ForEach(AppIconChoice.allCases) { Text($0.title).tag($0.rawValue) }
                 }
                 .pickerStyle(.segmented)
+                .help(Self.note)
                 HStack(spacing: 12) {
                     ForEach([AppIconChoice.light, .dark]) { option in
                         let chosen = choice == .system || choice == option
@@ -324,7 +342,6 @@ private struct AppIconPicker: View {
                     Spacer(minLength: 0)
                 }
                 .accessibilityHidden(true)
-                Text(Self.note).font(Theme.small).foregroundStyle(Theme.secondary)
             }
             .onChange(of: raw, initial: true) {
                 #if os(macOS)
@@ -336,13 +353,6 @@ private struct AppIconPicker: View {
         }
     }
 
-    private static var note: String {
-        #if os(macOS)
-        "System follows your Mac's light or dark setting. A fixed icon only applies in the Dock while pm is open."
-        #else
-        "System follows your device. iOS asks you to confirm an icon change."
-        #endif
-    }
 }
 
 /// A small made-up window drawn in one theme, whatever the app is in, so the choice can be judged before it is made. The one(s) in use are outlined.
@@ -419,14 +429,10 @@ struct TaskPreviewSection: View {
             TaskSample()
             ForEach(TaskPreview.Item.allCases) { item in
                 Toggle(isOn: Binding(get: { session.taskPreview.shows(item) }, set: { shown in Task { await choose(item, shown: shown) } })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.title)
-                        Text(item.detail).font(Theme.small).foregroundStyle(Theme.secondary)
-                    }
+                    Text(item.title)
                 }
+                .help(item.detail)
             }
-            Text("Shown in task lists, on all your devices.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
         }
     }
 
@@ -491,14 +497,12 @@ private struct TaskOpeningSection: View {
             LabeledContent("Open a task") {
                 RichMenuPicker(selection: $router.taskOpening, options: AppRouter.TaskOpening.allCases.map { .init($0, $0.title, mark: .symbol($0.icon)) })
             }
-            Text("Sidebar: beside the list. Page: fills the window (Esc goes back).")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
+            .help("Sidebar: beside the list. Page: fills the window.")
             LabeledContent("Stale after") {
                 RichMenuPicker(selection: Binding(get: { staleDays }, set: { value in Task { await chooseStale(value) } }),
                                options: (Self.staleChoices + (Self.staleChoices.contains(staleDays) ? [] : [staleDays])).sorted().map { .init($0, "\($0) days", mark: .symbol("hourglass")) })
             }
-            Text("Open tasks untouched this long are marked stale.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
+            .help("Open tasks untouched this long are marked stale")
         }
         .task { if let found: StaleSetting = try? await session.get("/settings") { staleDays = found.staleDays } }
     }
@@ -526,7 +530,7 @@ private struct CalendarsSection: View {
     var body: some View {
         SettingsSection("Calendars to plan around") {
             if calendars.isEmpty {
-                Text(message ?? "No calendars yet. Connect a Google account under Accounts.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text(message ?? "No calendars yet. Connect a Google account under Sources.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             ForEach(calendars) { calendar in
                 Toggle(isOn: binding(calendar)) {
@@ -539,14 +543,13 @@ private struct CalendarsSection: View {
                 .disabled(calendar.accountOff == true)
             }
             if !calendars.isEmpty {
-                Text("Planning works around calendars that are on.").font(Theme.small).foregroundStyle(Theme.secondary)
                 LabeledContent("Add planned events to") {
                     RichMenuPicker(selection: targetBinding, options: [.init("", "Main calendar (automatic)", mark: .symbol("calendar"))]
                         + calendars.filter { ["owner", "writer"].contains($0.accessRole ?? "") && $0.accountOff != true }.map {
                             .init("\($0.accountId):\($0.googleId)", $0.name, detail: $0.accountLogin, mark: .color(Color(hex: $0.color)))
                         })
                 }
-                Text("Booked plans go on this calendar.").font(Theme.small).foregroundStyle(Theme.secondary)
+                .help("Booked plans go on this calendar")
             }
         }
         .task { await load() }
@@ -616,10 +619,9 @@ private struct AccountSection: View {
                 TextField("Server address", text: $server, prompt: Text(Connection.defaultURL))
                 HStack {
                     Button(working ? "Signing in…" : "Sign in…") { Task { await signIn() } }.disabled(working)
+                        .help("Not needed on a local stack. Disconnect on the web under API keys › Connected apps.")
                     if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger) }
                 }
-                Text("Opens pm\u{2019}s sign-in page in a secure sheet. Disconnect it on the web under API keys › Connected apps. Local stacks need no sign-in.")
-                    .font(Theme.small).foregroundStyle(Theme.secondary)
             }
         }
         .onAppear { server = session.connection.url }

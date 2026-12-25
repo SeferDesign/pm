@@ -505,7 +505,7 @@ private struct Representable: NSViewRepresentable {
             guard let action = parent.selectionAction, view.selectedRange().length > 0 else { return menu }
             let item = NSMenuItem(title: action.title, action: #selector(runAction), keyEquivalent: "")
             item.target = self
-            item.image = Lucide.menuImage("sparkles")
+            item.image = Lucide.menuImage("wand")
             menu.insertItem(item, at: 0)
             menu.insertItem(.separator(), at: 1)
             return menu
@@ -740,7 +740,7 @@ private struct Representable: UIViewRepresentable {
 
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             guard let action = parent.selectionAction, range.length > 0 else { return nil }
-            let item = UIAction(title: action.title, image: UIImage(named: Lucide.asset("sparkles"))) { _ in action.run() }
+            let item = UIAction(title: action.title, image: UIImage(named: Lucide.asset("wand"))) { _ in action.run() }
             return UIMenu(children: [item] + suggestedActions)
         }
     }

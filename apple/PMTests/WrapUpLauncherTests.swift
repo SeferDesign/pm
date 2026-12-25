@@ -41,7 +41,7 @@ struct WrapUpLauncherTests {
 
     @Test func thereIsACommandToWrapUpAMergedPR() throws {
         let command = try #require(try lines(merged: 0).first { $0.title == "Wrap Up a Merged PR" })
-        #expect(command.section == "Create" && command.icon == "package-check")
+        #expect(command.section == "Actions" && command.icon == "package-check")
         if case .command(.goTo(let route)) = command.kind { #expect(route == .prWrapUp) } else { Issue.record("not a goTo command") }
         #expect(try lines("wrap up", merged: 0).contains { $0.title == "Wrap Up a Merged PR" })
     }
@@ -59,7 +59,7 @@ struct WrapUpLauncherTests {
     @Test func manyMergedPRsAreCountedAndOnlyTheFirstThreeListed() throws {
         let section = try lines(merged: 5).filter { $0.section == "To wrap up" }
         #expect(section.first?.title == "5 merged PRs to wrap up")
-        #expect(section.first?.subtitle == "Move DNS 1 · Move DNS 2")
+        #expect(section.first?.subtitle == "Move DNS 1, Move DNS 2")
         #expect(section.count == 4)
     }
 

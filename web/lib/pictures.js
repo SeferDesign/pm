@@ -1,5 +1,5 @@
 // Screenshots with their captions (SDC-303): a `Before…` and the `After…` that goes with it are shown side by side.
-const side = (picture) => /^(before|after)\b[\s:,.·—–-]*(.*)$/i.exec(String(picture.alt || '').trim());
+const side = (picture) => /^(before|after)\b[\s:,.·—–-]*(.*)$/i.exec(String(picture.alt || '').trim()); // brand-allow: parses alt text
 
 /** The pictures in order, as groups of one, or of two for a before and its after (matched by the rest of their captions, else the only ones left). */
 export function pairPictures(pictures = []) {

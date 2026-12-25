@@ -7,8 +7,6 @@ struct PermissionsSection: View {
 
     var body: some View {
         SettingsSection("Permissions") {
-            Text("Nothing is used until you allow it.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
             ForEach(AppPermission.available) { permission in
                 row(permission)
             }
@@ -34,13 +32,13 @@ struct PermissionsSection: View {
                 case .notAsked: StatusText("Not asked yet", icon: "circle-dashed", color: Theme.secondary)
                 }
                 if let state, state != .allowed {
-                    Button(state == .denied ? "Open Settings" : "Allow") { Task { await model.allow(permission) } }
+                    Button(state == .denied ? "Open settings" : "Allow") { Task { await model.allow(permission) } }
                         .accessibilityLabel(state == .denied ? "Open Settings to allow \(permission.title)" : "Allow \(permission.title)")
                 }
             }
         } label: {
             Text(permission.title)
-            Text(permission.detail)
         }
+        .help(permission.detail)
     }
 }

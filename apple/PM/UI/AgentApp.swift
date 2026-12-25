@@ -60,13 +60,10 @@ struct AgentAppSection: View {
             LabeledContent("Coding agents in") {
                 RichMenuPicker(selection: Binding(get: { app }, set: { value in Task { await choose(value) } }), options: AgentApp.options())
             }
-            Text("Where Start Agent runs, unless a project has its own app. pm only follows T3 Code.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
+            .help("Only T3 Code runs are followed")
             LabeledContent("Research agents in") {
                 RichMenuPicker(selection: Binding(get: { researchApp }, set: { value in Task { await choose(research: value) } }), options: AgentApp.researchOptions())
             }
-            Text("Where Research with AI runs. Projects can override it.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
             DesignToolsField()
             LabeledContent("Open terminal in") {
                 RichMenuPicker(selection: Binding(get: { openApps.terminalApp }, set: { value in Task { await choose(terminal: value) } }), options: OpenApps.terminals.map { .init($0.id, $0.name, mark: .app($0.asset)) })
@@ -74,9 +71,7 @@ struct AgentAppSection: View {
             LabeledContent("Open editor in") {
                 RichMenuPicker(selection: Binding(get: { openApps.editorApp }, set: { value in Task { await choose(editor: value) } }), options: OpenApps.editors.map { .init($0.id, $0.name, mark: .app($0.asset)) })
             }
-            Text("Used by Open in terminal and Open in editor.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
-            PMRepoField()
+            DisclosureGroup("Advanced") { PMRepoField() }
         }
         .task { await load() }
     }

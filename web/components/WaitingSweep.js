@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Check, CheckCheck, ChevronRight, CircleCheck, CircleX, ExternalLink, Hourglass, RefreshCw, Send } from 'lucide-react';
+import { Check, CheckCheck, ChevronRight, CircleX, ExternalLink, Hourglass, RefreshCw, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { canChangeStatus, formatDate, plural, sourceLabels, today } from '../lib/format.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
-import { daysOver, defaultFollowUp, dueFollowUps, nextFollowUp, sweepRecap } from '../lib/sweep.js';
+import { daysOver, defaultFollowUp, dueFollowUps, sweepRecap } from '../lib/sweep.js';
 import { Excerpt } from './DecisionMode.js';
 import CopyButton from './CopyButton.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
@@ -47,7 +47,7 @@ function NudgePanel({ task, onWait }) {
       while (answer.status !== 'done') {
         if (stale()) return;
         if (Date.now() - started > giveUpAfter) {
-          setNote('No answer from AI yet. Is pm agent running? Write it yourself or draft again.');
+          setNote('No answer from AI yet. Is the Mac helper running? Write it yourself or draft again.');
           setPhase('ready');
           return;
         }
@@ -210,16 +210,11 @@ export default function WaitingSweep({ tasks }) {
   }, []);
 
   if (!total) {
-    const next = nextFollowUp(tasks, today());
-    const waiting = (tasks || []).filter((task) => task.hold === 'waiting' && !task.snoozed && task.state !== 'done').length;
+    const waiting = (tasks || []).some((task) => task.hold === 'waiting' && !task.snoozed && task.state !== 'done');
     return (
       <div className="grid max-w-xl justify-items-start gap-3 py-2">
-        <CircleCheck className="size-8 text-success" aria-hidden="true" />
         <p className="text-lg font-medium">No follow-ups are due</p>
-        <p className="text-sm text-muted-foreground">
-          {waiting ? `${plural(waiting, 'task')} still waiting on someone${next ? `, the next to follow up on ${formatDate(next)}` : ''}.` : 'Nothing is waiting on anyone.'}
-        </p>
-        <Button asChild variant="outline" size="sm"><Link href="/tasks?state=waiting"><Hourglass aria-hidden="true" /> See what is waiting</Link></Button>
+        {waiting ? <Button asChild variant="outline" size="sm"><Link href="/tasks?state=waiting"><Hourglass aria-hidden="true" /> See what is waiting</Link></Button> : null}
       </div>
     );
   }
@@ -234,7 +229,6 @@ export default function WaitingSweep({ tasks }) {
         <div className="rounded-lg border border-border p-4 sm:p-5" key={front.id}><SweepCard task={front} onDone={done} /></div>
       ) : (
         <div className="grid justify-items-start gap-3 rounded-lg border border-border p-4 sm:p-5">
-          <CircleCheck className="size-8 text-success" aria-hidden="true" />
           <p className="text-lg font-medium" role="status">{sweepRecap(counts)}</p>
           <div className="flex flex-wrap gap-2">
             <CopyButton text={sweepRecap(counts)} label="Copy recap" />

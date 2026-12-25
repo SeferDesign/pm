@@ -87,7 +87,7 @@ struct ProjectChip: View {
     var name: String
     var client: String? = nil
     var color: Color? = nil
-    private var full: String { client.map { "\($0) · \(name)" } ?? name }
+    private var full: String { client.map { "\($0), \(name)" } ?? name }
     var body: some View { Chip(name, icon: "folder-kanban", iconTint: color).help(full).accessibilityLabel(full) }
 }
 
@@ -133,15 +133,13 @@ extension PMTask {
         }
     }
 
-    /// "Due today", "Due Dec 12", "Overdue · Dec 1": the due date as a chip says it, so it is clear what the date is.
     /// "No activity for 90 days", on the tasks the Stale filter lists.
     var idleText: String? { idleDays.map { "No activity for \($0) \($0 == 1 ? "day" : "days")" } }
 
+    /// The due date as a chip says it ("Today", "Dec 12"); its icon and color say that it is due, and late.
     var dueText: String? {
         guard let dueDate, !isDone else { return nil }
-        // A waiting task is with someone else, so a day gone by is not "overdue".
-        if isWaiting && dueDate < Day.today() { return "Due \(Day.short(dueDate))" }
-        return dueDate < Day.today() ? "Overdue · \(Day.short(dueDate))" : "Due \(Day.relative(dueDate) == Day.short(dueDate) ? Day.short(dueDate) : Day.relative(dueDate).lowercased())"
+        return dueDate < Day.today() ? Day.short(dueDate) : Day.relative(dueDate)
     }
     var isOverdue: Bool { !isDone && !isWaiting && (dueDate ?? "9999") < Day.today() }
 }
@@ -195,16 +193,15 @@ struct TaskRow: View {
     /// Whether the row says who put the task on your list (Needs Me does).
     var showAssigned = false
     var isSelected = false
-    /// On Today: what needs attention is marked (late in red, important in amber: Focus, Urgent or High priority).
+    /// On Today: a task planned for a day that has passed shows that day in red, and no plan chip is shown.
     var highlight = false
+    /// The day the row is listed under ("Today", "Tomorrow"): a date equal to it is left out.
+    var groupDay: String?
     /// Why the task is listed (End of Day's "Planned today"), as a chip after the others; red when `noteTint` says so.
     var note: String?
     var noteTint: Color = Theme.secondary
     /// The width below which the row is laid out as two lines (a half-width column holding fewer chips can ask for less).
     var narrowBelow = TaskRow.narrow
-    /// Whether the row draws its own wash and edge when it needs attention. A list that puts something before the row (the select-mode checkbox) turns this off
-    /// and marks the whole line instead, so the edge is at the line's own.
-    var marked = true
     @State private var hovering = false
     /// How wide the row is, which (not the device) decides its layout: a regular-width iPad or a Mac window can still give a list a
     /// narrow column (beside the sidebar and an open task, or Split View), where one line would squeeze the title away.
@@ -231,35 +228,31 @@ struct TaskRow: View {
     }
 
     private var preview: TaskPreview { session.taskPreview }
+    private var saysSnoozeEnded: Bool { showAssigned && task.isSnoozed && !task.isAsleep }
     private var urgency: TaskUrgency? { highlight ? task.urgency() : nil }
-    private var urgencyTint: Color? { Self.tint(of: urgency) }
-    /// A faint wash for an urgent (red) or high (amber) task, instead of a priority icon: the row stays calm, and the priority is still on the task's page
-    /// and read out by VoiceOver. Nothing on a finished task or on a row Today already marks as late or important.
-    private var priorityWash: Color {
-        guard !task.isDone, urgencyTint == nil else { return .clear }
-        switch PriorityIcon.level(of: task.priority) {
-        case 4: return Theme.danger.opacity(0.07)
-        case 3: return Theme.inProgress.opacity(0.07)
-        default: return .clear
-        }
-    }
-    private var priorityName: String { PriorityIcon.level(of: task.priority) >= 3 && !task.isDone ? "\(task.priority?.capitalized ?? "") priority" : "" }
-    /// The colour of a marked task's wash and edge: red when it is late, amber when it is important.
-    static func tint(of urgency: TaskUrgency?) -> Color? { urgency == .overdue ? Theme.danger : urgency == .important ? Theme.inProgress : nil }
-    /// The colour a row on Today is marked with (nothing off Today, where `highlight` is off).
-    static func markTint(for task: PMTask, highlight: Bool) -> Color? { highlight ? tint(of: task.urgency()) : nil }
-
     /// The day it is planned for, as a chip. On Today the list is already by day, so none is shown (nor the time of day: where a task sits says it).
     private var shownPlan: String? {
         guard let plan = task.plannedFor, !task.isDone, !task.isWaiting else { return nil }
-        return highlight ? nil : plan
+        return highlight || plan == groupDay ? nil : plan
     }
 
-    /// Why the task stands out. A late task already says so in its due chip; the chip is for one planned for a day that has passed.
+    /// Why the task is listed, and the day it was planned for when that has passed (red, like a late due date).
     @ViewBuilder private var markers: some View {
         if let note { Chip(note, tint: noteTint) }
-        if urgency == .overdue, !(task.isOverdue && preview.shows(.dates)) { Chip("Overdue", icon: "flag", tint: Theme.danger) }
-        if urgency == .important, let label = task.importanceLabel { Chip(label, icon: task.focus ? "target" : "flag", tint: Theme.inProgress) }
+        if urgency == .overdue, !(task.isOverdue && preview.shows(.dates)), let day = task.plannedFor ?? task.dueDate {
+            Chip(Day.short(day), icon: "calendar-x", tint: Theme.danger).accessibilityLabel("Overdue \(Day.short(day))")
+        }
+    }
+
+    /// An urgent or high priority task says so with its priority icon.
+    @ViewBuilder private var priorityMark: some View {
+        if !task.isDone, PriorityIcon.level(of: task.priority) >= 3 {
+            PriorityIcon(priority: task.priority).help("\(task.priority?.capitalized ?? "") priority")
+        }
+    }
+
+    @ViewBuilder private var focusMark: some View {
+        if task.focus { Lucide("target", size: 12).foregroundStyle(Theme.inProgress).help("Focus").accessibilityLabel("Focus") }
     }
 
     var body: some View {
@@ -281,39 +274,32 @@ struct TaskRow: View {
         HStack(alignment: .top, spacing: 10) {
             RowStatusIcon(task: task).padding(.top, 2)
             VStack(alignment: .leading, spacing: 5) {
-                Text(task.title).font(Theme.rowTitle).foregroundStyle(task.isDone ? Theme.tertiary : Theme.primary).strikethrough(task.isDone)
-                    .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                title.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 FlowLayout(spacing: 6) {
                     markers
                     belonging
                     assignedChip
-                    HoldChip(task: task)
+                    if !saysSnoozeEnded { HoldChip(task: task) }
                     parentChip
-                    if preview.shows(.dates) {
-                        if let plan = shownPlan { Chip(Day.relative(plan), icon: "calendar") }
-                        if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
-                        if let idle = task.idleText { Chip(idle, icon: "hourglass") }
-                    }
+                    dateChips
                     RowFacts(task: task)
                     TaskMarks(task: task, preview: preview)
                     if preview.shows(.source) { SourceMark(task: task, plain: !preview.shows(.sourceLogo), size: 12) }
                 }
             }
-            if task.focus { Lucide("target", size: 12).foregroundStyle(Theme.inProgress).padding(.top, 2).accessibilityLabel("Focus") }
+            focusMark.padding(.top, 2)
+            priorityMark.padding(.top, 3)
         }
         // The same 20 pt side margin as the wide row, the group headers and the page title.
         .padding(.horizontal, 20).padding(.vertical, 10)
         .frame(minHeight: Theme.rowHeight)
-        .background(isSelected ? Theme.selected : priorityWash)
-        .modifier(MarkedRow(tint: marked ? urgencyTint : nil))
+        .background(isSelected ? Theme.selected : .clear)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityValue(priorityName)
     }
 
-    /// On a wide row: the task's title, then the chips, all on one line.
     private var title: some View {
-        Text(task.title).font(Theme.rowTitle).foregroundStyle(task.isDone ? Theme.tertiary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
+        Text(task.title).font(Theme.rowTitle).foregroundStyle(task.isDone ? Theme.tertiary : Theme.primary).strikethrough(task.isDone)
     }
 
     /// The source and the status circle that open a wide row.
@@ -327,13 +313,16 @@ struct TaskRow: View {
     @ViewBuilder private var dateChips: some View {
         if preview.shows(.dates) {
             if let plan = shownPlan { Chip(Day.relative(plan), icon: "calendar") }
-            if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+            if let due = task.dueText, task.dueDate != groupDay {
+                Chip(due, icon: task.isOverdue ? "calendar-x" : "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary)
+                    .accessibilityLabel("\(task.isOverdue ? "Overdue" : "Due") \(due)")
+            }
             if let idle = task.idleText { Chip(idle, icon: "hourglass") }
         }
     }
 
     @ViewBuilder private var assignedChip: some View {
-        if showAssigned, preview.shows(.assigned), let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
+        if showAssigned, preview.shows(.assigned), task.assignedLabel != nil, let who = task.assignedBy { Chip(who, icon: "user-round").help(task.assignedText) }
     }
 
     /// Where it belongs, in one chip: the project, its icon in the client's color. The client has a chip of its own when there is no project to
@@ -351,22 +340,17 @@ struct TaskRow: View {
         if showParent, let parent = task.parentTitle { Chip("Part of \(parent.count > 40 ? parent.prefix(39) + "…" : parent)", icon: "corner-down-right").help(parent) }
     }
 
-    /// Whether the task has marks that can drop to a second line: waiting or in review, an agent, a pull request.
-    private var hasStatusMarks: Bool {
-        (showParent && task.parentTitle != nil) || task.isWaiting || task.isInReview || (preview.shows(.agent) && (task.agentMark != nil || task.workLeftMark != nil)) || (preview.shows(.pullRequest) && task.pullRequestMark != nil)
-    }
-
-    /// One line, with the title cut short when it must be. `lowestTitle` is the least of the title the line may leave: below it the line does not fit.
-    private func oneLine(lowestTitle: CGFloat? = nil) -> some View {
+    /// One line: the whole title, then the chips.
+    private var oneLine: some View {
         HStack(spacing: 10) {
             leading
-            Group {
-                if let lowestTitle { title.frame(minWidth: lowestTitle, idealWidth: lowestTitle, maxWidth: .infinity, alignment: .leading) } else { title }
-            }
+            priorityMark
+            title.lineLimit(1).fixedSize()
             Spacer(minLength: 8)
-            if task.focus, urgency != .important { Lucide("target", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
+            focusMark
             markers
-            HoldChip(task: task)
+            if !saysSnoozeEnded { HoldChip(task: task) }
+            parentChip
             dateChips
             RowFacts(task: task)
             TaskMarks(task: task, preview: preview)
@@ -374,70 +358,48 @@ struct TaskRow: View {
             belonging
         }
         .padding(.horizontal, 20)
-        .frame(height: Theme.rowHeight)
+        .frame(minHeight: Theme.rowHeight)
     }
 
-    /// When one line would squeeze the title and wrap the chips, the waiting or review mark, the agent and the pull request go under it.
+    /// When the title and the chips do not fit on one line, the title has the width (and wraps) and the chips go under it.
     private var twoLines: some View {
         HStack(alignment: .top, spacing: 10) {
             leading.frame(height: 24)
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 10) {
-                    title
-                    Spacer(minLength: 8)
-                    if task.focus, urgency != .important { Lucide("target", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    priorityMark
+                    title.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    focusMark
+                }
+                .frame(minHeight: 24)
+                FlowLayout(spacing: 6) {
                     markers
+                    if !saysSnoozeEnded { HoldChip(task: task) }
+                    parentChip
                     dateChips
                     RowFacts(task: task)
+                    TaskMarks(task: task, preview: preview)
                     assignedChip
                     belonging
                 }
-                .frame(height: 24)
-                FlowLayout(spacing: 6) {
-                    HoldChip(task: task)
-                    parentChip
-                    TaskMarks(task: task, preview: preview)
-                }
             }
         }
-        // The same side margin and first line as `oneLine`, so a row with a second line stays in step with the rows around it.
+        // The same side margin and first line as `oneLine`, so a two-line row stays in step with the rows around it.
         .padding(.horizontal, 20).padding(.vertical, 8)
     }
 
     private var wideBody: some View {
-        Group {
-            if hasStatusMarks {
-                // The title keeps at least this much on a single line; short of it, the marks drop to a second line.
-                ViewThatFits(in: .horizontal) { oneLine(lowestTitle: 200); twoLines }
-            } else {
-                oneLine()
-            }
-        }
-        .background(isSelected ? Theme.selected : hovering ? Theme.hover : priorityWash)
-        .modifier(MarkedRow(tint: marked ? urgencyTint : nil))
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(priorityName)
+        ViewThatFits(in: .horizontal) { oneLine; twoLines }
+            .background(isSelected ? Theme.selected : hovering ? Theme.hover : .clear)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .accessibilityElement(children: .combine)
     }
 }
 
-/// A red or amber wash and edge on a task that needs attention (nothing when `tint` is nil).
-struct MarkedRow: ViewModifier {
-    var tint: Color?
-
-    func body(content: Content) -> some View {
-        content
-            .background(tint.map { $0.opacity(0.08) } ?? .clear)
-            .overlay(alignment: .leading) { if let tint { Rectangle().fill(tint).frame(width: 3) } }
-    }
-}
-
-/// A group header in a list: "In progress  4", with a hairline under it.
+/// A group header in a list, with a hairline under it.
 struct GroupHeader: View {
     var title: String
-    var count: Int?
-    var tint: Color = Theme.secondary
     var icon: String?
     /// When given, the header is a button that folds its group away (and back), with a chevron to say so.
     var collapsed: Binding<Bool>?
@@ -457,10 +419,8 @@ struct GroupHeader: View {
     private func row(folded: Bool?) -> some View {
         HStack(spacing: 8) {
             if let folded { Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary).rotationEffect(.degrees(folded ? -90 : 0)) }
-            if let icon { Lucide(icon, size: 14).foregroundStyle(tint) }
-            else if folded == nil { Circle().strokeBorder(tint == Theme.secondary ? Theme.tertiary : tint, lineWidth: 1.5).frame(width: 14, height: 14) }
-            Text(title).font(Theme.heading).foregroundStyle(tint == Theme.secondary ? Theme.primary : tint)
-            if let count { Text("\(count)").font(Theme.small).foregroundStyle(Theme.tertiary) }
+            if let icon { Lucide(icon, size: 14).foregroundStyle(Theme.secondary) }
+            Text(title).font(Theme.heading).foregroundStyle(Theme.primary)
             Spacer()
         }
         .padding(.horizontal, 20)
@@ -612,14 +572,13 @@ struct CapacityBanner: View {
                             Lucide("triangle-alert", size: 14).foregroundStyle(Theme.inProgress)
                             Text(warning.message).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
                         }
+                        .help(warning.canMove ? "" : warning.suggestion)
                         if warning.canMove {
                             Button(warning.action, icon: "calendar-arrow-down") {
                                 busy = true
                                 Task { await session.relieve(warning); busy = false }
                             }
                             .buttonStyle(.quiet).disabled(busy)
-                        } else {
-                            Text(warning.suggestion).font(Theme.small).foregroundStyle(Theme.secondary).padding(.leading, 22)
                         }
                     }
                     .padding(.horizontal, 20).padding(.vertical, 10)
@@ -683,31 +642,9 @@ struct StepControl: View {
     var body: some View {
         ControlGroup {
             Button(action: previous) { Lucide("chevron-left", size: 16) }.help(previousHelp).accessibilityLabel(previousHelp)
-            Button("Today", action: today).disabled(atToday).help("Back to today")
+            Button(action: today) { Lucide("calendar-check", size: 16) }.disabled(atToday).help("Back to today").accessibilityLabel("Back to today")
             Button(action: next) { Lucide("chevron-right", size: 16) }.help(nextHelp).accessibilityLabel(nextHelp)
         }
     }
 }
 #endif
-
-/// Today's reminder that something is waiting on you: one quiet coral strip above the day, with a way in to Needs Me. Nothing shows while nothing is waiting.
-struct NeedsYouStrip: View {
-    @Environment(AppSession.self) private var session
-    @Environment(AppRouter.self) private var router
-
-    var body: some View {
-        let count = session.attention.count
-        if count > 0 {
-            HStack(spacing: 12) {
-                Lucide("bell", size: 14).foregroundStyle(Theme.danger)
-                Text("\(count) \(count == 1 ? "thing needs" : "things need") you.").font(Theme.body.weight(.semibold)).foregroundStyle(Theme.primary)
-                Spacer(minLength: 8)
-                Button { router.show(.attention) } label: { Label("Decide", icon: "chevron-right") }.buttonStyle(.quiet)
-            }
-            .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 7)
-            .background(Theme.danger.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
-            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 12)
-            .accessibilityElement(children: .contain)
-        }
-    }
-}

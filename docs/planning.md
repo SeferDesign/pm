@@ -75,8 +75,7 @@ add to a plan by hand is planned as usual. Set the client back to Active and it 
 
 ## Overbooking
 
-pm warns when a day (or a week) has more planned in it than the working day holds, for example *Thursday has 9h planned in a 6h day, and
-3 tasks are due that week.* The warning shows at the top of **Today**, **Plan** (for the day or week on screen) and **Upcoming**
+pm warns when a day (or a week) has more planned in it than the working day holds, for example *Thursday is 3h over*. The warning shows at the top of **Today**, **Plan** (for the day or week on screen) and **Upcoming**
 (the next four weeks) on the web and in the Apple apps, in the MCP
 server (`get_capacity`) and as an **Overbooked** line in the launcher's empty state. One button (the Apple launcher line,
 `relieve_capacity`) **pushes the lowest-ranked work to the next day with room**.
@@ -165,10 +164,10 @@ empty state says *It's Monday: plan the week* until the week has a plan.
 
 ## Sweeping follow-ups
 
-**Sweep Follow-ups** (web: `/workflows/waiting-sweep`; Mac, iPhone and iPad: the page of the same name) goes through every task you are waiting on whose follow-up day has come
+**Follow-ups** (web: `/workflows/waiting-sweep`; Mac, iPhone and iPad: the page of the same name) goes through every task you are waiting on whose follow-up day has come
 (today or earlier; a snooze waits on nobody, and a waiting task with no follow-up day has none to come), the longest overdue first, one at a time.
 The list is taken when the page opens, so acting on one does not reshuffle the rest. Open it from **Needs Me** (while a *Follow up* section is
-there), the **Tasks** page's *Waiting* view, the search palette or the launcher (*Sweep Follow-ups*, under *Create* with the other workflows; the Apple launcher's
+there), the **Tasks** page's *Waiting* view, the search palette or the launcher (*Follow-ups*, under *Actions* on the web with the other workflows; the Apple launcher's
 empty state also opens with a line such as *3 follow-ups overdue*). For each task you choose:
 
 - **Nudge**: the AI writes a short message to whoever the task waits on (the *Waiting on* note), which you edit and **Copy**. **Copy & wait again** copies it
@@ -201,7 +200,7 @@ Code's non-interactive mode) with the request and takes back structured JSON. Th
 - **The AI sees event titles and times** from your calendars, plus task titles, due dates, projects, clients and your
   preferences. Nothing else leaves the machine, and nothing goes to the AI when "Let AI propose plans" is off.
 - If the agent is not running, you still get the rule-based plan right away.
-- Other AI features (Tasks from a note, **Scope a Project**, see [workflows.md](workflows.md)) run the same way: through `pm agent` on your Mac, with the text you give them and, for a project you add to, its open task titles and milestones. Nothing is made until you confirm.
+- Other AI features (Tasks from a note, **Scope a project**, see [workflows.md](workflows.md)) run the same way: through `pm agent` on your Mac, with the text you give them and, for a project you add to, its open task titles and milestones. Nothing is made until you confirm.
 
 ### On an Apple device
 
@@ -233,7 +232,7 @@ out; events marked Free are kept. pm only reads them. An event's details pane na
 `birthday_contact` (the contact it is for, "people/c123"). `GET /calendar/birthday-contact?account=<the event's account>&contact=<birthday_contact>&name=<whose>`
 reads that contact's phone number from Google's People API (the `contacts.readonly` scope; a mobile number first), or, with no contact or no
 number on it, searches your contacts for the name, and answers `{ phone }` (null when there is none). `reconnect: true` says the account was
-connected before pm asked to read contacts (connect it again under Accounts), and `problem` that Google refused (the People API is not on in the
+connected before pm asked to read contacts (connect it again under Sources), and `problem` that Google refused (the People API is not on in the
 Cloud project). Nothing of a contact is kept; the number is looked up when Message is pressed, and Messages opens with no one chosen when there is none.
 
 **Speed.** Everything that reads the calendars (this list, a plan, the meetings to record) shares one cache. Each calendar is read from

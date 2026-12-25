@@ -4,114 +4,31 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { ColorDot, RichSelect, Button, Input } from '@seferdesign/ui';
+import { Button, Input } from '@seferdesign/ui';
 import { NewRepoSection, useNewRepo } from './NewGithubRepo.js';
 import { Ruler } from 'lucide-react';
 
-const kinds = [
-  { value: 'client', title: 'A client', help: 'A new client, and optionally its first project.' },
-  { value: 'project', title: 'A project', help: 'A new project for a client you already have.' }
-];
-
-/**
- * Sets up a client or a project, all in pm. A client: its name and optionally a first project. A project: a client and a name. Either can
- * also make a GitHub repository for the project (private unless you say otherwise), which the project then follows. A project keeps its
- * tasks in pm until a source is added in its settings. `clients` is the pm clients that are not done.
- */
-export default function OnboardingForm({ githubConnected, clients = [] }) {
-  const [kind, setKind] = useState('client');
-  return (
-    <div className="space-y-6">
-      <fieldset className="record-form" aria-label="What to onboard">
-        <legend className="form-label mb-2">What are you onboarding?</legend>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {kinds.map((option) => (
-            <label key={option.value} className={`flex cursor-pointer flex-col gap-0.5 rounded-md border p-3 text-sm ${kind === option.value ? 'border-primary bg-accent' : 'border-border'}`}>
-              <span className="flex items-center gap-2 font-medium">
-                <input type="radio" name="kind" value={option.value} checked={kind === option.value} onChange={() => setKind(option.value)} />
-                {option.title}
-              </span>
-              <span className="text-xs text-muted-foreground">{option.help}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      {kind === 'client' ? <ClientOnboarding githubConnected={githubConnected} /> : <ProjectOnboarding githubConnected={githubConnected} clients={clients} />}
-    </div>
-  );
-}
-
-/** The last step of onboarding: go on to Scope a Project for what was just set up, to have AI propose its tasks and milestones. Off by default. */
+/** Go on to Scope a Project for what was just set up, to have AI propose its tasks and milestones. Off by default. */
 function ScopeNext({ on, onChange }) {
   return (
     <fieldset className="form-field form-field-wide">
       <legend className="sr-only">Scope the work</legend>
-      <label className="flex items-center gap-2 text-sm">
+      <label className="flex items-center gap-2 text-sm" title="AI proposes tasks and milestones next">
         <input type="checkbox" checked={on} onChange={(event) => onChange(event.target.checked)} />
         <Ruler className="size-3.5" aria-hidden="true" />
         Scope the work next
       </label>
-      <span className="form-help">Opens Scope a Project next, where AI proposes tasks and milestones.</span>
     </fieldset>
   );
 }
 
-function ProjectOnboarding({ githubConnected, clients }) {
+/**
+ * Add client: its name, optionally a first project (with a new GitHub repository for it), and whether to scope the work next.
+ * Everything else about a client is on its Settings tab.
+ */
+export default function OnboardingForm({ githubConnected, initialName = '' }) {
   const router = useRouter();
-  const [client, setClient] = useState('');
-  const [name, setName] = useState('');
-  const [error, setError] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [repoOn, setRepoOn] = useState(false);
-  const [scopeNext, setScopeNext] = useState(false);
-  const repo = useNewRepo(name, repoOn && githubConnected);
-
-  async function submit(event) {
-    event.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      const body = { kind: 'project', client, project_name: name };
-      if (repoOn) {
-        if (!repo.payload) throw new Error('Choose who owns the GitHub repository and give it a valid name');
-        body.new_github_repo = repo.payload;
-      }
-      const made = await apiFetch('/onboarding', { method: 'POST', body });
-      toast.success(made.project.name, { description: made.message });
-      router.push(scopeNext ? `/workflows/scope?client=${made.client.slug}&project=${made.project.id}` : `/projects/${made.project.id}`);
-      router.refresh();
-    } catch (failure) {
-      setError(failure.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form onSubmit={submit} className="record-form">
-      <div className="form-field form-field-wide">
-        <span className="form-label">Client</span>
-        <RichSelect aria-label="Client" value={client} onValueChange={setClient} placeholder="Choose a client…"
-          options={clients.map((item) => ({ value: item.slug, label: item.name, icon: <ColorDot color={item.color} /> }))} />
-        <span className="form-help">{clients.length ? 'Tasks stay in pm until you add a source.' : 'No client yet. Onboard a client first.'}</span>
-      </div>
-      <label className="form-field form-field-wide">
-        <span className="form-label">Project name</span>
-        <Input value={name} onChange={(event) => setName(event.target.value)} required placeholder="Website redesign" />
-      </label>
-      <NewRepoSection repo={repo} on={repoOn} onChange={setRepoOn} connected={githubConnected} />
-      <ScopeNext on={scopeNext} onChange={setScopeNext} />
-      {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
-      <div className="form-actions">
-        <Button type="submit" disabled={busy || !client || !name.trim() || (repoOn && !repo.payload)}>{busy ? 'Setting up…' : 'Onboard project'}</Button>
-      </div>
-    </form>
-  );
-}
-
-function ClientOnboarding({ githubConnected }) {
-  const router = useRouter();
-  const [values, setValues] = useState({ name: '', project_name: '' });
+  const [values, setValues] = useState({ name: initialName, project_name: '' });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [repoOn, setRepoOn] = useState(false);
@@ -151,14 +68,13 @@ function ClientOnboarding({ githubConnected }) {
       </label>
       <label className="form-field form-field-wide">
         <span className="form-label">First project (optional)</span>
-        <Input value={values.project_name} onChange={set('project_name')} placeholder="Website redesign" />
-        <span className="form-help">Tasks stay in pm unless you add a source later or a repository below.</span>
+        <Input value={values.project_name} onChange={set('project_name')} />
       </label>
       {values.project_name.trim() ? <NewRepoSection repo={repo} on={repoOn} onChange={setRepoOn} connected={githubConnected} /> : null}
       <ScopeNext on={scopeNext} onChange={setScopeNext} />
       {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
       <div className="form-actions">
-        <Button type="submit" disabled={busy || (wantsRepo && !repo.payload)}>{busy ? 'Setting up…' : 'Onboard client'}</Button>
+        <Button type="submit" disabled={busy || (wantsRepo && !repo.payload)}>{busy ? 'Creating…' : 'Create client'}</Button>
       </div>
     </form>
   );

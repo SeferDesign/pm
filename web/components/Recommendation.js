@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Sparkles } from 'lucide-react';
+import { Lightbulb } from 'lucide-react';
 import { Spinner } from '@seferdesign/ui';
 import { apiFetch } from '../lib/client-api.js';
 import { today } from '../lib/format.js';
@@ -36,7 +36,7 @@ export default function Recommendation({ pick, pending }) {
   if (!pick) return null;
   return (
     <p className="flex items-start gap-2 text-sm" role="status" data-testid="decision-recommendation">
-      <Sparkles className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
+      <Lightbulb className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" />
       <span><span className="font-medium text-info">AI recommends {pick.choice.replace(/…$/, '')}.</span> {pick.reason}</span>
     </p>
   );

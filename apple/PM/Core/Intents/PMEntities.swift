@@ -13,7 +13,7 @@ struct TaskEntity: AppEntity {
     init(_ task: PMTask) {
         id = task.id
         title = task.title
-        detail = [task.externalId, task.projectName ?? task.clientName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        detail = [task.externalId, task.projectName ?? task.clientName].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     var displayRepresentation: DisplayRepresentation {

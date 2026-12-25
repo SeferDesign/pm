@@ -66,11 +66,11 @@ export default function PlanSettings({ settings, calendars, target }) {
     }
   }
 
+  // `help` is a tooltip.
   const field = (label, control, help) => (
-    <label className="form-field">
+    <label className="form-field" title={help}>
       <span className="form-label">{label}</span>
       {control}
-      {help ? <span className="form-help">{help}</span> : null}
     </label>
   );
 
@@ -100,8 +100,7 @@ export default function PlanSettings({ settings, calendars, target }) {
             </div>
           ))}
           <div className="form-field form-field-wide">
-            <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={values.show_free_time !== false} onChange={set('show_free_time')} /> Show free time</label>
-            <span className="form-help">Show unscheduled stretches in Today’s combined view.</span>
+            <label className="flex items-center gap-2 text-sm font-medium" title="Show unscheduled stretches in Today’s combined view"><input type="checkbox" checked={values.show_free_time !== false} onChange={set('show_free_time')} /> Show free time</label>
           </div>
           {field('Time zone', <Input value={values.timezone} onChange={set('timezone')} placeholder="America/Chicago" />, 'Blank uses the server’s time zone.')}
         </div>
@@ -129,8 +128,7 @@ export default function PlanSettings({ settings, calendars, target }) {
       <section className="form-section" id="plan-ahead">
         <h2>Plan ahead</h2>
         <div className="record-form">
-          <span className="form-help form-field-wide">Proposals only; nothing is booked until you approve. Days you planned yourself are left alone.</span>
-          <label className="form-field form-field-wide flex-row items-center gap-2">
+          <label className="form-field-wide flex items-center gap-2" title="Proposals only; days you planned yourself are left alone">
             <input type="checkbox" checked={values.auto_day} onChange={set('auto_day')} />
             <span className="form-label">Plan the next working day automatically</span>
           </label>
@@ -141,10 +139,9 @@ export default function PlanSettings({ settings, calendars, target }) {
                 <label key={day} className="flex items-center gap-1.5 text-sm"><input type="checkbox" disabled={!values.auto_day} checked={values.auto_day_days.includes(day)} onChange={() => toggleAutoDay(day)} /> {weekdayNames[index]}</label>
               ))}
             </div>
-            <span className="form-help">Friday plans Monday.</span>
           </div>
           {field('Time of day', <Input type="time" aria-label="Time to plan the next day" value={values.auto_day_time} onChange={set('auto_day_time')} disabled={!values.auto_day} required />)}
-          <label className="form-field form-field-wide flex-row items-center gap-2">
+          <label className="form-field-wide flex items-center gap-2">
             <input type="checkbox" checked={values.auto_week} onChange={set('auto_week')} />
             <span className="form-label">Plan next week automatically</span>
           </label>
@@ -153,24 +150,22 @@ export default function PlanSettings({ settings, calendars, target }) {
               {weekdayNumbers.map((day) => <option key={day} value={day}>{weekdayLong[day]}</option>)}
             </select>
           ))}
-          {field('Time of day', <Input type="time" aria-label="Time to plan next week" value={values.auto_week_time} onChange={set('auto_week_time')} disabled={!values.auto_week} required />, 'Next week starts on the next Monday.')}
-          <span className="form-help form-field-wide">To hear when a plan is ready, set up <Link href="/settings/account/notifications" className="underline underline-offset-4">Settings → Notifications</Link> with “Plans made ahead” on. AI plans need <code>pm agent</code> running; otherwise your rules are used.</span>
+          {field('Time of day', <Input type="time" aria-label="Time to plan next week" value={values.auto_week_time} onChange={set('auto_week_time')} disabled={!values.auto_week} required />)}
+          <Link href="/settings/account/notifications" className="form-field-wide w-fit text-sm underline underline-offset-4">Notification settings</Link>
         </div>
       </section>
 
       <section className="form-section">
         <h2>AI</h2>
         <div className="record-form">
-          <label className="form-field form-field-wide flex-row items-center gap-2">
+          <label className="form-field-wide flex items-center gap-2" title="Claude, through your subscription and claude -p on your Mac (needs the Mac helper). It sees event and task titles and times. Off: rules only.">
             <input type="checkbox" checked={values.use_claude} onChange={set('use_claude')} />
             <span className="form-label">Let AI propose plans</span>
           </label>
-          <span className="form-help form-field-wide -mt-4">Claude, via your subscription and <code>claude -p</code> on your Mac (<code>pm agent</code> must be running). It sees event and task titles and times. Off: rules only.</span>
           {field('Model', <Input value={values.model} onChange={set('model')} placeholder="Default" />, 'Such as sonnet or opus. Blank for default.')}
           <label className="form-field form-field-wide">
             <span className="form-label">Your preferences</span>
             <Textarea rows={3} value={values.preferences} onChange={set('preferences')} placeholder="Deep work in the morning. Keep Friday afternoon light. Never start before 9 on Mondays." />
-            <span className="form-help">Told to the AI every time it plans.</span>
           </label>
         </div>
       </section>
@@ -181,7 +176,7 @@ export default function PlanSettings({ settings, calendars, target }) {
           <>
             <CalendarPicker key={list.map((calendar) => calendar.id).join(',')} calendars={list} target={target} />
           </>
-        ) : <p className="text-sm text-muted-foreground">No calendars yet. Connect a Google account on the Accounts page.</p>}
+        ) : <p className="text-sm text-muted-foreground">No calendars yet. <Link href="/connections/accounts/new/google" className="underline underline-offset-4">Connect Google</Link></p>}
       </section>
 
       {error ? <p className="text-sm text-danger">{error}</p> : null}

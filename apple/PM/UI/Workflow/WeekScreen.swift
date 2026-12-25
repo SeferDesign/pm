@@ -99,8 +99,6 @@ struct StartOfWeekContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Look at the week before you plan it\(review == nil ? "" : ", and at how it has gone so far"); the planner opens at the end.")
-                .font(Theme.body).foregroundStyle(Theme.secondary)
             WorkflowStepper(steps: steps, current: step, reached: reached) { step = $0 }
             switch step {
             case "ahead": ahead
@@ -112,18 +110,15 @@ struct StartOfWeekContent: View {
                 Button { router.openPlan(kind: "week", date: kickoff.week.start) } label: {
                     Label(kickoff.plan == nil ? "Plan the week" : "Open the week's plan", icon: "calendar-clock").labelStyle(.titleAndIcon)
                 }
-                .buttonStyle(.prominent)
+                .buttonStyle(.prominent).help("Plans around your meetings. Nothing is booked until you approve.")
             }
         }
         .padding(20)
         .task { retainers = (try? await session.get("/retainers") as RetainerOverview)?.items }
     }
 
-    private func heading(_ title: String, _ count: Int? = nil) -> some View {
-        HStack(spacing: 6) {
-            Text(title).font(Theme.heading).foregroundStyle(Theme.primary)
-            if let count { Text("\(count)").font(Theme.small).foregroundStyle(Theme.secondary) }
-        }
+    private func heading(_ title: String) -> some View {
+        Text(title).font(Theme.heading).foregroundStyle(Theme.primary)
     }
 
     // MARK: Steps
@@ -136,7 +131,7 @@ struct StartOfWeekContent: View {
             }
             CapacityBanner(warnings: kickoff.capacity.warnings)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMedium))
-            heading("Due this week", kickoff.due.count)
+            heading("Due this week")
             TaskSections(sections: [TaskSection(title: "Due this week", tasks: kickoff.due, headerless: true)], empty: "Nothing is due this week.")
         }
     }
@@ -167,11 +162,7 @@ struct StartOfWeekContent: View {
     private func dayColumn(_ day: WeekKickoff.DayLoad) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             dayHeading(day)
-            let events = kickoff.events(on: day.day)
-            if events.isEmpty {
-                Text("No events").font(Theme.small).foregroundStyle(Theme.tertiary).padding(.horizontal, 4)
-            } else {
-                ForEach(events) { entry in
+            ForEach(kickoff.events(on: day.day)) { entry in
                     HStack(spacing: 0) {
                         Rectangle().fill(Color(hex: entry.event.color) ?? Theme.divider).frame(width: 2)
                         VStack(alignment: .leading, spacing: 1) {
@@ -185,43 +176,41 @@ struct StartOfWeekContent: View {
                     .clipShape(RoundedRectangle(cornerRadius: 4))
                     .opacity(entry.event.free == true ? 0.6 : 1)
                     .accessibilityElement(children: .combine)
-                }
             }
         }
     }
 
+    /// The day and how full it is. A day gone by says only which it is.
     private func dayHeading(_ day: WeekKickoff.DayLoad) -> some View {
         let share = day.capacityMinutes == 0 ? 0 : min(1, Double(day.plannedMinutes) / Double(day.capacityMinutes))
         return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(Day.label(day.day).prefix(3)).font(BrandFont.sized(13, .footnote, weight: .medium)).foregroundStyle(Theme.primary)
+                Text(Day.label(day.day).prefix(3)).font(BrandFont.sized(13, .footnote, weight: .medium)).foregroundStyle(day.day == kickoff.today ? Theme.accent : Theme.primary)
                 Spacer(minLength: 8)
                 Text(Day.short(day.day)).font(Theme.small).foregroundStyle(Theme.secondary)
             }
-            if day.working {
-                ProgressBar(value: share, tint: day.overbooked ? Theme.inProgress : Theme.accent.opacity(0.7)).accessibilityHidden(true)
-                Text("\(Clock.duration(day.plannedMinutes)) of \(Clock.duration(day.capacityMinutes))\(day.overbooked ? " · over" : "")").font(Theme.small).foregroundStyle(Theme.secondary)
-            } else {
+            if !day.working {
                 Text("Day off").font(Theme.small).foregroundStyle(Theme.secondary)
+            } else if day.day >= kickoff.today {
+                ProgressBar(value: share, tint: day.overbooked ? Theme.inProgress : Theme.accent.opacity(0.7)).accessibilityHidden(true)
+                Text(day.overbooked ? "\(Clock.duration(day.plannedMinutes - day.capacityMinutes)) over" : "\(Clock.duration(day.plannedMinutes)) of \(Clock.duration(day.capacityMinutes))")
+                    .font(Theme.small).foregroundStyle(day.overbooked ? Theme.inProgress : Theme.secondary)
             }
-            Text("\(day.due) due").font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.hover.opacity(0.5), in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(day.overbooked ? Theme.inProgress : day.day == kickoff.today ? Theme.accent : Theme.divider, lineWidth: 1))
         .opacity(day.working ? 1 : 0.6)
         .accessibilityElement(children: .combine)
     }
 
     private var decide: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(kickoff.toSettle == 0 ? "Nothing is behind, and nothing is waiting for you." : "\(kickoff.toSettle) \(kickoff.toSettle == 1 ? "thing" : "things") to settle before the week is planned.")
-                .font(Theme.body).foregroundStyle(Theme.secondary)
-            heading("Overdue", kickoff.overdue.count)
-            TaskSections(sections: [TaskSection(title: "Overdue", tasks: kickoff.overdue, tint: Theme.danger, headerless: true)], empty: "Nothing is overdue.")
-            heading("Follow up and replies", kickoff.followUps.count)
+            if kickoff.toSettle == 0 { Text("Nothing is behind or waiting for you.").font(Theme.body).foregroundStyle(Theme.secondary) }
+            heading("Overdue")
+            TaskSections(sections: [TaskSection(title: "Overdue", tasks: kickoff.overdue, headerless: true)], empty: "Nothing is overdue.")
+            heading("Follow up and replies")
             TaskSections(sections: [TaskSection(title: "Follow up", tasks: kickoff.followUps, headerless: true)], empty: "No follow-up is due this week.")
-            heading("Planned with no due date", kickoff.noDueDate.filter { !gone.contains($0.id) }.count)
+            heading("Planned with no due date")
             noDueDate
             heading("Retainers that need a look")
             if retainers == nil {
@@ -260,21 +249,15 @@ struct StartOfWeekContent: View {
                     }
                     if let problem = problems[task.id] { Text(problem).font(Theme.small).foregroundStyle(Theme.danger) }
                 }
-                .padding(10)
-                .background(Theme.hover.opacity(0.5), in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(Theme.divider, lineWidth: 1))
+                .padding(.vertical, 6)
             }
         }
     }
 
     private var plan: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(kickoff.plan.map { "This week is planned (\($0.isBooked ? "booked on your calendar" : "a draft, not booked yet")). Open it to change or book it." }
-                 ?? "Plans around your meetings. Nothing is booked until you approve.")
-                .font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
-            if !kickoff.capacity.warnings.isEmpty {
-                Label("\(kickoff.capacity.warnings.count) \(kickoff.capacity.warnings.count == 1 ? "day is" : "days are") still overbooked. Plan around it, or push work out.", icon: "triangle-alert")
-                    .font(Theme.small).foregroundStyle(Theme.inProgress)
+            if let plan = kickoff.plan {
+                Text(plan.isBooked ? "Booked on your calendar." : "A draft, not booked yet.").font(Theme.body).foregroundStyle(Theme.primary)
             }
         }
     }

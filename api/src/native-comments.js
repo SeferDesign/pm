@@ -32,7 +32,7 @@ async function notifyMentions(store, task, comment, { userId }) {
     for (const user of mentionedUsers(comment.body, people.filter(Boolean)).filter((person) => Number(person.id) !== Number(userId))) {
       await store.recordNotification({
         kind: 'mention', key: `pm-comment:${comment.id}:${user.id}`, user_id: Number(user.id), task_id: task.id, client_id: task.client_id, project_id: task.project_id ?? null,
-        title: `${comment.author ? `${comment.author} mentioned you` : 'You were mentioned'}: ${String(task.title).slice(0, 150)}`, body: `${excerptOf(comment.body)} · ${task.external_id}`
+        title: `${comment.author ? `${comment.author} mentioned you` : 'You were mentioned'}: ${String(task.title).slice(0, 150)}`, body: `${excerptOf(comment.body)} (${task.external_id})`
       });
     }
   } catch { /* the comment is made; only the notice is not */ }
