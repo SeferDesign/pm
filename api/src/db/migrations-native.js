@@ -1,4 +1,10 @@
 // Migrations for tasks that live in pm (SDC-288), numbered on from schema.js (a file is kept to a size). Never edit one that has shipped; add another.
+// The one person who uses this pm (`pm_name`) beside what a connected Linear account calls them (`alias`, and `pattern` to search JSON for it).
+// Empty when pm has more than one user, as nothing says which of them a Linear account is.
+const linearAliases = `(SELECT a.login AS alias, REPLACE(REPLACE(a.login, '%', '\\\\%'), '_', '\\\\_') AS pattern, TRIM(CONCAT_WS(' ', NULLIF(TRIM(u.first_name), ''), NULLIF(TRIM(u.last_name), ''))) AS pm_name
+    FROM accounts a JOIN users u ON (SELECT COUNT(*) FROM users) = 1
+    WHERE a.provider = 'linear' HAVING pm_name <> '' AND pm_name <> alias) n`;
+
 export const nativeMigrations = [
   // A project's `task_key` is the front of its tasks' identifiers (SDC-12); the numbers come from `task_counters`, one row per key, so projects that
   // share a key never hand out the same identifier.
@@ -75,5 +81,13 @@ export const nativeMigrations = [
   [123, 'ALTER TABLE launches ADD COLUMN claimed_by VARCHAR(255) NULL AFTER claimed_at, ADD COLUMN claimed_standby TINYINT(1) NULL AFTER claimed_by'],
   // Email and running things on the Mac became scopes of their own. What could write before keeps both; a read-only one loses email.
   [124, "UPDATE oauth_grants SET scope = 'read write email run' WHERE scope = 'read write'"],
-  [125, "UPDATE api_keys SET scope = 'read write email run' WHERE scope = 'read write'"]
+  [125, "UPDATE api_keys SET scope = 'read write email run' WHERE scope = 'read write'"],
+  // Tasks moved from Linear kept the name Linear had for you, so starting one added you a second time, under your pm name (SDC-340). Where a task
+  // names both, the Linear one goes; anywhere else it becomes the pm one, on tasks made in pm and their comments.
+  [126, `UPDATE tasks t JOIN ${linearAliases} ON JSON_CONTAINS(t.assignees, JSON_QUOTE(n.alias)) AND JSON_CONTAINS(t.assignees, JSON_QUOTE(n.pm_name))
+    SET t.assignees = JSON_REMOVE(t.assignees, JSON_UNQUOTE(JSON_SEARCH(t.assignees, 'one', n.pattern))), t.updated_at = t.updated_at WHERE t.source = 'pm'`],
+  [127, `UPDATE tasks t JOIN ${linearAliases} ON JSON_CONTAINS(t.assignees, JSON_QUOTE(n.alias))
+    SET t.assignees = JSON_SET(t.assignees, JSON_UNQUOTE(JSON_SEARCH(t.assignees, 'one', n.pattern)), n.pm_name), t.updated_at = t.updated_at WHERE t.source = 'pm'`],
+  [128, `UPDATE tasks t JOIN ${linearAliases} ON t.author = n.alias SET t.author = n.pm_name, t.updated_at = t.updated_at WHERE t.source = 'pm'`],
+  [129, `UPDATE task_comments c JOIN ${linearAliases} ON c.author = n.alias SET c.author = n.pm_name, c.updated_at = c.updated_at`]
 ];
