@@ -20,7 +20,7 @@ export default function TaskSample() {
   };
   return (
     <ul className="task-list" inert aria-hidden="true">
-      <TaskRow task={task} compact />
+      <TaskRow task={task} compact assigned />
     </ul>
   );
 }

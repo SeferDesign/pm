@@ -38,7 +38,7 @@ nonisolated struct TaskPreview: Equatable, Sendable {
             case .project: "The project the task belongs to."
             case .source: "Where the task comes from: pm, GitHub, ClickUp, Linear or Jira."
             case .sourceLogo: "Show each source's own logo. Off, a plain icon."
-            case .assigned: "Who put the task on your list."
+            case .assigned: "Who put the task on your list, in Needs Me."
             case .dates: "The day it is planned for, when it is due, and how long it has sat idle."
             }
         }

@@ -3,7 +3,6 @@ import { Bot, CalendarX2, Eye, FolderKanban, GitMerge, GitPullRequest, Hourglass
 import { getApiData, getLinks, query } from '../../lib/api.js';
 import { sourceLabels, today } from '../../lib/format.js';
 import { attentionChoices, attentionFilters, filterAttention } from '../../lib/attention.js';
-import AssignedToYou from '../../components/AssignedToYou.js';
 import BrandIcon from '../../components/BrandIcon.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
 import DecisionMode from '../../components/DecisionMode.js';
@@ -85,10 +84,7 @@ export default async function AttentionPage({ searchParams }) {
         <CollapsibleSection key={section.key} id={`attention.${section.key}`} title={section.title} note={`${section.items.length} · ${notes[section.key]}`}
           titleClassName={['agents', 'pull_requests', 'overdue'].includes(section.key) ? 'text-danger' : undefined}>
           {section.key === 'reviews' ? <ReviewRequests requests={section.items.map((item) => item.request)} /> : section.key === 'mentions' ? <Mentions mentions={section.items.map((item) => item.mention)} /> : section.key === 'email' ? <EmailList emails={section.items.map((item) => item.email)} /> : section.key === 'wrap_up' ? <WrapUpList items={section.items} /> : (
-            <>
-              {section.key === 'assigned' ? section.items.map((item) => <AssignedToYou key={item.task.id} task={item.task} />) : null}
-              <TaskList tasks={section.items.map((item) => item.task)} links={links} />
-            </>
+            <TaskList tasks={section.items.map((item) => item.task)} links={links} assigned acknowledge={section.key === 'assigned'} />
           )}
         </CollapsibleSection>
       )) : filtered && data.sections.length ? (

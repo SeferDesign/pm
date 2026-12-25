@@ -167,6 +167,7 @@ struct TaskSections: View {
     var sections: [TaskSection]
     var showClient = true
     var showProject = true
+    var showAssigned = false
     var empty = "Nothing here."
     /// Whether the list carries its own Select button above the rows (the Tasks page puts it in its filter row instead).
     var selectButton = true
@@ -190,7 +191,7 @@ struct TaskSections: View {
         let selecting = session.bulk.selecting
         HStack(alignment: .top, spacing: 0) {
             if selecting { SelectionBox(checked: session.bulk.contains(task.id)).padding(.leading, 14).padding(.top, 12) }
-            TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: !selecting && router.selectedTaskID == task.id, highlight: highlight, marked: !selecting)
+            TaskRow(task: task, showClient: showClient, showProject: showProject, showAssigned: showAssigned, isSelected: !selecting && router.selectedTaskID == task.id, highlight: highlight, marked: !selecting)
         }
         // With the checkbox before the row, the wash and the edge belong to the whole line: the edge at its start, before the checkbox.
         .modifier(MarkedRow(tint: selecting ? TaskRow.markTint(for: task, highlight: highlight) : nil))

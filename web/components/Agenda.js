@@ -3,7 +3,7 @@
 import { isBirthday } from '../lib/birthday.js';
 import BirthdayStrip from './BirthdayStrip.js';
 import { EventRow } from './EventList.js';
-import { useTaskSelection } from './BulkBar.js';
+import { useListSelection } from './BulkBar.js';
 import { TaskRow } from './TaskList.js';
 import { useLeaving } from './useLeaving.js';
 import { Empty, EmptyDescription } from '@seferdesign/ui';
@@ -16,7 +16,7 @@ export default function Agenda({ rows: all, day, links, empty = null }) {
   // Birthdays are a small strip above the list, not rows in it.
   const birthdays = all.filter((row) => row.kind === 'event' && isBirthday(row.event)).map((row) => row.event);
   const rows = all.filter((row) => !(row.kind === 'event' && isBirthday(row.event)));
-  const { selecting, lead, startButton, bar } = useTaskSelection(rows.filter((row) => row.kind !== 'event').map((row) => row.task));
+  const { selecting, lead, startButton, bar, shared, barAtPage } = useListSelection(rows.filter((row) => row.kind !== 'event').map((row) => row.task));
   const shown = useLeaving(rows, { key: (row) => (row.kind === 'event' ? `event-${row.event.key}` : row.task.id), tasks: (row) => (row.kind === 'event' ? [] : [row.task.id]) });
   if (!shown.length && !birthdays.length) return empty ? <Empty className="flex-none border px-4 py-6 md:px-4 md:py-6"><EmptyDescription>{empty}</EmptyDescription></Empty> : null;
   return (
@@ -24,7 +24,7 @@ export default function Agenda({ rows: all, day, links, empty = null }) {
       <BirthdayStrip events={birthdays} />
       {shown.length ? (
         <>
-          {startButton}
+          {shared ? null : startButton}
           <ul className="task-list">
             {shown.map(({ item: row, leaving }) => row.kind === 'event'
               ? <EventRow key={`event-${row.event.key}`} event={row.event} day={day} />
@@ -32,7 +32,7 @@ export default function Agenda({ rows: all, day, links, empty = null }) {
           </ul>
         </>
       ) : null}
-      {bar}
+      {barAtPage ? null : bar}
     </div>
   );
 }

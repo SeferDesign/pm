@@ -51,6 +51,12 @@ export function formatDate(value) {
   return (moment ? momentFormat() : dayFormat()).format(date);
 }
 
+/** "Dec 10", or "Dec 10, 2025" when it is not this year. */
+export function shortDay(value) {
+  const text = formatDate(value);
+  return text.endsWith(`, ${today().slice(0, 4)}`) ? text.slice(0, -6) : text;
+}
+
 /** "Thu, Dec 17, 3:42 PM" (with the year when it is not this one): a moment as the clock showed it in your timezone. */
 export function formatMoment(value, now = new Date()) {
   const date = new Date(value);
@@ -131,18 +137,18 @@ export function assignedLabel(task) {
 export function taskDates(task) {
   const dates = [];
   const now = today();
-  if (task.start_date) dates.push({ kind: 'start', text: `${task.start_date > now ? 'Starts' : 'Started'} ${formatDate(task.start_date)}` });
-  else if (task.source_created_at) dates.push({ kind: 'created', text: `Created ${formatDate(task.source_created_at)}` });
+  if (task.start_date) dates.push({ kind: 'start', text: `${task.start_date > now ? 'Starts' : 'Started'} ${shortDay(task.start_date)}` });
+  else if (task.source_created_at) dates.push({ kind: 'created', text: `Created ${shortDay(task.source_created_at)}` });
   // A waiting task is with someone else: its dates are not late.
   const waiting = task.hold === 'waiting';
   if (task.due_date) {
     const overdue = task.state !== 'done' && !waiting && task.due_date < now;
-    dates.push({ kind: overdue ? 'overdue' : 'due', text: `${overdue ? 'Overdue' : 'Due'} ${formatDate(task.due_date)}` });
+    dates.push({ kind: overdue ? 'overdue' : 'due', text: `${overdue ? 'Overdue' : 'Due'} ${shortDay(task.due_date)}` });
   }
   // The day you planned it for (pm's own); one that has passed without the task being done is flagged.
   if (task.planned_for) {
     const missed = task.state !== 'done' && !waiting && task.planned_for < now;
-    dates.push({ kind: missed ? 'missed' : 'planned', text: `Planned ${formatDate(task.planned_for)}` });
+    dates.push({ kind: missed ? 'missed' : 'planned', text: `Planned ${shortDay(task.planned_for)}` });
   }
   // Listed as stale: how long since anything happened to it.
   if (task.idle_days != null) dates.push({ kind: 'idle', text: `No activity for ${plural(task.idle_days, 'day')}` });

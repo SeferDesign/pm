@@ -7,13 +7,13 @@ import { apiFetch } from '../lib/client-api.js';
 import { timeAgo } from '../lib/format.js';
 import { Button } from '@seferdesign/ui';
 
-/** On a task someone else put on your list, until you say you have seen it: who assigned it, when, and a button to say so. */
-export default function AssignedToYou({ task }) {
+const unseen = (task) => Boolean(task?.assigned_at) && !task.assigned_ack_at && task.state !== 'done';
+
+/** Saying you have seen that a task was put on your list, and what went wrong if pm could not record it. */
+function useSeen(task) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (!task?.assigned_at || task.assigned_ack_at || task.state === 'done') return null;
-
   async function seen() {
     setBusy(true);
     setError('');
@@ -26,6 +26,27 @@ export default function AssignedToYou({ task }) {
       setBusy(false);
     }
   }
+  return { busy, error, seen };
+}
+
+/** "Got it" in a task's row (Needs Me): the same as the card on the task's page. */
+export function GotIt({ task }) {
+  const { busy, error, seen } = useSeen(task);
+  if (!unseen(task)) return null;
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs" disabled={busy} onClick={seen}>
+        <Check aria-hidden="true" />Got it
+      </Button>
+      {error ? <span role="alert" className="text-danger">{error}</span> : null}
+    </>
+  );
+}
+
+/** On a task's page, when someone else put it on your list and until you say you have seen it: who assigned it, when, and a button to say so. */
+export default function AssignedToYou({ task }) {
+  const { busy, error, seen } = useSeen(task);
+  if (!unseen(task)) return null;
 
   return (
     <div className="grid gap-1">

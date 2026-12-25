@@ -59,7 +59,7 @@ struct TodayScreen: View {
 
     private var titleActions: some View {
         HStack(spacing: 16) {
-            if showsPlanInTitle { PlanActions(day: day, plan: plan) }
+            if showsPlanInTitle, planKnown { PlanActions(day: day, plan: plan) }
             #if !os(macOS)
             dayButtons
             #endif
@@ -139,8 +139,11 @@ struct TodayScreen: View {
     @ViewBuilder private func page(_ content: Content) -> some View {
         // A day that is over is not planned any more: no plan beside it.
         let planned = content.day >= Day.today()
-        // Separate (chosen, on the Mac and iPad where the plan has a sidebar): the events are in the sidebar, not among the tasks.
-        let eventsInSidebar = !phone && planned && layout == TodayLayout.separate.rawValue
+        // The plan has its sidebar (Mac and iPad) once there is one: until then the tasks have the width, and the title row offers to make it.
+        let hasSidebar = !phone && planned && content.plan != nil
+        let unplanned = !phone && planned && content.plan == nil
+        // Separate (chosen): the events are in the sidebar, not among the tasks.
+        let eventsInSidebar = hasSidebar && layout == TodayLayout.separate.rawValue
         let sections = Self.agendaSections(content, withEvents: !eventsInSidebar) + Self.waitingSections(content.waiting)
         let list = TaskSections(sections: sections, empty: content.day == Day.today()
             ? "Nothing overdue or due by tomorrow. See Upcoming."
@@ -168,7 +171,7 @@ struct TodayScreen: View {
             } else {
                 HStack(spacing: 0) {
                     ScrollView { VStack(spacing: 0) { list; if content.day == Day.today() { EndOfDaySection() } } }
-                    if planned {
+                    if hasSidebar {
                         Hairline()
                         sidebar.frame(width: 320)
                     }
@@ -176,7 +179,7 @@ struct TodayScreen: View {
             }
         }
         .onChange(of: canCombine, initial: true) { combinable = canCombine }
-        .onChange(of: combined, initial: true) { showsPlanInTitle = combined }
+        .onChange(of: combined || unplanned, initial: true) { showsPlanInTitle = combined || unplanned }
         .onChange(of: content.plan, initial: true) { plan = content.plan; planKnown = true }
     }
 
@@ -325,6 +328,8 @@ struct TasksScreen: View {
     @State private var clients: [Client] = []
     @State private var assignees: [TaskAssignee] = []
     @State private var naming = false
+    /// The filter just picked from the Filter menu: it shows, with its list open, before it has a value.
+    @State private var adding: String?
     @State private var viewName = ""
     /// The tasks the list shows now, as the list reports them: what select mode ticks, and whether there is more than one to select.
     @State private var listed: [PMTask] = []
@@ -340,56 +345,56 @@ struct TasksScreen: View {
     }
 
     private var sourcePicker: some View {
-        RichMenuPicker(selection: $filters.source, collapsedAt: "all", label: "Source", options: [
+        RichMenuPicker(selection: $filters.source, label: "Source", options: [
             .init("all", "Every source", mark: .symbol("layers")), .init("pm", "pm", mark: .source("pm")),
             .init("github", "GitHub", mark: .source("github")), .init("clickup", "ClickUp", mark: .source("clickup")),
             .init("linear", "Linear", mark: .source("linear")), .init("jira", "Jira", mark: .source("jira")),
             .init("bitbucket", "Bitbucket", mark: .source("bitbucket"))
-        ]).fixedSize()
+        ]).opening(adding == "source") { adding = nil }.fixedSize()
     }
 
     private var clientPicker: some View {
-        RichMenuPicker(selection: $filters.client, collapsedAt: "all", label: "Client", options: [.init("all", "Every client", mark: .symbol("users"))]
-                       + clients.map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }).fixedSize()
+        RichMenuPicker(selection: $filters.client, label: "Client", options: [.init("all", "Every client", mark: .symbol("users"))]
+                       + clients.map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }).opening(adding == "client") { adding = nil }.fixedSize()
     }
 
     private var projectPicker: some View {
         // A client's own projects once one is chosen.
         let projects = session.projects.filter { filters.client == "all" || $0.clientSlug == filters.client }
-        return RichMenuPicker(selection: $filters.project, collapsedAt: "all", label: "Project", options: [.init("all", "Every project", mark: .symbol("folder-kanban"))]
-                              + projects.map { .init(String($0.id), $0.name, detail: filters.client == "all" ? $0.clientName : nil, mark: .color(Color(hex: $0.clientColor))) }).fixedSize()
+        return RichMenuPicker(selection: $filters.project, label: "Project", options: [.init("all", "Every project", mark: .symbol("folder-kanban"))]
+                              + projects.map { .init(String($0.id), $0.name, detail: filters.client == "all" ? $0.clientName : nil, mark: .color(Color(hex: $0.clientColor))) }).opening(adding == "project") { adding = nil }.fixedSize()
     }
 
     private var duePicker: some View {
-        RichMenuPicker(selection: $filters.due, collapsedAt: "all", label: "Due date", options: [
+        RichMenuPicker(selection: $filters.due, label: "Due date", options: [
             .init("all", "Any due date", mark: .symbol("calendar-clock")), .init("overdue", "Overdue", mark: .symbol("calendar-x", Theme.danger)),
             .init("today", "Due today", mark: .symbol("calendar-check")), .init("week", "Due this week", mark: .symbol("calendar-range")),
             .init("none", "No due date", mark: .symbol("calendar-off"))
-        ]).fixedSize()
+        ]).opening(adding == "due") { adding = nil }.fixedSize()
     }
 
     private var priorityPicker: some View {
-        RichMenuPicker(selection: $filters.priority, collapsedAt: "all", label: "Priority", options: [
+        RichMenuPicker(selection: $filters.priority, label: "Priority", options: [
             .init("all", "Any priority", mark: .symbol("signal-high")), .init("urgent", "Urgent", mark: .symbol("siren", Theme.danger)),
             .init("high", "High", mark: .symbol("signal-high", Theme.inProgress)), .init("medium", "Medium", mark: .symbol("signal-medium")),
             .init("low", "Low", mark: .symbol("signal-low")), .init("none", "No priority", mark: .symbol("signal-zero", Theme.tertiary))
-        ]).fixedSize()
+        ]).opening(adding == "priority") { adding = nil }.fixedSize()
     }
 
     private var assigneePicker: some View {
         // The one chosen stays in the list even when nobody has open tasks for them now (a saved view can name them).
         var names = assignees.map(\.name)
         if filters.assignee != "all", filters.assignee != "none", !names.contains(filters.assignee) { names.insert(filters.assignee, at: 0) }
-        return RichMenuPicker(selection: $filters.assignee, collapsedAt: "all", label: "Assignee", options: [.init("all", "Anyone", mark: .symbol("user-round")), .init("none", "Unassigned", mark: .symbol("user-round-x"))]
-                              + names.map { .init($0, $0, mark: .symbol("user-round")) }).fixedSize()
+        return RichMenuPicker(selection: $filters.assignee, label: "Assignee", options: [.init("all", "Anyone", mark: .symbol("user-round")), .init("none", "Unassigned", mark: .symbol("user-round-x"))]
+                              + names.map { .init($0, $0, mark: .symbol("user-round")) }).opening(adding == "assignee") { adding = nil }.fixedSize()
     }
 
     private var sortPicker: some View {
-        RichMenuPicker(selection: $filters.sort, collapsedAt: "usual", label: "Sort", options: [
+        RichMenuPicker(selection: $filters.sort, label: "Sort", options: [
             .init("usual", "Usual order", mark: .symbol("arrow-up-down")), .init("due", "By due date", mark: .symbol("calendar-clock")),
             .init("updated", "By last updated", mark: .symbol("clock")), .init("priority", "By priority", mark: .symbol("signal-high")),
             .init("title", "By title", mark: .symbol("arrow-down-a-z"))
-        ]).fixedSize()
+        ]).opening(adding == "sort") { adding = nil }.fixedSize()
     }
 
     /// The saved views: choose one to apply it, save what is showing, or delete one. Its title is the view the filters are exactly, when they are.
@@ -463,25 +468,45 @@ struct TasksScreen: View {
         assignees = await people ?? assignees
     }
 
-    /// Every filter, as chips of the `FilterBar`: a filter with nothing chosen is just its icon and opens into its value once one is chosen; the
-    /// search is one too, and opens into its field.
+    /// The filters, as chips of the `FilterBar`: the search, the state, then only the ones that are set (or being chosen), the Filter menu with
+    /// the rest, and the saved views.
     @ViewBuilder private var chips: some View {
         SearchChip("Filter tasks", text: $filters.query)
         statePicker
-        sourcePicker
-        clientPicker
-        projectPicker
-        duePicker
-        priorityPicker
-        assigneePicker
-        sortPicker
-        OptionChip(title: filters.focusOnly ? "Focus" : nil, icon: "target", on: filters.focusOnly, label: "Focus tasks only") { filters.focusOnly.toggle() }
-            .help("Focus tasks only")
-        OptionChip(title: filters.staleOnly ? "Stale" : nil, icon: "hourglass", on: filters.staleOnly, label: "Stale tasks only") { filters.staleOnly.toggle() }
-            .help("Stale tasks only: no activity for a while")
-        OptionChip(title: filters.unplanned ? "Unplanned" : nil, icon: "calendar-off", on: filters.unplanned, label: "Unplanned tasks only") { filters.unplanned.toggle() }
-            .help("Only tasks with no day planned")
+        if shows("source", set: filters.source != "all") { sourcePicker }
+        if shows("client", set: filters.client != "all") { clientPicker }
+        if shows("project", set: filters.project != "all") { projectPicker }
+        if shows("due", set: filters.due != "all") { duePicker }
+        if shows("priority", set: filters.priority != "all") { priorityPicker }
+        if shows("assignee", set: filters.assignee != "all") { assigneePicker }
+        if shows("sort", set: filters.sort != "usual") { sortPicker }
+        if filters.focusOnly {
+            OptionChip(title: "Focus", icon: "target", on: true, label: "Focus tasks only") { filters.focusOnly = false }.help("Remove: focus tasks only")
+        }
+        if filters.staleOnly {
+            OptionChip(title: "Stale", icon: "hourglass", on: true, label: "Stale tasks only") { filters.staleOnly = false }.help("Remove: stale tasks only")
+        }
+        if filters.unplanned {
+            OptionChip(title: "Unplanned", icon: "calendar-off", on: true, label: "Unplanned tasks only") { filters.unplanned = false }.help("Remove: unplanned tasks only")
+        }
+        filterMenu
         viewsMenu
+    }
+
+    private func shows(_ filter: String, set: Bool) -> Bool { set || adding == filter }
+
+    private var filterMenu: some View {
+        let choices: [(key: String, title: String, icon: String, set: Bool)] = [
+            ("source", "Source", "layers", filters.source != "all"), ("client", "Client", "users", filters.client != "all"),
+            ("project", "Project", "folder-kanban", filters.project != "all"), ("due", "Due date", "calendar-clock", filters.due != "all"),
+            ("priority", "Priority", "signal-high", filters.priority != "all"), ("assignee", "Assignee", "user-round", filters.assignee != "all"),
+            ("sort", "Sort", "arrow-up-down", filters.sort != "usual")
+        ]
+        return SeferUI.FilterMenu(filters: choices.filter { !$0.set }.map { choice in .init(choice.title, icon: choice.icon) { adding = choice.key } }, toggles: [
+            .init("Focus only", icon: "target", isOn: filters.focusOnly) { filters.focusOnly.toggle() },
+            .init("Stale only", icon: "hourglass", isOn: filters.staleOnly) { filters.staleOnly.toggle() },
+            .init("Unplanned only", icon: "calendar-off", isOn: filters.unplanned) { filters.unplanned.toggle() }
+        ])
     }
 
     /// One row, the `FilterBar`: Select at the left and every filter at the right. When the filters do not fit beside it (a phone, a narrow window) they scroll sideways instead.

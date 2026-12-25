@@ -109,7 +109,7 @@ struct PlanScreen: View {
     @ViewBuilder private var content: some View {
         if plan == nil, loaded {
             // A form, like the others (Meeting, a new client): it is the page, not something inside a scroll view.
-            PlanStart(kind: kind, date: start, past: past, selected: $date) { self.plan = $0 }
+            PlanStart(kind: kind, date: start, past: past) { self.plan = $0 }
                 .refreshable { await load() }
         } else {
             ScrollView {
@@ -173,8 +173,6 @@ struct PlanStart: View {
     var date: String
     /// The day or week is before today: it can be looked at but not planned.
     var past = false
-    /// The page's chosen day: the mini calendar shows it (the week it is in, for a week) and changes it.
-    @Binding var selected: String
     var created: (Plan) -> Void
     @State private var instruction = ""
     @State private var busy: String?
@@ -182,9 +180,6 @@ struct PlanStart: View {
 
     var body: some View {
         Form {
-            Section {
-                MiniCalendar(selected: $selected, week: kind == "week")
-            }
             Section {
                 TextField("Anything to keep in mind?", text: $instruction, prompt: Text("Optional, e.g. leave the afternoon clear"), axis: .vertical)
                     .lineLimit(1...4)
