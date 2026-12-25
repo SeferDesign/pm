@@ -189,3 +189,30 @@ test('a standby claims only the AI\'s work, and takes over what a quiet Mac left
   assert.equal((await store.claimLaunch({ host: 'mac' })).id, question.id);
   assert.equal(await store.macBusy(300), true);
 });
+
+test('the name Linear had for you on a moved task becomes your pm name, once (SDC-340)', { skip }, async (t) => {
+  const store = await database(t);
+  const { pool } = store;
+  await pool.query("INSERT INTO users (email, first_name, last_name) VALUES ('dana@example.com', 'Dana', 'Lee')");
+  await pool.query("INSERT INTO accounts (provider, external_id, login, token_encrypted) VALUES ('linear', 'u1', 'd_lee', 'x')");
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site' });
+  const make = async (title, assignees) => {
+    const made = await createNativeTask(store, project, { title }, { actor: 'd_lee' });
+    const saved = await store.upsertTask({ ...made, assignees, client_id: client.id, project_id: project.id, source: 'pm', scope: `pm:project:${project.id}`, seen_at: '2026-12-20 10:00:00' }, { quiet: true });
+    return saved.id;
+  };
+  const both = await make('Started', ['d_lee', 'Dana Lee']);
+  const only = await make('Moved', ['Sam', 'd_lee']);
+  const other = await make('Someone else', ['dxlee']);
+  await store.addTaskComment(both, { body: 'From Linear', author: 'd_lee' });
+
+  await pool.query('DELETE FROM schema_migrations WHERE version >= 126');
+  await initializeSchema(pool);
+
+  const read = async (id) => { const task = await store.getTask(id); return [task.assignees, task.author]; };
+  assert.deepEqual(await read(both), [['Dana Lee'], 'Dana Lee']);
+  assert.deepEqual(await read(only), [['Sam', 'Dana Lee'], 'Dana Lee']);
+  assert.deepEqual((await read(other))[0], ['dxlee']);
+  assert.deepEqual((await store.listTaskComments(both)).map((comment) => comment.author), ['Dana Lee']);
+});
