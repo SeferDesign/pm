@@ -150,7 +150,7 @@ private struct Detail: View {
             case .notes: page.taskPane()
             #endif
             // Every other page gets a stack so a task opened as a page is pushed, with the standard Back button.
-            default: PageStack { page.taskPane().newTaskToolbar(centered: [.today, .plan, .upcoming].contains(router.route)) }
+            default: PageStack { page.taskPane().newTaskToolbar(centered: [.today, .plan, .upcoming, .tasks].contains(router.route)) }
             }
         }
         .background(Theme.canvas)
@@ -279,10 +279,21 @@ private struct Sidebar: View {
         #endif
     }
 
+    /// The saved views, under Tasks.
+    private var viewItems: some View {
+        ForEach(session.savedViews) { view in
+            SidebarRow(view.name, icon: "bookmark", isSelected: router.route == .tasks && router.taskViewID == view.id) { router.showView(view.id) }
+                .padding(.leading, 18)
+        }
+    }
+
     /// A section's name, which folds it away (and brings it back), and its pages.
     private func section(_ id: String, _ title: String, _ routes: [Route]) -> some View {
         SidebarSection(title, isFolded: folded.contains(id), onToggle: { fold(id) }) {
-            ForEach(routes) { item(for: $0) }
+            ForEach(routes) { route in
+                item(for: route)
+                if route == .tasks { viewItems }
+            }
         }
     }
 
@@ -302,7 +313,9 @@ private struct Sidebar: View {
     /// Needs Me is always listed; it is greyed (and still opens) while nothing needs you.
     private func item(for route: Route) -> some View {
         let count = route == .attention ? session.attention.count : 0
-        return SidebarRow(route.title, icon: route.icon, isSelected: router.route.sidebarItem == route,
+        // On a saved view's page its own row is the one selected.
+        let onView = route == .tasks && session.savedViews.contains { $0.id == router.taskViewID }
+        return SidebarRow(route.title, icon: route.icon, isSelected: router.route.sidebarItem == route && !onView,
                           isQuiet: route == .attention && !session.needsAttention,
                           count: count, countLabel: "\(count) \(count == 1 ? "needs" : "need") you") { router.show(route) }
     }

@@ -44,7 +44,7 @@ export function paletteCommands(query) {
 export function viewCommands(views, query) {
   const text = String(query || '').trim().toLowerCase();
   return (views || [])
-    .map((view) => ({ key: `view-${view.id}`, label: view.name, hint: 'Saved view of Tasks', href: `/tasks?view=${view.id}` }))
+    .map((view) => ({ key: `view-${view.id}`, label: view.name, hint: 'Saved view of Tasks', href: `/tasks/views/${view.id}` }))
     .filter((item) => !text || `${item.label} ${item.hint} filter`.toLowerCase().includes(text));
 }
 

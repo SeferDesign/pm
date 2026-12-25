@@ -102,5 +102,5 @@ nonisolated struct TaskFilters: Hashable, Sendable {
     }
 
     /// Whether these are the filters a saved view keeps.
-    func matches(_ view: SavedTaskView) -> Bool { saved == view.filters }
+    func matches(_ view: SavedTaskView) -> Bool { saved == TaskFilters(saved: view.filters).saved }
 }
