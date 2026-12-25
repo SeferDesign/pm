@@ -304,7 +304,7 @@ export function createApp({
     const round = launchRound(task, runs);
     const threads = roundThreads(round, runs, await store.listThreads(task.id));
     const designTools = readDesignTools(await store.getSetting('design_tools'));
-    return { ...task, subtasks, last_agent_type: await store.lastAgentType(task.id), design_tools: designToolSummary(designTools), ...promptFor({ ...task, subtasks }, branch || round.branch), threads, agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp, research_app: researchApps.includes(researchApp) ? researchApp : defaultResearchApp };
+    return { ...task, subtasks, last_agent_type: await store.lastAgentType(task.id), design_tools: designToolSummary(designTools), ...promptFor({ ...task, subtasks }, branch || round.branch, { onGithub: task.source === 'github' || Boolean(project?.github_repos?.length) }), threads, agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp, research_app: researchApps.includes(researchApp) ? researchApp : defaultResearchApp };
   };
   // `focus` and `planned_for` work for every task. `status` (open, in_progress, done, dropped), `due_date`, `body` (the description,
   // as Markdown) and `project` (the project to move it to: Linear only) change it at its source.

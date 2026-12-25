@@ -51,7 +51,7 @@ test('a task\'s pictures: what the agent sent in its thread, and the pictures in
   const both = (await get()).json();
   assert.deepEqual(both.pictures.map((picture) => [picture.from, picture.url]), [['thread', 'https://cdn.example.com/a.png'], ['pull_request', 'https://cdn.example.com/p.png']]);
   assert.equal(both.pictures[1].link, 'https://github.com/acme/app/pull/9');
-  assert.deepEqual(asked.at(-1), ['https://api.github.com/repos/acme/app/pulls/9', 'application/vnd.github.full+json']);
+  assert.deepEqual(asked.find(([url]) => url.endsWith('/pulls/9')), ['https://api.github.com/repos/acme/app/pulls/9', 'application/vnd.github.full+json']);
   assert.ok(store);
 });
 
