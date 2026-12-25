@@ -191,12 +191,13 @@ private struct NoteTasksSidebar: ViewModifier {
     var noteId: Int
     var tie: String
     var currentTask: Int?
+    var offered: Bool
     @Environment(AppRouter.self) private var router
     @AppStorage("noteTasksSidebar") private var shown = true
 
     func body(content: Content) -> some View {
         content
-            .inspector(isPresented: $shown) {
+            .inspector(isPresented: Binding(get: { shown && offered }, set: { if offered { shown = $0 } })) {
                 Group {
                     if !router.opensTasksAsPages, let task = router.selectedTaskID {
                         TaskDetailView(id: task)
@@ -212,8 +213,8 @@ private struct NoteTasksSidebar: ViewModifier {
 }
 
 extension View {
-    func noteTasksSidebar(noteId: Int, tie: String, currentTask: Int?) -> some View {
-        modifier(NoteTasksSidebar(noteId: noteId, tie: tie, currentTask: currentTask))
+    func noteTasksSidebar(noteId: Int, tie: String, currentTask: Int?, offered: Bool) -> some View {
+        modifier(NoteTasksSidebar(noteId: noteId, tie: tie, currentTask: currentTask, offered: offered))
     }
 }
 #endif

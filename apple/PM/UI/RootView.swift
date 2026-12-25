@@ -81,8 +81,8 @@ struct RootView: View {
         .onChange(of: sizeClass, initial: true) { _, size in router.compact = size == .compact }
         // "Show sidebar" on the iPhone's tabs brings the split view back with its sidebar open.
         .onChange(of: router.sidebarHidden) { _, hidden in if !hidden { columns = .all } }
-        .sheet(isPresented: $router.showNewTask, onDismiss: { router.newTaskText = ""; router.newTaskTitle = ""; router.newTaskClient = nil; router.newTaskProjectRef = nil; router.newTaskProjectId = nil }) {
-            NewTaskView(clientSlug: router.newTaskClient, projectId: router.newTaskProjectId, projectRef: router.newTaskProjectRef, prefill: router.newTaskText, prefillTitle: router.newTaskTitle).environment(session)
+        .sheet(isPresented: $router.showNewTask, onDismiss: { router.newTaskText = ""; router.newTaskTitle = ""; router.newTaskClient = nil; router.newTaskProjectRef = nil; router.newTaskProjectId = nil; router.newTaskDue = nil }) {
+            NewTaskView(clientSlug: router.newTaskClient, projectId: router.newTaskProjectId, projectRef: router.newTaskProjectRef, prefill: router.newTaskText, prefillTitle: router.newTaskTitle, startDue: router.newTaskDue).environment(session)
         }
         #endif
     }
@@ -240,6 +240,10 @@ private struct Sidebar: View {
                 items(Route.work)
                 Color.clear.frame(height: 14)
                 items(Route.library)
+                if !session.pinnedProjects.isEmpty {
+                    Color.clear.frame(height: 14)
+                    ForEach(session.pinnedProjects) { PinnedProjectRow(project: $0) }
+                }
             }
 
             #if os(macOS)
@@ -283,7 +287,7 @@ private struct Sidebar: View {
 
     private func items(_ routes: [Route]) -> some View {
         ForEach(routes) { route in
-            item(for: route)
+            if route == .today { item(for: route).dayDrop(Day.today()) } else { item(for: route) }
             if route == .tasks { viewItems }
         }
     }
@@ -296,6 +300,28 @@ private struct Sidebar: View {
         return SidebarRow(route.title, icon: route.icon, isSelected: router.route.sidebarItem == route && !onView,
                           isQuiet: route == .attention && !session.needsAttention,
                           count: count, countLabel: "\(count) \(count == 1 ? "needs" : "need") you") { router.show(route) }
+    }
+}
+
+/// A project pinned to the sidebar: its client's color and its name.
+private struct PinnedProjectRow: View {
+    var project: Project
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+
+    private var ref: String { "\(project.clientSlug ?? "")/\(project.slug)" }
+
+    var body: some View {
+        SidebarRow(project.name, isSelected: router.route == .projects && router.path.last == .project(ref)) { router.open(.project(ref)) } icon: {
+            Circle().fill(Color(hex: project.clientColor) ?? Theme.tertiary).frame(width: 8, height: 8)
+        }
+        .contextMenu {
+            Group {
+                Button("New task", icon: "plus") { router.startNewTask(client: project.clientSlug, projectId: project.id) }
+                Button("Unpin", icon: "pin-off") { Task { await session.togglePin(project.id) } }
+            }
+            .menuIcons()
+        }
     }
 }
 
@@ -373,6 +399,7 @@ struct ReadOnlyLine: View {
 /// (When it last synced is in Settings → Apps and Agents.)
 struct SyncStatusButton: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
     private static let staleAfter: TimeInterval = 3600
 
     var body: some View {
@@ -382,10 +409,26 @@ struct SyncStatusButton: View {
             if session.isSyncing || !failed.isEmpty || stale {
                 let text = session.isSyncing ? "Syncing…" : failed.isEmpty ? SyncStatus.text(session.lastSynced, now: context.date) : "\(failed.joined(separator: ", ")) sync failed"
                 SidebarStatusLine(text, icon: failed.isEmpty || session.isSyncing ? "refresh-cw" : "triangle-alert",
-                                  tone: failed.isEmpty || session.isSyncing ? .muted : .attention, isBusy: session.isSyncing) { Task { await session.sync() } }
-                    .help("Sync all sources")
-                    .accessibilityLabel(session.isSyncing ? "Syncing" : "\(text). Sync all sources now")
+                                  tone: failed.isEmpty || session.isSyncing ? .muted : .attention, isBusy: session.isSyncing) {
+                    if let source = failing, !session.isSyncing { Task { await fix(source) } } else { Task { await session.sync() } }
+                }
+                    .help(failed.isEmpty ? "Sync all sources" : "Fix \(failed[0])")
+                    .accessibilityLabel(session.isSyncing ? "Syncing" : "\(text). \(failed.isEmpty ? "Sync all sources now" : "Fix it")")
             }
+        }
+    }
+}
+
+extension SyncStatusButton {
+    private var failing: String? { (session.overview?.sync ?? []).first { !$0.ok && $0.finishedAt != nil }?.source }
+
+    /// A failed source: its broken account's Reconnect, or, with none, the source's page, which says why.
+    fileprivate func fix(_ source: String) async {
+        let accounts: Accounts? = try? await session.get("/accounts")
+        if let broken = accounts?.accounts.first(where: { $0.provider == source && $0.state == .needsReconnect }) {
+            router.reconnect(account: broken.id)
+        } else {
+            router.open(.source(source))
         }
     }
 }

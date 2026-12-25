@@ -9,6 +9,7 @@ import { googleUse } from '../preferences.js';
 import { calendarsFor, loadPlanning, planningZone } from './settings.js';
 import { describeRules } from './rule-list.js';
 import { addDays, dayOf, formatLocal, instantAt, localizeTimes, mondayOf, toMinutes, weekdayOf } from './time.js';
+import { daysAway } from './days-off.js';
 import { adjustmentNote } from './adjustments.js';
 import { validateBlocks } from './validate.js';
 import { fail } from '../http-error.js';
@@ -130,21 +131,36 @@ export async function gatherEvents(deps, { from, to, settings = null, staleOk = 
 }
 
 /**
- * The meetings with a video call that are on now or start within `ahead` minutes, for the Mac app to suggest recording. Only
- * ones you are going to: not declined, not all-day, not events pm made. Each carries what is needed to guess which client or
- * project it is for (the invitation's title, text and guests).
+ * The days from `from` to `to` (inclusive) that are not worked: { "2026-12-25": "Christmas Day" }, from the all-day public holidays of
+ * the holiday calendars Google lists (counted as busy or not: a holiday is not a meeting) and all-day out-of-office events, and timed
+ * out of office on your own calendar that covers the whole working day. A calendar that cannot be read says nothing, so planning goes on.
  */
-export async function upcomingMeetings(deps, { now = Date.now(), ahead = 180, behind = 15 } = {}) {
-  const settings = await loadPlanning(deps.store, deps.userId);
-  const { events, problems } = await gatherEvents(deps, { from: now - behind * MINUTE, to: now + ahead * MINUTE, settings });
-  const meetings = events
-    .filter((event) => event.video && !event.all_day && !event.pm && !event.declined && event.end > now && event.start <= now + ahead * MINUTE)
-    .map((event) => ({
-      key: event.key, title: event.title, start: new Date(event.start).toISOString(), end: new Date(event.end).toISOString(),
-      start_local: formatLocal(event.start, planningZone(settings)), video_url: event.video.url, provider: event.video.provider,
-      attendees: event.attendees, description: event.description, calendar: event.calendar_name
-    }));
-  return { meetings, problems };
+export async function daysOff(deps, { from, to }) {
+  const { store, credentials, fetch } = deps;
+  const google = deps.google || realGoogle;
+  const settings = await loadPlanning(store, deps.userId);
+  const zone = planningZone(settings);
+  const range = { from: instantAt(from, 0, zone).getTime() - DAY, to: instantAt(addDays(to, 1), 0, zone).getTime() + DAY };
+  const calendars = (await calendarsFor(store, settings, deps.userId)).filter((calendar) => calendar.include_busy || /#holiday@/.test(calendar.google_id));
+  const days = {};
+  const away = [];
+  await Promise.all(calendars.map(async (calendar) => {
+    const credential = googleCredentials(credentials).find((item) => item.accountId === calendar.account_id);
+    if (!credential) return;
+    const events = await calendarEventsIn({ google, credential, calendar, fetch }, range, { staleOk: true }).catch(() => []);
+    for (const event of events) {
+      // Someone else's calendar being counted as busy does not give you their days off.
+      if (!event.day_off && event.out_of_office && !event.all_day && calendar.access_role === 'owner') away.push(event);
+      if (!event.day_off) continue;
+      // An all-day event is a date: its end is the day after the last one.
+      const last = addDays(new Date(event.end).toISOString().slice(0, 10), -1);
+      for (let day = new Date(event.start).toISOString().slice(0, 10); day <= last; day = addDays(day, 1)) {
+        if (day >= from && day <= to) days[day] ||= event.title;
+      }
+    }
+  }));
+  for (const [day, title] of Object.entries(daysAway(away, { from, to, settings, zone }))) days[day] ||= title;
+  return days;
 }
 
 /** A location that is itself a link (a ClickUp or Notion page, say, which is not a video service) is still something to open: the link, or null. */
@@ -188,30 +204,13 @@ export async function calendarEvents(deps, { from, to }) {
   return { events: list, problems, zone };
 }
 
-/**
- * The tasks finished on each day from `from` to `to` (inclusive, "YYYY-MM-DD", the day in your planning time zone), for the days that
- * are past on the Upcoming calendar: { days: { "2026-12-10": [task, …] } }, the latest first. Tasks closed as not planned and pull
- * requests are not counted: this is what you got done.
- */
-export async function completedTasks(deps, { from, to }) {
-  const zone = planningZone(await loadPlanning(deps.store, deps.userId));
-  const found = await deps.store.listTasks({ state: 'done', finishedSince: instantAt(from, 0, zone).toISOString(), limit: 2000 });
-  const days = {};
-  for (const task of found) {
-    if (task.kind === 'pr' || task.outcome === 'not_planned' || !task.completed_at) continue;
-    const day = dayOf(Date.parse(task.completed_at), zone);
-    if (day >= from && day <= to) (days[day] ||= []).push(task);
-  }
-  return { days, zone };
-}
-
 // ----------------------------------------------------------------------------------------------------------- context
 
 /** The days a plan covers: just the day, or the working days of its week from today on. */
-export function planDays(kind, date, settings, today) {
+export function planDays(kind, date, settings, today, off = {}) {
   if (kind === 'day') return [date];
   const monday = mondayOf(date);
-  return Array.from({ length: 7 }, (_, index) => addDays(monday, index)).filter((day) => day >= today && settings.workdays.includes(weekdayOf(day)));
+  return Array.from({ length: 7 }, (_, index) => addDays(monday, index)).filter((day) => day >= today && settings.workdays.includes(weekdayOf(day)) && !off[day]);
 }
 
 /**
@@ -223,7 +222,8 @@ export async function buildContext(deps, { kind, date, by = null, now = Date.now
   const settings = await loadPlanning(store, deps.userId);
   const zone = planningZone(settings);
   const today = dayOf(now, zone);
-  const dayList = planDays(kind, date, settings, today);
+  const off = kind === 'week' ? await daysOff(deps, { from: mondayOf(date), to: addDays(mondayOf(date), 6) }) : {};
+  const dayList = planDays(kind, date, settings, today, off);
   const unit = by || settings.plan_by;
   if (!dayList.length) return { settings, zone, days: [], candidates: [], problems: [], today, now, by: unit, tasks: [] };
   const from = instantAt(dayList[0], 0, zone).getTime();

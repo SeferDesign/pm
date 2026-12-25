@@ -65,7 +65,7 @@ export default async function AttentionPage({ searchParams }) {
       {sections.length ? sections.map((section) => (
         <CollapsibleSection key={section.key} id={`attention.${section.key}`} title={section.title}>
           {section.key === 'reviews' ? <ReviewRequests requests={section.items.map((item) => item.request)} /> : section.key === 'mentions' ? <Mentions mentions={section.items.map((item) => item.mention)} /> : section.key === 'email' ? <EmailList emails={section.items.map((item) => item.email)} /> : section.key === 'wrap_up' ? <WrapUpList items={section.items} /> : (
-            <TaskList tasks={section.items.map((item) => item.task)} links={links} assigned acknowledge={section.key === 'assigned'} bareAssigner={section.key === 'assigned'} hideSnoozeEnded={section.key === 'woke'} />
+            <TaskList tasks={section.items.map((item) => item.task)} links={links} assigned needs={Object.fromEntries(section.items.filter((item) => item.task).map((item) => [item.task.id, { question: item.question ?? null, result: item.result ?? null }]))} acknowledge={section.key === 'assigned'} bareAssigner={section.key === 'assigned'} hideSnoozeEnded={section.key === 'woke'} />
           )}
         </CollapsibleSection>
       )) : filtered && data.sections.length ? (

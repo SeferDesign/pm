@@ -112,6 +112,7 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
   const [inbox, setInbox] = useState(initialInbox);
   const [browser, setBrowser] = useState({ enabled: false, lastId: 0 });
   const [permission, setPermission] = useState('default');
+  const [shown, setShown] = useState(5);
   const none = settings.channel === 'neither';
   const problems = setupProblem(settings);
 
@@ -204,9 +205,23 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
         <CardContent className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5">
             <span className="form-label">How should pm tell you?</span>
-            <RichSelect className="w-full sm:w-72" aria-label="Notification channel" value={settings.channel}
-              options={settings.channels.map((channel) => ({ value: channel, label: channelLabels[channel]?.label || channel, description: channelLabels[channel]?.description, icon: channelIcons[channel] }))}
-              onValueChange={(channel) => save({ channel })} />
+            <div className="flex flex-wrap items-center gap-2">
+              <RichSelect className="w-full sm:w-72" aria-label="Notification channel" value={settings.channel}
+                options={settings.channels.map((channel) => ({ value: channel, label: channelLabels[channel]?.label || channel, description: channelLabels[channel]?.description, icon: channelIcons[channel] }))}
+                onValueChange={(channel) => save({ channel })} />
+              <Button type="button" variant="outline" size="sm" onClick={sendTest} disabled={testing || none}>
+                {testing ? <Spinner /> : <Send />} Send a test
+              </Button>
+            </div>
+            {result ? (
+            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 text-sm" role="status">
+              {testLines(result).map((line) => (
+                <p key={line.channel} className={line.ok ? 'text-success' : 'text-danger'}>{line.channel}: {line.text}</p>
+              ))}
+              {!testLines(result).length ? <p className="text-muted-foreground">No channel is on, so nothing was sent.</p> : null}
+              {wantsPush(settings.channel) ? <p className="text-muted-foreground">The running Mac app shows it within seconds.</p> : null}
+            </div>
+          ) : null}
             {settings.email && (settings.channel === 'email' || settings.channel === 'both') ? <p className="text-sm text-muted-foreground">Email goes to {settings.email}.</p> : null}
             {(problems || []).map((problem) => <Alert key={problem} variant="info"><AlertDescription>{problem}</AlertDescription></Alert>)}
             {settings.delivery_error ? <Alert variant="destructive"><AlertDescription>The last attempt to send failed: {settings.delivery_error}</AlertDescription></Alert> : null}
@@ -239,9 +254,6 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
           </div>
 
           <div className="flex flex-wrap items-center gap-2 border-t pt-4">
-            <Button type="button" variant="outline" size="sm" onClick={sendTest} disabled={testing || none}>
-              {testing ? <Spinner /> : <Send />} Send a test
-            </Button>
             <Button type="button" variant="outline" size="sm" onClick={() => digestAction('preview')} disabled={Boolean(digestBusy)}>
               {digestBusy === 'preview' ? <Spinner /> : <Eye />} Preview digest
             </Button>
@@ -250,15 +262,6 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
             </Button>
             {saving ? <span className="text-sm text-muted-foreground">Saving…</span> : null}
           </div>
-          {result ? (
-            <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 text-sm" role="status">
-              {testLines(result).map((line) => (
-                <p key={line.channel} className={line.ok ? 'text-success' : 'text-danger'}>{line.channel}: {line.text}</p>
-              ))}
-              {!testLines(result).length ? <p className="text-muted-foreground">No channel is on, so nothing was sent.</p> : null}
-              {wantsPush(settings.channel) ? <p className="text-muted-foreground">The running Mac app shows it within seconds.</p> : null}
-            </div>
-          ) : null}
           {digest ? <div className="rounded-md border p-3"><DigestView digest={digest} /></div> : null}
         </CardContent>
       </Card>
@@ -302,7 +305,7 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
         <CardContent>
           {inbox.notifications.length ? (
             <ul className="grid min-w-0 grid-cols-[minmax(0,1fr)] divide-y text-sm">
-              {inbox.notifications.map((item) => (
+              {inbox.notifications.slice(0, shown).map((item) => (
                 <li key={item.id} className="flex items-start gap-3 py-2">
                   <span className={`mt-1.5 size-2 shrink-0 rounded-full ${item.unseen ? 'bg-info' : 'bg-transparent'}`} role={item.unseen ? 'img' : undefined} aria-label={item.unseen ? 'Not seen yet' : undefined} />
                   <span className="min-w-0 flex-1">
@@ -314,6 +317,7 @@ export default function NotificationsSettings({ initial, initialInbox, projects 
               ))}
             </ul>
           ) : <p className="text-sm text-muted-foreground">Nothing yet.</p>}
+          {inbox.notifications.length > shown ? <Button type="button" variant="ghost" size="sm" className="mt-2" onClick={() => setShown(shown + 15)}>Show more</Button> : null}
         </CardContent>
       </Card>
     </section>

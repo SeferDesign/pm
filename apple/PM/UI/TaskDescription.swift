@@ -6,7 +6,9 @@ import SeferBrand
 /// is pressed, and Save writes the text back.
 struct TaskDescription: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
     var task: PMTask
+    @State private var handle = MarkdownEditorHandle()
     @State private var editing = false
     @State private var saving = false
     @State private var text = ""
@@ -31,14 +33,15 @@ struct TaskDescription: View {
                 HStack {
                     PreviewEye(on: $previewing)
                     Spacer()
-                    Button("Cancel") { editing = false }.buttonStyle(.cancel).disabled(saving)
-                    Button { save() } label: { Label("Save", icon: "check") }.buttonStyle(.prominent).disabled(saving || text == source)
+                    Button("Cancel") { editing = false }.keyboardShortcut(.cancelAction).buttonStyle(.cancel).disabled(saving).help("Cancel (Esc)")
+                    Button { save() } label: { Label("Save", icon: "check") }.keyboardShortcut(.return, modifiers: .command).buttonStyle(.prominent).disabled(saving || text == source).help("Save (⌘↩)")
                 }
                 Group {
                     if previewing {
                         MarkdownPreview(source: text).padding(12)
                     } else {
-                        MarkdownTextEditor(text: $text, selection: $selection)
+                        MarkdownTextEditor(text: $text, selection: $selection, handle: handle, onSubmit: save)
+                            .onAppear { Task { handle.focus() } }
                     }
                 }
                 .frame(minHeight: 200)
@@ -60,6 +63,8 @@ struct TaskDescription: View {
             }
         }
         .onChange(of: task.id) { editing = false; ticked = nil }
+        .onChange(of: editing) { router.editingText = editing }
+        .onDisappear { router.editingText = false }
         .onChange(of: task.body) { ticked = nil }
     }
 
@@ -78,6 +83,7 @@ struct TaskDescription: View {
     }
 
     private func save() {
+        guard !saving, text != source else { return }
         saving = true
         Task {
             let updated = await session.update(task, body: .some(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text))

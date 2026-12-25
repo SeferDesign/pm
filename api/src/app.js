@@ -345,7 +345,7 @@ export function createApp({
     || ((task) => writeAtSource(task, (token) => readClickupArtifacts(task.external_id, { token, fetch, own: ownHosts })));
   settingsRoutes({ oauth, store, useBiz, v1 });
   accountsRoutes({ agentStatus, credentialsNow, fetch, findProject, makeRepo, oauth, prepareRepo, repoLabel, settings, store, sync, useBiz, v1, webhooks });
-  clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
+  clientsRoutes({ accountInput, credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
   projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 });
   notificationsRoutes({ agentStatus, notifier, store, v1 });
   attentionRoutes({ credentialsNow, fetch, gmail, notifier, store, v1 });
@@ -361,7 +361,7 @@ export function createApp({
   const afterFinish = async (taskId) => scheduler.advance(taskId);
   const { changeTask } = tasksRoutes({ afterFinish, afterComment: (...args) => researchReplies?.afterComment(...args), agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, gmail, ownHosts, pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
   clientPauseRoutes({ agentStatus, changeTask, credentialsNow, fetch, findClient, google, store, v1 });
-  wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, store, sync, v1, writeAtSource });
+  wrapUpRoutes({ agentStatus, changeTask, fetch, findTask, readPullRequest, store, sync, v1, writeAtSource });
   const system = systemRoutes({ afterFinish, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource });
   ({ researchReplies } = system);
   claimRoutes({ agentHosts, pulse, store, taskForLaunch, v1 });

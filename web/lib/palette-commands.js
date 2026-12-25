@@ -23,6 +23,18 @@ const commands = [
   { key: 'settings', label: 'Settings', href: '/settings/account', words: 'preferences account password security api keys notifications' }
 ];
 
+// The settings topics, so Settings opens the one you typed rather than the one seen last.
+const settingsTopics = [
+  ['Profile', '/settings/account/profile', 'name email account'],
+  ['Security', '/settings/account/security', 'sessions two-factor passkey'],
+  ['Password', '/settings/account/password', ''],
+  ['Notifications', '/settings/account/notifications', 'alerts badge'],
+  ['Appearance', '/settings/account/appearance', 'theme dark light preview'],
+  ['API Keys', '/settings/account/api-keys', 'token mcp'],
+  ['Mac helper', '/settings/account/mac-helper', 'agent offline terminal editor apps'],
+  ['Planning', '/plan/settings', 'calendar google working hours lunch breaks']
+].map(([name, href, words]) => ({ key: `page${href}`, label: `Settings: ${name}`, href, words }));
+
 /** The actions are listed as soon as the palette opens; the pages only match what you type. */
 export function paletteCommands(query) {
   const text = String(query || '').trim().toLowerCase();
@@ -30,7 +42,11 @@ export function paletteCommands(query) {
   const goTo = pages.map(([label, href]) => ({ key: `page${href}`, label, href }));
   if (!text) return { Actions: actions, 'Go to': [] };
   const match = (item) => `${item.label} ${item.words || ''}`.toLowerCase().includes(text);
-  return { Actions: actions.filter(match), 'Go to': goTo.filter((item) => item.label.toLowerCase().includes(text)) };
+  const topics = settingsTopics.filter(match);
+  return {
+    Actions: actions.filter((item) => match(item) && !(item.key === 'settings' && topics.length && !item.label.toLowerCase().includes(text))),
+    'Go to': [...goTo.filter((item) => item.label.toLowerCase().includes(text)), ...topics]
+  };
 }
 
 /**
@@ -50,6 +66,7 @@ export const taskItem = (prefix) => (task) => ({
   label: task.title,
   hint: [task.client_name, task.project_name].filter(Boolean).join(', '),
   href: `/tasks/${task.id}`,
+  task,
   agent: { taskId: task.id, repos: task.project_repos, hasThread: Boolean(task.thread_status) }
 });
 

@@ -15,7 +15,8 @@ const statusIcons = { active: <CircleDot className="text-warning" />, paused: <C
 export default async function ProjectsPage({ searchParams }) {
   const params = await searchParams;
   const status = params.status || 'active';
-  const [{ data, error }, clients, links] = await Promise.all([getApiData(`/projects${query({ status, client: params.client, q: params.q })}`), getApiData('/clients'), getLinks()]);
+  const [{ data, error }, clients, links, { data: preferences }] = await Promise.all([getApiData(`/projects${query({ status, client: params.client, q: params.q })}`), getApiData('/clients'), getLinks(), getApiData('/preferences')]);
+  const pins = preferences?.pinned_projects || [];
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
@@ -29,7 +30,7 @@ export default async function ProjectsPage({ searchParams }) {
         <FilterSelect name="status" defaultValue={status} className="w-40" aria-label="Status"
           options={Object.entries(statuses).map(([value, label]) => ({ value, label, icon: statusIcons[value] }))} />
       </FilterBar>
-      {data.length ? <div className="project-grid">{data.map((project) => <ProjectCard key={project.id} project={project} links={links} />)}</div> : <p className="text-sm text-muted-foreground">No projects match.</p>}
+      {data.length ? <div className="project-grid">{data.map((project) => <ProjectCard key={project.id} project={project} links={links} pinned={pins.includes(project.id)} />)}</div> : <p className="text-sm text-muted-foreground">No projects match.</p>}
     </>
   );
 }

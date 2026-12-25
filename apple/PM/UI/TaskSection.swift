@@ -20,6 +20,19 @@ struct TaskSection: Identifiable {
     var headerless = false
     /// Starts folded, until it is opened (Today's Tomorrow).
     var foldedAtStart = false
+    /// What the header offers besides folding.
+    var header: Header?
+    /// Listed even with nothing in it, so there is a day to drop a task on.
+    var keepsEmpty = false
+
+    enum Header: Hashable {
+        /// Overdue: move them all.
+        case moveOverdue
+        /// A new task due on this day.
+        case add(day: String)
+        /// A client's group: a new task for it, or its page.
+        case client(String)
+    }
     var id: String { title }
     var count: Int { entries?.count ?? tasks.count + events.count + targets.count }
     /// Every task of the section, however it is listed (select mode ticks them).

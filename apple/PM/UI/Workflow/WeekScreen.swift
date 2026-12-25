@@ -88,6 +88,11 @@ struct StartOfWeekContent: View {
     @State private var days: [Int: Date] = [:]
     @State private var gone: Set<Int> = []
     @State private var problems: [Int: String] = [:]
+    /// The day clicked on, whose contents show under the calendar.
+    @State private var opened: String?
+    /// What was finished on each day gone by, and what is on each day.
+    @State private var done: [String: [PMTask]] = [:]
+    @State private var scheduled: [PMTask] = []
 
     private var steps: [WorkflowStep] {
         [WorkflowStep(id: "ahead", title: "The week ahead")]
@@ -99,7 +104,15 @@ struct StartOfWeekContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            WorkflowStepper(steps: steps, current: step, reached: reached) { step = $0 }
+            // Any step, in any order (⌘← and ⌘→).
+            WorkflowStepper(steps: steps, current: step, reached: steps.last?.id ?? step) { step = $0 }
+                .background {
+                    Group {
+                        Button("") { move(-1) }.keyboardShortcut(.leftArrow, modifiers: .command)
+                        Button("") { move(1) }.keyboardShortcut(.rightArrow, modifiers: .command)
+                    }
+                    .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+                }
             switch step {
             case "ahead": ahead
             case "sofar": if let review { ReviewContent(review: review).padding(.horizontal, -20) }
@@ -115,6 +128,22 @@ struct StartOfWeekContent: View {
         }
         .padding(20)
         .task { retainers = (try? await session.get("/retainers") as RetainerOverview)?.items }
+        .task(id: session.revision) { await loadDays() }
+    }
+
+    private func move(_ offset: Int) {
+        let ids = steps.map(\.id)
+        guard let at = ids.firstIndex(of: step), ids.indices.contains(at + offset) else { return }
+        step = ids[at + offset]
+        reached = step
+    }
+
+    private func loadDays() async {
+        scheduled = (try? await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask]) ?? scheduled
+        let yesterday = Day.adding(-1, to: kickoff.today)
+        guard kickoff.week.start <= yesterday else { return }
+        let found = try? await session.get("/calendar/completed", query: ["from": kickoff.week.start, "to": min(yesterday, kickoff.week.end)]) as CompletedTasks
+        done = found?.days ?? done
     }
 
     private func heading(_ title: String) -> some View {
@@ -126,6 +155,7 @@ struct StartOfWeekContent: View {
     private var ahead: some View {
         VStack(alignment: .leading, spacing: 14) {
             calendar
+            if let opened { dayDetail(opened) }
             if kickoff.events.isEmpty, let problem = kickoff.problems?.first {
                 Text("Nothing on your calendars this week: \(problem)").font(Theme.small).foregroundStyle(Theme.secondary)
             }
@@ -161,7 +191,19 @@ struct StartOfWeekContent: View {
 
     private func dayColumn(_ day: WeekKickoff.DayLoad) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            dayHeading(day)
+            Button { opened = opened == day.day ? nil : day.day } label: { dayHeading(day) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows what is on this day")
+            // A day gone by: what got done.
+            ForEach(day.day < kickoff.today ? done[day.day] ?? [] : []) { task in
+                Button { router.select(task) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Lucide("circle-check", size: 12).foregroundStyle(Theme.success)
+                        Text(task.title).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                    }
+                }
+                .buttonStyle(.plain).accessibilityLabel("Done: \(task.title)")
+            }
             ForEach(kickoff.events(on: day.day)) { entry in
                     HStack(spacing: 0) {
                         Rectangle().fill(Color(hex: entry.event.color) ?? Theme.divider).frame(width: 2)
@@ -178,6 +220,27 @@ struct StartOfWeekContent: View {
                     .accessibilityElement(children: .combine)
             }
         }
+        .contentShape(Rectangle())
+        .dayDrop(day.day >= kickoff.today ? day.day : nil)
+    }
+
+    /// What is on the day clicked, and the way to its plan.
+    private func dayDetail(_ day: String) -> some View {
+        let tasks = day < kickoff.today ? done[day] ?? [] : scheduled.filter { $0.scheduledDay == day && !$0.isWaiting }
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                heading(Day.label(day))
+                Spacer()
+                if day >= kickoff.today {
+                    Button { router.openPlan(kind: "day", date: day) } label: { Label("Open plan", icon: "calendar-clock") }.buttonStyle(.quiet)
+                }
+                Button { opened = nil } label: { Lucide("x") }.buttonStyle(.quiet).accessibilityLabel("Close")
+            }
+            ForEach(kickoff.events(on: day)) { entry in
+                Text("\(entry.time)  \(entry.event.title)").font(Theme.small).foregroundStyle(Theme.secondary).padding(.vertical, 2)
+            }
+            TaskSections(sections: [TaskSection(title: "Tasks", tasks: tasks, headerless: true)], empty: day < kickoff.today ? "Nothing was finished." : "Nothing planned or due.", selectButton: false)
+        }
     }
 
     /// The day and how full it is. A day gone by says only which it is.
@@ -190,7 +253,7 @@ struct StartOfWeekContent: View {
                 Text(Day.short(day.day)).font(Theme.small).foregroundStyle(Theme.secondary)
             }
             if !day.working {
-                Text("Day off").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text(day.holiday ?? "Day off").font(Theme.small).foregroundStyle(Theme.secondary)
             } else if day.day >= kickoff.today {
                 ProgressBar(value: share, tint: day.overbooked ? Theme.inProgress : Theme.accent.opacity(0.7)).accessibilityHidden(true)
                 Text(day.overbooked ? "\(Clock.duration(day.plannedMinutes - day.capacityMinutes)) over" : "\(Clock.duration(day.plannedMinutes)) of \(Clock.duration(day.capacityMinutes))")
@@ -205,6 +268,8 @@ struct StartOfWeekContent: View {
 
     private var decide: some View {
         VStack(alignment: .leading, spacing: 14) {
+            // The days, to drop what is behind onto.
+            calendar
             if kickoff.toSettle == 0 { Text("Nothing is behind or waiting for you.").font(Theme.body).foregroundStyle(Theme.secondary) }
             heading("Overdue")
             TaskSections(sections: [TaskSection(title: "Overdue", tasks: kickoff.overdue, headerless: true)], empty: "Nothing is overdue.")

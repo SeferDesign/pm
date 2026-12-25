@@ -62,7 +62,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .notes: "notebook-pen"
         case .projects: "folder-kanban"
         case .clients: "users"
-        case .onboarding: "rocket"
+        case .onboarding: "user-plus"
         case .clientPause: "circle-pause"
         case .meeting: "handshake"
         case .prWrapUp: "package-check"
@@ -180,6 +180,8 @@ final class AppRouter {
     var wrapUpTaskID: Int?
     /// A state for the Tasks page to open on ("waiting", from the launcher); the page takes it and clears it.
     var tasksState: String?
+    /// A client for the Tasks page to open filtered to (a client row's "9 open"); the page takes it and clears it.
+    var tasksClient: String?
     /// The saved view whose page Tasks is showing, by id; nil is Tasks itself.
     var taskViewID: String?
     /// Bumped each time a view is opened, so the iPhone brings up its page even when it was the last one open.
@@ -194,6 +196,14 @@ final class AppRouter {
     var showLauncher = false
     /// Settings as a sheet, from the toolbar (iPad) or the More tab (iPhone); the Mac has a Settings window.
     var showSettings = false
+    /// The topic Settings is to open on.
+    var settingsPane: String?
+
+    /// Which topic Settings shows: remembered for the Mac's window, asked for on iPhone and iPad.
+    func chooseSettings(_ pane: String) {
+        UserDefaults.standard.set(pane, forKey: "settings.pane")
+        settingsPane = pane
+    }
     /// What the New task sheet starts its description with (text shared to pm); empty for a plain New task.
     var newTaskText = ""
     /// What it starts its title with, when text was shared.
@@ -203,6 +213,19 @@ final class AppRouter {
     var newTaskProjectRef: String?
     /// The project by id, when the form is asked for from a note (which knows its project by id, not address).
     var newTaskProjectId: Int?
+    var newTaskDue: String?
+    /// The task whose page or pane is open, as last read, for New task and the Task menu.
+    var openTaskInfo: PMTask?
+    /// A description is being edited, so Esc cancels that rather than closing the task.
+    /// The open note has a client, so there are tasks to show beside it.
+    var noteHasTasks = false
+    var editingText = false
+
+    /// The task the Task menu acts on: the open one, else the one the keyboard is on.
+    var activeTask: PMTask? {
+        if let open = openTaskInfo, selectedTaskID == open.id || path.last == .task(open.id) { return open }
+        return cursorTask
+    }
 
     struct ScopeRequest: Equatable {
         var client: String?
@@ -213,14 +236,34 @@ final class AppRouter {
     /// Opens Scope a Project, on a project, a note or a client when given one.
     func openScope(client: String? = nil, project: Int? = nil, note: Int? = nil) {
         scopeRequest = ScopeRequest(client: client, project: project, note: note)
-        // Onboard Client hands over to it rather than sitting underneath.
-        if path.last == .route(.onboarding) { path.removeLast() }
         if route == .projects || route == .clients || route == .notes { push(.scope) } else { show(.scope) }
     }
 
     struct PlanRequest: Equatable {
         var kind: String
         var date: String
+    }
+
+    /// The tasks of the list on screen, in its order, so finishing the open one can show the next.
+    @ObservationIgnored var listedTaskIDs: [Int] = []
+
+    /// The task just finished: back off its page, or beside a list on to the next one (a sheet closes).
+    func leave(task id: Int, next: Int?) {
+        if path.last == .task(id) { path.removeLast() }
+        else if selectedTaskID == id { selectedTaskID = compact || usesTabs ? nil : next }
+    }
+
+    /// The row the keyboard is on in the list on screen, for the Task menu.
+    var cursorTask: PMTask?
+    /// The client and project the Tasks page is filtered to, for New task.
+    @ObservationIgnored var tasksContext: (client: String?, project: Int?) = (nil, nil)
+
+    /// An account whose page should start reconnecting it as it opens.
+    var reconnectRequest: Int?
+
+    func reconnect(account id: Int) {
+        reconnectRequest = id
+        open(.account(id))
     }
 
     func select(_ task: PMTask) { openTask(task.id) }
@@ -236,7 +279,11 @@ final class AppRouter {
 
     /// Goes to a page. Choosing the page you are already on (Today, while a project, client, note or task page is pushed on it) goes back
     /// to its top level, as tapping an item of any navigation does.
+    /// The Add client sheet, over Clients.
+    var addingClient = false
+
     func show(_ route: Route) {
+        if route == .onboarding { show(.clients); addingClient = true; return }
         // Choosing Tasks leaves a view's page.
         if route == .tasks { taskViewID = nil }
         if route == self.route { path = [] } else { self.route = route }
@@ -251,6 +298,7 @@ final class AppRouter {
 
     /// Pushes a page the sidebar does not list (Onboard Client, New Meeting, Linear) onto the page it was opened from, so Back returns to it.
     func push(_ route: Route) {
+        if route == .onboarding { show(route); return }
         path.append(.route(route))
     }
 
@@ -281,22 +329,29 @@ final class AppRouter {
     /// project's or a client's page the form starts on it.
     /// A note's sidebar names its client and project itself (`client`, `projectId`), and the new task is made without leaving the note.
     /// `title` starts the title.
-    func startNewTask(text: String = "", title: String = "", client explicitClient: String? = nil, projectId: Int? = nil) {
+    /// `due` is the day the form starts with (a day's header).
+    func startNewTask(text: String = "", title: String = "", client explicitClient: String? = nil, projectId explicitProject: Int? = nil, due: String? = nil) {
+        var projectId = explicitProject
         let (client, project): (String?, String?)
         switch (route, path.last) {
         case _ where explicitClient != nil: (client, project) = (explicitClient, nil)
         case (.projects, .project(let ref)?): (client, project) = (ref.split(separator: "/").first.map(String.init), ref)
         case (.clients, .client(let slug)?): (client, project) = (slug, nil)
-        default: (client, project) = (nil, nil)
+        default:
+            // From an open task, or Tasks filtered to a client or project, that is where it starts.
+            let open = selectedTaskID != nil ? openTaskInfo : nil
+            (client, project) = (open?.clientSlug ?? (route == .tasks ? tasksContext.client : nil), nil)
+            if projectId == nil { projectId = open?.projectId ?? (route == .tasks ? tasksContext.project : nil) }
         }
         #if os(macOS)
-        NewTaskPanel.shared.show(details: text, title: title, clientSlug: client, projectId: projectId, projectRef: project)
+        NewTaskPanel.shared.show(details: text, title: title, clientSlug: client, projectId: projectId, projectRef: project, due: due)
         #else
         newTaskText = text
         newTaskTitle = title
         newTaskClient = client
         newTaskProjectRef = project
         newTaskProjectId = projectId
+        newTaskDue = due
         showNewTask = true
         #endif
     }

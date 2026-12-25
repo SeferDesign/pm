@@ -13,7 +13,7 @@ struct PRWrapUpScreen: View {
     var body: some View {
         Group {
             if let taskID {
-                WrapUpFlow(taskID: taskID) { self.taskID = nil }.id(taskID)
+                WrapUpFlow(taskID: taskID, back: { self.taskID = nil }, next: { self.taskID = $0 }).id(taskID)
             } else {
                 WrapUpQueueView { taskID = $0 }
             }
@@ -99,9 +99,17 @@ struct WrapUpRow: View {
 /// rows, or on every row while none is ticked. Needs Me's section and the page's list both draw it.
 struct WrapUpRows: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
     var items: [WrapUpItem]
     var open: (Int) -> Void
-    @State private var picked: Set<Int> = []
+    /// The queue page's, which the keyboard drives; Needs Me keeps its own.
+    var ticked: Binding<Set<Int>>?
+    var cursor: Int?
+    @State private var own: Set<Int> = []
+    private var picked: Set<Int> {
+        get { ticked?.wrappedValue ?? own }
+        nonmutating set { if let ticked { ticked.wrappedValue = newValue } else { own = newValue } }
+    }
     @State private var working = false
     @State private var progress: (done: Int, total: Int, skip: Bool)?
     @State private var confirming = false
@@ -166,6 +174,21 @@ struct WrapUpRows: View {
                 }
                 WrapUpRow(item: item, open: { open(item.id) }, wrap: { await session.wrapUp(item) }, skip: { await session.wrapUp(item, skip: true) })
             }
+            .listSelected(cursor == item.id)
+            .id(item.id)
+            .contextMenu {
+                Group {
+                    Section {
+                        Button("Wrap up", icon: "package-check") { Task { await session.wrapUp(item) } }
+                        Button("Skip", icon: "skip-forward") { Task { await session.wrapUp(item, skip: true) } }
+                    }
+                    Section {
+                        Button("Open task", icon: "panel-right") { router.openTask(item.id) }
+                        if let url = item.task.prUrl.flatMap(URL.init(string:)) { Button("Open pull request", icon: "git-pull-request") { Platform.open(url) } }
+                    }
+                }
+                .menuIcons()
+            }
             Hairline()
         }
     }
@@ -175,6 +198,8 @@ struct WrapUpRows: View {
 private struct WrapUpQueueView: View {
     @Environment(AppSession.self) private var session
     var open: (Int) -> Void
+    @State private var picked: Set<Int> = []
+    @State private var cursor: Int?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -186,10 +211,12 @@ private struct WrapUpQueueView: View {
                         EmptyNote(text: "Nothing to wrap up.")
                     } else {
                         LazyVStack(spacing: 0) {
-                            WrapUpRows(items: queue.items, open: open)
+                            WrapUpRows(items: queue.items, open: open, ticked: $picked, cursor: cursor)
                         }
                     }
                 }
+                // ↑↓ move, Space ticks, Return opens the details.
+                .listKeys(queue.items.map(\.id), selection: $cursor, keys: [.space: { id in if picked.contains(id) { picked.remove(id) } else { picked.insert(id) } }], open: open)
             }
         }
     }
@@ -201,7 +228,10 @@ private struct WrapUpFlow: View {
     @Environment(AppRouter.self) private var router
     var taskID: Int
     var back: () -> Void
+    /// Opens another task's wrap-up.
+    var next: (Int) -> Void
 
+    @State private var queue: [Int] = []
     @State private var details: WrapUpDetails?
     @State private var loadFailure: String?
     @State private var pictures = TaskArtifactsLoader()
@@ -235,6 +265,7 @@ private struct WrapUpFlow: View {
             }
         }
         .task { await load() }
+        .task { queue = ((try? await session.get("/wrap-ups") as WrapUpQueue)?.items ?? []).map(\.id) }
         .task { await pictures.load(taskID, session: session) }
         .onDisappear { draftTask?.cancel() }
     }
@@ -279,6 +310,13 @@ private struct WrapUpFlow: View {
                     .accessibilityLabel("One line for \(details.client?.name ?? "the client")")
                 Toggle("Add it to \(details.client.map { "\($0.name)'s notes" } ?? "the client's notes")", isOn: Binding(get: { addNote && hasUpdate && details.client != nil }, set: { addNote = $0 }))
                     .disabled(!hasUpdate || details.client == nil)
+                if hasUpdate {
+                    HStack(spacing: 8) {
+                        Button("Copy", icon: "clipboard") { Pasteboard.copy(update); session.show(.success, "Copied") }
+                        Button("Open in Mail", icon: "mail") { if let url = Mail.url(subject: task.title, body: update) { Platform.open(url) } }
+                    }
+                    .buttonStyle(.quiet)
+                }
             } header: { Text("Tell the client") } footer: {
                 Text(details.client == nil ? "This task has no client." : "One line for \(details.client?.name ?? "the client"), optional. Added to the client’s “Client updates” note.")
             }
@@ -299,7 +337,8 @@ private struct WrapUpFlow: View {
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
                 HStack(spacing: 8) {
                     Button(saving ? "Saving…" : details.saved != nil ? "Save the wrap-up" : "Wrap up") { Task { await send(details) } }
-                        .buttonStyle(.prominent).disabled(saving).keyboardShortcut(.defaultAction)
+                        // ⌘↩ works from inside the multi-line boxes too.
+                        .buttonStyle(.prominent).disabled(saving).keyboardShortcut(.return, modifiers: .command)
                     if details.saved == nil {
                         Button("Skip it") { Task { await skip(details) } }.buttonStyle(.quiet).disabled(saving)
                     }
@@ -369,7 +408,8 @@ private struct WrapUpFlow: View {
                               addToClientNotes: addNote && hasUpdate && details.client != nil, today: Day.today())) { answer in
             // Wrapped up cleanly: back to where the work is. A step that failed, or a wrap-up being edited, stays to say so.
             if details.saved == nil && !answer.hasFailure {
-                session.show(.success, "Wrapped up “\(details.task.title)”")
+                let was = markDone && canFinish ? details.task : nil
+                session.show(.success, "Wrapped up “\(details.task.title)”", action: session.undoingWrapUp([(taskID, was)]))
                 leave()
             } else {
                 result = answer
@@ -379,13 +419,14 @@ private struct WrapUpFlow: View {
 
     private func skip(_ details: WrapUpDetails) async {
         await post(WrapUpBody(today: Day.today(), skip: true)) { _ in
-            session.show(.success, "Skipped “\(details.task.title)”")
+            session.show(.success, "Skipped “\(details.task.title)”", action: session.undoingWrapUp([(taskID, nil)]))
             leave()
         }
     }
 
-    /// Needs Me while anything is waiting there (the list was read again after saving), otherwise Today.
+    /// The next merged task in the queue; with none left, Needs Me while anything is waiting there, otherwise Today.
     private func leave() {
+        if let following = TaskOrder.next(after: taskID, in: queue) { next(following); return }
         router.show(session.attention.count > 0 ? .attention : .today)
         back()
     }

@@ -460,7 +460,7 @@ extension AppSession {
     /// Marks a task done in place (Decision mode stays where it is), with a message saying so and Undo.
     @discardableResult func complete(_ task: PMTask) async -> Bool {
         guard let updated = await update(task, status: "done") else { return false }
-        show(.success, updated.message ?? "Marked \(task.title) done", action: BannerAction(label: "Undo") { Task { _ = await self.update(task, status: "open") } })
+        show(.success, updated.message ?? "Marked \(task.title) done", action: BannerAction(label: "Undo") { Task { await self.restore(task) } })
         return true
     }
 }

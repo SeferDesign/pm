@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getApiData, getLinks, query } from '../lib/api.js';
 import { ArrowDownAZ, ArrowUpDown, CalendarCheck, CalendarClock, CalendarOff, CalendarRange, CalendarX2, CircleCheck, CircleDot, CircleX, Circle, Clock, Eye, FolderKanban, Hourglass, Layers, Moon, SignalHigh, SignalLow, SignalMedium, Siren, SignalZero, Target, User, UserX, Users } from 'lucide-react';
-import { sourceLabels, today } from '../lib/format.js';
+import { asleep, sourceLabels, today } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
 import { SelectButton, TaskSelection } from './BulkBar.js';
 import FilterBar from './FilterBar.js';
@@ -91,7 +91,8 @@ export default async function TasksView({ params: asked, view }) {
           
         </div>
       ) : null}
-      <TaskList tasks={tasks.data} links={links} empty={empty} />
+      {/* What is snoozed goes last in the usual order. */}
+      <TaskList tasks={params.sort ? tasks.data : [...tasks.data].sort((left, right) => Number(asleep(left)) - Number(asleep(right)))} links={links} empty={empty} />
     </TaskSelection>
   );
 }

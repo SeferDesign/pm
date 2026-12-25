@@ -20,7 +20,7 @@ struct AccountStateChip: View {
 
 /// Signing in at a provider, in a sheet that comes back to the app; true when an account was connected.
 @MainActor
-private func signIn(_ provider: String, session: AppSession, web: WebAuthenticationSession) async -> Bool {
+func signInToProvider(_ provider: String, session: AppSession, web: WebAuthenticationSession) async -> Bool {
     do {
         guard let address = await session.webURL() else {
             session.show(.failure, "pm does not know the web app's address. Set PUBLIC_APP_URL on the server")
@@ -61,6 +61,12 @@ struct AccountScreen: View {
         Loaded(load: { session in try await session.get("/accounts") as Accounts }) { accounts, reload in
             if let account = accounts.accounts.first(where: { $0.id == id }) {
                 page(account, status: accounts.providers?[account.provider], reload: reload)
+                    .task(id: router.reconnectRequest) {
+                        guard router.reconnectRequest == id else { return }
+                        router.reconnectRequest = nil
+                        // Its own task: clearing the request cancels this one.
+                        Task { await reconnect(account, reload: reload) }
+                    }
             } else {
                 EmptyNote(text: "This account is not connected any more.").frame(maxHeight: .infinity, alignment: .top)
             }
@@ -189,7 +195,7 @@ struct AccountScreen: View {
     private func reconnect(_ account: Account, reload: () async -> Void) async {
         if account.token == true {
             newToken = true
-        } else if await signIn(account.provider, session: session, web: webAuthenticationSession) {
+        } else if await signInToProvider(account.provider, session: session, web: webAuthenticationSession) {
             await reload()
         }
     }
@@ -251,7 +257,7 @@ struct AddAccountScreen: View {
     private func connect() async {
         busy = true
         defer { busy = false }
-        if await signIn(provider, session: session, web: webAuthenticationSession) { done() }
+        if await signInToProvider(provider, session: session, web: webAuthenticationSession) { done() }
     }
 
     private func done() {

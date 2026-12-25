@@ -17,6 +17,10 @@ import ProjectForm from '../../../components/ProjectForm.js';
 import ProjectNotifications from '../../../components/ProjectNotifications.js';
 import ProjectLaunchButtons from '../../../components/ProjectLaunchButtons.js';
 import TaskList from '../../../components/TaskList.js';
+import { SelectButton, TaskSelection } from '../../../components/BulkBar.js';
+import EditKey from '../../../components/EditKey.js';
+import StateFilter from '../../../components/StateFilter.js';
+import { asleep } from '../../../lib/format.js';
 import { Tabs, TabsContent, TabsList, TabsTrigger, PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Project' };
@@ -41,7 +45,7 @@ function Timeline({ project }) {
 export default async function ProjectPage({ params, searchParams }) {
   const { id } = await params;
   const { state = 'open', tab = 'tasks' } = await searchParams;
-  const [{ data: project, error }, links, accountData, pmNotes, notificationChoices] = await Promise.all([getApiData(`/projects/${id}?state=${state}`), getLinks(), getApiData('/accounts'), getApiData(`/notes/pm?project=${id}`), getApiData('/notifications/settings')]);
+  const [{ data: project, error }, links, accountData, pmNotes, notificationChoices, { data: preferences }] = await Promise.all([getApiData(`/projects/${id}?state=${state}`), getLinks(), getApiData('/accounts'), getApiData(`/notes/pm?project=${id}`), getApiData('/notifications/settings'), getApiData('/preferences')]);
   if (error) return <Notice>{error}</Notice>;
   const accounts = accountData.data?.accounts || [];
   // Notes have a tab only once there is one (New note is in the menu).
@@ -49,6 +53,7 @@ export default async function ProjectPage({ params, searchParams }) {
 
   return (
     <>
+      <EditKey href={`/projects/${project.id}?tab=settings`} />
       <PageHeading title={project.name} description={(
         <span className="flex flex-wrap items-center gap-2">
           <ClientPill slug={project.client_slug} name={project.client_name} color={clientColor(project)} />
@@ -58,7 +63,7 @@ export default async function ProjectPage({ params, searchParams }) {
       )}>
         <NewTaskDialog client={{ slug: project.client_slug }} project={{ id: project.id }} />
         <ProjectLaunchButtons project={project} />
-        <ProjectMenu project={project} />
+        <ProjectMenu project={project} pinned={Boolean(preferences?.pinned_projects?.includes(project.id))} />
       </PageHeading>
       <QuickLinks items={quickLinks([project], links)} />
       <Timeline project={project} />
@@ -74,12 +79,15 @@ export default async function ProjectPage({ params, searchParams }) {
               Agents can&apos;t start from here yet. <Link href={`/projects/${project.id}?tab=settings`} className="underline-offset-4 hover:underline">Choose the repository folder in Settings.</Link>
             </p>
           ) : null}
-          <nav className="filter-row text-sm" aria-label="Task state">
-            {[['open', 'Open'], ['done', 'Closed'], ['completed', 'Completed'], ['not_planned', 'Not planned'], ['all', 'All']].map(([value, label]) => (
-              <Link key={value} href={`/projects/${project.id}?state=${value}`} className={value === state ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'}>{label}</Link>
-            ))}
-          </nav>
-          <TaskList tasks={project.tasks} links={links} showClient={false} showProject={false} empty="No tasks." />
+          <TaskSelection tasks={project.tasks}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <SelectButton />
+              <span className="ml-auto"><StateFilter path={`/projects/${project.id}`} state={state} /></span>
+            </div>
+            {/* What is snoozed goes to the bottom. */}
+            <TaskList tasks={[...project.tasks].sort((left, right) => Number(asleep(left)) - Number(asleep(right)))} links={links} showClient={false} showProject={false}
+              empty={state === 'open' ? <>No open tasks. <NewTaskDialog client={{ slug: project.client_slug }} project={{ id: project.id }} /></> : 'No tasks.'} />
+          </TaskSelection>
         </TabsContent>
         <TabsContent value="notes" className="grid gap-6 pt-2">
           <NotesSection title="Written in pm" empty="No notes on this project or its tasks yet." notes={pmNotes.data || []} new={<NewNoteButton project={project.id} />} />

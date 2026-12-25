@@ -357,6 +357,8 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var openCount: Int?
     var activeCount: Int?
     var lastActivityAt: String?
+    /// The earliest day among its open tasks: before today, something is late.
+    var earliestDay: String?
     // What the edit form changes.
     var baseBranch: String?
     var instructions: String?
@@ -468,6 +470,17 @@ nonisolated struct Client: Codable, Hashable, Identifiable, Sendable {
     /// The hours it pays for each `retainerPeriod` (weekly, monthly or quarterly); nil for no retainer.
     var retainerHours: Double?
     var retainerPeriod: String?
+    /// The earliest day among its open tasks: before today, something is late.
+    var earliestDay: String?
+    /// The pause or hand-off in force, or coming.
+    var pause: ClientPauseInfo?
+}
+
+nonisolated struct ClientPauseInfo: Codable, Hashable, Sendable {
+    var kind: String
+    var startsOn: String?
+    var endsOn: String?
+    var handedTo: String?
 }
 
 /// One weekday of a client's rhythm: 0 is Sunday, 6 Saturday; `part` is `morning` or `afternoon`, or nil for the whole day.

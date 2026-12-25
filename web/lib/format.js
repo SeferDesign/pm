@@ -66,6 +66,8 @@ export function formatMoment(value, now = new Date()) {
 
 /** Today as "YYYY-MM-DD" in your timezone. */
 export const today = () => todayFormat().format(new Date());
+/** The day (YYYY-MM-DD) a moment falls on, where you are. */
+export const dayIn = (value) => todayFormat().format(new Date(value));
 
 const nowFormat = once(() => new Intl.DateTimeFormat('sv-SE', { timeZone: zone(), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
 

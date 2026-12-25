@@ -9,6 +9,12 @@ export const plansMethods = {
     return this.getPlan(result.insertId);
   },
 
+  /** The last few distinct instructions given to plans by this person (and the shared ones), newest first. */
+  async recentPlanNotes(userId, limit = 5) {
+    const rows = await this.query(`SELECT instruction FROM plans WHERE instruction IS NOT NULL AND instruction <> ''${userId ? ' AND (user_id IS NULL OR user_id = ?)' : ''} ORDER BY id DESC LIMIT 200`, userId ? [userId] : []);
+    return [...new Set(rows.map((row) => row.instruction.trim()).filter(Boolean))].slice(0, limit);
+  },
+
   async getPlan(id) {
     const [row] = await this.query('SELECT * FROM plans WHERE id = ?', [Number(id) || 0]);
     return presentPlan(row);

@@ -26,21 +26,8 @@ import { presentRun, statistics } from '../agent-runs.js';
 import { may } from '../routing/access.js';
 import { checkSchedule, dueChanged, presentSchedule, saveSchedule, scheduleInput } from '../schedules.js';
 import { dayOf } from '../planning/time.js';
-import { fail, snoozeMoment, text } from './inputs.js';
+import { fail, followUp, holdNote, pastMoment, snoozeMoment, text } from './inputs.js';
 import { staleDaysSetting } from './settings.js';
-
-/** Who a task waits on: text up to 255 characters, null (or blank) for nobody; `keep` when it was not given. */
-const holdNote = (value, keep) => {
-  if (value === undefined) return keep ?? null;
-  if (value !== null && typeof value !== 'string') fail(400, 'waiting_on must be text, or null for nobody');
-  return (value ?? '').trim().slice(0, 255) || null;
-};
-/** The day to follow up (YYYY-MM-DD), null for none; `keep` when it was not given. */
-const followUp = (value, keep) => {
-  if (value === undefined) return keep ?? null;
-  if (value !== null && !/^\d{4}-\d{2}-\d{2}$/.test(value)) fail(400, 'follow_up_on must be a day like 2026-12-31, or null to clear it');
-  return value;
-};
 
 /** The most tasks one batch changes. */
 export const batchLimit = 200;
@@ -238,9 +225,13 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
   // a CI fix, a review answer), how many ended in a merged pull request, and the latest runs.
   v1.get('/agent-runs', async (req, res) => {
     const days = Math.min(Math.max(Math.trunc(Number(req.query.days)) || 90, 1), 365);
+    const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 30, 1), 200);
     // Opening a thread that was already there is not another try.
     const runs = (await store.listAgentRuns({ days })).map((run) => presentRun(run)).filter((run) => run.kind !== 'reopened');
-    res.json({ ...statistics(runs, { days }), recent: runs.slice(0, 30) });
+    // The totals are of everything; `app`, `model` (`default`: none named), `kind` and `outcome` narrow the latest runs.
+    const { app, model, kind, outcome } = req.query;
+    const recent = runs.filter((run) => (!app || run.app === app) && (!model || (run.model || 'default') === model) && (!kind || run.kind === kind) && (!outcome || run.outcome === outcome));
+    res.json({ ...statistics(runs, { days }), recent: recent.slice(0, limit) });
   });
 
   // The emails a task was made from or connected to (SDC-255), with the Google account each is in and the link that opens it where you chose
@@ -439,13 +430,22 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
       // Check what pm keeps before writing at the source, so a bad value cannot leave the ticket moved and pm unchanged.
       const waitingOn = body.status === 'waiting' ? holdNote(body.waiting_on, task.hold_note) : null;
       const followUpOn = body.status === 'waiting' ? followUp(body.follow_up_on, task.follow_up_on) : null;
-      const result = await atSource((token, credential) => write(task, body.status, { token, credential, fetch }));
+      // `waiting_since` puts back how long a task had waited, when an undo marks it waiting again.
+      const since = body.status === 'waiting' && body.waiting_since ? pastMoment(body.waiting_since) : null;
+      // In review or waiting is a mark on an open task: a finished one is reopened at its source first, or a source with no such status would leave it closed.
+      let target = task;
+      if (holdKinds.includes(body.status) && task.state === 'done') {
+        const reopened = await atSource((token, credential) => write(task, 'open', { token, credential, fetch }));
+        await store.updateTask(task.id, { status: keptStatus('open', reopened.status), state: stateForStatus.open, ...clearedHold });
+        target = await store.getTask(task.id);
+      }
+      const result = await writeAtSource(target, (token, credential) => write(target, body.status, { token, credential, fetch }));
       if (holdKinds.includes(body.status)) {
         // In review or waiting: the source's own status where it has one, else only pm's mark. The mark remembers the status it was made with.
         const kept = result.pmOnly ? {} : { status: String(result.status).slice(0, 64), state: stateForStatus.in_progress };
         const again = holdOf(task) === body.status && task.hold_since;
         await store.updateTask(task.id, {
-          ...kept, snoozed: false, snoozed_until: null, hold: body.status, hold_status: result.pmOnly ? task.status : kept.status, hold_since: again ? task.hold_since : new Date().toISOString(),
+          ...kept, snoozed: false, snoozed_until: null, hold: body.status, hold_status: result.pmOnly ? target.status : kept.status, hold_since: since ?? (again ? task.hold_since : new Date().toISOString()),
           hold_note: waitingOn, follow_up_on: followUpOn
         });
       } else {

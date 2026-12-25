@@ -10,7 +10,11 @@ export const clientsMethods = {
       FROM clients c LEFT JOIN tasks t ON t.client_id = c.id
       ${status === 'all' ? '' : status ? 'WHERE c.status = ?' : "WHERE c.status <> 'done'"}
       GROUP BY c.id ORDER BY FIELD(c.status, 'active', 'paused', 'done'), c.name`, status && status !== 'all' ? [status] : []);
-    return rows.map(presentClient);
+    const pauses = new Map((await this.listClientPauses({ status: 'open' })).map((pause) => [Number(pause.client_id), pause]));
+    return rows.map((row) => {
+      const pause = pauses.get(Number(row.id));
+      return { ...presentClient(row), pause: pause ? { kind: pause.kind, starts_on: pause.starts_on, ends_on: pause.ends_on, handed_to: pause.handed_to } : null };
+    });
   },
 
   async getClient(ref) {

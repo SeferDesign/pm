@@ -81,3 +81,39 @@ nonisolated struct AgentRunStats: Decodable, Sendable {
         return "\(runs) \(runs == 1 ? "run" : "runs"), \(merged) ended in a merged pull request\(share)."
     }
 }
+
+/// The latest runs' filters, sent to the server (`GET /agent-runs`), which narrows the list and leaves the totals.
+nonisolated struct AgentRunFilter: Equatable, Sendable {
+    var app = ""
+    /// "default" for runs that named no model.
+    var model = ""
+    var kind = ""
+    var outcome = ""
+    var limit = 30
+
+    static let outcomes = ["failed", "needs_you", "merged"]
+    static let most = 200
+
+    var isActive: Bool { !app.isEmpty || !model.isEmpty || !kind.isEmpty || !outcome.isEmpty }
+
+    func query(days: Int) -> [String: String] {
+        var query = ["days": String(days), "limit": String(limit)]
+        if !app.isEmpty { query["app"] = app }
+        if !model.isEmpty { query["model"] = model }
+        if !kind.isEmpty { query["kind"] = kind }
+        if !outcome.isEmpty { query["outcome"] = outcome }
+        return query
+    }
+}
+
+extension AgentRun {
+    /// The runs under the day each started on (yours), in the order given.
+    static func byDay(_ runs: [AgentRun]) -> [(day: String, runs: [AgentRun])] {
+        var days: [(day: String, runs: [AgentRun])] = []
+        for run in runs {
+            let day = ISO8601DateFormatter.moment(run.startedAt).map(Day.string) ?? String(run.startedAt.prefix(10))
+            if days.last?.day == day { days[days.count - 1].runs.append(run) } else { days.append((day, [run])) }
+        }
+        return days
+    }
+}

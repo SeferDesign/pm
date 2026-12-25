@@ -42,7 +42,7 @@ const tasks = [
   { project: 'shop', source: 'github', scope: 'harborpine/shop', id: 'harborpine/shop#52', title: 'Fix the shipping estimate on mobile', kind: 'pr', due: 0, labels: ['bug'], checks: 'passing', mergeable: 'mergeable', head: 'fix-shipping-estimate', hours: 3, mine: true, by: 'jamie-r' },
   { project: 'shop', source: 'github', scope: 'harborpine/shop', id: 'harborpine/shop#53', title: 'Upgrade the payments SDK', kind: 'pr', due: null, labels: ['dependencies'], checks: 'failing', mergeable: 'mergeable', head: 'payments-sdk-5', hours: 30 },
   { project: 'brand-site', source: 'clickup', scope: 'harbor-pine/brand', id: 'cu-86a1b2c', title: 'Write the spring journal post', due: 1, priority: 'high', status: 'in progress', state: 'active', hours: 4, sleep: 3 },
-  { project: 'brand-site', source: 'clickup', scope: 'harbor-pine/brand', id: 'cu-86a1b3d', title: 'Replace the hero photo on the home page', due: 6, priority: 'normal', status: 'to do', hours: 12 },
+  { project: 'brand-site', source: 'clickup', scope: 'harbor-pine/brand', id: 'cu-86a1b3d', title: 'Replace the hero photo on the home page', due: 6, priority: 'normal', status: 'to do', hours: 12, waiting: { on: 'Jamie', days: -1, since: 96 } },
   { project: 'brand-site', source: 'clickup', scope: 'harbor-pine/brand', id: 'cu-86a1b4e', title: 'Audit page speed and compress images', due: -5, priority: 'normal', status: 'to do', hours: 50 },
   { project: 'brand-site', source: 'clickup', scope: 'harbor-pine/brand', id: 'cu-86a1b5f', title: 'Set up the 2027 content calendar', due: 20, priority: 'low', status: 'future', hours: 70 },
   { project: 'portfolio', source: 'linear', scope: 'northwind', id: 'NW-18', title: 'Case study layout for the three featured projects', due: 2, priority: 'high', status: 'In Progress', state: 'active', hours: 6, mine: true, by: 'Priya Nair', agent: true },
@@ -54,6 +54,7 @@ const tasks = [
   { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#112', title: 'Reminders go out an hour late in daylight saving time', due: 0, priority: 'urgent', labels: ['bug', 'notifications'], hours: 8, comments: 5,
     body: 'The SMS reminder is scheduled in UTC and shifted by a fixed offset.\n\nSteps:\n1. Book an appointment for 9:00 on the Monday after the clocks change\n2. The reminder arrives at 9:00 instead of 8:00\n\nUse the clinic\'s time zone when scheduling.' },
   { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#118', title: 'Let patients move an appointment without calling', due: 7, labels: ['enhancement'], state: 'active', hours: 3, sleep: 1 },
+  { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#107', title: 'Confirmation email after booking', due: -1, labels: ['enhancement'], state: 'active', hours: 9, merged: 'https://github.com/lumenhealth/booking/pull/109' },
   { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#121', title: 'Add rescheduling to the booking flow', kind: 'pr', due: null, checks: 'passing', mergeable: 'mergeable', head: 'reschedule-flow', hours: 2 },
   { project: 'patient-portal', source: 'clickup', scope: 'lumen/portal', id: 'cu-86c7d8e', title: 'Invoices page: download as PDF', due: 5, priority: 'normal', status: 'to do', hours: 15 },
   { project: 'patient-portal', source: 'clickup', scope: 'lumen/portal', id: 'cu-86c7d9f', title: 'Secure messaging: attachments', due: 11, priority: 'high', status: 'to discuss', hours: 22 },
@@ -160,7 +161,7 @@ export function demoClickupArtifacts(store, { apiUrl = (process.env.PUBLIC_API_U
 }
 
 const notes = [
-  { client: 'harbor-pine', title: 'Kickoff: online shop', content: '# Kickoff: online shop\n\nAttendees: Jamie, Robin\n\n## Decisions\n- Launch before the spring sale\n- Apple Pay after launch, not before\n\n## Follow-ups\n- [ ] Send the checkout flow for sign-off\n- [ ] Confirm the shipping zones\n' },
+  { client: 'harbor-pine', title: 'Kickoff: online shop', content: '# Kickoff: online shop\n\n**Attendees:** Jamie, Robin\n\n## Decisions\n- Launch before the spring sale\n- Apple Pay after launch, not before\n\n## Follow-ups\n- [ ] Send the checkout flow for sign-off\n- [ ] Confirm the shipping zones\n' },
   { client: 'lumen-health', title: 'Weekly check-in', content: '# Weekly check-in\n\n- Reminders bug is the priority this week\n- Rescheduling goes to review on Thursday\n- Ask about the SMS provider\'s rate limits\n' },
   { client: null, title: 'Ideas', content: '# Ideas\n\n- A shared component library for the three web projects\n- Quarterly retainer summaries\n' }
 ];
@@ -190,6 +191,19 @@ const runs = [
   { task: 'cu-86a1b2c', action: 'research', ok: true, minutes: 6, hours: 20, message: 'Posted the research as a comment on the task', steps: ['Searching the web: spring journal post ideas for a garden shop', 'Reading harborandpine.example.com/journal', 'Searching the web: seasonal planting guides 2027', 'Reading example.com/planting-guide', 'Searching the web: SEO length for blog posts'] },
   { task: 'NW-21', action: 'design', ok: false, minutes: 40, hours: 30, message: 'Claude took longer than forty minutes', steps: ['doop: get canvas', 'doop: get guidelines', 'doop: create frame', 'doop: append frame html', 'doop: get frame screenshot'] }
 ];
+
+// Coding agents that were started, for Agent Runs: one whose pull request merged, one asking, one that did not start.
+const agentRuns = [
+  { task: 'lumenhealth/booking#107', ok: true, hours: 50, model: 'sonnet', link: 'https://t3.example.com/thread/demo-merged' },
+  { task: 'cu-86a1b2c', ok: false, hours: 26, model: null, message: 'No repository folder for this project' },
+  { task: 'NW-18', ok: true, hours: 4, model: 'opus', link: 'https://t3.example.com/thread/demo-case-study' }
+];
+
+/** Two weeks of made-up agent usage, so Usage has days, models and a spike. */
+const usageRows = (today) => Array.from({ length: 14 }, (_, back) => ['claude-sonnet', 'claude-opus'].map((model, index) => {
+  const amount = (((back * 7) % 11) + 2 + (back === 3 ? 20 : 0)) * (index + 1);
+  return { day: addDays(today, -back), model, branch: '', input_tokens: amount * 9000, output_tokens: amount * 2500, cache_read_tokens: amount * 60000, cache_creation_tokens: amount * 4000, messages: amount * 6, sessions: 2, cost_usd: amount * 0.14 };
+})).flat();
 
 // What the AI answered to a research that nobody has read yet: it is on Needs Me under Agent responded, and Decide shows it (SDC-312).
 const answered = {
@@ -270,6 +284,8 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
     if (task.mine && saved.id) await store.markAssigned(saved.id, { by: task.by, at: ago(task.hours ?? 6) });
     if (task.schedule && saved.id) await saveSchedule(store, await store.getTask(saved.id), scheduleInput(task.schedule));
     if (task.agent && saved.id) await seedAgent(store, saved.id, apiUrl);
+    if (task.waiting && saved.id) await store.updateTask(saved.id, { hold: 'waiting', hold_status: task.status, hold_note: task.waiting.on, hold_since: ago(task.waiting.since), follow_up_on: addDays(today, task.waiting.days), snoozed: false, snoozed_until: null });
+    if (task.merged && saved.id) await store.saveThreads([{ task_id: saved.id, thread_id: 'demo-merged', link: 'https://t3.example.com/thread/demo-merged', title: task.title, status: 'settled', pending_requests: 0, pr_url: task.merged, pr_state: 'merged', merged_at: new Date().toISOString().slice(0, 19).replace('T', ' ') }]);
     count += 1;
   }
   for (const note of notes) {
@@ -287,6 +303,16 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
     const sql = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
     await store.pool?.query('UPDATE launches SET created_at = ?, claimed_at = ?, finished_at = ? WHERE id = ?', [sql(run.hours + 0.1), sql(run.hours + 0.05), sql(run.hours - run.minutes / 60), launch.id]);
   }
+  for (const run of agentRuns) {
+    const task = taskIds.get(run.task);
+    if (!task?.id) continue;
+    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id, action: 't3', title: tasks.find((item) => item.id === run.task).title, options: { prompt: 'Demo', ...(run.model && { model: run.model }) } });
+    await store.claimLaunch();
+    await store.finishLaunch(launch.id, { ok: run.ok, message: run.message ?? null, url: run.link });
+    const at = new Date(Date.now() - run.hours * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
+    await store.pool?.query('UPDATE launches SET created_at = ?, claimed_at = ?, finished_at = ? WHERE id = ?', [at, at, at, launch.id]);
+  }
+  await store.replaceUsage({ host: 'demo-mac', provider: 'claude', from: addDays(today, -13), to: today, rows: usageRows(today) });
   const asked = taskIds.get(answered.task);
   if (asked?.id) {
     const launch = await store.createLaunch({ taskId: asked.id, projectId: asked.project_id, action: 'research', title: tasks.find((item) => item.id === answered.task).title, options: { prompt: 'Demo', reply_to: 'demo', question: answered.asked } });

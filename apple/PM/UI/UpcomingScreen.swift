@@ -96,6 +96,7 @@ struct UpcomingScreen: View {
                         UpcomingCalendar(tasks: content.tasks, events: content.events, targets: content.targets, completed: content.completed, month: month, selected: $selected, show: show)
                     } else {
                         ScrollView { TaskSections(sections: Self.buckets(content.tasks, events: content.events, targets: content.targets), empty: show.nothing) }
+                            .taskKeys()
                     }
                 }
             }
@@ -162,19 +163,23 @@ struct UpcomingScreen: View {
         selected = Day.today().hasPrefix(month) ? Day.today() : "\(month)-01"
     }
 
-    /// Overdue, today, tomorrow, the rest of this week, next week, later (weeks start on Monday), Each event is under the first of
-    /// its days that is not past (one still going on today is today's); one that is over is not overdue, and is not listed.
+    /// Overdue, today, tomorrow, each day of the week after by name, next week, later (weeks start on Monday), then what is snoozed, folded. Each event is under the first of
+    /// its days that is not past (one still going on today is today's); one that is over is not overdue, and is not listed. Each group
+    /// that is one day takes a dropped task and offers a new one.
     static func buckets(_ tasks: [PMTask], events: [CalendarEvent] = [], targets: [Project] = [], today: String = Day.today()) -> [TaskSection] {
         let tomorrow = Day.adding(1, to: today)
+        let week = (2...7).map { Day.adding($0, to: today) }
         let endOfWeek = Day.adding(6, to: Day.monday(of: today))
         let endOfNextWeek = Day.adding(7, to: endOfWeek)
+        let names = Dictionary(uniqueKeysWithValues: week.map { ($0, Day.weekday($0)) })
         func name(_ day: String) -> String {
-            day < today ? "Overdue" : day == today ? "Today" : day == tomorrow ? "Tomorrow" : day <= endOfWeek ? "Later this week" : day <= endOfNextWeek ? "Next week" : "Later"
+            day < today ? "Overdue" : day == today ? "Today" : day == tomorrow ? "Tomorrow" : names[day] ?? (day <= endOfNextWeek ? "Next week" : "Later")
         }
         var lists: [String: [PMTask]] = [:]
+        var snoozed: [PMTask] = []
         for task in tasks {
             guard let day = task.scheduledDay else { continue }
-            lists[name(day), default: []].append(task)
+            if task.asleep(on: today) { snoozed.append(task) } else { lists[name(day), default: []].append(task) }
         }
         var eventLists: [String: [EventEntry]] = [:]
         for event in events {
@@ -186,12 +191,17 @@ struct UpcomingScreen: View {
             guard let day = project.targetDate else { continue }
             targetLists[name(day), default: []].append(project)
         }
-        return ["Overdue", "Today", "Tomorrow", "Later this week", "Next week", "Later"].map { name in
+        var days = ["Today": today, "Tomorrow": tomorrow]
+        for (day, name) in names { days[name] = day }
+        var sections = (["Overdue", "Today", "Tomorrow"] + week.map { Day.weekday($0) } + ["Next week", "Later"]).map { name in
             TaskSection(title: name, tasks: (lists[name] ?? []).sorted { ($0.scheduledDay ?? "") < ($1.scheduledDay ?? "") },
-                        day: name == "Today" ? today : name == "Tomorrow" ? tomorrow : nil, limit: name == "Overdue" ? 5 : nil,
+                        day: days[name], limit: name == "Overdue" ? 5 : nil,
                         events: (eventLists[name] ?? []).sorted { $0.day < $1.day },
-                        targets: (targetLists[name] ?? []).sorted { ($0.targetDate ?? "") < ($1.targetDate ?? "") })
+                        targets: (targetLists[name] ?? []).sorted { ($0.targetDate ?? "") < ($1.targetDate ?? "") },
+                        header: name == "Overdue" ? .moveOverdue : days[name].map { .add(day: $0) })
         }
+        sections.append(TaskSection(title: "Snoozed", tasks: snoozed.sorted(by: PMTask.wakesSooner), icon: "moon", foldedAtStart: true))
+        return sections
     }
 }
 

@@ -223,14 +223,15 @@ struct LogicTests {
             PMTask(id: id, title: "T\(id)", source: "github", state: "open", dueDate: due, plannedFor: planned, focus: false)
         }
         let tasks = [task(1, due: "2026-12-08"), task(2, due: "2026-12-09"), task(3, due: "2026-12-10"), task(4, due: "2026-12-11"),
-                     task(5, due: "2026-12-14"), task(6, due: "2027-02-01"), task(7, due: "2026-12-30", planned: "2026-12-09")]
+                     task(5, due: "2026-12-14"), task(6, due: "2027-02-01"), task(7, due: "2026-12-30", planned: "2026-12-09"), task(8, due: "2026-12-17")]
         let sections = UpcomingScreen.buckets(tasks, today: "2026-12-09")
         let byTitle = Dictionary(uniqueKeysWithValues: sections.map { ($0.title, $0.tasks.map(\.id)) })
         #expect(byTitle["Overdue"] == [1])
         #expect(byTitle["Today"] == [2, 7])
         #expect(byTitle["Tomorrow"] == [3])
-        #expect(byTitle["Later this week"] == [4])
-        #expect(byTitle["Next week"] == [5])
+        #expect(byTitle[Day.weekday("2026-12-11")] == [4])
+        #expect(byTitle[Day.weekday("2026-12-14")] == [5])
+        #expect(byTitle["Next week"] == [8])
         #expect(byTitle["Later"] == [6])
     }
 }

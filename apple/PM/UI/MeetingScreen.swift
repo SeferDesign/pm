@@ -23,8 +23,15 @@ struct MeetingScreen: View {
     @State private var saving = false
     @State private var error: String?
     #if os(macOS)
-    @State private var recording = false
+    @AppStorage("meetingRecord") private var recording = false
     #endif
+    /// The client the last note was started for, which the next starts on.
+    @AppStorage("meetingClient") private var lastClient = ""
+    /// Today's and tomorrow's meetings, to start a note from.
+    @State private var meetings: [EventEntry] = []
+    /// People from the chosen client's past meetings.
+    @State private var past: [PastAttendee] = []
+    @FocusState private var typingPeople: Bool
 
     private var options: [Project] { projects.filter { $0.clientSlug == client && $0.status != "done" } }
 
@@ -45,7 +52,15 @@ struct MeetingScreen: View {
                     }
                     DatePicker("Date", selection: $date, displayedComponents: .date)
                     TextField("Title (optional)", text: $title)
-                    TextField("Attendees (optional)", text: $attendees)
+                    TextField("Attendees (optional)", text: $attendees).focused($typingPeople)
+                    let suggested = typingPeople ? MeetingAttendees.suggestions(for: attendees, from: past) : []
+                    if !suggested.isEmpty {
+                        FlowLayout(spacing: 6) {
+                            ForEach(suggested, id: \.self) { person in
+                                Button(person.label, icon: "user-plus") { add(person) }.buttonStyle(.quiet).help(person.email ?? person.label)
+                            }
+                        }
+                    }
                     #if os(macOS)
                     Toggle("Record", isOn: $recording)
                         .disabled(CallTranscription.shared.recorder.isRecording)
@@ -62,6 +77,24 @@ struct MeetingScreen: View {
                         .buttonStyle(.prominent).disabled(saving || client.isEmpty)
                         .keyboardShortcut(.defaultAction)
                 }
+                if !meetings.isEmpty {
+                    Section {
+                        ForEach(meetings) { entry in
+                            Button { fill(MeetingPrefill(event: entry.event, day: entry.day)) } label: {
+                                HStack(spacing: 8) {
+                                    Lucide("calendar", size: 13).foregroundStyle(Theme.secondary)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(entry.event.title).font(Theme.body).foregroundStyle(Theme.primary).multilineTextAlignment(.leading)
+                                        Text("\(Day.relative(entry.day)) \(entry.event.startLocal.suffix(5))").font(Theme.small).foregroundStyle(Theme.secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
             }
             .pageForm()
         }
@@ -69,24 +102,58 @@ struct MeetingScreen: View {
             // Opened from a calendar event: its title, day and guests are in at once, the client once the clients are read.
             let prefill = router.meetingPrefill
             router.meetingPrefill = nil
-            if let prefill {
-                title = prefill.title
-                date = Day.date(prefill.day) ?? date
-                guests = prefill.guests
-                attendees = MeetingAttendees.text(prefill.guests)
-            }
+            if let prefill { fill(prefill) }
             async let loadedClients = try? session.get("/clients") as [Client]
             async let loadedProjects = try? session.get("/projects") as [Project]
             clients = await loadedClients ?? []
             projects = await loadedProjects ?? []
-            if let slug = prefill?.client, clients.contains(where: { $0.slug == slug }) {
-                client = slug
-                if let id = prefill?.project, projects.contains(where: { $0.id == id && $0.clientSlug == slug }) { project = id }
-                suggestion = prefill?.reason.map { (slug, $0) }
+            if let prefill {
+                choose(prefill)
+            } else if client.isEmpty, clients.contains(where: { $0.slug == start }) {
+                client = start
             }
+        }
+        .task {
+            let today = Day.today()
+            let found = (try? await session.get("/calendar/events", query: ["from": today, "to": Day.adding(1, to: today)]) as CalendarEvents)?.events ?? []
+            meetings = found.filter { !$0.allDay }.sorted { $0.startLocal < $1.startLocal }.map { EventEntry(event: $0, day: String($0.startLocal.prefix(10))) }
+        }
+        .task(id: client) {
+            guard !client.isEmpty else { past = []; return }
+            past = (try? await session.get("/calendar/attendees", query: ["client": client]) as PastAttendees)?.attendees ?? []
         }
         // A different client's project no longer applies; one of the new client's does.
         .onChange(of: client) { if !options.contains(where: { $0.id == project }) { project = 0 } }
+    }
+
+    /// The client you came from, else the one last used.
+    private var start: String {
+        for destination in router.path.reversed() {
+            if case .client(let slug) = destination { return slug }
+            if case .project(let ref) = destination { return String(ref.prefix { $0 != "/" }) }
+        }
+        return lastClient
+    }
+
+    private func fill(_ prefill: MeetingPrefill) {
+        title = prefill.title
+        date = Day.date(prefill.day) ?? date
+        guests = prefill.guests
+        attendees = MeetingAttendees.text(prefill.guests)
+        if !clients.isEmpty { choose(prefill) }
+    }
+
+    /// The event's client and project, when it was matched to one.
+    private func choose(_ prefill: MeetingPrefill) {
+        guard let slug = prefill.client, clients.contains(where: { $0.slug == slug }) else { return }
+        client = slug
+        if let id = prefill.project, projects.contains(where: { $0.id == id && $0.clientSlug == slug }) { project = id }
+        suggestion = prefill.reason.map { (slug, $0) }
+    }
+
+    private func add(_ person: PastAttendee) {
+        if let email = person.email, !guests.contains(where: { $0.email == email }) { guests.append(EventGuest(email: email, name: person.name)) }
+        attendees = MeetingAttendees.adding(person, to: attendees)
     }
 
     private func submit() {
@@ -107,6 +174,7 @@ struct MeetingScreen: View {
         if !name.isEmpty { request.title = name }
         if project != 0 { request.project = project } else { request.client = client }
         request.attendees = MeetingAttendees.names(MeetingAttendees.parse(attendees, known: guests))
+        lastClient = client
         CallTranscription.shared.recordRequest = request
     }
     #endif
@@ -122,6 +190,7 @@ struct MeetingScreen: View {
                 client: client, project: project == 0 ? nil : project, title: name.isEmpty ? nil : name, date: Day.string(date),
                 attendees: people.isEmpty ? nil : people))
             session.didChangeData()
+            lastClient = client
             title = ""
             attendees = ""
             router.open(.note(note.id))

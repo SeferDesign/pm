@@ -1,14 +1,16 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronRight, GitMerge, PackageCheck, SkipForward, Square, SquareCheck } from 'lucide-react';
+import { ChevronRight, ExternalLink, FileText, GitMerge, PackageCheck, SkipForward, Square, SquareCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { plural, timeAgo, today } from '../lib/format.js';
+import { linkTarget, plural, timeAgo, today } from '../lib/format.js';
+import { useRowKeys } from '../lib/row-keys.js';
+import { undoWrapUp } from '../lib/undo-wrap-up.js';
 import { bulkWrapSummary, wrapUpInBatches } from '../lib/wrap-up.js';
-import { Badge, Button, Spinner } from '@seferdesign/ui';
+import { Badge, Button, ContextMenu, DropdownMenuItem, Spinner } from '@seferdesign/ui';
 
 /**
  * The tasks whose pull request merged and that are not wrapped up yet, newest merge first: `items` are `{ task, merged_at, can_finish }` (the
@@ -42,9 +44,10 @@ export default function WrapUpList({ items }) {
     try {
       const answer = await post(item, skip);
       setGone((ids) => [...ids, task.id]);
-      if (skip) toast(`Skipped “${task.title}”`);
-      else if (answer.steps?.done && !answer.steps.done.ok) toast.warning(`Wrapped up “${task.title}”, but it is not done`, { description: answer.steps.done.error });
-      else toast.success(`Wrapped up “${task.title}”`, { description: answer.unblocked?.length ? `Now unblocked: ${answer.unblocked.map((next) => next.title).join(', ')}` : undefined });
+      const action = { label: 'Undo', onClick: () => undoWrapUp(task, answer, () => { setGone((ids) => ids.filter((id) => id !== task.id)); router.refresh(); }) };
+      if (skip) toast(`Skipped “${task.title}”`, { action });
+      else if (answer.steps?.done && !answer.steps.done.ok) toast.warning(`Wrapped up “${task.title}”, but it is not done`, { action, description: answer.steps.done.error });
+      else toast.success(`Wrapped up “${task.title}”`, { action, description: answer.unblocked?.length ? `Now unblocked: ${answer.unblocked.map((next) => next.title).join(', ')}` : undefined });
       router.refresh();
     } catch (error) {
       toast.error(skip ? 'Could not skip that' : 'Could not wrap that up', { description: error.message });
@@ -81,6 +84,12 @@ export default function WrapUpList({ items }) {
   const toggle = (id) => setPicked((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
   const allPicked = shown.length > 0 && chosen.length === shown.length;
   const Box = allPicked ? SquareCheck : Square;
+  // Space ticks the focused row.
+  const list = useRef(null);
+  useRowKeys(list, (event) => {
+    const id = event.target.dataset?.wrapId;
+    if (event.key === ' ' && id && shown.length > 1) { event.preventDefault(); toggle(Number(id)); }
+  });
 
   return (
     <>
@@ -100,12 +109,22 @@ export default function WrapUpList({ items }) {
           </div>
         </div>
       ) : null}
-      <ul className="task-list">
+      <ul ref={list} className="task-list">
         {shown.map((item) => {
           const { task, merged_at: mergedAt } = item;
           const working = busy === task.id || bulk;
           return (
-            <li key={task.id} className="task-row">
+            <ContextMenu key={task.id} groups={() => [
+              [
+                <DropdownMenuItem key="wrap" disabled={working} onSelect={() => send(item, false)}><PackageCheck aria-hidden="true" /> Wrap up</DropdownMenuItem>,
+                <DropdownMenuItem key="skip" disabled={working} onSelect={() => send(item, true)}><SkipForward aria-hidden="true" /> Skip</DropdownMenuItem>
+              ],
+              [
+                <DropdownMenuItem key="open" asChild><Link href={`/tasks/${task.id}`}><FileText aria-hidden="true" /> Open task</Link></DropdownMenuItem>,
+                item.pull_url ? <DropdownMenuItem key="pull" asChild><a href={item.pull_url} {...linkTarget(item.pull_url)}><ExternalLink aria-hidden="true" /> Open pull request</a></DropdownMenuItem> : null
+              ]
+            ]}>
+            <li className="task-row" data-list-row tabIndex={-1} data-wrap-id={task.id}>
               <div className="flex shrink-0 items-center gap-3">
                 {shown.length > 1 ? (
                   <input type="checkbox" className="size-4 cursor-pointer accent-primary" checked={picked.includes(task.id)} disabled={bulk} onChange={() => toggle(task.id)} aria-label={`Select ${task.title}`} />
@@ -130,10 +149,11 @@ export default function WrapUpList({ items }) {
                   <SkipForward aria-hidden="true" /> Skip
                 </Button>
                 <Button asChild size="sm" variant="ghost">
-                  <Link href={`/workflows/wrap-up?task=${task.id}`} aria-label={`Details of wrapping up ${task.title}`} title="Add what shipped and a line for the client">Details <ChevronRight aria-hidden="true" /></Link>
+                  <Link href={`/workflows/wrap-up?task=${task.id}`} data-list-open aria-label={`Details of wrapping up ${task.title}`} title="Add what shipped and a line for the client">Details <ChevronRight aria-hidden="true" /></Link>
                 </Button>
               </div>
             </li>
+            </ContextMenu>
           );
         })}
       </ul>

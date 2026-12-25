@@ -43,6 +43,12 @@ struct LauncherItem: Identifiable, Hashable {
         case openView(SavedTaskView)
         /// Wrap Up for a task whose pull request merged (its outcome, a line for the client).
         case wrapUp(PMTask)
+        /// A recently opened task.
+        case openTask(Int)
+        /// New task with this title.
+        case newTaskTitled(String)
+        /// What ⌘K lists for a task.
+        case finish(PMTask), snoozeFor(PMTask), dueFor(PMTask), setDue(PMTask, String?), pickDue(PMTask), focus(PMTask), copyURL(PMTask)
     }
 
     var id: String, section: String

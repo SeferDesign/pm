@@ -70,8 +70,13 @@ private nonisolated struct SourcesData: Sendable {
     }
 }
 
+/// "Synced 5 minutes ago, 12 tasks", or for a source that failed why, and when it last worked.
 private func synced(_ run: SyncRun?) -> String? {
     guard let run else { return nil }
+    if !run.ok, run.finishedAt != nil {
+        let worked = run.lastOkAt.flatMap(ISO8601DateFormatter.moment).map { "Last worked \($0.formatted(.relative(presentation: .named)))" }
+        return [run.message ?? "Sync failed", worked].compactMap(\.self).joined(separator: ". ")
+    }
     let count = run.itemCount ?? 0
     let tasks = "\(count) \(count == 1 ? "task" : "tasks")"
     guard let moment = run.finishedAt.flatMap(ISO8601DateFormatter.moment) else { return tasks }
@@ -81,16 +86,10 @@ private func synced(_ run: SyncRun?) -> String? {
 struct SourcesScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
-    /// Whether any source is set up, so there is something to sync.
-    @State private var connected = false
-
     var body: some View {
         VStack(spacing: 0) {
             PageTitle(title: "Sources") {
                 HStack(spacing: 8) {
-                    if connected {
-                        Button { Task { await session.sync() } } label: { Label("Sync all", icon: "refresh-cw") }.buttonStyle(.quiet)
-                    }
                     Menu {
                         ForEach(Provider.all) { provider in
                             Button { router.path.append(.addAccount(provider.id)) } label: { Label(provider.name, source: provider.id) }
@@ -102,6 +101,7 @@ struct SourcesScreen: View {
                     .menuStyle(.button).buttonStyle(.quiet).fixedSize()
                 }
             }
+            .syncToolbar()
             Hairline()
             Loaded(load: SourcesData.read) { data, _ in
                 ScrollView {
@@ -114,6 +114,7 @@ struct SourcesScreen: View {
                                 } status: {
                                     SourceStateChip(run: run)
                                 }
+                                .contextMenu { sourceMenu(source, accounts: data.accounts) }
                             } else {
                                 unconnected(source)
                             }
@@ -128,14 +129,57 @@ struct SourcesScreen: View {
                                 ConnectionRow(destination: .account(account.id), title: account.login, detail: detail(account)) {
                                     SourceLogo(source: account.provider, size: 20)
                                 } status: {
-                                    if account.state != .connected { AccountStateChip(account: account) }
+                                    if account.state == .needsReconnect {
+                                        HStack(spacing: 8) {
+                                            AccountStateChip(account: account)
+                                            Button("Reconnect") { router.reconnect(account: account.id) }.buttonStyle(.quiet)
+                                        }
+                                    } else if account.state != .connected {
+                                        AccountStateChip(account: account)
+                                    }
                                 }
+                                .contextMenu { accountMenu(account) }
                             }
                         }
                     }
                 }
-                .onChange(of: TaskSource.all.contains { data.session.sources[$0] ?? false }, initial: true) { _, any in connected = any }
             }
+        }
+    }
+
+    private func sourceMenu(_ source: String, accounts: [Account]) -> some View {
+        Group {
+            Section {
+                Button("Sync", icon: "refresh-cw") { Task { await session.sync() } }
+                ForEach(accounts.filter { $0.provider == source && $0.state == .needsReconnect }) { account in
+                    Button("Reconnect \(account.login)", icon: "plug") { router.reconnect(account: account.id) }
+                }
+            }
+            Section { Button("Add account", icon: "plus") { router.path.append(.addAccount(source)) } }
+        }
+        .menuIcons()
+    }
+
+    private func accountMenu(_ account: Account) -> some View {
+        Group {
+            Section {
+                Button("Sync", icon: "refresh-cw") { Task { await session.sync() } }
+                Button("Reconnect", icon: "plug") { router.reconnect(account: account.id) }
+                Button(account.disabled == true ? "Enable" : "Disable", icon: account.disabled == true ? "power" : "power-off") { Task { await toggle(account) } }
+            }
+            Section { Button("Add account", icon: "plus") { router.path.append(.addAccount(account.provider)) } }
+        }
+        .menuIcons()
+    }
+
+    /// Enabling tests the account; one that no longer works is reconnected.
+    private func toggle(_ account: Account) async {
+        do {
+            let result: AccountCheck = try await session.client().send("POST", "/accounts/\(account.id)/\(account.disabled == true ? "enable" : "disable")")
+            if account.disabled == true, result.working != true { router.reconnect(account: account.id) }
+            session.didChangeData()
+        } catch {
+            session.show(.failure, error.localizedDescription)
         }
     }
 

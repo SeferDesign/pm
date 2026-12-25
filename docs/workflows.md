@@ -83,6 +83,8 @@ follow-up yet (2)*, which opens the newest. The Apple apps' follow-up makes ever
 
 ## Hand Off or Pause a Client
 
+On the web, what you have not applied is kept per client, ⌘↩ reviews and applies, the last screen keeps the away message (**Copy**, **Open in Mail**), and with no client chosen the paused ones are listed with **Resume**.
+
 Five steps, the last of which is the only one that writes:
 
 1. **Who and when**: the client, whether you are *away*, *handing it over* (to someone you name) or *pausing* it, the first day and the day you are back (optional).
@@ -107,6 +109,8 @@ alone and listed; what was **handed over stays handed over** (the person may be 
 them. The client is set back to Active.
 
 ## Wrap up
+
+**Undo** follows each wrap-up and skip: the task returns to the list, its line leaves the client's notes, and it is reopened where its source allows (`DELETE /v1/tasks/:id/wrap-up`, with `status` to reopen). On the web, wrapping up from a task's own page goes on to the next merged one.
 
 After a pull request merges, nothing about its task has changed unless you made it so. **Wrap up** shows the task and the pull
 requests that merged for it (title, size, description, screenshots), then lets you do any of these, each optional:

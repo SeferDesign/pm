@@ -242,8 +242,11 @@ nonisolated struct NoteLinkTarget: Identifiable, Hashable, Sendable {
     /// The Markdown link, with the words' brackets escaped.
     func markdown(web: String, words: String? = nil) -> String {
         let label = (words ?? title).replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
-        return "[\(label)](\(web.hasSuffix("/") ? String(web.dropLast()) : web)\(path))"
+        return "[\(label)](\(address(web: web)))"
     }
+
+    /// The page's full address.
+    func address(web: String) -> String { (web.hasSuffix("/") ? String(web.dropLast()) : web) + path }
 }
 
 /// The lines two texts differ in: what pm's version of a note has that the Mac's does not (removed) and the other way round (added).
@@ -286,5 +289,12 @@ nonisolated enum LineDiff {
             else { result.append(Line(kind: .added, text: right[j])); j += 1 }
         }
         return result
+    }
+}
+
+extension NoteChecklist {
+    /// Nothing but its title heading (or nothing at all): a note just made.
+    static func isUnwritten(_ text: String) -> Bool {
+        text.split(whereSeparator: \.isNewline).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.allSatisfy { $0.hasPrefix("#") }
     }
 }

@@ -15,7 +15,7 @@ import { Badge, Button } from '@seferdesign/ui';
 const labels = Object.fromEntries(Object.entries(providerInfo).map(([provider, info]) => [provider, info.label]));
 
 /** Sends the browser to the provider's sign-in page; it sends it back to /connect/<provider>/callback. False if it could not start. */
-async function startSignIn(provider, returnTo = '/connections/sources') {
+export async function startSignIn(provider, returnTo = '/connections/sources') {
   try {
     const { url } = await apiFetch(`/accounts/${provider}/authorize`, { method: 'POST', body: { return_to: returnTo, origin: window.location.origin } });
     window.location.assign(url);

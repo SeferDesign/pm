@@ -71,3 +71,14 @@ extension Platform {
         #endif
     }
 }
+
+extension Platform {
+    /// Whether the app is in front.
+    @MainActor static var isActive: Bool {
+        #if os(macOS)
+        NSApplication.shared.isActive
+        #else
+        UIApplication.shared.applicationState == .active
+        #endif
+    }
+}

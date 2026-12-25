@@ -51,6 +51,21 @@ nonisolated struct OnboardingBody: Encodable, Sendable {
     var projectName: String?
     /// A GitHub repository to make for the project, which the project then follows.
     var newGithubRepo: NewGithubRepo?
+    /// Where the first project's tasks already are, and the account that reads each.
+    var githubRepos: [String]?
+    var clickupTargets: [String]?
+    var linearTargets: [String]?
+    var githubAccountId: Int?
+    var clickupAccountId: Int?
+    var linearAccountId: Int?
+
+    /// Links what was chosen for the first project (a new repository leaves no room for a linked one).
+    mutating func link(_ project: ProjectDraft) {
+        guard projectName != nil else { return }
+        if newGithubRepo == nil, !project.githubRepos.isEmpty { githubRepos = project.githubRepos; githubAccountId = project.githubAccountId }
+        if !project.clickup.isEmpty { clickupTargets = project.clickup.map(\.reference); clickupAccountId = project.clickupAccountId }
+        if !project.linear.isEmpty { linearTargets = project.linear.map(\.reference); linearAccountId = project.linearAccountId }
+    }
 
     init(kind: String? = nil, client: String? = nil, name: String? = nil, projectName: String? = nil, newGithubRepo: NewGithubRepo? = nil) {
         self.kind = kind

@@ -170,10 +170,10 @@ const pictures = EditorView.domEventHandlers({
  * A Markdown editor (CodeMirror 6). `onChange(text)` on every edit; `onSelection(text)` with the highlighted text ('' for
  * none). The initial `value` is read once; give the component a new `key` to load other text. `minHeight` (a CSS length)
  * keeps a short text from collapsing the box, and the whole box takes the click. `menus` adds the "/" and "@" menus and clickable checklist boxes (for a note).
- * `controls` is a ref the editor fills with `replaceText(text)`; `onCaret(from, to)` says where the caret or selection is; `onSaveClose` is ⌘↩; `spellcheck` turns the browser's off. A picture pasted or dropped in is shrunk, kept
+ * `controls` is a ref the editor fills with `replaceText(text)`; `onCaret(from, to)` says where the caret or selection is; `onSaveClose` is ⌘↩; `spellcheck` turns the browser's off; `autoFocus` puts the cursor at the end of the text as it opens. A picture pasted or dropped in is shrunk, kept
  * by pm and written into the text as `![image](address)`.
  */
-export default function MarkdownEditor({ value, onChange, onSelection, onCaret, onSave, onSaveClose, controls, menus = false, find = false, spellcheck = true, placeholder = 'Start writing…', className = '', ariaLabel = 'Note', minHeight = null }) {
+export default function MarkdownEditor({ value, onChange, onSelection, onCaret, onSave, onSaveClose, controls, menus = false, find = false, spellcheck = true, placeholder = 'Start writing…', className = '', ariaLabel = 'Note', minHeight = null, autoFocus = false }) {
   const host = useRef(null);
   const view = useRef(null);
   const spelling = useRef(new Compartment());
@@ -217,6 +217,7 @@ export default function MarkdownEditor({ value, onChange, onSelection, onCaret, 
       })
     });
     view.current = editor;
+    if (autoFocus) { editor.dispatch({ selection: { anchor: editor.state.doc.length } }); editor.focus(); }
     // For the page around the editor: change the whole text as an edit (so undo still works, and the text keeps saving as it does when typed).
     if (controls) controls.current = { replaceText: (next) => replaceText(editor, next) };
     return () => { if (controls) controls.current = null; view.current = null; editor.destroy(); };

@@ -88,3 +88,38 @@ nonisolated struct MeetingPrefill: Equatable, Sendable {
         reason = event.place?.reason
     }
 }
+
+/// Someone from a client's past meetings and invitations (`GET /calendar/attendees`).
+nonisolated struct PastAttendee: Decodable, Hashable, Sendable {
+    var name: String?
+    var email: String?
+    var label: String { name?.isEmpty == false ? name! : email ?? "" }
+}
+
+nonisolated struct PastAttendees: Decodable, Sendable {
+    var attendees: [PastAttendee]
+}
+
+extension MeetingAttendees {
+    /// What is being typed: the text after the last comma.
+    static func typing(_ text: String) -> String {
+        String(text.split(separator: ",", omittingEmptySubsequences: false).last ?? "").trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Up to `limit` people who fit what is being typed (anyone, before anything is) and are not in the field already.
+    static func suggestions(for text: String, from past: [PastAttendee], limit: Int = 5) -> [PastAttendee] {
+        let typed = typing(text).lowercased()
+        let listed = Set(text.split(whereSeparator: { $0 == "," || $0 == ";" }).map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
+        return Array(past.filter { person in
+            !person.label.isEmpty && !listed.contains(person.label.lowercased()) && !listed.contains(person.email?.lowercased() ?? "\u{0}")
+                && (typed.isEmpty || person.label.lowercased().contains(typed) || person.email?.lowercased().contains(typed) == true)
+        }.prefix(limit))
+    }
+
+    /// The field with `person` in place of what was being typed.
+    static func adding(_ person: PastAttendee, to text: String) -> String {
+        var parts = text.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        if typing(text).isEmpty || person.label.lowercased().contains(typing(text).lowercased()) || person.email?.lowercased().contains(typing(text).lowercased()) == true { parts.removeLast() }
+        return (parts.filter { !$0.isEmpty } + [person.label]).joined(separator: ", ")
+    }
+}

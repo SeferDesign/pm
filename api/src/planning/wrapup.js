@@ -3,15 +3,16 @@
 // a booked plan put on the calendar are left alone, as the record of the day.
 import { loadPlanning, planningZone } from './settings.js';
 import { addDays, dayOf, weekdayOf } from './time.js';
-import { completedTasks } from './service.js';
+import { completedTasks } from './meetings.js';
+import { daysOff } from './service.js';
 
 const label = (day) => new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
 
 /** The next working day after `day` (at most a week on, so a settings mistake cannot loop). */
-export function nextWorkday(day, workdays) {
-  for (let count = 1; count <= 7; count += 1) {
+export function nextWorkday(day, workdays, off = {}) {
+  for (let count = 1; count <= 14; count += 1) {
     const next = addDays(day, count);
-    if (workdays.includes(weekdayOf(next))) return next;
+    if (workdays.includes(weekdayOf(next)) && !off[next]) return next;
   }
   return addDays(day, 1);
 }
@@ -41,7 +42,8 @@ export async function dayWrapup(deps, { day = null, now = Date.now() } = {}) {
   const zone = planningZone(settings);
   const today = dayOf(now, zone);
   const wrapDay = day || today;
-  const nextDay = nextWorkday(wrapDay > today ? wrapDay : today, settings.workdays);
+  const after = wrapDay > today ? wrapDay : today;
+  const nextDay = nextWorkday(after, settings.workdays, await daysOff(deps, { from: after, to: addDays(after, 14) }));
   const [completed, scheduled, plans] = await Promise.all([
     completedTasks(deps, { from: wrapDay, to: wrapDay }),
     deps.store.listTasks({ scheduled: true, limit: 1000 }),
@@ -63,7 +65,7 @@ export async function carryOver(deps, { taskIds, to = null, now = Date.now() }) 
   const settings = await loadPlanning(deps.store, deps.userId);
   const zone = planningZone(settings);
   const today = dayOf(now, zone);
-  const target = to || nextWorkday(today, settings.workdays);
+  const target = to || nextWorkday(today, settings.workdays, await daysOff(deps, { from: today, to: addDays(today, 14) }));
   if (target < today) throw Object.assign(new Error('Nothing is planned in the past'), { status: 409 });
   let moved = 0;
   for (const id of [...new Set(taskIds)]) {

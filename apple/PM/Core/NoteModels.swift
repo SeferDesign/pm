@@ -164,6 +164,8 @@ nonisolated enum NoteTime {
 /// What POST /notes/pm takes: a title, and the task, project or client it is tied to (none of them: standalone).
 nonisolated struct NewNoteBody: Encodable, Sendable {
     var title: String
+    /// The text to start with; left out, the server writes the title as its heading.
+    var content: String?
     var task: Int?
     var project: Int?
     var client: String?

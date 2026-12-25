@@ -1,18 +1,7 @@
-import { getApiData } from '../../../lib/api.js';
-import Notice from '../../../components/Notice.js';
-import OnboardingForm from '../../../components/OnboardingForm.js';
-import { PageHeading } from '@seferdesign/ui';
+import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'Add client' };
-
+// Add client is a dialog over Clients; this keeps links to it working.
 export default async function NewClientPage({ searchParams }) {
   const { name } = await searchParams;
-  const { data, error } = await getApiData('/session');
-  if (error) return <Notice>{error}</Notice>;
-  return (
-    <>
-      <PageHeading title="Add client" />
-      <OnboardingForm githubConnected={Boolean(data.sources?.github)} initialName={name} />
-    </>
-  );
+  redirect(`/clients?add=true${name ? `&name=${encodeURIComponent(name)}` : ''}`);
 }

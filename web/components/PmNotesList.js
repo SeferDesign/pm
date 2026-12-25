@@ -5,6 +5,7 @@ import { timeAgo } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import { NoteSyncBadge } from './NoteSyncBadge.js';
+import NoteRow from './NoteRow.js';
 import RestoreNoteButton from './RestoreNoteButton.js';
 import { Badge, badgeVariants, Empty, EmptyDescription } from '@seferdesign/ui';
 
@@ -19,14 +20,17 @@ export function TaskPill({ task }) {
  * Notes, newest first, each opening in the editor. A row is its title, one line of its text and what it is tied to. `pills` shows each one's client and project; its task is always shown
  * (a project's Notes tab lists its tasks' notes too).
  */
-export default function PmNotesList({ notes, pills = true, empty = 'No notes yet.', deleted = false }) {
-  if (!notes.length) return <Empty className="flex-none border px-4 py-6 md:px-4 md:py-6"><EmptyDescription>{empty}</EmptyDescription></Empty>;
+export default function PmNotesList({ notes, pills = true, empty = 'No notes yet.', action = null, deleted = false }) {
+  if (!notes.length) return <Empty className="flex-none border px-4 py-6 md:px-4 md:py-6"><EmptyDescription>{empty}</EmptyDescription>{action}</Empty>;
   return (
     <ul className="task-list">
-      {notes.map((note) => (
-        <li key={note.id} className="task-row">
+      {notes.map((note) => {
+        // A deleted note has nothing to open or act on but Restore.
+        const Row = deleted ? 'li' : NoteRow;
+        return (
+        <Row key={note.id} {...(deleted ? { className: 'task-row' } : { note })}>
           <div className="min-w-0 flex-1">
-            {deleted ? <span className="task-title">{note.title}</span> : <Link href={`/notes/${note.id}`} className="task-title hover:underline">{note.title}</Link>}
+            {deleted ? <span className="task-title">{note.title}</span> : <Link href={`/notes/${note.id}`} data-list-open className="task-title hover:underline">{note.title}</Link>}
             {note.snippet ? <p className="truncate text-xs text-muted-foreground">{note.snippet}</p> : null}
             <div className="task-meta">
               {pills && note.client ? <ClientPill slug={note.client.slug} name={note.client.name} color={note.client.color} /> : null}
@@ -35,7 +39,8 @@ export default function PmNotesList({ notes, pills = true, empty = 'No notes yet
               {note.follow_up === 'pending' ? (
                 <Link href={`/workflows/meeting/${note.id}/follow-up`} title="Go through this meeting's action items"><Badge variant="warning" className="px-1.5 py-0 text-[11px] font-normal">Follow up</Badge></Link>
               ) : null}
-              {note.checks ? <span className="inline-flex items-center gap-1" title="Checklist items ticked"><ListChecks className="size-3" aria-hidden="true" />{checkLabel(note.checks)}</span> : null}
+              {note.checks && note.follow_up ? <Link href={`/workflows/meeting/${note.id}/follow-up`} className="inline-flex items-center gap-1 hover:text-foreground" title="Follow up: checklist items ticked"><ListChecks className="size-3" aria-hidden="true" />{checkLabel(note.checks)}</Link>
+                : note.checks ? <span className="inline-flex items-center gap-1" title="Checklist items ticked"><ListChecks className="size-3" aria-hidden="true" />{checkLabel(note.checks)}</span> : null}
               {deleted ? null : <NoteSyncBadge note={note} quiet />}
             </div>
           </div>
@@ -45,8 +50,9 @@ export default function PmNotesList({ notes, pills = true, empty = 'No notes yet
               <RestoreNoteButton id={note.id} title={note.title} />
             </div>
           ) : null}
-        </li>
-      ))}
+        </Row>
+        );
+      })}
     </ul>
   );
 }

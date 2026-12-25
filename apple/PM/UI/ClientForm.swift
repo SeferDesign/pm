@@ -14,6 +14,13 @@ struct ClientFormView: View {
     @State private var draft: ClientDraft
     @State private var saving = false
     @State private var error: String?
+    // What a new client starts with: a first project, and where its tasks already are.
+    @State private var first = ProjectDraft()
+    @State private var repo = NewRepoDraft()
+    @State private var accounts: [Account] = []
+    @State private var clients: [Client] = []
+    @FocusState private var naming: Bool
+    @Environment(AppRouter.self) private var router
 
     init(client: Client? = nil, onSaved: @escaping (Client) -> Void = { _ in }) {
         self.client = client
@@ -22,6 +29,13 @@ struct ClientFormView: View {
     }
 
     private var creating: Bool { client == nil }
+    private var project: String { first.name.trimmingCharacters(in: .whitespaces) }
+    private var wantsRepo: Bool { repo.on && !project.isEmpty }
+    private var taken: Client? { creating ? draft.existing(in: clients) : nil }
+    private var connectedGithub: Bool { accounts.contains { $0.provider == "github" } }
+    private var ready: Bool {
+        !saving && draft.isValid() && taken == nil && (!wantsRepo || repo.request(for: project) != nil)
+    }
 
     var body: some View {
         #if os(macOS)
@@ -32,8 +46,9 @@ struct ClientFormView: View {
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
-                Button(saving ? "Saving…" : creating ? "Add client" : "Save") { Task { await save() } }
-                    .keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(saving || !draft.isValid())
+                if creating { Button("Create and scope") { Task { await save(scope: true) } }.buttonStyle(.quiet).disabled(!ready) }
+                Button(saving ? "Saving…" : creating ? "Create client" : "Save") { Task { await save() } }
+                    .keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(!ready)
             }
             .padding(12)
         }
@@ -44,7 +59,7 @@ struct ClientFormView: View {
                 .navigationTitle(creating ? "Add client" : "Edit client").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) { Button(saving ? "Saving…" : "Save") { Task { await save() } }.disabled(saving || !draft.isValid()) }
+                    ToolbarItem(placement: .confirmationAction) { Button(saving ? "Saving…" : creating ? "Create" : "Save") { Task { await save() } }.disabled(!ready) }
                 }
         }
         #endif
@@ -53,14 +68,24 @@ struct ClientFormView: View {
     private var form: some View {
         Form {
             Section {
-                TextField("Name", text: $draft.name)
-                LabeledContent("Status") {
-                    RichMenuPicker(selection: $draft.status, options: ClientDraft.statuses.map { .init($0, $0.capitalized, mark: .color(Brand.status($0))) })
+                TextField(creating ? "Client name" : "Name", text: $draft.name).focused($naming)
+                if let taken {
+                    HStack {
+                        Text("Already a client").font(Theme.small).foregroundStyle(Theme.danger)
+                        Spacer()
+                        Button("Open \(taken.name)", icon: "users") { dismiss(); router.open(.client(taken.slug)) }.buttonStyle(.quiet)
+                    }
+                }
+                if !creating {
+                    LabeledContent("Status") {
+                        RichMenuPicker(selection: $draft.status, options: ClientDraft.statuses.map { .init($0, $0.capitalized, mark: .color(Brand.status($0))) })
+                    }
                 }
                 LabeledContent("Color") { ColorField(hex: $draft.color) }
             } footer: {
-                Text("Done clients are hidden, with their projects and tasks.")
+                if !creating { Text("Done clients are hidden, with their projects and tasks.") }
             }
+            if creating { firstProject }
             Section {
                 FlowLayout(spacing: 6) {
                     ForEach(ClientDraft.weekdays, id: \.day) { weekday in
@@ -110,22 +135,74 @@ struct ClientFormView: View {
             #endif
         }
         .formStyle(.grouped)
+        .task {
+            guard creating else { return }
+            naming = true
+            accounts = ((try? await session.get("/accounts")) as Accounts?)?.accounts ?? []
+            clients = (try? await session.get("/clients", query: ["status": "all"]) as [Client]) ?? []
+        }
     }
 
-    private func save() async {
+    @ViewBuilder private var firstProject: some View {
+        Section {
+            TextField("First project (optional)", text: $first.name)
+        }
+        if !project.isEmpty {
+            NewRepoSection(draft: repo, project: project, connected: connectedGithub)
+            let linkable = ["github", "clickup", "linear"].filter { source in accounts.contains { $0.provider == source } && !(source == "github" && repo.on) }
+            ForEach(linkable, id: \.self) { source in
+                Section {
+                    switch source {
+                    case "github": GithubReposField(repos: $first.githubRepos, projectName: project, canMake: false)
+                    case "clickup": PlacesField(source: "clickup", title: "Lists, folders and spaces", prompt: "Search ClickUp, or paste a link", places: $first.clickup)
+                    default: PlacesField(source: "linear", title: "Teams and projects", prompt: "Search Linear, or type a team key (ENG)", places: $first.linear)
+                    }
+                } header: {
+                    Label(TaskSource.name(source), source: source)
+                }
+            }
+        }
+        #if !os(macOS)
+        Section { Button("Create and scope", icon: "ruler") { Task { await save(scope: true) } }.disabled(!ready) }
+        #endif
+    }
+
+    /// A new client is made with its first project in one request (`POST /onboarding`), then given its color and the rest.
+    private func create(scope: Bool) async throws {
+        var body = OnboardingBody(name: draft.name.trimmingCharacters(in: .whitespaces), projectName: project.isEmpty ? nil : project,
+                                  newGithubRepo: wantsRepo ? repo.request(for: project) : nil)
+        body.link(first)
+        let made: Onboarded = try await session.client().send("POST", "/onboarding", body: body)
+        var saved = made.client
+        var whole = draft
+        whole.name = made.client.name
+        do {
+            saved = try await session.client().send("PATCH", "/clients/\(APIClient.segment(made.client.slug))", body: whole.body())
+        } catch {
+            // The client is there: say what did not take, rather than offer to make it again.
+            session.show(.failure, "Added \(made.client.name), but not its color and settings: \(error.localizedDescription)")
+        }
+        session.didChangeData()
+        session.show(.success, made.message ?? "Added \(saved.name)")
+        dismiss()
+        onSaved(saved)
+        if scope { router.openScope(client: saved.slug, project: made.project?.id) }
+        else if let created = made.project { router.open(.project("\(saved.slug)/\(created.slug)")) }
+        else { router.open(.client(saved.slug)) }
+    }
+
+    private func save(scope: Bool = false) async {
         saving = true
         error = nil
         defer { saving = false }
         do {
-            let saved: Client
             if let client {
-                saved = try await session.client().send("PATCH", "/clients/\(APIClient.segment(client.slug))", body: draft.body())
+                let _: Client = try await session.client().send("PATCH", "/clients/\(APIClient.segment(client.slug))", body: draft.body())
+                session.didChangeData()
+                dismiss()
             } else {
-                saved = try await session.client().send("POST", "/clients", body: draft.body())
+                try await create(scope: scope)
             }
-            session.didChangeData()
-            dismiss()
-            if creating { onSaved(saved) }
         } catch {
             self.error = error.localizedDescription
         }

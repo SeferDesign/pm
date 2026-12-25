@@ -72,6 +72,10 @@ struct PlanScreen: View {
         #endif
         .task(id: "\(kind)-\(start)-\(session.revision)") { await load() }
         .onChange(of: router.todayRequests) { date = Day.today() }
+        // It does not offer to plan a day off: opened on one, it shows the next day that is not.
+        .onChange(of: session.daysOff, initial: true) {
+            if date == Day.planning(), router.planRequest == nil { date = DaysOff.next(from: date, off: session.daysOff) }
+        }
         .task(id: plan?.isDrafting == true) { await pollWhileDrafting() }
         .onAppear {
             if let request = router.planRequest {
@@ -87,7 +91,7 @@ struct PlanScreen: View {
         VStack(spacing: 0) {
             // On the Mac Day | Week is in the window's toolbar; the iPhone and iPad keep it in the title row. The arrows sit by the date
             // on every platform: in the toolbar a narrow window dropped them into the overflow menu.
-            PageTitle(title: "Plan", subtitle: kind == "week" ? "Week of \(Day.label(start))" : Day.label(date)) {
+            PageTitle(title: "Plan", subtitle: kind == "week" ? "Week of \(Day.label(start))" : [Day.label(date), session.daysOff[date]].compactMap(\.self).joined(separator: ", ")) {
                 HStack(spacing: 8) {
                     #if !os(macOS)
                     kindPicker
@@ -189,10 +193,30 @@ struct PlanStart: View {
     @State private var instruction = ""
     @State private var busy: String?
     @State private var by = "project"
+    @State private var recent: [String] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("Notes for the plan", text: $instruction, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
+            HStack(alignment: .top, spacing: 6) {
+                TextField("Notes for the plan", text: $instruction, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
+                    .onKeyPress(.return, phases: .down) { press in
+                        guard press.modifiers.contains(.command), busy == nil, !past else { return .ignored }
+                        Task { await make(claude: true) }
+                        return .handled
+                    }
+                if !recent.isEmpty {
+                    Menu {
+                        ForEach(recent, id: \.self) { note in Button(note, icon: "history") { instruction = note } }
+                            .menuIcons()
+                    } label: { Lucide("history") }
+                    .menuStyle(.button).buttonStyle(.quiet).menuIndicator(.hidden).fixedSize()
+                    .help("Recent notes").accessibilityLabel("Recent notes")
+                }
+            }
+            .background {
+                Button("") { Task { await make(claude: true) } }.keyboardShortcut(.return, modifiers: .command)
+                    .disabled(busy != nil || past).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+            }
             LabeledContent("Plan by") {
                 RichMenuPicker(selection: $by, options: [
                     .init("project", "Project", mark: .symbol("folder-kanban")),
@@ -214,6 +238,7 @@ struct PlanStart: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task {
             if let settings: PlanningSettings = try? await session.get("/planning/settings"), let planBy = settings.planBy { by = planBy }
+            recent = (try? await session.get("/plans/notes") as PlanNotes)?.notes ?? []
         }
     }
 

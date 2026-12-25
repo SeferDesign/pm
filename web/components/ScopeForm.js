@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Circle, CircleCheck, Flag, NotebookPen, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, Circle, CircleCheck, Flag, NotebookPen, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { shortDay, today } from '../lib/format.js';
@@ -13,6 +13,8 @@ import BrandIcon from './BrandIcon.js';
 import { EstimateField } from './EstimateField.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
 import { NewRepoFields, useNewRepo } from './NewGithubRepo.js';
+import { fileText, readable } from '../lib/file-text.js';
+import { patchScope, readScope, runScope, saveScope, scopeRun } from '../lib/scope-session.js';
 import { ColorDot, RichSelect, Button, Input, Spinner, Textarea } from '@seferdesign/ui';
 
 const pollEvery = 2000;
@@ -60,6 +62,39 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
   // The project, once it is made: a later try after a task failed adds the rest to it.
   const [made, setMade] = useState(null);
 
+  // Leaving the page loses nothing: the brief, the question and the edited proposal are kept for the session.
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    let here = true;
+    const apply = (kept) => {
+      setFrom(kept.from);
+      setText(kept.text);
+      setNoteId(kept.noteId);
+      setClientSlug(kept.clientSlug);
+      setProjectId(kept.projectId);
+      setDrafts(kept.drafts);
+      setPlace(kept.place);
+      setMade(kept.made);
+      setLaunchId(kept.launchId);
+      setProblem(kept.problem ?? null);
+      // Still being created (you left and came back): wait for it rather than offer Create again.
+      const run = kept.phase === 'creating' ? scopeRun() : null;
+      setPhase(kept.phase === 'creating' && !run ? 'review' : kept.phase);
+      run?.finally(() => { const now = readScope(); if (here && now) apply(now); });
+      started.current = Date.now();
+    };
+    const kept = readScope();
+    const asked = initial.launch || initial.project || initial.client || initial.note;
+    // The address says the launch as text; the kept state has the number it was answered with.
+    if (kept && (!asked || (initial.launch && initial.launch === String(kept.launchId)))) apply(kept);
+    setRestored(true);
+    return () => { here = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!restored || scopeRun()) return;
+    saveScope(text || drafts || phase === 'asking' ? { from, text, noteId, clientSlug, projectId, drafts, place, made, launchId, phase } : null);
+  }, [restored, from, text, noteId, clientSlug, projectId, drafts, place, made, launchId, phase]);
+
   const client = clients.find((item) => item.slug === clientSlug) || null;
   const existing = projectId !== newProject ? projects.find((item) => String(item.id) === projectId) || null : null;
   const clientProjects = useMemo(() => projects.filter((item) => item.client_slug === clientSlug && item.status !== 'done'), [projects, clientSlug]);
@@ -67,6 +102,45 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
   const reviewing = phase === 'review' || phase === 'creating';
   const edit = (change) => setDrafts((current) => ({ ...current, ...change }));
   const editItem = (key, id, change) => setDrafts((current) => ({ ...current, [key]: current[key].map((item) => (item.id === id ? { ...item, ...change } : item)) }));
+
+  // ⌘↩ proposes, then creates.
+  const form = useRef(null);
+  const createRef = useRef(null);
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
+      event.preventDefault();
+      if (form.current) form.current.requestSubmit();
+      else createRef.current?.click();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
+  const [dragging, setDragging] = useState(false);
+  async function drop(event) {
+    event.preventDefault();
+    setDragging(false);
+    const files = [...event.dataTransfer.files].filter((file) => readable.test(file.name));
+    if (!files.length) { setProblem('Only PDF, .md, .txt and .eml files can be read'); return; }
+    setProblem(null);
+    try {
+      const read = await Promise.all(files.map(fileText));
+      setText((now) => [now.trim(), ...read].filter(Boolean).join('\n\n').slice(0, textLimit));
+    } catch {
+      setProblem('That file could not be read');
+    }
+  }
+
+  function startOver() {
+    const kept = { drafts, made, launchId, place };
+    setPhase('brief');
+    setDrafts(null);
+    setLaunchId(null);
+    setMade(null);
+    window.history.replaceState(null, '', '/workflows/scope');
+    toast('Proposal discarded', { action: { label: 'Undo', onClick: () => { setDrafts(kept.drafts); setMade(kept.made); setLaunchId(kept.launchId); setPlace(kept.place); setPhase('review'); } } });
+  }
 
   // Ask, then wait for the answer.
   const started = useRef(Date.now());
@@ -164,7 +238,13 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
     : existing || made ? `Add ${tasks.length} task${tasks.length === 1 ? '' : 's'}${marks.length ? ` and ${marks.length} milestone${marks.length === 1 ? '' : 's'}` : ''} to ${existing?.name || made.name}`
       : `Create project${tasks.length ? ` and ${tasks.length} task${tasks.length === 1 ? '' : 's'}` : ''}`;
 
-  async function create() {
+  const create = () => runScope(async () => {
+    saveScope({ from, text, noteId, clientSlug, projectId, drafts, place, made, launchId, phase: 'creating' });
+    const failed = (message) => {
+      patchScope((kept) => ({ ...kept, phase: 'review', problem: message }));
+      setProblem(message);
+      setPhase('review');
+    };
     setPhase('creating');
     setProblem(null);
     let project = made;
@@ -177,10 +257,10 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
         } });
         project = { id: result.project.id, name: result.project.name, destinations: result.destinations };
         if (!project.destinations.length) throw new Error(result.problems?.[0] || `${project.name} has nowhere to make tasks yet`);
+        patchScope((kept) => ({ ...kept, made: project }));
         setMade(project);
       } catch (failure) {
-        setProblem(failure.message);
-        setPhase('review');
+        failed(failure.message);
         return;
       }
     }
@@ -193,24 +273,26 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
         await apiFetch('/tasks', { method: 'POST', body: { project: project.id, ...taskBody(task, { dueAllowed: dueOk }), destination: { source: there.source, kind: there.kind, id: there.id } } });
         done.add(task.id);
         count += 1;
+        patchScope((kept) => ({ ...kept, drafts: { ...kept.drafts, tasks: kept.drafts.tasks.filter((item) => item.id !== task.id) } }));
       } catch (failure) {
-        setProblem(`Made ${count} of ${tasks.length} tasks. “${task.title}”: ${failure.message}`);
         setDrafts((current) => ({ ...current, tasks: current.tasks.filter((item) => !done.has(item.id)) }));
-        setPhase('review');
+        failed(`Made ${count} of ${tasks.length} tasks. “${task.title}”: ${failure.message}`);
         router.refresh();
         return;
       }
     }
+    saveScope(null);
+    setRestored(false);
     toast.success(project.name, { description: `${count} task${count === 1 ? '' : 's'} made`, action: { label: 'Open', onClick: () => router.push(`/projects/${project.id}`) } });
     router.push(`/projects/${project.id}`);
     router.refresh();
-  }
+  });
 
   if (phase === 'brief' || phase === 'asking' || phase === 'none') {
     const note = notes.find((item) => String(item.id) === noteId);
     const ready = clientSlug && (from === 'note' ? note : text.trim());
     return (
-      <form className="grid max-w-3xl gap-5" onSubmit={ask}>
+      <form ref={form} className="grid max-w-3xl gap-5" onSubmit={(event) => { if (ready && phase !== 'asking') ask(event); else event.preventDefault(); }}>
         <div className="flex gap-2" role="radiogroup" aria-label="Source">
           {[['paste', 'Paste'], ['note', 'Note']].map(([value, label]) => (
             <button key={value} type="button" role="radio" aria-checked={from === value} disabled={phase === 'asking'} onClick={() => setFrom(value)}
@@ -218,7 +300,8 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
           ))}
         </div>
         {from === 'paste' ? (
-          <div className="grid gap-1 text-sm">
+          <div className={cn('drop-target grid gap-1 rounded-md text-sm')} data-over={dragging || undefined} role="presentation"
+            onDragOver={(event) => { if (phase !== 'asking' && event.dataTransfer.types.includes('Files')) { event.preventDefault(); setDragging(true); } }} onDragLeave={() => setDragging(false)} onDrop={drop}>
             <Textarea aria-label="Brief, email or transcript" value={text} onChange={(event) => setText(event.target.value)} maxLength={textLimit} rows={12} disabled={phase === 'asking'} />
             {text.length >= textLimit ? <span className="form-help" role="status">{textLimit.toLocaleString()} character limit</span> : null}
           </div>
@@ -326,8 +409,8 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
 
       {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" onClick={create} disabled={!canCreate || busy}>{busy ? <Spinner /> : null}{createLabel}</Button>
-        <Button type="button" variant="ghost" disabled={busy} onClick={() => { setPhase('brief'); setDrafts(null); setLaunchId(null); setMade(null); window.history.replaceState(null, '', '/workflows/scope'); }}>Start over</Button>
+        <Button ref={createRef} type="button" onClick={create} disabled={!canCreate || busy}>{busy ? <Spinner /> : null}{createLabel}</Button>
+        <Button type="button" variant="ghost" disabled={busy} onClick={startOver}>Start over</Button>
         <span className="text-xs text-muted-foreground">{made ? `Adding to ${target}.` : existing ? '' : 'Makes the project, its milestones and the tasks.'}</span>
       </div>
     </div>
@@ -363,13 +446,21 @@ function KeepBox({ keep, onChange, what }) {
 }
 
 function TaskCard({ task, milestones, dueAllowed, busy, onChange }) {
+  const [open, setOpen] = useState(false);
   return (
     <li className={cn('grid gap-1.5 rounded-lg border border-border bg-muted/30 p-2.5', !task.keep && 'opacity-60')}>
       <div className="flex items-center gap-2">
         <KeepBox keep={task.keep} onChange={(keep) => onChange({ keep })} what="this task" />
         <Input value={task.title} onChange={(event) => onChange({ title: event.target.value })} maxLength={500} aria-label="Title" disabled={!task.keep || busy}
+          onKeyDown={(event) => { if (event.key === 'Enter' && !event.metaKey && !event.ctrlKey) { event.preventDefault(); setOpen(!open); } }}
           className="h-auto border-0 bg-transparent px-1 py-0 text-sm font-medium shadow-none focus-visible:ring-0" />
-        {task.keep ? <PreviewToggle preview={task.preview} onChange={(on) => onChange({ preview: on })} what="this description" /> : null}
+        {task.keep && open ? <PreviewToggle preview={task.preview} onChange={(on) => onChange({ preview: on })} what="this description" /> : null}
+        {task.keep ? (
+          <button type="button" aria-label="Description" title="Description" aria-expanded={open} onClick={() => setOpen(!open)}
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+            <ChevronDown className={cn('size-3.5 transition-transform motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
+          </button>
+        ) : null}
         <button type="button" aria-label="Remove this task" title="Remove this task" disabled={busy} onClick={() => onChange({ keep: false })}
           className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
           <Trash2 className="size-3.5" aria-hidden="true" />
@@ -377,7 +468,7 @@ function TaskCard({ task, milestones, dueAllowed, busy, onChange }) {
       </div>
       {task.keep ? (
         <>
-          <MarkdownField value={task.body} onChange={(value) => onChange({ body: value })} ariaLabel="Description" placeholder="Add a description…" minHeight="3rem" compact preview={task.preview} />
+          {open ? <MarkdownField value={task.body} onChange={(value) => onChange({ body: value })} ariaLabel="Description" placeholder="Add a description…" minHeight="3rem" compact preview={task.preview} /> : null}
           <div className="flex flex-wrap items-center gap-1.5">
             <EstimateField task={{ estimate_minutes: task.minutes }} onChange={(minutes) => onChange({ minutes })} />
             <input type="date" value={dueAllowed ? task.due : ''} onChange={(event) => onChange({ due: event.target.value })} disabled={!dueAllowed || busy} aria-label="Due date"

@@ -19,13 +19,12 @@ struct SettingsView: View {
 }
 
 /// The topics of Settings, the same on the Mac (a sidebar beside the topic) and on the iPhone and iPad (a list that opens the topic).
-private enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, appearance, account, tasks, planning, agents, notifications, callTranscription, shortcuts, permissions, connection, about
+enum SettingsPane: String, CaseIterable, Identifiable {
+    case general, account, tasks, planning, agents, notifications, callTranscription, shortcuts, permissions, connection, about
     var id: String { rawValue }
     var title: String {
         switch self {
         case .general: "General"
-        case .appearance: "Appearance"
         case .account: "Account"
         case .tasks: "Tasks"
         case .planning: "Planning"
@@ -41,7 +40,6 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .general: "settings"
-        case .appearance: "sun-moon"
         case .account: "user-round"
         case .tasks: "list-todo"
         case .planning: "calendar"
@@ -55,13 +53,38 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The topics this device has: the Mac's launch at login, call transcription and global shortcuts are the Mac's alone, and a task opens in a pane only where there is room.
+    /// What is in the topic, by the words on its switches, for search.
+    var keywords: String {
+        switch self {
+        case .general: "appearance theme dark light app icon login menu bar row preview chips"
+        case .account: "sign in out server"
+        case .tasks: "open task sidebar page stale"
+        case .planning: "calendar calendars google plan ahead lunch working hours work days breaks blocks free time"
+        case .agents: "mac helper agent sync terminal editor claude codex t3 research design repository"
+        case .notifications: "push email digest quiet hours badge test"
+        case .callTranscription: "record meeting microphone transcript speakers"
+        case .shortcuts: "hotkey keys"
+        case .permissions: "accessibility microphone access"
+        case .connection: "api address token"
+        case .about: "version update release"
+        }
+    }
+
+    /// The topics a search is about: by title first, then by what is in them.
+    static func matching(_ query: String, in panes: [SettingsPane] = allCases) -> [SettingsPane] {
+        let words = query.lowercased().split(separator: " ").map(String.init).filter { $0 != "settings" }
+        guard !words.isEmpty else { return panes }
+        let titled = panes.filter { pane in words.allSatisfy { pane.title.lowercased().contains($0) } }
+        return titled + panes.filter { pane in !titled.contains(pane) && words.allSatisfy { "\(pane.title) \(pane.keywords)".lowercased().contains($0) } }
+    }
+
+    /// The topics this device has: the Mac's call transcription and global shortcuts are the Mac's alone, and a task opens in a pane only where there is room.
     @MainActor
     static var available: [SettingsPane] {
         #if os(macOS)
         allCases
         #else
-        allCases.filter { ![.general, .callTranscription, .shortcuts].contains($0) && ($0 != .tasks || Platform.hasTaskPane) }
+        allCases.filter { ![.callTranscription, .shortcuts].contains($0) && ($0 != .tasks || Platform.hasTaskPane) }
         #endif
     }
 }
@@ -73,14 +96,19 @@ private struct SettingsPaneForm: View {
     var body: some View {
         Form {
             switch pane {
-            case .appearance:
+            case .general:
+                #if os(macOS)
+                GeneralSection()
+                #endif
                 AppearanceSection()
                 TaskPreviewSection()
             case .account: AccountSection()
             case .tasks: TaskOpeningSection()
             case .planning:
                 PlanAheadSection()
+                WorkHoursSection()
                 LunchSection()
+                BlockSizesSection()
                 TodayViewSection()
                 CalendarsSection()
             case .agents:
@@ -91,17 +119,16 @@ private struct SettingsPaneForm: View {
             case .connection: ConnectionSection()
             case .about: AboutSection()
             #if os(macOS)
-            case .general: GeneralSection()
             case .callTranscription: CallTranscriptionSettings()
             case .shortcuts: ShortcutsSections()
             #else
-            case .general, .callTranscription, .shortcuts: EmptyView()
+            case .callTranscription, .shortcuts: EmptyView()
             #endif
             }
         }
         .formStyle(.grouped)
         // A topic with one section does not repeat its title above it; the shortcuts', Call Transcription's and Notifications' sections keep theirs.
-        .environment(\.showsSectionTitles, [.shortcuts, .callTranscription, .notifications, .planning, .appearance, .agents].contains(pane))
+        .environment(\.showsSectionTitles, [.shortcuts, .callTranscription, .notifications, .planning, .general, .agents].contains(pane))
         .navigationTitle(pane.title)
     }
 }
@@ -109,11 +136,24 @@ private struct SettingsPaneForm: View {
 #if !os(macOS)
 /// Settings on the iPhone and iPad: a list of topics, each opening its own page (the Mac's sidebar, as a list).
 private struct PhoneSettings: View {
+    @Environment(AppRouter.self) private var router
+    @State private var search = ""
+    @State private var opened: SettingsPane?
+
     var body: some View {
-        List(SettingsPane.available) { pane in
-            NavigationLink(value: pane) { Label(pane.title, icon: pane.icon) }
+        List(SettingsPane.matching(search, in: SettingsPane.available)) { pane in
+            Button { opened = pane } label: {
+                HStack { Label(pane.title, icon: pane.icon).foregroundStyle(Theme.primary); Spacer(); Lucide("chevron-right", size: 13).foregroundStyle(Theme.tertiary) }
+                    .contentShape(Rectangle())
+            }
         }
-        .navigationDestination(for: SettingsPane.self) { SettingsPaneForm(pane: $0) }
+        .searchable(text: $search)
+        .navigationDestination(item: $opened) { SettingsPaneForm(pane: $0) }
+        // Opened on a topic (the launcher, a Sign in button).
+        .onChange(of: router.settingsPane, initial: true) {
+            if let pane = router.settingsPane.flatMap(SettingsPane.init(rawValue:)) { opened = pane }
+            router.settingsPane = nil
+        }
     }
 }
 #endif
@@ -153,16 +193,20 @@ private struct MacSettings: View {
     @AppStorage("settings.pane") private var stored = SettingsPane.general.rawValue
 
     private var current: SettingsPane { SettingsPane(rawValue: stored) ?? .general }
+    @State private var search = ""
     private var pane: Binding<SettingsPane?> {
         Binding(get: { current }, set: { if let value = $0 { stored = value.rawValue } })
     }
 
     var body: some View {
         NavigationSplitView {
-            List(SettingsPane.allCases, selection: pane) { item in
+            List(SettingsPane.matching(search), selection: pane) { item in
                 Label(item.title, icon: item.icon).tag(item)
             }
             .listStyle(.sidebar)
+            .searchable(text: $search, placement: .sidebar)
+            // The first topic found shows as you type.
+            .onChange(of: search) { if !search.isEmpty, let first = SettingsPane.matching(search).first { stored = first.rawValue } }
             .navigationSplitViewColumnWidth(190)
             .toolbar(removing: .sidebarToggle)
         } detail: {
@@ -224,22 +268,72 @@ private struct ShortcutsSections: View {
 /// The Mac helper (`pm agent`), and when the sources last synced.
 private struct MacHelperSection: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+    @State private var starting = false
+
+    private static let command = "pm agent install"
 
     var body: some View {
         SettingsSection("Status") {
             if let agent = session.overview?.agent {
                 LabeledContent("Mac helper") {
-                    StatusText(agent.online ? "Running" : "Offline", icon: agent.online ? "circle-check" : "triangle-alert", color: agent.online ? Theme.success : Theme.inProgress)
+                    HStack(spacing: 8) {
+                        StatusText(agent.online ? "Running" : "Offline", icon: agent.online ? "circle-check" : "triangle-alert", color: agent.online ? Theme.success : Theme.inProgress)
+                        if !agent.online {
+                            #if os(macOS)
+                            Button(starting ? "Starting…" : "Start", icon: "play") { Task { await start() } }.disabled(starting).help(Self.command)
+                            #endif
+                            Button { Pasteboard.copy(Self.command); session.show(.success, "Copied \(Self.command)") } label: { Lucide("clipboard") }
+                                .buttonStyle(.quiet).help("Copy \(Self.command)").accessibilityLabel("Copy the command that starts it")
+                        }
+                    }
                 }
-                .help(agent.online ? "Runs agents, the terminal and the editor on your Mac" : "Run `pm agent install` on your Mac.")
+                .help("Runs agents, the terminal and the editor on your Mac")
                 if let standby = agent.standby { LabeledContent("Standby" + (standby.host.map { " on \($0)" } ?? ""), value: standby.online ? "Ready" : "Offline") }
             }
-            TimelineView(.everyMinute) { context in
-                LabeledContent("Sync", value: SyncStatus.text(session.lastSynced, now: context.date))
+            LabeledContent("Sync") {
+                HStack(spacing: 8) {
+                    TimelineView(.everyMinute) { context in Text(SyncStatus.text(session.lastSynced, now: context.date)) }
+                    Button(session.isSyncing ? "Syncing…" : "Sync now", icon: "refresh-cw") { Task { await session.sync() } }.disabled(session.isSyncing)
+                }
+            }
+            ForEach((session.overview?.sync ?? []).filter { !$0.ok && $0.finishedAt != nil }, id: \.source) { failed in
+                Button {
+                    #if !os(macOS)
+                    router.showSettings = false
+                    #endif
+                    router.open(.source(failed.source))
+                    MainWindow.show()
+                } label: { Label("\(TaskSource.name(failed.source)) sync failed", icon: "triangle-alert").foregroundStyle(Theme.danger) }
+                .buttonStyle(.plain)
             }
         }
         .task { if session.overview == nil { await session.loadOverview() } }
     }
+
+    #if os(macOS)
+    /// Installs and starts the helper with the `pm` on your PATH.
+    private func start() async {
+        starting = true
+        defer { starting = false }
+        let failure = await Task.detached { () -> String? in
+            let process = Process()
+            process.executableURL = URL(filePath: "/bin/zsh")
+            process.arguments = ["-lc", "pm agent install"]
+            let output = Pipe()
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = output
+            do { try process.run() } catch { return error.localizedDescription }
+            let said = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            process.waitUntilExit()
+            return process.terminationStatus == 0 ? nil : said.isEmpty ? "pm agent install failed" : said
+        }.value
+        if let failure { session.show(.failure, failure); return }
+        // The helper says it is there within a few seconds.
+        try? await Task.sleep(for: .seconds(3))
+        await session.loadOverview()
+    }
+    #endif
 }
 
 /// Where the app talks to: the API's address and access token.
@@ -526,11 +620,20 @@ private struct CalendarsSection: View {
     @State private var calendars: [PlanCalendar] = []
     @State private var target = ""
     @State private var message: String?
+    @State private var connecting = false
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
 
     var body: some View {
         SettingsSection("Calendars to plan around") {
             if calendars.isEmpty {
-                Text(message ?? "No calendars yet. Connect a Google account under Sources.").font(Theme.small).foregroundStyle(Theme.secondary)
+                LabeledContent {
+                    Button { Task { await connect() } } label: {
+                        Label(connecting ? "Connecting…" : "Connect Google", icon: "calendar")
+                    }
+                    .disabled(connecting)
+                } label: {
+                    Text(message ?? "No calendars").font(Theme.small).foregroundStyle(Theme.secondary)
+                }
             }
             ForEach(calendars) { calendar in
                 Toggle(isOn: binding(calendar)) {
@@ -553,6 +656,12 @@ private struct CalendarsSection: View {
             }
         }
         .task { await load() }
+    }
+
+    private func connect() async {
+        connecting = true
+        defer { connecting = false }
+        if await signInToProvider("google", session: session, web: webAuthenticationSession) { await load() }
     }
 
     private var targetBinding: Binding<String> {

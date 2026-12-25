@@ -19,7 +19,7 @@ export default function Agenda({ rows: all, day, links, empty = null, limit = 0 
   const birthdays = all.filter((row) => row.kind === 'event' && isBirthday(row.event)).map((row) => row.event);
   // Kept from render to render: useLeaving takes a new list as a change.
   const rows = useMemo(() => all.filter((row) => !(row.kind === 'event' && isBirthday(row.event))), [all]);
-  const { selecting, lead, startButton, bar, shared, barAtPage } = useListSelection(rows.filter((row) => row.kind !== 'event').map((row) => row.task));
+  const { selecting, pick, lead, startButton, bar, shared, barAtPage } = useListSelection(rows.filter((row) => row.kind !== 'event').map((row) => row.task));
   const shown = useLeaving(rows, { key: (row) => (row.kind === 'event' ? `event-${row.event.key}` : row.task.id), tasks: (row) => (row.kind === 'event' ? [] : [row.task.id]) });
   const [listed, more] = useShowMore(shown, limit);
   if (!shown.length && !birthdays.length) return empty ? <Empty className="flex-none border px-4 py-6 md:px-4 md:py-6"><EmptyDescription>{empty}</EmptyDescription></Empty> : null;
@@ -32,7 +32,7 @@ export default function Agenda({ rows: all, day, links, empty = null, limit = 0 
           <ul className="task-list">
             {listed.map(({ item: row, leaving }) => row.kind === 'event'
               ? <EventRow key={`event-${row.event.key}`} event={row.event} day={day} />
-              : <TaskRow key={`${row.task.id}-${row.task.updated_at}`} task={row.task} links={links} highlight day={day} selecting={selecting} lead={lead(row.task)} leaving={leaving} />)}
+              : <TaskRow key={`${row.task.id}-${row.task.updated_at}`} task={row.task} links={links} highlight day={day} selecting={selecting} lead={lead(row.task)} leaving={leaving} onPick={pick} />)}
           </ul>
           {more}
         </>

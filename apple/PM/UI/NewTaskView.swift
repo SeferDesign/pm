@@ -20,6 +20,8 @@ struct NewTaskView: View {
     /// Text to start the title with (a short selection), and whether to write one from `prefill` (a longer selection).
     var prefillTitle = ""
     var writeTitle = false
+    /// The day the form starts with (a day's header asked for it).
+    var startDue: String?
     /// Set when the form is not a sheet (the Mac's floating window): what closes it.
     var onClose: (() -> Void)?
     /// Makes a subtask of this task instead: it goes where the task is (its project, and its repository, list or team), so there is no client, project or place to choose.
@@ -102,7 +104,8 @@ struct NewTaskView: View {
             return (slug, item.clientName ?? slug, item.clientColor)
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
-    private var options: [Project] { usable.filter { $0.clientSlug == client } }
+    /// The client's projects, or every one until a client is chosen (which then follows the project).
+    private var options: [Project] { client.isEmpty ? usable : usable.filter { $0.clientSlug == client } }
     private var chosen: TaskDestination? { destinations?.first { $0.key == destination } }
     /// "Me (rob)": the account that makes the task at the chosen place.
     private var meLabel: String { (parent.map { Optional($0.source) } ?? chosen?.source).flatMap { assignees[$0] }.map { "Me (\($0))" } ?? "Me" }
@@ -151,6 +154,7 @@ struct NewTaskView: View {
                 if details.isEmpty { details = prefill }
                 if title.isEmpty { title = prefillTitle }
                 if keepsDraft, let kept = TaskDraft.read() { adopt(kept) }
+                if let day = startDue.flatMap(Day.date) { hasDue = true; due = day }
                 #if !os(macOS)
                 // The keyboard is up on the title, as on the Mac, unless the title came with the text that was shared.
                 if title.isEmpty { titleFocused = true }
@@ -175,6 +179,9 @@ struct NewTaskView: View {
             #endif
             .onChange(of: client) {
                 if !options.contains(where: { $0.id == project }) { project = options.count == 1 ? options[0].id : 0 }
+            }
+            .onChange(of: project) {
+                if client.isEmpty, let slug = chosenProject?.clientSlug { client = slug }
             }
             .task(id: project) { await loadDestinations() }
             .onChange(of: project) { useProjectDefaults() }
@@ -298,7 +305,9 @@ struct NewTaskView: View {
             Spacer()
             #if os(macOS)
             createHint
-            Button("Cancel") { cancel() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
+            Button("Cancel") { cancel() }.buttonStyle(.cancel)
+                // Esc closes and keeps what was typed, as the shortcut does; only Cancel throws it away.
+                .background { Button("") { close() }.keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true) }
             #endif
             createButtons
         }
@@ -338,6 +347,11 @@ struct NewTaskView: View {
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!canCreate).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
             }
+            .background {
+                Button("") { Task { await create(keepOpen: true) } }
+                    .keyboardShortcut(.return, modifiers: [.command, .shift])
+                    .disabled(!canCreate || parent != nil).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+            }
     }
 
     /// What the main button starts besides making the task: nil for nothing.
@@ -358,12 +372,14 @@ struct NewTaskView: View {
                     .init(id: "code", title: "Create & Code", icon: "rocket", detail: "An agent in a worktree", enabled: true) { Task { await create(agent: .coding) } },
                     .init(id: "research", title: "Create & Research", icon: "search", detail: "The AI looks it up") { Task { await create(agent: .research) } },
                     .init(id: "design", title: "Create & Design", icon: "palette", detail: "The AI works in Doop or Figma") { Task { await create(agent: .design) } },
-                    .init(id: "plain", title: "Create task", icon: "plus", detail: "No agent") { Task { await create() } }
+                    .init(id: "plain", title: "Create task", icon: "plus", detail: "No agent") { Task { await create() } },
+                    .init(id: "keep", title: "Create and keep open", icon: "list-plus", detail: "⇧⌘↩") { Task { await create(keepOpen: true) } }
                 ].filter { item in
                     switch item.id {
                     case "code": main != .coding && canStartAgent
                     case "research": main != .research
                     case "design": main != .design && designReady
+                    case "keep": true
                     default: main != nil
                     }
                 }],
@@ -388,8 +404,7 @@ struct NewTaskView: View {
                 .font(Theme.body).padding(.horizontal, 4).frame(minHeight: 24)
             } else {
                 RichMenuPicker(selection: $client, options: clients.map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }, placeholder: "Client", shortcut: "1")
-                RichMenuPicker(selection: $project, options: options.map { .init($0.id, $0.name, mark: .color(Color(hex: $0.clientColor))) }, placeholder: "Project", shortcut: "2")
-                    .disabled(client.isEmpty)
+                RichMenuPicker(selection: $project, options: options.map { .init($0.id, $0.name, detail: client.isEmpty ? $0.clientName : nil, mark: .color(Color(hex: $0.clientColor))) }, placeholder: "Project", shortcut: "2")
                 if let destinations, destinations.count > 1 {
                     // With only one place there is nothing to choose, so it is not shown. Rarely changed from here (it starts on where this project's tasks were last made), so on the Mac it is small grey text, with no box.
                     RichMenuPicker(selection: $destination, label: "Create in", options: destinations.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source), closedTitle: $0.closedTitle) }, quiet: Self.quietPlace, shortcut: "3")
@@ -434,9 +449,9 @@ struct NewTaskView: View {
             FlowLayout(spacing: 6) {
                 // The field just says "Me"; the list has the account's name.
                 RichMenuPicker(selection: $assignToMe, collapsedAt: true, label: "Assign to", options: [.init(true, meLabel, mark: .symbol("user-round"), closedTitle: "Me"), .init(false, "Nobody", mark: .symbol("user-round-x"))])
-                DueDateChip(hasDue: $hasDue, due: $due, allowed: dueDateAllowed, iconOnlyWhenEmpty: true)
+                DueDateChip(hasDue: $hasDue, due: $due, allowed: dueDateAllowed, iconOnlyWhenEmpty: true, shortcut: "4")
                 if priorityAllowed {
-                    RichMenuPicker(selection: $priority, collapsedAt: "none", label: "Priority", options: PriorityChoice.choices(includingNone: false).map { .init($0.value, $0.title, mark: .symbol($0.icon)) } + [.init("none", "No Priority", mark: .symbol("flag"))])
+                    RichMenuPicker(selection: $priority, collapsedAt: "none", label: "Priority", options: PriorityChoice.choices(includingNone: false).map { .init($0.value, $0.title, mark: .symbol($0.icon)) } + [.init("none", "No Priority", mark: .symbol("flag"))], shortcut: "5")
                         .help("Set at its source once the task is made.")
                 }
                 // Just the clock until a size is chosen: the sizes stay in its menu.
@@ -571,6 +586,7 @@ struct NewTaskView: View {
         let startProject = context ? lastProject : pendingDraft.flatMap { $0.project == 0 ? nil : $0.project } ?? lastProject
         let wanted = own?.clientSlug ?? clientSlug ?? startClient
         client = clients.contains { $0.slug == wanted } ? wanted : ""
+        // With a project named and no client, the project brings its own.
         let pool = options
         let remembered = (own?.id ?? (clientSlug == nil || clientSlug == startClient ? startProject : 0))
         project = pool.first { $0.id == remembered }?.id ?? (pool.count == 1 ? pool[0].id : 0)
@@ -630,7 +646,7 @@ struct NewTaskView: View {
         destination = found.destinations.first { $0.key == wanted }?.key ?? found.destinations.first?.key ?? ""
     }
 
-    private func create(agent: AgentType? = nil) async {
+    private func create(agent: AgentType? = nil, keepOpen: Bool = false) async {
         saving = true
         error = nil
         defer { saving = false }
@@ -672,7 +688,15 @@ struct NewTaskView: View {
             #else
             session.show(.success, said, action: open)
             #endif
-            close()
+            if keepOpen {
+                // The next one: where it goes and the options stay.
+                title = ""
+                details = ""
+                if keepsDraft { TaskDraft.clear() }
+                titleFocused = true
+            } else {
+                close()
+            }
         } catch is CancellationError {
         } catch {
             self.error = error.localizedDescription

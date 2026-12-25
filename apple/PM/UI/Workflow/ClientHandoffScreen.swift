@@ -37,6 +37,7 @@ struct ClientHandoffContent: View {
                     ResumePanel(client: client, pause: open) { session.didChangeData() }
                 } else {
                     HandoffSteps(clients: clients, slug: $slug)
+                    if slug.isEmpty { PausedClients(clients: clients) }
                 }
             }
             .padding(16).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
@@ -51,6 +52,7 @@ struct ClientHandoffContent: View {
 
 struct HandoffSteps: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
     var clients: [Client]
     @Binding var slug: String
 
@@ -74,6 +76,15 @@ struct HandoffSteps: View {
     @State private var applying = false
     @State private var applied: PauseApplied?
     @State private var message: String?
+    /// The client whose kept draft is in the fields.
+    @State private var restored = ""
+    @State private var picking = false
+
+    private var draft: HandoffDraft {
+        HandoffDraft(kind: kind, from: fromDay, back: toDay, handedTo: handedTo, picks: tasks.isEmpty ? keptPicks : picks.values.sorted { $0.taskId < $1.taskId },
+                     noteTitle: noteTitle, note: note, saveNote: saveNote, awaySubject: awaySubject, away: away, setStatus: setStatus)
+    }
+    private var keptPicks: [PauseDecision] { picks.values.sorted { $0.taskId < $1.taskId } }
 
     private var client: Client? { clients.first { $0.slug == slug } }
     private var fromDay: String { Day.string(from) }
@@ -89,7 +100,27 @@ struct HandoffSteps: View {
     private var canReview: Bool { client != nil && list != nil && loadedFor == key && (toDay.map { $0 >= fromDay } ?? true) && (kind != "handoff" || cover != nil) }
 
     var body: some View {
-        if let applied, let client { doneView(applied, client) } else { stepsView }
+        if let applied, let client { doneView(applied, client) } else {
+            stepsView
+                .onChange(of: slug, initial: true) { restore() }
+                .onChange(of: draft) { if restored == slug, applied == nil { draft.store(slug) } }
+        }
+    }
+
+    /// Puts back what was kept for this client, or starts afresh.
+    private func restore() {
+        guard restored != slug else { return }
+        let kept = HandoffDraft.load(slug) ?? HandoffDraft(from: Day.today())
+        kind = kept.kind
+        // A day that has gone by is today again.
+        from = Day.date(max(kept.from, Day.today())) ?? .now
+        back = kept.back.flatMap { Day.date($0) }
+        handedTo = kept.handedTo
+        picks = Dictionary(uniqueKeysWithValues: kept.picks.map { ($0.taskId, $0) })
+        (noteTitle, note, saveNote) = (kept.noteTitle, kept.note, kept.saveNote)
+        (awaySubject, away, setStatus) = (kept.awaySubject, kept.away, kept.setStatus)
+        confirmDrops = false
+        restored = slug
     }
 
     private var stepsView: some View {
@@ -113,8 +144,9 @@ struct HandoffSteps: View {
                 if reviewing {
                     Button { Task { await apply() } } label: { Text(applying ? "Applying…" : changes.isEmpty ? "Apply" : "Apply \(changes.count) change\(changes.count == 1 ? "" : "s")") }
                         .buttonStyle(.prominent).disabled(applying || client == nil || (count("drop") > 0 && !confirmDrops))
+                        .keyboardShortcut(.return, modifiers: .command)
                 } else {
-                    Button("Review") { reviewing = true }.buttonStyle(.prominent).disabled(!canReview)
+                    Button("Review") { reviewing = true }.buttonStyle(.prominent).disabled(!canReview).keyboardShortcut(.return, modifiers: .command)
                 }
             }
         }
@@ -129,9 +161,9 @@ struct HandoffSteps: View {
                 RichMenuPicker(selection: $slug, options: clients.map { .init($0.slug, $0.name, detail: $0.status == "paused" ? "Paused" : nil, mark: .color(Color(hex: $0.color))) }, placeholder: "Choose a client…")
             }
             Picker("Type", selection: $kind) { ForEach(Self.kinds, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.segmented).labelsHidden()
-            HStack(spacing: 16) {
-                DatePicker("From", selection: $from, displayedComponents: .date)
-                OptionalDay(title: "Back on", day: $back)
+            FlowLayout(spacing: 16) {
+                DatePicker("From", selection: $from, displayedComponents: .date).fixedSize()
+                returnDay
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text("Covered by").font(Theme.small).foregroundStyle(Theme.secondary)
@@ -139,6 +171,20 @@ struct HandoffSteps: View {
                     .accessibilityLabel("Covered by")
             }
             if client?.status == "paused" { Text("\(client?.name ?? "") is already paused.").font(Theme.small).foregroundStyle(Theme.secondary) }
+        }
+    }
+
+    /// When they are back: none, one or two weeks on, or a day picked.
+    private var returnDay: some View {
+        HStack(spacing: 6) {
+            Menu {
+                Button("No date", icon: "x") { back = nil; picking = false }
+                Button("1 week", icon: "calendar-days") { back = Day.date(Day.adding(7, to: fromDay)); picking = false }
+                Button("2 weeks", icon: "calendar-range") { back = Day.date(Day.adding(14, to: fromDay)); picking = false }
+                Button("Pick a day", icon: "calendar") { back = back ?? Day.date(Day.adding(7, to: fromDay)); picking = true }
+            } label: { Label(toDay.map { "Back \(Day.label($0))" } ?? "No return date", icon: "calendar-check").labelStyle(.titleAndIcon) }
+            .menuIcons().menuStyle(.button).buttonStyle(.quiet).fixedSize()
+            if picking { DatePicker("Back on", selection: Binding(get: { back ?? from }, set: { back = $0 }), displayedComponents: .date).labelsHidden().fixedSize() }
         }
     }
 
@@ -260,6 +306,22 @@ struct HandoffSteps: View {
             Label("\(client.name) is \(setStatus ? "paused" : "handed off")\(toDay.map { " until \(Day.label($0))" } ?? ""). \(result.results.count - failed.count) of \(result.results.count) task\(result.results.count == 1 ? "" : "s") changed\(result.note != nil ? "; the status note is saved on the client" : "").", icon: "circle-check")
                 .font(Theme.body)
             ForEach(failed) { item in Label("Task \(item.taskId): \(item.error ?? "failed")", icon: "circle-alert").font(Theme.small).foregroundStyle(Theme.danger) }
+            if !away.isBlank {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !awaySubject.isBlank { Text(awaySubject).font(Theme.heading) }
+                    Text(away).font(Theme.body).textSelection(.enabled)
+                }
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
+            }
+            FlowLayout(spacing: 8) {
+                if !away.isBlank {
+                    Button("Copy", icon: "clipboard") { Pasteboard.copy(awaySubject.isBlank ? away : "Subject: \(awaySubject)\n\n\(away)"); session.show(.success, "Copied") }
+                    Button("Open in Mail", icon: "mail") { if let url = Mail.url(subject: awaySubject, body: away) { Platform.open(url) } }
+                }
+                Button("Open client", icon: "users") { router.open(.client(client.slug)) }
+            }
+            .buttonStyle(.quiet)
         }
     }
 
@@ -275,7 +337,9 @@ struct HandoffSteps: View {
             let found: ClientPauseChecklist = try await session.get("/workflows/client-pause/\(slug)", query: ["from": fromDay].merging(toDay.map { ["to": $0] } ?? [:]) { $1 })
             list = found
             loadedFor = key
-            picks = [:]
+            // Decisions already made stay, for the tasks that are still there.
+            let ids = Set((found.tasks.open + found.tasks.waiting + found.tasks.inReview).map(\.id))
+            picks = picks.filter { ids.contains($0.key) }
         } catch {
             if !Task.isCancelled { message = error.localizedDescription }
         }
@@ -290,9 +354,41 @@ struct HandoffSteps: View {
             let body = PauseApply(kind: kind, from: fromDay, to: toDay, handedTo: cover, decisions: changes, confirmDrops: confirmDrops, setStatus: setStatus,
                                   note: saveNote && !note.isBlank ? PauseNote(title: noteTitle.isBlank ? "\(client.name): status note" : noteTitle, content: note) : nil)
             applied = try await session.client().send("POST", "/workflows/client-pause/\(slug)/apply", body: body)
+            HandoffDraft.clear(slug)
             session.didChangeData()
         } catch {
             message = error.localizedDescription
+        }
+    }
+}
+
+/// The clients away, handed over or paused now, each with when it is back and **Resume**.
+struct PausedClients: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+    var clients: [Client]
+
+    var body: some View {
+        let paused = clients.filter { $0.pause != nil || $0.status == "paused" }
+        if !paused.isEmpty {
+            VStack(spacing: 0) {
+                Hairline()
+                ForEach(paused) { client in
+                    HStack(spacing: 8) {
+                        Button { router.open(.client(client.slug)) } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                ClientChip(name: client.name, color: Color(hex: client.color))
+                                Text(client.pause?.endsOn.map { "Until \(Day.label($0))" } ?? "No return date").font(Theme.small).foregroundStyle(Theme.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Button("Resume", icon: "play") { Task { await session.resume(client: client.slug) } }.buttonStyle(.quiet)
+                    }
+                    .padding(.vertical, 8)
+                    Hairline()
+                }
+            }
         }
     }
 }

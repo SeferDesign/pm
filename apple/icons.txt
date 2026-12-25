@@ -154,3 +154,11 @@ package
 paperclip
 wand
 lightbulb
+chevron-up
+pin
+pin-off
+user-plus
+history
+bold
+italic
+log-in

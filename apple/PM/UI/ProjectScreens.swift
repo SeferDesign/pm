@@ -10,6 +10,8 @@ struct ProjectRow: View {
     var project: Project
     /// Left out under a client's own header or page.
     var showClient = true
+    /// Say "Paused" or "Done", for a list that can hold them.
+    var marksStatus = false
     @State private var hovering = false
 
     var body: some View {
@@ -22,6 +24,8 @@ struct ProjectRow: View {
                 Chip(Day.short(target), icon: target < Day.today() ? "calendar-x" : "flag", tint: target < Day.today() ? Theme.danger : Theme.secondary)
                     .accessibilityLabel("\(target < Day.today() ? "Was due" : "Due") \(Day.short(target))")
             }
+            if marksStatus, let status = project.status, status != "active" { Text(status.capitalized).font(Theme.small).foregroundStyle(Theme.secondary) }
+            LateChip(day: project.earliestDay)
             Text("\(project.openCount ?? 0) open").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit()
         }
         .padding(.horizontal, 14).frame(minHeight: 38).padding(.vertical, Theme.scale > 1 ? 6 : 0)
@@ -41,6 +45,13 @@ struct ProjectsScreen: View {
     /// The client's slug to list projects for; empty for every client.
     @State private var clientSlug = ""
     @State private var search = ""
+    @FocusState private var searching: Bool
+    /// The row the keyboard is on.
+    @State private var cursor: Int?
+    @State private var addingFor: ClientID?
+    @State private var editing: Project?
+
+    private struct ClientID: Identifiable { let id: Int }
 
     /// Every client that has a project, by name, after "All clients".
     private func clientOptions(of projects: [Project]) -> [RichMenuPicker<String>.Option] {
@@ -61,8 +72,24 @@ struct ProjectsScreen: View {
                 }
                 Hairline()
                 Loaded(load: { session in try await session.get("/projects", query: ["status": "all"]) as [Project] }) { all, _ in
+                    let needle = search.trimmingCharacters(in: .whitespaces)
+                    let projects = all.filter { project in
+                        (status == "all" || (project.status ?? "active") == status)
+                            && (clientSlug.isEmpty || project.clientSlug == clientSlug)
+                            && (needle.isEmpty || [project.name, project.slug, project.clientName, project.description].contains { $0?.localizedCaseInsensitiveContains(needle) == true })
+                    }
+                    let groups = Dictionary(grouping: projects) { $0.clientName ?? "No client" }.sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }
                     FilterBar(isActive: !search.isEmpty || !clientSlug.isEmpty || status != "active", onClear: { search = ""; clientSlug = ""; status = "active" }) {
-                        SearchChip("Search projects", text: $search)
+                        SearchField("Search projects", text: $search, focus: $searching).frame(width: 200)
+                            .findShortcut($searching)
+                            .onKeyPress(.escape) { search = ""; searching = false; return .handled }
+                            .onKeyPress(.downArrow) {
+                                searching = false
+                                // From nil, so the list takes the keyboard even when the cursor was already there.
+                                cursor = nil
+                                Task { cursor = groups.first?.value.first?.id }
+                                return .handled
+                            }
                         RichMenuPicker(selection: $clientSlug, collapsedAt: "", label: "Client", options: clientOptions(of: all)).fixedSize()
                         RichMenuPicker(selection: $status, collapsedAt: "active", label: "Status", options: [
                             .init("active", "Active", mark: .symbol("circle-dot", Theme.inProgress)),
@@ -72,26 +99,27 @@ struct ProjectsScreen: View {
                         ]).fixedSize()
                     }
                     Hairline()
-                    let needle = search.trimmingCharacters(in: .whitespaces)
-                    let projects = all.filter { project in
-                        (status == "all" || (project.status ?? "active") == status)
-                            && (clientSlug.isEmpty || project.clientSlug == clientSlug)
-                            && (needle.isEmpty || [project.name, project.slug, project.clientName, project.description].contains { $0?.localizedCaseInsensitiveContains(needle) == true })
-                    }
                     if projects.isEmpty {
                         Text(needle.isEmpty ? "No \(status == "all" ? "" : status + " ")projects." : "No projects match.").font(Theme.body).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(14)
                     }
                     ScrollView {
                         LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                            ForEach(Dictionary(grouping: projects) { $0.clientName ?? "No client" }.sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }, id: \.key) { client, list in
+                            ForEach(groups, id: \.key) { client, list in
                                 Section {
                                     ForEach(list) { project in
-                                        NavigationLink(value: AppRouter.Destination.project("\(project.clientSlug ?? "")/\(project.slug)")) { ProjectRow(project: project, showClient: false) }.buttonStyle(.plain)
+                                        NavigationLink(value: AppRouter.Destination.project(project.ref)) { ProjectRow(project: project, showClient: false, marksStatus: status != "active") }
+                                            .buttonStyle(.plain)
+                                            .listSelected(cursor == project.id)
+                                            .contextMenu { ProjectMenu(project: project) { editing = project } }
+                                            .id(project.id)
                                         Hairline()
                                     }
-                                } header: { GroupHeader(title: client) }
+                                } header: { clientHeader(client, list.first) }
                             }
                         }
+                    }
+                    .listKeys(groups.flatMap { $0.value.map(\.id) }, selection: $cursor) { id in
+                        if let project = projects.first(where: { $0.id == id }) { router.open(.project(project.ref)) }
                     }
                 }
             }
@@ -100,7 +128,26 @@ struct ProjectsScreen: View {
             .launcherToolbar()
         }
         .sheet(isPresented: $creating) {
-            ProjectFormView { project in router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }.environment(Shared.session)
+            ProjectFormView { project in router.open(.project(project.ref)) }.environment(Shared.session)
+        }
+        .sheet(item: $addingFor) { client in
+            ProjectFormView(clientId: client.id) { project in router.open(.project(project.ref)) }.environment(Shared.session)
+        }
+        .sheet(item: $editing) { project in ProjectFormView(editing: project).environment(Shared.session) }
+    }
+
+    /// A client's header opens it; the plus adds a project for it.
+    @ViewBuilder private func clientHeader(_ name: String, _ project: Project?) -> some View {
+        if let slug = project?.clientSlug, let id = project?.clientId {
+            GroupHeader(title: name, onHover: true) {
+                Button { addingFor = ClientID(id: id) } label: { Lucide("plus") }
+                    .buttonStyle(.quiet).help("Add project for \(name)").accessibilityLabel("Add project for \(name)")
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { router.open(.client(slug)) }
+            .accessibilityAddTraits(.isLink)
+        } else {
+            GroupHeader(title: name)
         }
     }
 }
@@ -115,10 +162,12 @@ struct ProjectDetailScreen: View {
     @State private var editingProjectId: Int?
     /// Which of the project's tasks to list: the open ones, or the finished ones (either way, or only how they ended).
     @State private var state = "open"
+    @State private var targeting = false
+    @State private var target = Date.now
 
     /// Which of the project's tasks to list.
     private var projectStatePicker: some View {
-        RichMenuPicker(selection: $state, options: [
+        RichMenuPicker(selection: $state, collapsedAt: "open", label: "Tasks", options: [
             .init("open", "Open", mark: .symbol("circle")),
             .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
             .init("completed", "Completed", mark: .symbol("circle-check", Theme.success)),
@@ -132,9 +181,18 @@ struct ProjectDetailScreen: View {
             VStack(spacing: 0) {
                 PageTitle(title: detail.project.name, subtitle: [(detail.project.status ?? "active") == "active" ? nil : detail.project.status?.capitalized, detail.project.description?.nilIfEmpty].compactMap { $0 }.joined(separator: ". ").nilIfEmpty) {
                     HStack(spacing: 8) {
-                        projectStatePicker
-                        Button { editing = detail.project } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet).help("Edit the project")
+                        Button { editing = detail.project } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet).help("Edit the project").keyboardShortcut("e", modifiers: .command)
                         MoreMenu {
+                            ProjectStatusSection(project: detail.project)
+                            Section {
+                                Button("Set target date…", icon: "flag") {
+                                    target = detail.project.targetDate.flatMap(Day.date) ?? .now
+                                    targeting = true
+                                }
+                                Button(session.pinnedProjectIDs.contains(detail.project.id) ? "Unpin from sidebar" : "Pin to sidebar", icon: session.pinnedProjectIDs.contains(detail.project.id) ? "pin-off" : "pin") {
+                                    Task { await session.togglePin(detail.project.id) }
+                                }
+                            }
                             Section {
                                 Button("Scope work", icon: "ruler") { router.openScope(project: detail.project.id) }
                                 Button("New note", icon: "notebook-pen") { noting = true }
@@ -156,16 +214,32 @@ struct ProjectDetailScreen: View {
                     VStack(spacing: 0) {
                         ProjectTimelineSection(project: detail.project)
                             .onAppear { editingProjectId = detail.project.id }
-                        TaskSections(sections: state == "open" ? [
-                            TaskSection(title: "In progress", tasks: detail.tasks.filter(\.isActive), icon: "circle-dot"),
-                            TaskSection(title: "Open", tasks: detail.tasks.filter { !$0.isActive && !$0.isDone }, icon: "circle-dashed")
-                        ] : [
-                            TaskSection(title: state == "completed" ? "Completed" : state == "not_planned" ? "Not planned" : state == "done" ? "Closed" : "All", tasks: detail.tasks)
-                        ], showClient: false, showProject: false, empty: state == "open" ? "No open tasks." : "No tasks.")
+                        let open = detail.tasks.filter { !$0.isDone }
+                        HStack {
+                            Spacer()
+                            projectStatePicker
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 4)
+                        if state == "open" && open.isEmpty {
+                            HStack(spacing: 12) {
+                                Text("No open tasks.").font(Theme.body).foregroundStyle(Theme.secondary)
+                                Button { router.startNewTask(client: detail.project.clientSlug, projectId: detail.project.id) } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
+                                Spacer()
+                            }
+                            .padding(20)
+                        } else {
+                            TaskSections(sections: state == "open" ? [
+                                TaskSection(title: "In progress", tasks: TaskOrder.snoozedLast(open.filter(\.isActive)), icon: "circle-dot"),
+                                TaskSection(title: "Open", tasks: TaskOrder.snoozedLast(open.filter { !$0.isActive }), icon: "circle-dashed")
+                            ] : [
+                                TaskSection(title: state == "completed" ? "Completed" : state == "not_planned" ? "Not planned" : state == "done" ? "Closed" : "All", tasks: detail.tasks)
+                            ], showClient: false, showProject: false, empty: "No tasks.")
+                        }
                         NotesSection(projectId: detail.project.id)
                         ProjectNotificationsSection(project: detail.project)
                     }
                 }
+                .taskKeys()
             }
         }
         .id(state)
@@ -180,6 +254,20 @@ struct ProjectDetailScreen: View {
         }
         .sheet(isPresented: $noting) {
             NewNoteView(projectId: editingProjectId, clientSlug: nil, taskId: nil) { note in router.path.append(.note(note.id)) }.environment(session)
+        }
+        .sheet(isPresented: $targeting) {
+            VStack(alignment: .trailing, spacing: 10) {
+                DatePicker("Target date", selection: $target, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
+                HStack {
+                    Button("Cancel") { targeting = false }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
+                    Button("Save") {
+                        targeting = false
+                        if let id = editingProjectId { Task { await session.changeProject(id, ["target_date": .string(Day.string(target))]) } }
+                    }.keyboardShortcut(.defaultAction).buttonStyle(.prominent)
+                }
+            }
+            .padding(16).frame(minWidth: 280)
+            .presentationDetents([.medium])
         }
         .confirmationDialog("Remove \(deleting?.name ?? "this project") from pm?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
             Button("Remove project", role: .destructive) {
@@ -209,8 +297,12 @@ struct ClientsScreen: View {
     var stacked = true
     /// Which clients to list: the active ones unless told otherwise.
     @State private var status = "active"
+    @State private var cursor: String?
+    @State private var editing: Client?
+    @State private var noting: Client?
 
     var body: some View {
+        @Bindable var router = router
         PageStack(stacked: stacked) {
             VStack(spacing: 0) {
                 PageTitle(title: "Clients") {
@@ -231,7 +323,8 @@ struct ClientsScreen: View {
                     if clients.isEmpty {
                         Text("No \(status == "all" ? "" : status + " ")clients.").font(Theme.body).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(14)
                     }
-                    ScrollView { ClientsList(clients: clients, retainers: session.retainers ?? []) }
+                    ScrollView { ClientsList(clients: clients, retainers: session.retainers ?? [], cursor: cursor, edit: { editing = $0 }, note: { noting = $0 }) }
+                        .listKeys(clients.map(\.slug), selection: $cursor) { router.open(.client($0)) }
                 }
             }
             .taskPane()
@@ -240,24 +333,65 @@ struct ClientsScreen: View {
         }
         // Each retainer is read from Biz, so the list draws first and the lines fill in when they arrive.
         .task { await session.refreshRetainersIfStale() }
+        .sheet(isPresented: $router.addingClient) { ClientFormView().environment(session).environment(router) }
+        .sheet(item: $editing) { client in ClientFormView(client: client).environment(session).environment(router) }
+        .sheet(item: $noting) { client in
+            NewNoteView(projectId: nil, clientSlug: client.slug, taskId: nil) { note in router.open(.note(note.id)) }.environment(session)
+        }
     }
 }
 
 /// The clients, a row each: color and name, the retainer's pace once Biz has given one, and what is open.
 struct ClientsList: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
     var clients: [Client]
     var retainers: [RetainerItem]
+    var cursor: String?
+    var edit: (Client) -> Void = { _ in }
+    var note: (Client) -> Void = { _ in }
 
     var body: some View {
         LazyVStack(spacing: 0) {
             ForEach(clients) { client in
-                NavigationLink(value: AppRouter.Destination.client(client.slug)) {
-                    ClientRow(client: client, retainer: retainers.first(where: { $0.client == client.slug })?.retainer)
+                HStack(spacing: 0) {
+                    NavigationLink(value: AppRouter.Destination.client(client.slug)) {
+                        ClientRow(client: client, retainer: retainers.first(where: { $0.client == client.slug })?.retainer)
+                    }
+                    .buttonStyle(.plain)
+                    // The count is a link of its own: the client's tasks.
+                    Button { router.tasksClient = client.slug; router.show(.tasks) } label: {
+                        Text("\(client.openCount ?? 0) open").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit()
+                    }
+                    .buttonStyle(.hover).help("Open \(client.name)'s tasks").accessibilityLabel("\(client.openCount ?? 0) open tasks for \(client.name)")
+                    .padding(.trailing, 24)
                 }
-                .buttonStyle(.plain)
+                .listSelected(cursor == client.slug)
+                .contextMenu { menu(client) }
+                .id(client.slug)
                 Hairline()
             }
         }
+    }
+
+    private func menu(_ client: Client) -> some View {
+        Group {
+            Section {
+                Button("New task", icon: "plus") { router.startNewTask(client: client.slug) }
+                Button("New note", icon: "notebook-pen") { note(client) }
+                #if os(macOS)
+                Button("Record meeting", icon: "mic") { CallTranscription.shared.recordRequest = CTRecordRequest(client: client.slug) }
+                    .disabled(CallTranscription.shared.recorder.isRecording)
+                #endif
+                Button("Copy weekly summary", icon: "clipboard") { Task { await session.copySummary(client.slug) } }
+            }
+            Section {
+                Button("Edit", icon: "pencil") { edit(client) }
+                if client.pause != nil { Button("Resume", icon: "play") { Task { await session.resume(client: client.slug) } } }
+                Button("Hand off or pause", icon: "circle-pause") { router.clientPauseSlug = client.slug; router.push(.clientPause) }
+            }
+        }
+        .menuIcons()
     }
 }
 
@@ -270,12 +404,16 @@ private struct ClientRow: View {
         HStack(spacing: 10) {
             Circle().fill(Color(hex: client.color) ?? Theme.tertiary).frame(width: 8, height: 8)
             Text(client.name).font(Theme.body).lineLimit(2)
-            if let status = client.status, status != "active" { Text(status.capitalized).font(Theme.small).foregroundStyle(Theme.secondary) }
+            if let ends = client.pause?.endsOn {
+                Text("Until \(Day.short(ends))").font(Theme.small).foregroundStyle(Theme.secondary)
+            } else if let status = client.status, status != "active" {
+                Text(status.capitalized).font(Theme.small).foregroundStyle(Theme.secondary)
+            }
             Spacer(minLength: 4)
+            LateChip(day: client.earliestDay)
             if client.retainerHours != nil, let retainer, retainer.available { RetainerPaceChip(retainer: retainer).fixedSize() }
-            Text("\(client.openCount ?? 0) open").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit()
         }
-        .padding(.horizontal, 24).frame(minHeight: 38).padding(.vertical, Theme.scale > 1 ? 6 : 0)
+        .padding(.leading, 24).padding(.trailing, 12).frame(minHeight: 38).padding(.vertical, Theme.scale > 1 ? 6 : 0)
         .background(hovering ? Theme.hover : .clear)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
@@ -288,17 +426,32 @@ struct ClientDetailScreen: View {
     var slug: String
     @State private var editing: Client?
     @State private var noting = false
+    @State private var addingProject = false
+    @State private var showDone = false
+    @State private var summary: SummaryText?
     @Environment(AppRouter.self) private var router
 
+    private struct Content: Sendable {
+        var detail: ClientDetail
+        /// The client's open tasks across every project.
+        var tasks: [PMTask]
+    }
+
     var body: some View {
-        Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }, syncScope: { _ in ["client": slug] }) { detail, _ in
+        Loaded(load: { [slug] session in
+            async let tasks: [PMTask] = session.get("/tasks", query: ["client": slug, "limit": "500"])
+            let detail: ClientDetail = try await session.get("/clients/\(slug)")
+            return Content(detail: detail, tasks: (try? await tasks) ?? [])
+        }, syncScope: { _ in ["client": slug] }) { content, _ in
+            let detail = content.detail
             VStack(spacing: 0) {
                 PageTitle(title: detail.client.name, subtitle: [(detail.client.status ?? "active") == "active" ? nil : detail.client.status?.capitalized, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }, ClientDraft.describe(detail.client.rhythm).nilIfEmpty.map { "Planned on \($0)" }].compactMap { $0 }.joined(separator: ". ").nilIfEmpty) {
                     HStack(spacing: 8) {
-                        Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet).help("Edit the client")
-                        Button { Task { await copySummary() } } label: { Label("Copy weekly summary", icon: "clipboard") }.buttonStyle(.quiet)
+                        Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet).help("Edit the client").keyboardShortcut("e", modifiers: .command)
+                        Button { Task { await previewSummary() } } label: { Label("Copy weekly summary", icon: "clipboard") }.buttonStyle(.quiet)
                         MoreMenu {
                             Section {
+                                if detail.projects.isEmpty { Button("Add project", icon: "plus") { addingProject = true } }
                                 Button("New note", icon: "notebook-pen") { noting = true }
                                 #if os(macOS)
                                 Button("Record meeting", icon: "mic") { CallTranscription.shared.recordRequest = CTRecordRequest(client: slug) }
@@ -315,35 +468,91 @@ struct ClientDetailScreen: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         if detail.client.retainerHours != nil { RetainerSection(client: detail.client) }
+                        attention(content.tasks)
                         ClientUsageSection(slug: detail.client.slug)
                         ClientTimelineSection(projects: detail.projects)
-                        GroupHeader(title: "Projects", icon: "folder-kanban")
-                        ForEach(detail.projects) { project in
-                            NavigationLink(value: AppRouter.Destination.project("\(detail.client.slug)/\(project.slug)")) { ProjectRow(project: project, showClient: false) }.buttonStyle(.plain)
-                            Hairline()
-                        }
+                        projects(detail)
                         let own = detail.tasks.filter { !$0.isDone }
                         if !own.isEmpty { TaskSections(sections: [TaskSection(title: "For the client as a whole", tasks: own)], showClient: false, showProject: false, empty: "") }
                         NotesSection(clientSlug: detail.client.slug)
                     }
                 }
+                .taskKeys()
+            }
+            .sheet(isPresented: $addingProject) {
+                ProjectFormView(clientId: detail.client.id) { project in router.path.append(.project(project.ref)) }.environment(session)
             }
         }
         .newTaskToolbar()
-        .sheet(item: $editing) { client in ClientFormView(client: client).environment(session) }
+        .sheet(item: $editing) { client in ClientFormView(client: client).environment(session).environment(router) }
         .sheet(isPresented: $noting) {
             NewNoteView(projectId: nil, clientSlug: slug, taskId: nil) { note in router.path.append(.note(note.id)) }.environment(session)
         }
+        .sheet(item: $summary) { found in SummaryPreview(text: found.text) }
     }
 
-    private func copySummary() async {
+    /// What is in progress and what is late, whatever project it is in.
+    @ViewBuilder private func attention(_ tasks: [PMTask]) -> some View {
+        let shown = tasks.filter { !$0.isDone && !$0.isWaiting && ($0.isActive || $0.urgency() == .overdue) }.sorted(by: TaskOrder.urgency)
+        if !shown.isEmpty {
+            TaskSections(sections: [TaskSection(title: "In progress and late", tasks: shown, icon: "circle-dot")], showClient: false, empty: "")
+        }
+    }
+
+    @ViewBuilder private func projects(_ detail: ClientDetail) -> some View {
+        if !detail.projects.isEmpty {
+            let done = detail.projects.filter { $0.status == "done" }
+            let listed = detail.projects.filter { $0.status != "done" }.sorted { (($0.status ?? "active") == "active" ? 0 : 1) < (($1.status ?? "active") == "active" ? 0 : 1) }
+            GroupHeader(title: "Projects", icon: "folder-kanban") {
+                Button { addingProject = true } label: { Lucide("plus") }.buttonStyle(.quiet).help("Add project").accessibilityLabel("Add project")
+            }
+            ForEach(showDone ? listed + done : listed) { project in
+                NavigationLink(value: AppRouter.Destination.project("\(detail.client.slug)/\(project.slug)")) { ProjectRow(project: project, showClient: false, marksStatus: true) }.buttonStyle(.plain)
+                Hairline()
+            }
+            if !done.isEmpty {
+                Button(showDone ? "Hide done" : "Show done", icon: showDone ? "chevron-up" : "chevron-down") { showDone.toggle() }
+                    .buttonStyle(.quiet).padding(.horizontal, 14).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+                Hairline()
+            }
+        }
+    }
+
+    private func previewSummary() async {
         do {
             let result: ClientSummary = try await session.get("/clients/\(slug)/summary")
-            Pasteboard.copy(result.markdown)
-            session.show(.success, "Copied the week's summary")
+            summary = SummaryText(text: result.markdown)
         } catch {
             session.show(.failure, error.localizedDescription)
         }
+    }
+}
+
+private struct SummaryText: Identifiable {
+    let id = UUID()
+    var text: String
+}
+
+/// The week's summary, to trim before it is copied.
+private struct SummaryPreview: View {
+    @Environment(AppSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State var text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Weekly summary").font(Theme.heading)
+            TextEditor(text: $text).font(Theme.body).scrollContentBackground(.hidden).accessibilityLabel("Summary")
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
+                Button { Pasteboard.copy(text); session.show(.success, "Copied the week's summary"); dismiss() } label: { Label("Copy", icon: "copy") }
+                    .keyboardShortcut(.return, modifiers: .command).buttonStyle(.prominent)
+            }
+        }
+        .padding(16)
+        .frame(minWidth: 320, idealWidth: 560, minHeight: 320, idealHeight: 460)
     }
 }
 

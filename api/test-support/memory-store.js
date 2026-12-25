@@ -55,7 +55,10 @@ export class MemoryStore {
     return this.getClient(id);
   }
   async listClients({ status } = {}) {
-    return this.clients.filter((client) => (status === 'all' ? true : status ? client.status === status : client.status !== 'done'));
+    return this.clients.filter((client) => (status === 'all' ? true : status ? client.status === status : client.status !== 'done')).map((client) => {
+      const pause = (this.clientPauses || []).find((row) => row.status === 'open' && row.client_id === client.id);
+      return { ...client, pause: pause ? { kind: pause.kind, starts_on: pause.starts_on, ends_on: pause.ends_on, handed_to: pause.handed_to } : null };
+    });
   }
 
   async getProject(ref) {
@@ -492,6 +495,9 @@ export class MemoryStore {
     const found = (this.wrapUps || []).find((item) => item.task_id === Number(taskId));
     return found ? { ...found } : null;
   }
+  async deleteWrapUp(taskId) {
+    this.wrapUps = (this.wrapUps || []).filter((item) => item.task_id !== Number(taskId));
+  }
   async saveWrapUp(taskId, { status = 'done', outcome_note = null, client_update = null, client_note_id = null, pr_urls = [] }) {
     this.wrapUps ||= [];
     this.wrapUps = this.wrapUps.filter((item) => item.task_id !== Number(taskId));
@@ -566,6 +572,10 @@ export class MemoryStore {
   }
   async listPlans({ from, to, kind, status, userId } = {}) {
     return [...this.plans].reverse().filter((plan) => (!userId || !plan.user_id || plan.user_id === userId) && (!from || plan.end_date >= from) && (!to || plan.start_date <= to) && (!kind || plan.kind === kind) && (!status || plan.status === status));
+  }
+  async recentPlanNotes(userId, limit = 5) {
+    const found = [...this.plans].reverse().filter((plan) => !userId || !plan.user_id || plan.user_id === userId);
+    return [...new Set(found.map((plan) => String(plan.instruction ?? '').trim()).filter(Boolean))].slice(0, limit);
   }
   async claimAutoPlan(userId, kind, runDay) {
     if (this.autoPlanRuns.some((run) => run.user_id === Number(userId) && run.kind === kind && run.run_day === runDay)) return false;

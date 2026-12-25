@@ -124,7 +124,7 @@ export default function SnoozeMenu({ task, onSnooze, labeled = false, timeless =
       {labeled ? (
         <Button {...buttonProps} type="button" variant="outline" title="Snooze: set aside until a time or a day"><Moon aria-hidden="true" /> Snooze</Button>
       ) : (
-        <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={sleeping ? `Snoozed until ${until}. Change the snooze` : 'Snooze'}
+        <Button {...buttonProps} type="button" variant="ghost" size="icon" className="size-8" aria-label={sleeping ? `Snoozed until ${until}. Change the snooze` : 'Snooze'}
           title={sleeping ? `Snoozed until ${until}` : 'Snooze: set aside until a time or a day'}>
           <Moon className={sleeping ? 'text-info' : 'text-muted-foreground'} aria-hidden="true" />
         </Button>

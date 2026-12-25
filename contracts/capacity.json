@@ -12,7 +12,8 @@
       "over_minutes": 0,
       "overbooked": false,
       "task_count": 0,
-      "due_that_week": 2
+      "due_that_week": 2,
+      "holiday": null
     },
     {
       "day": "2030-06-11",
@@ -23,7 +24,8 @@
       "over_minutes": 0,
       "overbooked": false,
       "task_count": 0,
-      "due_that_week": 2
+      "due_that_week": 2,
+      "holiday": null
     },
     {
       "day": "2030-06-12",
@@ -34,7 +36,8 @@
       "over_minutes": 0,
       "overbooked": false,
       "task_count": 0,
-      "due_that_week": 2
+      "due_that_week": 2,
+      "holiday": null
     },
     {
       "day": "2030-06-13",
@@ -46,6 +49,7 @@
       "overbooked": true,
       "task_count": 3,
       "due_that_week": 2,
+      "holiday": null,
       "moves": [
         {
           "task_id": 4,
@@ -68,7 +72,8 @@
       "over_minutes": 0,
       "overbooked": false,
       "task_count": 1,
-      "due_that_week": 2
+      "due_that_week": 2,
+      "holiday": null
     },
     {
       "day": "2030-06-15",
@@ -79,7 +84,8 @@
       "over_minutes": 0,
       "overbooked": false,
       "task_count": 0,
-      "due_that_week": 2
+      "due_that_week": 2,
+      "holiday": null
     },
     {
       "day": "2030-06-16",
@@ -90,7 +96,8 @@
       "over_minutes": 0,
       "overbooked": false,
       "task_count": 0,
-      "due_that_week": 2
+      "due_that_week": 2,
+      "holiday": null
     }
   ],
   "weeks": [

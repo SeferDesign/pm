@@ -13,6 +13,8 @@ struct NoteRow: View {
     var showTask = true
     /// In the list of deleted notes: when it was deleted rather than edited, and no mark of its file on the Mac.
     var deleted = false
+    /// With this, the Follow up chip and the checklist progress open the meeting's follow-up.
+    var openFollowUp: (() -> Void)?
     @State private var hovering = false
 
     var body: some View {
@@ -31,14 +33,14 @@ struct NoteRow: View {
                     if showOwner, let project = note.project { ProjectChip(name: project.name) }
                     // In a list the ones in step are the norm, so only the exceptions are marked.
                     if !deleted, let checks = note.checks {
-                        HStack(spacing: 4) {
+                        opening(HStack(spacing: 4) {
                             Lucide("list-checks", size: 11)
                             Text(checks.text).font(Theme.small)
                         }
-                        .foregroundStyle(checks.done == checks.total ? Theme.success : Theme.secondary)
+                        .foregroundStyle(checks.done == checks.total ? Theme.success : Theme.secondary))
                         .help("Checklist items ticked in this note")
                     }
-                    if note.followUp == "pending" { Chip("Follow up", icon: "list-checks", tint: Theme.inProgress).help("Go through this meeting's action items") }
+                    if note.followUp == "pending" { opening(Chip("Follow up", icon: "list-checks", tint: Theme.inProgress)).help("Go through this meeting's action items") }
                     if !deleted, let mark = note.syncMark, mark.tone != .ok { NoteSyncChip(mark: mark) }
                     if deleted, let when = note.deletedText { Text(when).font(Theme.small).foregroundStyle(Theme.secondary) }
                 }
@@ -49,6 +51,10 @@ struct NoteRow: View {
         .background(hovering ? Theme.hover : .clear)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+    }
+
+    @ViewBuilder private func opening(_ mark: some View) -> some View {
+        if let openFollowUp { Button(action: openFollowUp) { mark }.buttonStyle(.plain) } else { mark }
     }
 }
 
@@ -179,7 +185,6 @@ struct NotesScreen: View {
     var stacked = true
     /// The filter just picked from the Filter menu: it shows, with its list open, before it has a value.
     @State private var adding: String?
-    @State private var creating = false
     @State private var search = ""
     /// What the list was last asked for: `search` once typing has paused, so each key does not reload the list.
     @State private var searched = ""
@@ -187,6 +192,16 @@ struct NotesScreen: View {
     @State private var client = ""
     @State private var project = 0
     @State private var clients: [Client] = []
+    /// The row the keyboard is on.
+    @State private var cursor: Int?
+    /// The note open beside the list, on a window wide enough for both.
+    @State private var opened: Int?
+    @State private var wide = false
+    @State private var renaming: PMNote?
+    @State private var making = false
+    /// The first note listed, which Return in the search field opens.
+    @State private var topNote: Int?
+    @FocusState private var searching: Bool
 
     /// The meeting ways to start a note, in New note's menu.
     private var newNoteMore: [SplitMenuItem] {
@@ -220,14 +235,43 @@ struct NotesScreen: View {
 
     var body: some View {
         PageStack(stacked: stacked) {
-            VStack(spacing: 0) {
-                PageTitle(title: "Notes") {
-                    AgentSplitButton(title: "New note", icon: "plus", help: "New note", prominent: false, groups: [newNoteMore], menuLabel: "Meetings") { creating = true }
+            HStack(spacing: 0) {
+                list.frame(width: wide ? 340 : nil)
+                if wide {
+                    Hairline()
+                    if let opened {
+                        NoteEditorScreen(id: opened, closed: { self.opened = nil }).id(opened).frame(maxWidth: .infinity)
+                    } else {
+                        Color.clear.frame(maxWidth: .infinity)
+                    }
                 }
+            }
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 940 } action: { wide = $0 }
+            .newTaskToolbar()
+            .launcherToolbar()
+        }
+        .sheet(item: $renaming) { note in
+            NoteRenameView(note: note) { name in await rename(note, to: name) }
+        }
+    }
+
+    private var list: some View {
+            VStack(spacing: 0) {
+                PageTitle(title: "Notes") { newButton }
                 Hairline()
                 if !showDeleted { NotesSyncBar() }
                 FilterBar(isActive: filtered || showDeleted, onClear: { search = ""; searched = ""; client = ""; project = 0; showDeleted = false }) {
-                    SearchField("Search", text: $search).frame(maxWidth: 360)
+                    SearchField("Search", text: $search, focus: $searching).frame(maxWidth: 360)
+                        .findShortcut($searching)
+                        .onKeyPress(.escape) { search = ""; searching = false; return .handled }
+                        // ↓ moves into the results (Return opens the top one).
+                        .onKeyPress(.downArrow) {
+                            searching = false
+                            // From nil, so the list takes the keyboard even when the cursor was already there.
+                            cursor = nil
+                            Task { cursor = topNote }
+                            return .handled
+                        }
                 } chips: {
                     if showDeleted {
                         RichMenuPicker(selection: $showDeleted, label: "Show",
@@ -252,26 +296,28 @@ struct NotesScreen: View {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             if notes.isEmpty {
-                                EmptyNote(text: showDeleted ? "Nothing deleted in the last 30 days." : filtered ? "No notes match." : "No notes yet. Make one here, or add a markdown file to ~/.pm/notes on your Mac.")
+                                VStack(alignment: .leading, spacing: 0) {
+                                    EmptyNote(text: showDeleted ? "Nothing deleted in the last 30 days." : filtered ? "No notes match." : "No notes yet.")
+                                    if !showDeleted && !filtered { newButton.padding(.horizontal, 20) }
+                                }
                             }
                             ForEach(notes) { note in
-                                if showDeleted {
-                                    HStack(spacing: 0) {
-                                        NoteRow(note: note, deleted: true)
-                                        Button { Task { await restore(note, reload: reload) } } label: { Label("Restore", icon: "undo-2") }
-                                            .buttonStyle(.quiet).padding(.trailing, 14)
-                                    }
-                                } else {
-                                    NavigationLink(value: AppRouter.Destination.note(note.id)) { NoteRow(note: note) }.buttonStyle(.plain)
-                                }
+                                row(note, reload: reload)
                                 Hairline()
                             }
                         }
                     }
                     .refreshable { await reload() }
+                    .listKeys(notes.map(\.id), selection: $cursor, keys: showDeleted ? [:] : [
+                        .delete: { id in Task { await remove(notes.first { $0.id == id }, reload: reload) } },
+                        // The Mac's ⌫ sends this.
+                        KeyEquivalent("\u{7F}"): { id in Task { await remove(notes.first { $0.id == id }, reload: reload) } }
+                    ]) { id in if !showDeleted { show(id) } }
+                    .onChange(of: notes.map(\.id), initial: true) { topNote = notes.first?.id }
                 }
                 .id("\(searched)|\(client)|\(project)|\(showDeleted)")
             }
+            .onSubmit { if searching, !showDeleted, let topNote { show(topNote) } }
             .task(id: search) {
                 let wanted = search.trimmingCharacters(in: .whitespaces)
                 if wanted == searched { return }
@@ -281,11 +327,91 @@ struct NotesScreen: View {
             .task { clients = (try? await session.get("/clients") as [Client]) ?? [] }
             // Another client: its projects start again from none.
             .onChange(of: client) { project = 0 }
-            .newTaskToolbar()
-            .launcherToolbar()
+    }
+
+    private var newButton: some View {
+        AgentSplitButton(title: "New note", icon: "plus", help: "New note", prominent: false, groups: [newNoteMore], menuLabel: "Meetings") { Task { await create() } }
+    }
+
+    @ViewBuilder private func row(_ note: PMNote, reload: @escaping () async -> Void) -> some View {
+        if showDeleted {
+            HStack(spacing: 0) {
+                NoteRow(note: note, deleted: true)
+                Button { Task { await restore(note, reload: reload) } } label: { Label("Restore", icon: "undo-2") }
+                    .buttonStyle(.quiet).padding(.trailing, 14)
+            }
+        } else {
+            NoteRow(note: note, openFollowUp: { router.path.append(.followUp(note.id)) })
+                .listSelected(cursor == note.id || (wide && opened == note.id))
+                .onTapGesture { cursor = note.id; show(note.id) }
+                .accessibilityAddTraits(.isButton)
+                .id(note.id)
+                .contextMenu {
+                    Group {
+                        Section {
+                            Button("Follow up", icon: "list-checks") { router.path.append(.followUp(note.id)) }
+                            Button("Rename", icon: "pencil") { renaming = note }
+                            Button("Copy link", icon: "link") { Task { await copyLink(note) } }
+                        }
+                        Section { Button("Delete", icon: "trash-2", role: .destructive) { Task { await remove(note, reload: reload) } } }
+                    }
+                    .menuIcons()
+                }
         }
-        .sheet(isPresented: $creating) {
-            NewNoteView(projectId: nil, clientSlug: nil) { note in router.path.append(.note(note.id)) }.environment(Shared.session)
+    }
+
+    /// Beside the list where there is room, else a page of its own.
+    private func show(_ id: Int) {
+        if wide { opened = id } else { router.path.append(.note(id)) }
+    }
+
+    /// A blank note where you are looking (the client or project filtered to), open with the cursor in its heading.
+    private func create() async {
+        guard !making else { return }
+        making = true
+        defer { making = false }
+        var body = NewNoteBody(title: "Untitled", content: "# ")
+        if project != 0 { body.project = project } else if !client.isEmpty { body.client = client }
+        do {
+            let note: PMNote = try await session.client().send("POST", "/notes/pm", body: body)
+            session.didChangeData()
+            show(note.id)
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
+    }
+
+    private func copyLink(_ note: PMNote) async {
+        guard let web = await session.webURL() else {
+            session.show(.failure, "pm does not know the web app's address. Set PUBLIC_APP_URL on the server")
+            return
+        }
+        Pasteboard.copy(NoteLinkTarget(note: note).address(web: web))
+        session.show(.success, "Copied the link")
+    }
+
+    private func rename(_ note: PMNote, to name: String) async -> Bool {
+        do {
+            let full: PMNote = try await session.get("/notes/pm/\(note.id)")
+            let _: PMNote = try await session.client().send("PUT", "/notes/pm/\(note.id)", body: NoteRenameBody(name: name, content: full.content ?? "", baseVersion: full.version))
+            session.didChangeData()
+            return true
+        } catch {
+            session.show(.failure, error.localizedDescription)
+            return false
+        }
+    }
+
+    private func remove(_ note: PMNote?, reload: @escaping () async -> Void) async {
+        guard let note else { return }
+        do {
+            try await session.client().delete("/notes/pm/\(note.id)")
+            if opened == note.id { opened = nil }
+            session.didChangeData()
+            session.show(.success, "Deleted “\(note.title)”", action: BannerAction(label: "Undo") { Task { await restore(note, reload: reload) } })
+            await reload()
+        } catch {
+            session.show(.failure, error.localizedDescription)
         }
     }
 

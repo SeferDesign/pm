@@ -67,6 +67,18 @@ struct PriorityMenuItems: View {
 /// Moves a task to another project: a pm task to any active project, a Linear task (at Linear, so it stays there) to one that follows a
 /// Linear project or team, by client.
 struct MoveToProjectMenu: View {
+    var task: PMTask
+
+    var body: some View {
+        Menu {
+            MoveToProjectItems(task: task)
+        } label: { Label("Move to project", menuIcon: "folder-input") }
+        .menuIcons()
+    }
+}
+
+/// The projects a task can move to, by client.
+struct MoveToProjectItems: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
 
@@ -78,20 +90,17 @@ struct MoveToProjectMenu: View {
     }
 
     var body: some View {
-        Menu {
-            if groups.isEmpty {
-                Text(task.source == "pm" ? "No other active project" : "No other project follows Linear")
-            } else {
-                ForEach(groups, id: \.client) { group in
-                    Section(group.client) {
-                        ForEach(group.projects) { project in
-                            Button(project.name) { Task { await session.update(task, project: project.id) } }
-                        }
+        if groups.isEmpty {
+            Text(task.source == "pm" ? "No other active project" : "No other project follows Linear")
+        } else {
+            ForEach(groups, id: \.client) { group in
+                Section(group.client) {
+                    ForEach(group.projects) { project in
+                        Button(project.name, icon: "folder-kanban") { Task { await session.update(task, project: project.id) } }
                     }
                 }
             }
-        } label: { Label("Move to project", menuIcon: "folder-input") }
-        .menuIcons()
+        }
     }
 }
 

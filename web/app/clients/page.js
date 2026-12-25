@@ -1,11 +1,10 @@
-import Link from 'next/link';
-import { Plus } from 'lucide-react';
 import { getApiData, query } from '../../lib/api.js';
 import BizClients from '../../components/BizClients.js';
 import ClientCard from '../../components/ClientCard.js';
 import ClientListActions from '../../components/ClientListActions.js';
 import Notice from '../../components/Notice.js';
-import { Button, PageHeading } from '@seferdesign/ui';
+import AddClient from '../../components/AddClient.js';
+import { PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Clients' };
 
@@ -17,13 +16,13 @@ export default async function ClientsPage({ searchParams }) {
   // Biz is read for the retainers (two reads a client), so the list draws first and each retainer fills in when they arrive.
   const retainers = getApiData('/retainers');
   // Biz's clients are matched with every client that is not done, whichever status the list shows.
-  const [{ data, error }, biz, pickable] = await Promise.all([getApiData(`/clients${query({ status })}`), getApiData('/biz/clients'), getApiData('/clients')]);
+  const [{ data, error }, biz, pickable, { data: session }, { data: everyone }] = await Promise.all([getApiData(`/clients${query({ status })}`), getApiData('/biz/clients'), getApiData('/clients'), getApiData('/session'), getApiData('/clients?status=all')]);
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
       <PageHeading title="Clients">
         <ClientListActions status={status} />
-        <Button asChild size="sm"><Link href="/clients/new"><Plus aria-hidden="true" /> Add client</Link></Button>
+        <AddClient key={params.add ? 'asked' : 'list'} initiallyOpen={Boolean(params.add)} initialName={params.name || ''} sources={session?.sources || {}} clients={everyone || []} />
       </PageHeading>
       {data.length ? <ul className="task-list max-w-3xl">{data.map((client) => <ClientCard key={client.id} client={client} retainers={retainers} />)}</ul> : null}
       {data.length ? null : <p className="text-sm text-muted-foreground">No {status === 'all' ? '' : `${status} `}clients.</p>}

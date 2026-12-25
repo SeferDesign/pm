@@ -34,6 +34,31 @@ nonisolated struct Attention: Decodable, Sendable {
         var mergedAt: String?
         /// In the wrap-up section: whether pm can mark the task done at its source.
         var canFinish: Bool?
+        /// What an agent's open thread on the task is asking.
+        var question: Question?
+        /// What an agent said last, and what follows from it.
+        var result: Result?
+    }
+
+    nonisolated struct Question: Decodable, Sendable {
+        var threadId: String
+        var link: String?
+        var title: String?
+        var body: String?
+        var options: [TaskThread.Question.Option]?
+
+        /// As the thread the question card (`DecisionRequestView`) draws. The number only keys the answer being sent.
+        func thread(taskID: Int) -> TaskThread {
+            TaskThread(id: -taskID, threadId: threadId, link: link, title: title, status: "needs_you",
+                       question: .init(title: title, body: body, options: options))
+        }
+    }
+
+    nonisolated struct Result: Decodable, Sendable {
+        var text: String?
+        /// "open_pr" or "mark_done".
+        var action: String?
+        var url: String?
     }
 
     static let empty = Attention(count: 0, sections: [])

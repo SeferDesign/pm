@@ -342,8 +342,14 @@ struct TaskThreadsSection: View {
 struct AgentRunsScreen: View {
     @Environment(AppSession.self) private var session
     @State private var days = 90
+    @State private var filter = AgentRunFilter()
     /// False once a year's read finds nothing, so there is no range to choose.
     @State private var any = true
+    /// What was last read, which stays on screen while another period or filter loads.
+    @State private var stats: AgentRunStats?
+    @State private var failure: String?
+
+    private var key: String { "\(days)|\(filter)|\(session.revision)" }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -358,47 +364,93 @@ struct AgentRunsScreen: View {
                 }
             }
             Hairline()
-            Loaded(load: { [days] session in try await session.get("/agent-runs", query: ["days": String(days)]) as AgentRunStats }) { stats, _ in
-                AgentRunStatsView(stats: stats)
+            if any {
+                FilterBar(isActive: filter.isActive, onClear: { filter = AgentRunFilter() }) {
+                    EmptyView()
+                } chips: {
+                    RichMenuPicker(selection: $filter.outcome, collapsedAt: "", label: "Outcome", options: [.init("", "Any outcome", mark: .symbol("list-filter"))]
+                        + AgentRunFilter.outcomes.map { .init($0, AgentRun.filterText($0), mark: .symbol($0 == "failed" ? "circle-x" : $0 == "merged" ? "git-merge" : "message-circle-question")) })
+                        .fixedSize()
+                    if !filter.app.isEmpty { chip(AgentRun.appName(filter.app)) { filter.app = ""; filter.model = "" } }
+                    if !filter.model.isEmpty { chip(filter.model == "default" ? "Default model" : filter.model) { filter.model = "" } }
+                    if !filter.kind.isEmpty { chip(AgentRun.kindText(filter.kind)) { filter.kind = "" } }
+                }
+                Hairline()
             }
-            .id(days)
+            if let stats {
+                AgentRunStatsView(stats: stats, filter: $filter)
+            } else if let failure {
+                EmptyNote(text: failure)
+                Spacer(minLength: 0)
+            } else {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task(id: key) {
+            do {
+                stats = try await session.get("/agent-runs", query: filter.query(days: days)) as AgentRunStats
+                failure = nil
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
         }
         .task {
             if let year = try? await session.get("/agent-runs", query: ["days": "365"]) as AgentRunStats { any = !year.recent.isEmpty }
         }
+    }
+
+    private func chip(_ text: String, remove: @escaping () -> Void) -> some View {
+        Chip(text, tint: Theme.accent, onRemove: remove)
+    }
+}
+
+extension AgentRun {
+    nonisolated static func filterText(_ outcome: String) -> String {
+        ["failed": "Failed", "needs_you": "Needs you", "merged": "Merged"][outcome] ?? outcome
     }
 }
 
 /// The numbers and the latest runs of GET /agent-runs.
 struct AgentRunStatsView: View {
     var stats: AgentRunStats
+    var filter: Binding<AgentRunFilter> = .constant(AgentRunFilter())
 
     var body: some View {
-        ScrollView { AgentRunStatsContent(stats: stats) }
+        ScrollView { AgentRunStatsContent(stats: stats, filter: filter) }
     }
 }
 
 /// What the page scrolls (drawn on its own by the snapshot test, since a snapshot does not draw a scroll view).
 struct AgentRunStatsContent: View {
     var stats: AgentRunStats
+    var filter: Binding<AgentRunFilter> = .constant(AgentRunFilter())
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if stats.recent.isEmpty {
+            if stats.recent.isEmpty && !filter.wrappedValue.isActive {
                 Text("No agent runs").font(Theme.body).foregroundStyle(Theme.secondary).help("Only T3 Code runs are followed")
             } else {
                 Text(stats.summary).font(Theme.body).help("Only T3 Code runs are followed")
             }
-            group("By app", stats.byApp) { AgentRun.appName($0.app ?? "") }
-            group("By model", stats.byModel) { "\(AgentRun.appName($0.app ?? "")), \($0.model ?? "default model")" }
-            group("By kind", stats.byKind) { AgentRun.kindText($0.kind ?? "") }
+            group("By app", stats.byApp, name: { AgentRun.appName($0.app ?? "") }) { filter.wrappedValue.app = $0.app ?? ""; filter.wrappedValue.model = "" }
+            group("By model", stats.byModel, name: { "\(AgentRun.appName($0.app ?? "")), \($0.model ?? "default model")" }) {
+                filter.wrappedValue.app = $0.app ?? ""; filter.wrappedValue.model = $0.model ?? "default"
+            }
+            group("By kind", stats.byKind, name: { AgentRun.kindText($0.kind ?? "") }) { filter.wrappedValue.kind = $0.kind ?? "" }
+            if stats.recent.isEmpty && filter.wrappedValue.isActive { Text("No runs match").font(Theme.body).foregroundStyle(Theme.secondary) }
             if !stats.recent.isEmpty {
                 Text("Latest").font(Theme.heading)
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(stats.recent) { run in
-                        AgentRunRow(run: run, showTask: true)
-                        Hairline()
+                ForEach(AgentRun.byDay(stats.recent), id: \.day) { day in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(Day.relative(day.day)).font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary).padding(.bottom, 4)
+                        ForEach(day.runs) { run in
+                            AgentRunListRow(run: run)
+                            Hairline()
+                        }
                     }
+                }
+                if stats.recent.count >= filter.wrappedValue.limit, filter.wrappedValue.limit < AgentRunFilter.most {
+                    Button("Show more", icon: "chevron-down") { filter.wrappedValue.limit += 30 }.buttonStyle(.quiet)
                 }
             }
         }
@@ -406,22 +458,65 @@ struct AgentRunStatsContent: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private func group(_ title: String, _ rows: [AgentRunStats.Row], name: @escaping (AgentRunStats.Row) -> String) -> some View {
+    @ViewBuilder private func group(_ title: String, _ rows: [AgentRunStats.Row], name: @escaping (AgentRunStats.Row) -> String, pick: @escaping (AgentRunStats.Row) -> Void) -> some View {
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(Theme.heading)
                 ForEach(rows) { row in
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(name(row)).font(Theme.body).lineLimit(2)
-                        Spacer(minLength: 12)
-                        VStack(alignment: .trailing, spacing: 0) {
-                            Text("\(row.runs) \(row.runs == 1 ? "run" : "runs")").font(Theme.body)
-                            Text(row.mergedText + (row.failed > 0 ? ", \(row.failed) did not start" : "")).font(Theme.small).foregroundStyle(Theme.secondary)
+                    Button { pick(row) } label: {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(name(row)).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(2).multilineTextAlignment(.leading)
+                            Spacer(minLength: 12)
+                            VStack(alignment: .trailing, spacing: 0) {
+                                Text("\(row.runs) \(row.runs == 1 ? "run" : "runs")").font(Theme.body).foregroundStyle(Theme.primary)
+                                Text(row.mergedText + (row.failed > 0 ? ", \(row.failed) did not start" : "")).font(Theme.small).foregroundStyle(Theme.secondary)
+                            }
                         }
+                        .padding(.vertical, 2)
                     }
+                    .buttonStyle(.plain).hoverFill()
+                    .accessibilityHint("Shows only these runs below")
                     Hairline()
                 }
             }
         }
+    }
+}
+
+/// A run on the Agent Runs page: the row opens its task.
+private struct AgentRunListRow: View {
+    @Environment(AppRouter.self) private var router
+    var run: AgentRun
+
+    var body: some View {
+        AgentRunRow(run: run, showTask: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .hoverFill()
+            .onTapGesture { if let id = run.taskId { router.openTask(id) } }
+            .accessibilityAddTraits(run.taskId == nil ? [] : .isButton)
+            .contextMenu {
+                Group {
+                    if let id = run.taskId { Button("Open task", icon: "panel-right") { router.openTask(id) } }
+                    if let link = run.threadLink { Button("Open thread", icon: "external-link") { AgentLinks.open(link) } }
+                    if let url = run.thread?.prUrl.flatMap(URL.init(string:)) { Button("Open pull request", icon: "git-pull-request") { Platform.open(url) } }
+                }
+                .menuIcons()
+            }
+    }
+}
+
+extension View {
+    /// A wash under the pointer, on a row that can be clicked.
+    func hoverFill() -> some View { modifier(HoverFill()) }
+}
+
+private struct HoverFill: ViewModifier {
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+            .onHover { hovering = $0 }
     }
 }

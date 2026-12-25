@@ -138,7 +138,7 @@ private struct LunchRow: View {
 
     private func open() {
         #if os(macOS)
-        UserDefaults.standard.set("planning", forKey: "settings.pane")
+        router.chooseSettings("planning")
         openSettings()
         #else
         router.showSettings = true

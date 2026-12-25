@@ -6,7 +6,8 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import CalendarPicker from './CalendarPicker.js';
-import { FolderKanban, ListTodo } from 'lucide-react';
+import { FolderKanban, ListTodo, Utensils } from 'lucide-react';
+import { ConnectButton } from './AccountButtons.js';
 import { RichSelect, Button, Input, Textarea } from '@seferdesign/ui';
 import PlanRules from './PlanRules.js';
 import { useLocale } from './LocaleProvider.js';
@@ -91,7 +92,10 @@ export default function PlanSettings({ settings, calendars, target }) {
             </div>
           </div>
           {field('Breaks', <Input value={values.breaks} onChange={set('breaks')} placeholder="12pm-12:45pm" />, 'Never planned over. start-end, comma-separated.')}
-          {field('Lunch (minutes)', <Input type="number" min={0} max={180} value={values.lunch_minutes} onChange={number('lunch_minutes')} />, 'Used when your calendar has no “lunch”. 0 is off.')}
+          {field('Lunch', (
+            <RichSelect aria-label="Lunch length" value={String(values.lunch_minutes)} onValueChange={(value) => setValues((previous) => ({ ...previous, lunch_minutes: Number(value) }))}
+              options={[...new Set([0, 30, 45, 60, values.lunch_minutes])].sort((a, b) => a - b).map((minutes) => ({ value: String(minutes), label: minutes === 0 ? 'None' : minutes === 60 ? '1h' : `${minutes}m`, icon: <Utensils /> }))} />
+          ), 'Used when your calendar has no “lunch”.')}
           {field('Lunch window', (
             <div className="flex items-center gap-2">
               <Input type="time" aria-label="Lunch window starts" value={values.lunch_start} onChange={set('lunch_start')} required />
@@ -176,7 +180,7 @@ export default function PlanSettings({ settings, calendars, target }) {
           <>
             <CalendarPicker key={list.map((calendar) => calendar.id).join(',')} calendars={list} target={target} />
           </>
-        ) : <p className="text-sm text-muted-foreground">No calendars yet. <Link href="/connections/accounts/new/google" className="underline underline-offset-4">Connect Google</Link></p>}
+        ) : <div className="flex flex-wrap items-center gap-3"><p className="text-sm text-muted-foreground">No calendars yet.</p><ConnectButton provider="google" returnTo="/plan/settings" /></div>}
       </section>
 
       {error ? <p className="text-sm text-danger">{error}</p> : null}
