@@ -102,3 +102,11 @@ test('only this round\'s threads can be reopened', () => {
   const early = [first];
   assert.deepEqual(roundThreads(launchRound(task, early.map((row) => ({ ...row, pr_state: 'open' }))), early, connected), [first.result_url, 'https://t3/manual']);
 });
+
+test('the prompt asks for GitHub artifacts only when a pull request is opened and the repository is on GitHub', () => {
+  const asks = (extra, options) => /GitHub artifact/.test(promptFor({ ...task, open_pr: true, ...extra }, undefined, options).prompt);
+  assert.equal(asks({ source: 'linear' }), false);
+  assert.equal(asks({ source: 'linear' }, { onGithub: true }), true);
+  assert.equal(asks({ source: 'github' }), true);
+  assert.equal(asks({ source: 'linear', open_pr: false }, { onGithub: true }), false);
+});

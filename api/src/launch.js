@@ -86,14 +86,18 @@ export const decisionGuide = [
 
 const noFurtherInput = "on success, if you don't need further input from me";
 
+// GitHub's pull request artifacts (a preview). Its API takes text only, so pictures and video go through GitHub's own `gh` extension.
+const githubArtifacts = 'If the pull request has something to look at (screenshots, video, diagrams, a report, an HTML page), also attach it to the pull request as a GitHub artifact (https://docs.github.com/en/rest/pulls/artifacts), if GitHub allows it: `gh api -X PUT \'repos/{owner}/{repo}/pulls/<number>/artifacts/<name>\' -F body=@report.md` (add `-f type=embedded_html` for HTML). That takes text only: for image or video files use `gh pr-artifact publish <pr-url> --name <name> --body-file report.md --attach shot.png` (`gh extension install github/gh-pr-artifact`). Give a picture the same caption wherever you use it.';
+
 /** What to do when the work is done: open a pull request or not, and merge it (once its checks pass) or the branch (straight into the default branch) or not. */
-function finishing(task, ref) {
+function finishing(task, ref, onGithub) {
   if (task.kind === 'pr') return [task.auto_merge ? `When the work is done, ${noFurtherInput}, wait for the pull request's checks to pass and then merge it.` : null];
   if (task.open_pr) {
     return [
       `When the work is done, push the branch and open a pull request${ref ? ` with \`${ref}\` in its title` : ''}.`,
       // pm reads the pull request's description and shows its pictures with the task.
       'If it is a front-facing change, include a few screenshots in the PR.',
+      onGithub ? githubArtifacts : null,
       task.auto_merge ? `Then, ${noFurtherInput}, wait for its checks to pass and merge the pull request.` : null
     ];
   }
@@ -115,8 +119,11 @@ export function promptWithComment(prompt, comment) {
   return `${String(prompt).trimEnd()}\n\n## A comment on this task to work from${by}\n\n${untrusted(comment.body, comment.author || 'a commenter')}\n\nStart from that comment: the task above is its context.\n`;
 }
 
-/** `branch` is the one the launch uses when it is not the task's first (see branch-round.js). */
-export function promptFor(task, branch = branchFor(task)) {
+/**
+ * `branch` is the one the launch uses when it is not the task's first (see branch-round.js). `onGithub` says its repository is on GitHub
+ * (a task from GitHub always is).
+ */
+export function promptFor(task, branch = branchFor(task), { onGithub = task.source === 'github' } = {}) {
   const ref = reference(task);
   const intro = [
     `Work on this ${task.kind === 'pr' ? 'pull request' : 'task'} in this repo. Read the repo's AGENTS.md/CLAUDE.md first.`,
@@ -125,7 +132,7 @@ export function promptFor(task, branch = branchFor(task)) {
       : `Commit on the branch \`${branch}\`${ref ? ` and include \`${ref}\` in commit messages and the PR title/description` : ''}.`,
     // Whether to open a pull request is set per client and project (off unless turned on), and whether to merge when it is
     // done per project (off unless turned on); the New Task form can choose either for one task.
-    ...finishing(task, ref),
+    ...finishing(task, ref, onGithub),
     'If the task is ambiguous, ask before building.',
     // T3 shows a thread as idle (waiting for a reply) as soon as a turn ends; a command or monitor still running is not that.
     'If you start a command or monitor in the background and must wait for it, call the `t3_background_wait` tool with its task id before your turn ends (and again with `waiting: false` once it is over), so the thread stays Working instead of idle.',

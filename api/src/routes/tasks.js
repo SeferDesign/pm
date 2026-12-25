@@ -5,7 +5,7 @@ import { googleUse } from '../preferences.js';
 import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, estimateInput, newTaskTitle, scopeFor } from '../create.js';
 import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, priorityChoices, priorityInput, priorityLevels, priorityNames, priorityWriters, stateForStatus, taskStatuses, titleWriters, writers } from '../writes.js';
 import { providerLabels } from '../accounts.js';
-import { readPullArtifacts } from '../pull-pictures.js';
+import { isRepeatPicture, readPullArtifacts } from '../pull-pictures.js';
 import { isArtifactLink } from '../artifact-links.js';
 import { commentLimit, commentReaders, commentWriters } from '../comments.js';
 import { agentResponse, postedByAi } from '../research.js';
@@ -328,7 +328,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
   // What a task's work left to look at (SDC-287): the screenshots and the links to other sites. For a ClickUp task, what is attached to it
   // at ClickUp (SDC-315: pictures, other files and links), read live. From each agent's thread, what it sent in its
   // last reply (kept by pm), and from each of the task's GitHub pull requests (the threads' and the ones that name it), what its description
-  // holds, read live (GitHub signs a private repository's pictures for a few minutes). `problem` says why one of them could not be read.
+  // and its GitHub artifacts hold, read live (GitHub signs a private repository's pictures for a few minutes). `problem` says why one of them could not be read.
   const taskArtifacts = async (task) => {
     const artifacts = [];
     let problem = null;
@@ -351,15 +351,20 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
       try {
         const read = await readPullRequest({ external_id: `${found.repo}#${found.number}`, project_id: task.project_id }, ({ repo, number, token }) => readPullArtifacts(repo, number, { token, fetch, own: ownHosts }));
         const from = { from: 'pull_request', link: url, group: `Pull request #${found.number}` };
-        for (const picture of read.pictures) artifacts.push({ kind: 'image', ...picture, ...from });
+        for (const picture of read.pictures) {
+          if (!isRepeatPicture(picture, artifacts.filter((item) => item.kind === 'image'))) artifacts.push({ kind: 'image', ...picture, ...from });
+        }
         for (const link of read.links) artifacts.push({ kind: 'link', ...link, ...from });
+        if (read.problem) problem = read.problem;
       } catch (error) {
         problem = error.message;
       }
     }
     // A link the agent gave in more than one place is one artifact.
     const seen = new Set();
-    return { artifacts: artifacts.filter((item) => item.kind === 'image' || !seen.has(item.url) && seen.add(item.url)), problem };
+    const kept = artifacts.filter((item) => item.kind === 'image' || !seen.has(item.url) && seen.add(item.url));
+    // `document` only told the pictures apart.
+    return { artifacts: kept.map(({ document, ...item }) => item), problem };
   };
   v1.get('/tasks/:id/artifacts', async (req, res) => res.json(await taskArtifacts(await findTask(req.params.id))));
   // The screenshots alone, as the apps before artifacts read them.
