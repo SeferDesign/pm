@@ -84,7 +84,7 @@ struct EventRow: View {
             }
             join
         }
-        .padding(.horizontal, 20).padding(.vertical, 10)
+        .padding(.horizontal, Theme.rowInset).padding(.vertical, 10)
         .frame(minHeight: Self.height, alignment: .leading)
     }
 
@@ -102,7 +102,7 @@ struct EventRow: View {
             timeChip(ended: ended)
             join
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Theme.rowInset)
         .frame(height: Self.height)
     }
 

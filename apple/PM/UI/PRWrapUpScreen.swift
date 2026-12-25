@@ -91,7 +91,7 @@ struct WrapUpRow: View {
             HStack(alignment: .center, spacing: 10) { summary; actions }
             VStack(alignment: .leading, spacing: 8) { summary; actions.padding(.leading, 24) }
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, Theme.rowInset).padding(.vertical, 10)
     }
 }
 
@@ -213,6 +213,7 @@ private struct WrapUpQueueView: View {
                         LazyVStack(spacing: 0) {
                             WrapUpRows(items: queue.items, open: open, ticked: $picked, cursor: cursor)
                         }
+                        .listCard()
                     }
                 }
                 // ↑↓ move, Space ticks, Return opens the details.

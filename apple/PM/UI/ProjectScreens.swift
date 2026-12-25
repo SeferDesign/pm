@@ -503,18 +503,21 @@ struct ClientDetailScreen: View {
         if !detail.projects.isEmpty {
             let done = detail.projects.filter { $0.status == "done" }
             let listed = detail.projects.filter { $0.status != "done" }.sorted { (($0.status ?? "active") == "active" ? 0 : 1) < (($1.status ?? "active") == "active" ? 0 : 1) }
-            GroupHeader(title: "Projects", icon: "folder-kanban") {
-                Button { addingProject = true } label: { Lucide("plus") }.buttonStyle(.quiet).help("Add project").accessibilityLabel("Add project")
+            VStack(spacing: 0) {
+                GroupHeader(title: "Projects", icon: "folder-kanban") {
+                    Button { addingProject = true } label: { Lucide("plus") }.buttonStyle(.quiet).help("Add project").accessibilityLabel("Add project")
+                }
+                ForEach(showDone ? listed + done : listed) { project in
+                    NavigationLink(value: AppRouter.Destination.project("\(detail.client.slug)/\(project.slug)")) { ProjectRow(project: project, showClient: false, marksStatus: true) }.buttonStyle(.plain)
+                    Hairline()
+                }
+                if !done.isEmpty {
+                    Button(showDone ? "Hide done" : "Show done", icon: showDone ? "chevron-up" : "chevron-down") { showDone.toggle() }
+                        .buttonStyle(.quiet).padding(.horizontal, 14).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+                    Hairline()
+                }
             }
-            ForEach(showDone ? listed + done : listed) { project in
-                NavigationLink(value: AppRouter.Destination.project("\(detail.client.slug)/\(project.slug)")) { ProjectRow(project: project, showClient: false, marksStatus: true) }.buttonStyle(.plain)
-                Hairline()
-            }
-            if !done.isEmpty {
-                Button(showDone ? "Hide done" : "Show done", icon: showDone ? "chevron-up" : "chevron-down") { showDone.toggle() }
-                    .buttonStyle(.quiet).padding(.horizontal, 14).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
-                Hairline()
-            }
+            .listCard()
         }
     }
 

@@ -12,7 +12,7 @@ struct CombinedDayView: View {
         LazyVStack(spacing: 0) {
             // Which column is which: quiet, as a group's header is.
             HStack(spacing: 0) {
-                Text("Tasks").frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 20)
+                Text("Tasks").frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Theme.rowInset)
                 Hairline()
                 Text("Plan").frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
             }
@@ -93,7 +93,7 @@ private struct BlockCell: View {
             Text(Clock.duration(block.minutes)).font(Theme.small).foregroundStyle(Theme.tertiary).frame(height: Theme.rowHeight)
             Chip("\(Clock.label(block.startLocal)) – \(Clock.label(block.endLocal))", icon: "clock", tint: Theme.primary).frame(height: Theme.rowHeight)
         }
-        .padding(.leading, 14).padding(.trailing, 20)
+        .padding(.leading, 14).padding(.trailing, Theme.rowInset)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(isNow ? Theme.accentSoft : .clear)
         .overlay(alignment: .leading) { Rectangle().fill(isNow ? Theme.accent : color).frame(width: 3) }
@@ -124,7 +124,7 @@ private struct LunchRow: View {
             Spacer(minLength: 8)
             Chip("\(Clock.label(span.startLocal)) – \(Clock.label(span.endLocal))", icon: "clock", tint: Theme.secondary)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Theme.rowInset)
         .frame(height: Theme.rowHeight)
         .overlay { RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).padding(.horizontal, 4).padding(.vertical, 3) }
         .contentShape(Rectangle())
@@ -157,7 +157,7 @@ private struct FreeRow: View {
             Text("Free \(Clock.duration(Clock.minutes(span.endLocal) - Clock.minutes(span.startLocal)))").font(Theme.small).foregroundStyle(Theme.tertiary)
             Text("\(Clock.label(span.startLocal)) – \(Clock.label(span.endLocal))").font(Theme.small).foregroundStyle(Theme.tertiary)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Theme.rowInset)
         .frame(height: 28)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Free for \(Clock.duration(Clock.minutes(span.endLocal) - Clock.minutes(span.startLocal))), \(Clock.label(span.startLocal)) to \(Clock.label(span.endLocal))")

@@ -134,9 +134,11 @@ struct ClientTimelineSection: View {
     var body: some View {
         let drawn = projects.filter { ($0.status ?? "active") != "done" && Timeline.hasTimeline($0) }
         if !drawn.isEmpty {
-            GroupHeader(title: "Timeline", icon: "calendar-days")
-            ProjectTimelineView(projects: drawn, showNames: true).padding(.horizontal, 14).padding(.bottom, 14)
-            Hairline()
+            VStack(spacing: 0) {
+                GroupHeader(title: "Timeline", icon: "calendar-days")
+                ProjectTimelineView(projects: drawn, showNames: true).padding(.horizontal, 14).padding(.bottom, 14)
+            }
+            .listCard()
         }
     }
 }

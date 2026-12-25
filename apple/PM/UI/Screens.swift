@@ -158,8 +158,8 @@ struct TodayScreen: View {
             if combined {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        CombinedDayView(rows: Self.combinedRows(content, showFreeTime: content.showFreeTime))
-                        if later.contains(where: { $0.count > 0 }) { Hairline(); TaskSections(sections: later) }
+                        CombinedDayView(rows: Self.combinedRows(content, showFreeTime: content.showFreeTime)).listCard()
+                        if later.contains(where: { $0.count > 0 }) { TaskSections(sections: later) }
                         if content.day == Day.today() { EndOfDaySection() }
                     }
                 }
@@ -305,13 +305,16 @@ struct InProgressScreen: View {
                             TaskSection(title: "Sleeping", tasks: sleeping, icon: "moon")
                         ], empty: "Nothing in progress. Focus a task to pin it here.")
                         if !overview.projects.isEmpty {
-                            GroupHeader(title: "Active projects", icon: "folder-kanban", collapsed: $projectsFolded)
-                            if !projectsFolded {
-                                ForEach(overview.projects) { project in
-                                    ProjectRow(project: project).onTapGesture { router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }
-                                    Hairline()
+                            VStack(spacing: 0) {
+                                GroupHeader(title: "Active projects", icon: "folder-kanban", collapsed: $projectsFolded)
+                                if !projectsFolded {
+                                    ForEach(overview.projects) { project in
+                                        ProjectRow(project: project).onTapGesture { router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }
+                                        Hairline()
+                                    }
                                 }
                             }
+                            .listCard()
                         }
                     }
                 }

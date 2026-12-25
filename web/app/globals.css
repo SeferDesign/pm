@@ -27,6 +27,26 @@
     }
   }
 
+  /* In a group's card the lists run edge to edge, one after the other; whatever else is in it (Show more, an empty note) is set in as a row is. */
+  .task-group-body > .grid {
+    @apply gap-0!;
+  }
+
+  .task-group-body > * + * {
+    @apply border-t border-border;
+  }
+
+  .task-group-body > :not(.task-list, .grid),
+  .task-group-body > .grid > :not(.task-list) {
+    margin: 0.5rem var(--row-inset);
+  }
+
+  /* "Show more" is the list's last line, not a block of its own. */
+  .task-group-body .task-list + button {
+    @apply m-0! h-10 w-full justify-start! justify-self-stretch! rounded-none! border-t border-border;
+    padding-inline: var(--row-inset);
+  }
+
   /* An event is taller than a task and its icon takes its calendar's color. Its icon, title and trailing parts sit where a task's do. */
   .task-row.event-row {
     @apply min-h-14;

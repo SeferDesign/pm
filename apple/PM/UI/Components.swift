@@ -263,7 +263,7 @@ struct TaskRow: View {
             // A reply to what a task was waiting on: its outcomes under the row (outside the row's combined VoiceOver element, so each is its own button).
             if ReplyOutcomes.applies(to: task) {
                 ReplyOutcomes(task: task)
-                    .padding(.leading, 20 + (isNarrow ? 22 : TaskRow.leadingInset(source: preview.shows(.source)))).padding(.trailing, 20).padding(.bottom, 8)
+                    .padding(.leading, Theme.rowInset + (isNarrow ? 22 : TaskRow.leadingInset(source: preview.shows(.source)))).padding(.trailing, Theme.rowInset).padding(.bottom, 8)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -290,8 +290,8 @@ struct TaskRow: View {
             focusMark.padding(.top, 2)
             priorityMark.padding(.top, 3)
         }
-        // The same 20 pt side margin as the wide row, the group headers and the page title.
-        .padding(.horizontal, 20).padding(.vertical, 10)
+        // The same side margin as the wide row, the group headers and the page title.
+        .padding(.horizontal, Theme.rowInset).padding(.vertical, 10)
         .frame(minHeight: Theme.rowHeight)
         .background(isSelected ? Theme.selected : .clear)
         .contentShape(Rectangle())
@@ -357,7 +357,7 @@ struct TaskRow: View {
             assignedChip
             belonging
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Theme.rowInset)
         .frame(minHeight: Theme.rowHeight)
     }
 
@@ -385,7 +385,7 @@ struct TaskRow: View {
             }
         }
         // The same side margin and first line as `oneLine`, so a two-line row stays in step with the rows around it.
-        .padding(.horizontal, 20).padding(.vertical, 8)
+        .padding(.horizontal, Theme.rowInset).padding(.vertical, 8)
     }
 
     private var wideBody: some View {
@@ -437,7 +437,7 @@ struct GroupHeader<Accessory: View>: View {
             }
             accessory.opacity(shows ? 1 : 0)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, Theme.rowInset)
         .frame(minHeight: Theme.headerHeight)
         .background(Theme.raised)
         .onHover { hovering = $0 }
@@ -462,6 +462,11 @@ extension GroupHeader where Accessory == EmptyView {
 }
 
 extension View {
+    /// A group built by hand (its heading and rows in one stack) as a card, spaced as the cards of `TaskSections` are.
+    func listCard() -> some View {
+        groupCard().padding(.horizontal, Theme.listInset).padding(.vertical, Theme.listGap / 2)
+    }
+
     /// A form that is a whole page sits on the page's own background: on the Mac a grouped form paints a different colour of its own.
     func pageForm() -> some View {
         #if os(macOS)

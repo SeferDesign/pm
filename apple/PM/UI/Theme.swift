@@ -52,6 +52,10 @@ enum Theme {
     static let rowHeight = BrandLayout.rowHeight
     static let touchHeight = BrandLayout.touchHeight
     static let headerHeight = BrandLayout.headerHeight
+    /// A group of rows is a card: how far a row is set in from its sides, the card from the page's edges, and one card from the next.
+    static let rowInset = BrandLayout.rowInset
+    static let listInset = BrandLayout.listInset
+    static let listGap = BrandLayout.listGap
     /// Corners: a card or panel, something set in a card, a row or a button.
     static let radius = BrandLayout.radius
     static let radiusMedium = BrandLayout.radiusMedium

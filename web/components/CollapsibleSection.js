@@ -43,9 +43,9 @@ export default function CollapsibleSection({ id, title, note, titleClassName, le
   const Heading = level;
   const small = level === 'h3';
   return (
-    <section {...drop} className={cn(small ? 'grid gap-2' : 'grid gap-3', onDropTask && 'drop-target', className)}>
-      <div className={small ? 'flex items-center gap-2' : 'section-heading flex-row! items-center! justify-start! gap-2 rounded-lg bg-muted/70 px-3 py-1.5'}>
-        <Heading className={cn(small && 'text-sm font-medium', titleClassName)}>
+    <section {...drop} className={cn(small ? 'grid gap-2' : 'task-group', onDropTask && 'drop-target', className)}>
+      <div className={small ? 'flex items-center gap-2' : 'task-group-head'}>
+        <Heading className={cn('text-sm font-medium', titleClassName)}>
           <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={body}
             className="group -mx-1 inline-flex items-center gap-1.5 rounded-md px-1 text-left hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
             <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', collapsed && '-rotate-90')} />
@@ -55,7 +55,7 @@ export default function CollapsibleSection({ id, title, note, titleClassName, le
         {note ? <span className={small ? 'text-sm font-normal text-muted-foreground' : 'section-note tabular-nums'}>{note}</span> : null}
         {action ? <span className="ml-auto flex items-center">{action}</span> : null}
       </div>
-      <div id={body} className={cn(collapsed ? 'hidden' : 'grid', small ? 'gap-2' : 'gap-3', opened && !collapsed && 'motion-fade')}>{children}</div>
+      <div id={body} className={cn(collapsed ? 'hidden' : 'grid', small ? 'gap-2' : 'task-group-body', opened && !collapsed && 'motion-fade')}>{children}</div>
     </section>
   );
 }
