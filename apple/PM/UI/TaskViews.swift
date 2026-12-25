@@ -246,15 +246,13 @@ struct TaskSections: View {
             let selectable = visible.flatMap(\.allTasks)
             VStack(spacing: 0) {
                 // Select mode: tick tasks and change them together (the bar is the window's, above the page).
-                // The button is above the rows, outlined, and filled in while select mode is on; pressing it again ends it. Its checkbox icon sits
-                // in the column of the rows' own checkboxes (`SelectModeButton.inLine`).
+                // The button is above the rows, outlined, and filled in while select mode is on; pressing it again ends it.
                 if selectButton, selectable.filter({ !$0.isDone }).count > 1 {
                     HStack {
                         SelectModeButton(on: session.bulk.selecting) { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(selectable) } }
-                            .inLine()
                         Spacer()
                     }
-                    .padding(.leading, 14 + Theme.listInset).padding(.top, Theme.listGap / 2)
+                    .padding(.leading, Theme.listInset).padding(.top, Theme.listGap / 2)
                 }
                 list(visible)
             }

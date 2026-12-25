@@ -259,7 +259,7 @@ struct NextUpLine: View {
                         Button { Task { await session.launch(task: task) } } label: { Label("Start", icon: "rocket") }.buttonStyle(.quiet)
                     }
                 }
-                .padding(.horizontal, 20).padding(.vertical, 8)
+                .padding(.horizontal, Theme.listInset).padding(.vertical, 8)
                 .overlay(alignment: .bottom) { Hairline() }
             }
         }
@@ -586,7 +586,6 @@ struct TasksScreen: View {
         FilterBar(isActive: filters.isSet, overflow: .scroll, onClear: { filters = TaskFilters() }) {
             if listed.filter({ !$0.isDone }).count > 1 {
                 SelectModeButton(on: session.bulk.selecting) { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(listed) } }
-                    .inLine()
             }
         } chips: { chips }
     }
