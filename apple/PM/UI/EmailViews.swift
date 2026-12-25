@@ -431,7 +431,7 @@ struct EmailRow: View {
             Button { Task { await session.trash(email) } } label: { Lucide("trash-2", size: 12).padding(6) }
                 .buttonStyle(.quiet).help("Delete: move to Trash").accessibilityLabel("Delete \(email.subject)")
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, Theme.rowInset).padding(.vertical, 10)
         .sheet(isPresented: $open) { EmailSheet(email: email) }
     }
 }

@@ -118,7 +118,7 @@ struct NotesSyncLine: View {
                     .font(Theme.small).foregroundStyle(Theme.inProgress)
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 8)
+        .padding(.horizontal, Theme.rowInset).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.raised)
         .overlay(alignment: .bottom) { Hairline() }
@@ -504,6 +504,7 @@ struct NotesSection: View {
                         Hairline()
                     }
                 }
+                .listCard()
             }
         }
         .sheet(isPresented: $creating) {

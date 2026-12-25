@@ -31,8 +31,8 @@ struct ProjectNotificationsSection: View {
                         }
                         .padding(.horizontal, 16).padding(.vertical, 8)
                     }
-                    Hairline()
                 }
+                .listCard()
             }
         }
         .task(id: session.revision) { settings = try? await session.get("/notifications/settings") }

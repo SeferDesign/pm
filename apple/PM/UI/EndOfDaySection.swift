@@ -12,7 +12,6 @@ struct EndOfDaySection: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Hairline()
             HStack(spacing: 0) {
                 GroupHeader(title: "End of day", icon: "sunset", collapsed: $folded)
                 if !folded, wrapup != nil {
@@ -21,6 +20,7 @@ struct EndOfDaySection: View {
                 }
             }
             .background(Theme.raised)
+            .listCard()
             if !folded, let wrapup {
                 WrapupContent(wrapup: wrapup).id(wrapup.unfinished.map(\.id))
             }
@@ -53,7 +53,7 @@ struct WrapupContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("\(Day.label(wrapup.day)): \(wrapup.done.count) done, \(wrapup.unfinished.count) still open.")
-                .font(Theme.body).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.top, 12)
+                .font(Theme.body).foregroundStyle(Theme.secondary).padding(.horizontal, Theme.listInset).padding(.top, 12)
             if wrapup.done.isEmpty {
                 EmptyNote(text: "Nothing finished today yet.")
             } else {
@@ -71,7 +71,7 @@ struct WrapupContent: View {
                 }
                 .buttonStyle(.prominent).disabled(busy || chosen.isEmpty)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, Theme.listInset)
             if wrapup.unfinished.isEmpty {
                 EmptyNote(text: "Nothing left over from today. Nice.")
             } else {
@@ -95,9 +95,10 @@ struct WrapupContent: View {
                     }
                 }
                 .rowsLeaving(wrapup.unfinished.map(\.id))
+                .listCard()
             }
             Text("Only changes the planned day in pm.")
-                .font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.bottom, 16)
+                .font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, Theme.listInset).padding(.bottom, 16)
         }
     }
 

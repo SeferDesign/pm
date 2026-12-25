@@ -41,26 +41,38 @@ struct AttentionScreen: View {
                             LazyVStack(spacing: 0) {
                                 ForEach(sections) { section in
                                     if section.key == "reviews" {
-                                        GroupHeader(title: section.title, icon: Self.icons[section.key])
-                                        ForEach(section.requests) { request in
-                                            ReviewRequestRow(request: request)
-                                            Hairline()
+                                        VStack(spacing: 0) {
+                                            GroupHeader(title: section.title, icon: Self.icons[section.key])
+                                            ForEach(section.requests) { request in
+                                                ReviewRequestRow(request: request)
+                                                Hairline()
+                                            }
                                         }
+                                        .listCard()
                                     } else if section.key == "mentions" {
-                                        GroupHeader(title: section.title, icon: Self.icons[section.key])
-                                        ForEach(section.mentions) { mention in
-                                            MentionRow(mention: mention)
-                                            Hairline()
+                                        VStack(spacing: 0) {
+                                            GroupHeader(title: section.title, icon: Self.icons[section.key])
+                                            ForEach(section.mentions) { mention in
+                                                MentionRow(mention: mention)
+                                                Hairline()
+                                            }
                                         }
+                                        .listCard()
                                     } else if section.key == "email" {
-                                        GroupHeader(title: section.title, icon: Self.icons[section.key])
-                                        ForEach(section.emails) { email in
-                                            EmailRow(email: email)
-                                            Hairline()
+                                        VStack(spacing: 0) {
+                                            GroupHeader(title: section.title, icon: Self.icons[section.key])
+                                            ForEach(section.emails) { email in
+                                                EmailRow(email: email)
+                                                Hairline()
+                                            }
                                         }
+                                        .listCard()
                                     } else if section.key == "wrap_up" {
-                                        GroupHeader(title: section.title, icon: Self.icons[section.key])
-                                        WrapUpRows(items: section.wrapUps) { router.wrapUp($0) }
+                                        VStack(spacing: 0) {
+                                            GroupHeader(title: section.title, icon: Self.icons[section.key])
+                                            WrapUpRows(items: section.wrapUps) { router.wrapUp($0) }
+                                        }
+                                        .listCard()
                                     } else {
                                         TaskSections(sections: [TaskSection(title: section.title, tasks: section.tasks, icon: Self.icons[section.key])], showAssigned: true, selectButton: false,
                                                      below: { task in below(task, in: section) })
@@ -219,7 +231,7 @@ private struct ReviewRequestRow: View {
                 Spacer()
                 Lucide("external-link", size: 12).foregroundStyle(Theme.tertiary)
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
+            .padding(.horizontal, Theme.rowInset).padding(.vertical, 10)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -262,6 +274,6 @@ private struct MentionRow: View {
             Button { Task { await session.dismissMention(mention) } } label: { Lucide("x", size: 12).padding(6) }
                 .buttonStyle(.quiet).help("Got it: remove from this list").accessibilityLabel("Dismiss the mention of you in \(mention.title)")
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, Theme.rowInset).padding(.vertical, 10)
     }
 }
