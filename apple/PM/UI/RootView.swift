@@ -279,11 +279,14 @@ private struct Sidebar: View {
         #endif
     }
 
-    /// The saved views, under Tasks.
+    /// The saved views, under Tasks: a guide line where an icon would be, so each name starts where the pages' names do, and quieter
+    /// than the pages.
     private var viewItems: some View {
         ForEach(session.savedViews) { view in
-            SidebarRow(view.name, icon: "bookmark", isSelected: router.route == .tasks && router.taskViewID == view.id) { router.showView(view.id) }
-                .padding(.leading, 18)
+            SidebarRow(view.name, isSelected: router.route == .tasks && router.taskViewID == view.id, isQuiet: true) { router.showView(view.id) } icon: {
+                // A row's height and the gap to the next, so the lines of neighboring views join.
+                Theme.divider.frame(width: 1, height: BrandLayout.touchHeight + 2)
+            }
         }
     }
 

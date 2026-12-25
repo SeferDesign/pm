@@ -177,7 +177,7 @@ struct PhoneRoot: View {
                             row(route.title, route.icon) { moreRoute = route; router.show(route) }
                             if route == .tasks {
                                 ForEach(session.savedViews) { view in
-                                    row(view.name, "bookmark", indent: 24) { moreRoute = .tasks; router.showView(view.id) }
+                                    row(view.name, nil) { moreRoute = .tasks; router.showView(view.id) }
                                 }
                             }
                         }
@@ -205,19 +205,20 @@ struct PhoneRoot: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func row(_ title: String, _ image: String, indent: CGFloat = 0, action: @escaping () -> Void) -> some View {
+    /// Without an `image` (a saved view under Tasks) the name still starts where the others' do, a little quieter.
+    private func row(_ title: String, _ image: String?, action: @escaping () -> Void) -> some View {
         VStack(spacing: 0) {
             Button(action: action) {
                 HStack(spacing: 12) {
-                    Lucide(image, size: 16).foregroundStyle(Theme.secondary).frame(width: 22)
-                    Text(title).font(BrandFont.sized(16, .callout)).foregroundStyle(Theme.primary)
+                    Group { if let image { Lucide(image, size: 16).foregroundStyle(Theme.secondary) } else { Color.clear.frame(height: 1) } }.frame(width: 22)
+                    Text(title).font(BrandFont.sized(image == nil ? 15 : 16, .callout)).foregroundStyle(image == nil ? Theme.secondary : Theme.primary)
                     Spacer()
                     Lucide("chevron-right", size: 12).foregroundStyle(Theme.tertiary)
                 }
-                .padding(.leading, indent).padding(.horizontal, 16).frame(height: 48).contentShape(Rectangle())
+                .padding(.horizontal, 16).frame(height: 48).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Hairline().padding(.leading, 50 + indent)
+            Hairline().padding(.leading, 50)
         }
     }
 

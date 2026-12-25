@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bell, Bookmark, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, Gauge, KeyRound, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, UserRound, Users, Lock } from 'lucide-react';
+import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, Gauge, KeyRound, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, UserRound, Users, Lock } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { isDevelopmentBuild, releaseCheckResult } from '../lib/release.js';
 import {
@@ -77,15 +77,15 @@ function NavItem({ pathname, item, views = [] }) {
           {item.count ? <span className="ml-auto rounded-full bg-danger px-1.5 text-[11px] font-medium leading-5 text-background tabular-nums group-data-[collapsible=icon]:hidden" aria-label={`${item.count} need${item.count === 1 ? 's' : ''} you`}>{item.count}</span> : null}
         </Link>
       </SidebarMenuButton>
+      {/* Names only, on a guide line, so each starts where the page's name does (as Biz's sub pages), and quieter than the pages. */}
       {views.length ? (
         <SidebarMenuSub aria-label="Saved views">
           {views.map((view) => {
             const href = `/tasks/views/${view.id}`;
             return (
               <SidebarMenuSubItem key={view.id}>
-                <SidebarMenuSubButton asChild isActive={pathname === href}>
+                <SidebarMenuSubButton asChild isActive={pathname === href} className="text-[13px] text-muted-foreground">
                   <Link href={href} aria-current={pathname === href ? 'page' : undefined} onClick={() => setOpenMobile(false)}>
-                    <Bookmark className="text-muted-foreground" aria-hidden="true" />
                     <span>{view.name}</span>
                   </Link>
                 </SidebarMenuSubButton>
