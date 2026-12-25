@@ -104,7 +104,6 @@ struct AttentionScreen: View {
         return FilterBar(isActive: filter.isActive, onClear: { filter = AttentionFilter() }) {
             if tasks.filter({ !$0.isDone }).count > 1 {
                 SelectModeButton(on: session.bulk.selecting) { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(tasks) } }
-                    .inLine()
             }
         } chips: {
             if !filter.reason.isEmpty || adding == "reason" {

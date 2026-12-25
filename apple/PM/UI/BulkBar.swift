@@ -14,7 +14,7 @@ struct SelectionBox: View {
 }
 
 /// Turns select mode on and off: an outlined "Select" button above the rows (the Tasks page: at the left of its filter row), filled in while the mode
-/// is on (press it again to end the mode). Its checkbox icon lines up with the rows' own checkboxes (`inLine()`).
+/// is on (press it again to end the mode). Its edge is the cards' edge.
 struct SelectModeButton: View {
     var on: Bool
     var action: () -> Void
@@ -27,15 +27,6 @@ struct SelectModeButton: View {
             .accessibilityValue(on ? "On" : "Off")
             .accessibilityAddTraits(.isToggle)
     }
-
-    /// The button's padding before its icon (`QuietButtonStyle`'s 10 pt): the button starts that far before the column of the rows' checkboxes,
-    /// so the icon, not the button's edge, is what lines up with them. Use it where the content's own padding is the rows' (14 pt).
-    static let iconInset: CGFloat = 10
-}
-
-extension SelectModeButton {
-    /// Moves the button left so its checkbox icon sits where a row's checkbox does.
-    func inLine() -> some View { padding(.leading, -Self.iconInset) }
 }
 
 /// A day to plan the ticked tasks for, or to snooze them until, picked from a calendar.

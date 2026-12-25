@@ -515,7 +515,7 @@ struct PageTitle<Actions: View>: View {
                 }
             }
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, Theme.listInset)
         .padding(.top, 22)
         .padding(.bottom, 16)
     }
@@ -617,7 +617,7 @@ struct CapacityBanner: View {
                             .buttonStyle(.quiet).disabled(busy)
                         }
                     }
-                    .padding(.horizontal, 20).padding(.vertical, 10)
+                    .padding(.horizontal, Theme.listInset).padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.inProgress.opacity(0.10))
                     .accessibilityElement(children: .contain)
