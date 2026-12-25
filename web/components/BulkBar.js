@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CalendarCheck, CalendarDays, CalendarPlus, Check, FolderInput, Hourglass, Minus, Moon, SignalHigh, Square, SquareCheck, Sunrise, Target, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -169,8 +169,20 @@ export function useTaskSelection(tasks) {
   }, [selecting]);
   const toggle = (id) => setChosen((previous) => { const next = new Set(previous); if (!next.delete(id)) next.add(id); return next; });
   const everyone = open.length > 0 && open.every((task) => chosen.has(task.id));
+  // A ⌘-click or ⇧-click on a row starts selecting; ⇧ takes every row from the last one picked.
+  const anchor = useRef(null);
+  const pick = (id, range) => {
+    const ids = [...document.querySelectorAll('[data-list-row][data-task-id]')].map((row) => Number(row.dataset.taskId));
+    const from = ids.indexOf(anchor.current);
+    const to = ids.indexOf(id);
+    anchor.current = id;
+    setSelecting(true);
+    if (range && from >= 0 && to >= 0) setChosen((previous) => new Set([...previous, ...ids.slice(Math.min(from, to), Math.max(from, to) + 1)]));
+    else toggle(id);
+  };
   return {
     selecting,
+    pick,
     lead: (task) => (selecting ? <input type="checkbox" className="size-4" checked={chosen.has(task.id)} onChange={() => toggle(task.id)} aria-label={`Select ${task.title}`} /> : null),
     // The button that turns it on: outlined and "Select", filled in while select mode is on (pressing it ends the mode). Its checkbox icon
     // sits in the column of the rows' own checkboxes and status circles (the row's 1px border and 1rem of padding, so `pl-4`).

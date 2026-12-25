@@ -30,13 +30,17 @@ export default async function RootLayout({ children }) {
   // The session and the preferences are asked for together (lib/shell-data.js); the sidebar simply opens unfolded if they cannot be
   // read. The page's own fetches do not wait for this: Next.js renders a page alongside its layout.
   const { session, locale, preferences, attentionCount } = await readShellData({ get: getApiData, token: sessionToken, locale: requestLocale, today: today() });
+  // The pinned projects, in the order they were pinned.
+  const pins = preferences.data?.pinned_projects ?? [];
+  const projects = pins.length ? (await getApiData('/projects?status=all')).data ?? [] : [];
+  const pinned = pins.map((id) => projects.find((project) => project.id === id)).filter(Boolean).map(({ id, name, client_slug, client_color }) => ({ id, name, client_slug, client_color }));
   const theme = themeOf((await cookies()).get(themeCookie('pm'))?.value);
   return (
     <html lang="en" data-theme={themeAttribute(theme)}>
       <body>
         <LocaleProvider locale={locale}>
           <TaskPreviewProvider preview={preferences.data?.task_preview}>
-            <AppShell version={process.env.APP_VERSION || 'dev'} readOnly={['1', 'true'].includes(process.env.SOURCES_READ_ONLY || '') || demo} demo={demo} user={session.data?.user ?? null} brand={brand()} savedViews={preferences.data?.saved_views ?? []} attentionCount={attentionCount}>{children}</AppShell>
+            <AppShell version={process.env.APP_VERSION || 'dev'} readOnly={['1', 'true'].includes(process.env.SOURCES_READ_ONLY || '') || demo} demo={demo} user={session.data?.user ?? null} brand={brand()} savedViews={preferences.data?.saved_views ?? []} attentionCount={attentionCount} pinned={pinned}>{children}</AppShell>
           </TaskPreviewProvider>
         </LocaleProvider>
         <Toaster />

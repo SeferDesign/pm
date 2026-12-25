@@ -34,6 +34,8 @@ struct TodayScreen: View {
     @State private var showsPlanInTitle = false
     /// Whether `plan` is the shown day's (it is not until that day has loaded), so the status line says nothing rather than something wrong.
     @State private var planKnown = false
+    /// "5h of 6h" for the day shown.
+    @State private var capacity: String?
 
     /// The Combined | Separate switch (Mac and iPad: the iPhone has one column). Natural width, like Upcoming's pickers: a fixed width left extra space in its capsule.
     private var layoutPicker: some View {
@@ -69,7 +71,7 @@ struct TodayScreen: View {
             // New task and Sync are toolbar items, not buttons on the page.
             // Named for the day (Today, Tomorrow, Yesterday, with its date beside it; else "Mon, Dec 15"). Under it, the plan's status (always a line, so the bar is as
             // tall on every day); in the combined view the plan's buttons are beside the arrows.
-            PageTitle(title: Day.pageTitle(day), subtitle: planKnown ? (plan?.statusText ?? " ") : " ", detail: Day.pageTitleDate(day)) { titleActions }.syncToolbar()
+            PageTitle(title: Day.pageTitle(day), subtitle: planKnown ? (plan?.statusText ?? " ") : " ", detail: [Day.pageTitleDate(day), capacity].compactMap(\.self).joined(separator: "   ").nilIfEmpty) { titleActions }.syncToolbar()
             Hairline()
             Loaded(load: { [day] session in try await Self.load(session, day: day) }) { content, _ in
                 page(content)
@@ -84,7 +86,7 @@ struct TodayScreen: View {
             ToolbarItem(placement: .principal) { layoutPicker }
         }
         #endif
-        .onChange(of: day) { planKnown = false }
+        .onChange(of: day) { planKnown = false; capacity = nil }
         .onChange(of: router.todayRequests) { day = Day.today() }
         .onDisappear { day = Day.today() }
     }
@@ -100,6 +102,7 @@ struct TodayScreen: View {
         /// Settings → Planning → Today → Show free time (on unless turned off, and on for an older server that does not know it).
         var showFreeTime = true
         var completed: [PMTask] = []
+        var capacity: String?
         /// Why the events could not be read, when they could not.
         var problem: String?
     }
@@ -127,6 +130,7 @@ struct TodayScreen: View {
         content.plan = await plan
         content.showFreeTime = await viewSettings?.showFreeTime ?? true
         content.completed = await completed?.days[day] ?? []
+        content.capacity = day < today ? nil : (try? await session.get("/capacity", query: ["from": day, "to": day]) as DayCapacityReport)?.days?.first?.text
         return content
     }
 
@@ -150,6 +154,7 @@ struct TodayScreen: View {
         let later = Self.agendaSections(content, combined: true) + Self.waitingSections(content.waiting)
         VStack(spacing: 0) {
             CapacityBannerLoader(from: content.day, to: content.day == Day.today() ? Day.adding(1, to: content.day) : content.day)
+            if content.day == Day.today() { NextUpLine(events: content.events, tasks: content.scheduled) }
             if combined {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -158,12 +163,13 @@ struct TodayScreen: View {
                         if content.day == Day.today() { EndOfDaySection() }
                     }
                 }
+                .taskKeys()
             } else if phone {
                 // One column: the day's plan, then the tasks and events.
-                ScrollView { VStack(alignment: .leading, spacing: 0) { if planned { sidebar; Hairline() }; list; if content.day == Day.today() { EndOfDaySection() } } }
+                ScrollView { VStack(alignment: .leading, spacing: 0) { if planned { sidebar; Hairline() }; list; if content.day == Day.today() { EndOfDaySection() } } }.taskKeys()
             } else {
                 HStack(spacing: 0) {
-                    ScrollView { VStack(spacing: 0) { list; if content.day == Day.today() { EndOfDaySection() } } }
+                    ScrollView { VStack(spacing: 0) { list; if content.day == Day.today() { EndOfDaySection() } } }.taskKeys()
                     if hasSidebar {
                         Hairline()
                         sidebar.frame(width: 320)
@@ -174,6 +180,7 @@ struct TodayScreen: View {
         .onChange(of: canCombine, initial: true) { combinable = canCombine }
         .onChange(of: combined || unplanned, initial: true) { showsPlanInTitle = combined || unplanned }
         .onChange(of: content.plan, initial: true) { plan = content.plan; planKnown = true }
+        .onChange(of: content.capacity, initial: true) { capacity = content.capacity }
     }
 
     /// The tasks and plan of the day in the combined view: what is late and what is for the day (today also has what is late), beside their blocks.
@@ -206,8 +213,10 @@ struct TodayScreen: View {
         if combined { return content.day == today ? [section("Tomorrow", Day.adding(1, to: today), folded: true)] : [] }
         if content.day == today {
             let late = open.filter { ($0.scheduledDay ?? today) < today }
-            return [TaskSection(title: "Overdue", tasks: [], limit: 5, entries: DayAgenda.entries(day: today, today: today, tasks: late, events: [])),
-                    section("Today", today, headerless: late.isEmpty), section("Tomorrow", Day.adding(1, to: today), folded: true)]
+            var tomorrow = section("Tomorrow", Day.adding(1, to: today), folded: true)
+            tomorrow.keepsEmpty = true
+            return [TaskSection(title: "Overdue", tasks: [], limit: 5, entries: DayAgenda.entries(day: today, today: today, tasks: late, events: []), header: .moveOverdue),
+                    section("Today", today, headerless: late.isEmpty), tomorrow]
         }
         return [section(Day.relative(content.day, today: today) == Day.short(content.day) ? Day.label(content.day) : Day.relative(content.day, today: today), content.day, headerless: true),
                 TaskSection(title: "Completed", tasks: content.completed, icon: "circle-check")]
@@ -224,6 +233,45 @@ struct TodayScreen: View {
         let due = waiting.filter { $0.followUpDue(today: today) }.sorted { ($0.followUpOn ?? "") < ($1.followUpOn ?? "") }
         let rest = waiting.filter { !$0.followUpDue(today: today) }.sorted { ($0.holdSince ?? "") < ($1.holdSince ?? "") }
         return [TaskSection(title: "Follow up", tasks: due, icon: "hourglass"), TaskSection(title: "Waiting", tasks: rest, icon: "hourglass")]
+    }
+}
+
+/// The next meeting or task, with the button for it.
+struct NextUpLine: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+    var events: [CalendarEvent]
+    var tasks: [PMTask]
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: context.date)
+            if let next = NextUp.pick(events: events, tasks: tasks, today: Day.today(now: context.date), now: (parts.hour ?? 0) * 60 + (parts.minute ?? 0)) {
+                HStack(spacing: 10) {
+                    switch next {
+                    case .meeting(let event):
+                        line("calendar-days", "\(Clock.label(event.startLocal))  \(event.title)")
+                        if let link = event.videoUrl.flatMap(URL.init(string:)) {
+                            Button { Platform.open(link) } label: { Label("Join", icon: "video") }.buttonStyle(.quiet)
+                        }
+                    case .task(let task):
+                        Button { router.select(task) } label: { line("circle-dot", task.title) }.buttonStyle(.hover)
+                        Button { Task { await session.launch(task: task) } } label: { Label("Start", icon: "rocket") }.buttonStyle(.quiet)
+                    }
+                }
+                .padding(.horizontal, 20).padding(.vertical, 8)
+                .overlay(alignment: .bottom) { Hairline() }
+            }
+        }
+    }
+
+    private func line(_ icon: String, _ title: String) -> some View {
+        HStack(spacing: 8) {
+            Text("Next").font(Theme.small).foregroundStyle(Theme.tertiary)
+            Lucide(icon, size: 14).foregroundStyle(Theme.accent)
+            Text(title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(2).multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
     }
 }
 
@@ -267,6 +315,7 @@ struct InProgressScreen: View {
                         }
                     }
                 }
+                .taskKeys()
             }
         }
     }
@@ -326,6 +375,7 @@ struct TasksScreen: View {
     /// The name being typed, to save a view or to rename one.
     @State private var viewName = ""
     @State private var renaming = false
+    @FocusState private var searching: Bool
     /// The view whose filters are on screen, as last read.
     @State private var shownView: SavedTaskView?
     /// The tasks the list shows now, as the list reports them: what select mode ticks, and whether there is more than one to select.
@@ -463,6 +513,11 @@ struct TasksScreen: View {
 
     /// "Waiting on Others" opens this page on a state.
     private func takeRequested() {
+        if let client = router.tasksClient {
+            filters = TaskFilters()
+            filters.client = client
+            router.tasksClient = nil
+        }
         guard let requested = router.tasksState else { return }
         filters.state = requested
         router.tasksState = nil
@@ -484,7 +539,9 @@ struct TasksScreen: View {
     /// The filters, as chips of the `FilterBar`: the search, the state, then only the ones that are set (or being chosen), the Filter menu with
     /// the rest.
     @ViewBuilder private var chips: some View {
-        SearchField("Search", text: $filters.query).frame(width: 200)
+        SearchField("Search", text: $filters.query, focus: $searching).frame(width: 200)
+            .findShortcut($searching)
+            .onKeyPress(.escape) { filters.query = ""; searching = false; return .handled }
         statePicker
         if shows("source", set: filters.source != "all") { sourcePicker }
         if shows("client", set: filters.client != "all") { clientPicker }
@@ -564,7 +621,11 @@ struct TasksScreen: View {
         .onChange(of: router.taskViewRequests) { followView() }
         .onChange(of: session.savedViews) { followView() }
         .onChange(of: router.tasksState) { takeRequested() }
+        .onChange(of: router.tasksClient) { takeRequested() }
         .onChange(of: filters) { listed = []; leaveViewIfChanged() }
+        .onChange(of: filters, initial: true) {
+            router.tasksContext = (filters.client == "all" ? nil : filters.client, Int(filters.project))
+        }
         .alert("Save view", isPresented: $naming) {
             TextField("Name", text: $viewName)
             Button("Save") { Task { await saveView() } }
@@ -595,8 +656,9 @@ private struct TaskQuery: View {
             let shown = sections(tasks)
             ScrollView {
                 // A sort, and stale ones (stalest first, as the server sends them), are listed as the server sends them, not by client.
-                TaskSections(sections: shown, showClient: filters.staleOnly || filters.sort != "usual", empty: filters.staleOnly ? "No stale tasks." : "No tasks match.", selectButton: false)
+                TaskSections(sections: shown, showClient: filters.staleOnly || filters.sort != "usual", empty: filters.staleOnly ? "No stale tasks." : "No tasks match.", selectButton: false, remember: "tasks")
             }
+            .taskKeys()
             .onAppear { listed = shown.flatMap(\.allTasks) }
             .onChange(of: tasks.map(\.id)) { listed = shown.flatMap(\.allTasks) }
         }
@@ -612,7 +674,7 @@ private struct TaskQuery: View {
     /// By client, the ones with something in progress first.
     private func grouped(_ tasks: [PMTask]) -> [TaskSection] {
         Dictionary(grouping: tasks) { $0.clientName ?? "No client" }
-            .map { TaskSection(title: $0.key, tasks: $0.value.sorted { ($0.isActive ? 0 : 1, $0.title) < ($1.isActive ? 0 : 1, $1.title) }) }
+            .map { TaskSection(title: $0.key, tasks: $0.value.sorted(by: TaskOrder.urgency), header: $0.value.first?.clientSlug.map { .client($0) }) }
             .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
 }

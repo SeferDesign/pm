@@ -62,7 +62,9 @@ struct AttentionScreen: View {
                                         GroupHeader(title: section.title, icon: Self.icons[section.key])
                                         WrapUpRows(items: section.wrapUps) { router.wrapUp($0) }
                                     } else {
-                                        TaskSections(sections: [TaskSection(title: section.title, tasks: section.tasks, icon: Self.icons[section.key])], showAssigned: true, selectButton: false)
+                                        TaskSections(sections: [TaskSection(title: section.title, tasks: section.tasks, icon: Self.icons[section.key])], showAssigned: true, selectButton: false,
+                                                     below: { task in below(task, in: section) })
+                                            .environment(\.saysPullProblems, true)
                                     }
                                 }
                             }
@@ -71,6 +73,15 @@ struct AttentionScreen: View {
                 }
             }
         }
+    }
+
+    /// What can be done about a task without opening it, when there is anything.
+    private func below(_ task: PMTask, in section: Attention.Section) -> AnyView? {
+        let item = section.items.first { $0.task?.id == task.id }
+        let assigned = section.key == "assigned"
+        let broken = task.prStatus.map { $0.checksFailing || $0.changesRequested } == true
+        guard item?.question != nil || item?.result != nil || assigned || broken else { return nil }
+        return AnyView(AttentionRowExtra(task: task, question: item?.question, result: item?.result, assigned: assigned))
     }
 
     /// The filter bar (`FilterBar`, as Tasks has): Select at the left, then the filters that are set and the Filter menu with the rest
@@ -135,6 +146,55 @@ struct AttentionScreen: View {
         if session.attention.count > 0 {
             Button { session.deciding = true } label: { Label("Decide", icon: "layers") }
                 .buttonStyle(.prominent).help("Go through what needs you, one item at a time")
+        }
+    }
+}
+
+/// Under a task's row on Needs Me: the agent's question and its choices, or what the agent said with the next step, what is wrong with the
+/// pull request with an agent to fix it, and "Got it" on an assignment.
+struct AttentionRowExtra: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
+    var question: Attention.Question?
+    var result: Attention.Result?
+    var assigned = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let question {
+                DecisionRequestView(taskId: task.id, thread: question.thread(taskID: task.id))
+            } else if let result {
+                line(result.text) {
+                    if result.action == "open_pr", let url = result.url.flatMap(URL.init(string:)) {
+                        Button("Open pull request", icon: "git-pull-request") { Platform.open(url) }
+                    } else if result.action == "mark_done" {
+                        Button("Mark done", icon: "check") { Task { await session.finish(task, as: "done") } }
+                    }
+                }
+            }
+            if let status = task.prStatus, status.checksFailing || status.changesRequested {
+                line(status.checksFailing ? "Checks failing" : "Changes requested", color: Theme.danger) {
+                    if task.projectRepoPath != nil {
+                        Button("Fix with agent", icon: "bot") { Task { await session.launch(task: task, followup: status.checksFailing ? "fix_ci" : "address_review") } }
+                    }
+                }
+            }
+            if assigned {
+                Button("Got it", icon: "check") { Task { await session.markAssignmentSeen(task) } }
+            }
+        }
+        .buttonStyle(.quiet)
+        .padding(.leading, 40).padding(.trailing, 14).padding(.bottom, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A line of text with its button beside it, or under it where there is no room.
+    @ViewBuilder private func line(_ text: String?, color: Color = Theme.secondary, @ViewBuilder button: () -> some View) -> some View {
+        let words = Text(text ?? "").font(Theme.small).foregroundStyle(color)
+        let button = button()
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) { words.lineLimit(1); button.fixedSize() }
+            VStack(alignment: .leading, spacing: 6) { words.lineLimit(2); button }
         }
     }
 }

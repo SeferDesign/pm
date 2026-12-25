@@ -70,3 +70,13 @@ extension String {
     /// The text, or nil when it is empty.
     nonisolated var nilIfEmpty: String? { isEmpty ? nil : self }
 }
+
+extension ClientDraft {
+    /// The client that already has this name (or the slug it would get).
+    func existing(in clients: [Client]) -> Client? {
+        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !typed.isEmpty else { return nil }
+        let slug = typed.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: "-")
+        return clients.first { $0.name.lowercased() == typed || $0.slug == slug }
+    }
+}

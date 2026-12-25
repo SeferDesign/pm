@@ -3,11 +3,11 @@ import { finishTask } from '../review-on-merge.js';
 import { githubPullRequest, pullRequestDetails } from '../pulls.js';
 import { refreshOf } from '../sync.js';
 import { isRateLimited, writers } from '../writes.js';
-import { addClientUpdate, canFinish, clientUpdateLimit, mergedPulls, outcomeLimit, readWrapUpDraft, unblockedBy, wrapUpDraftRequest, wrapUpQueue } from '../wrap-up.js';
-import { fail } from './inputs.js';
+import { addClientUpdate, canFinish, removeClientUpdate, clientUpdateLimit, mergedPulls, outcomeLimit, readWrapUpDraft, unblockedBy, wrapUpDraftRequest, wrapUpQueue } from '../wrap-up.js';
+import { checkWaitingFields, fail } from './inputs.js';
 
 // The Wrap up workflow (wrap-up.js): after a pull request merges, close the loop on its task.
-export function wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, store, sync, v1, writeAtSource }) {
+export function wrapUpRoutes({ agentStatus, changeTask, fetch, findTask, readPullRequest, store, sync, v1, writeAtSource }) {
   /** What GitHub says of each merged pull request, read live; one that cannot be read (not GitHub, no access) is listed without. */
   const readPulls = async (task, pulls) => Promise.all(pulls.map(async (pull) => {
     const found = githubPullRequest(pull.url);
@@ -66,6 +66,39 @@ export function wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, st
       id: launch.id, status: launch.status, outcome: draft?.outcome ?? null, client_update: draft?.client_update ?? null,
       message: launch.status === 'failed' ? launch.message : launch.status === 'expired' ? 'Mac helper did not pick this up. Is it running?' : null
     });
+  });
+
+  // Takes a wrap-up (or a skip) back: the task returns to the list, the line added to the client's updates note is removed, and with
+  // `status` (what the task was before the wrap-up marked it done) it is reopened where its source allows. With `waiting`, the optional
+  // `waiting_on`, `follow_up_on` and `waiting_since` put the wait back as it was (as `PATCH /tasks/:id` takes them).
+  v1.delete('/tasks/:id/wrap-up', async (req, res) => {
+    const task = await findTask(req.params.id);
+    const status = req.body?.status;
+    if (status !== undefined && !['open', 'in_progress', 'in_review', 'waiting'].includes(status)) fail(400, 'status must be one of open, in_progress, in_review, waiting');
+    const waiting = status === 'waiting' ? Object.fromEntries(['waiting_on', 'follow_up_on', 'waiting_since'].filter((name) => req.body[name] !== undefined).map((name) => [name, req.body[name]])) : {};
+    checkWaitingFields(waiting);
+    const record = await store.getWrapUp(task.id) || fail(404, 'That task was not wrapped up');
+    const steps = {};
+    let current = task;
+    if (status) {
+      try {
+        const done = await changeTask(task, { status, ...waiting });
+        current = await store.getTask(task.id);
+        steps.reopen = { ok: true, message: done?.message ?? null };
+      } catch (error) {
+        steps.reopen = { ok: false, error: error.message };
+      }
+    }
+    if (record.client_note_id && record.client_update) {
+      try {
+        await removeClientUpdate(store, { noteId: record.client_note_id, text: record.client_update });
+        steps.client_note = { ok: true };
+      } catch (error) {
+        steps.client_note = { ok: false, error: error.message };
+      }
+    }
+    await store.deleteWrapUp(task.id);
+    res.json({ task: current, wrap_up: null, steps });
   });
 
   // Wraps the task up. `mark_done` finishes it at its source, `outcome_note` and `client_update` are kept, `add_to_client_notes` adds the

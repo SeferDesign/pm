@@ -85,6 +85,9 @@ final class MarkdownEditorHandle {
         applier?([edit], false)
     }
     func focus() { focuser?() }
+    fileprivate var ender: (() -> Void)?
+    /// Puts the cursor after the last character, ready to type.
+    func focusAtEnd() { ender?() }
 }
 
 /// What Enter does in a list item of the text being written: start the next item at the same indent (a checklist item's box empty),
@@ -384,6 +387,12 @@ private struct Representable: NSViewRepresentable {
         handle?.applier = { [weak textView] edits, keep in textView?.apply(edits, keepingSelection: keep) }
         handle?.reader = { [weak textView] in textView?.selectedRange() ?? NSRange(location: 0, length: 0) }
         handle?.focuser = { [weak textView] in textView.map { $0.window?.makeFirstResponder($0) } }
+        handle?.ender = { [weak textView] in
+            guard let textView, textView.isEditable else { return }
+            textView.window?.makeFirstResponder(textView)
+            textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
+            textView.scrollRangeToVisible(textView.selectedRange())
+        }
         return scroll
     }
 
@@ -668,6 +677,12 @@ private struct Representable: UIViewRepresentable {
         handle?.applier = { [weak textView] edits, keep in textView?.apply(edits, keepingSelection: keep) }
         handle?.reader = { [weak textView] in textView?.selectedRange ?? NSRange(location: 0, length: 0) }
         handle?.focuser = { [weak textView] in _ = textView?.becomeFirstResponder() }
+        handle?.ender = { [weak textView] in
+            guard let textView, textView.isEditable else { return }
+            _ = textView.becomeFirstResponder()
+            textView.selectedRange = NSRange(location: (textView.text as NSString).length, length: 0)
+            textView.scrollRangeToVisible(textView.selectedRange)
+        }
         return textView
     }
 

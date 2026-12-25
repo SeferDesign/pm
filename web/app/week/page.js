@@ -31,6 +31,8 @@ export default async function WeekPage({ searchParams }) {
   const mode = end < now ? 'past' : start > now ? 'future' : 'current';
   const review = mode === 'future' ? { data: null } : await getApiData(`/review${query({ week: start, today: now })}`);
   if (review.error) return <Notice>{review.error}</Notice>;
+  // The days of this week already over show what got done.
+  const completed = mode === 'current' && start < now ? (await getApiData(`/calendar/completed${query({ from: start, to: addDays(now, -1) })}`)).data?.days || {} : {};
   const here = (day) => `/week?week=${day}`;
   // Biz is read for the retainers (two reads a client), so the page draws first and they fill in when they arrive.
   const retainers = mode === 'past' ? null : getApiData('/retainers');
@@ -44,7 +46,7 @@ export default async function WeekPage({ searchParams }) {
       </PageHeading>
       <div><PlanSwitch current="overview" date={start} /></div>
       {mode === 'past' ? <WeekReview review={review.data} links={links} mode="past" /> : (
-        <StartOfWeek kickoff={kickoff.data} links={links}
+        <StartOfWeek kickoff={kickoff.data} links={links} completed={completed}
           review={mode === 'current' ? <WeekReview review={review.data} links={links} mode="current" /> : null}
           retainers={<Suspense fallback={<p className="text-sm text-muted-foreground">Reading Biz…</p>}><StartOfWeekRetainers retainers={retainers} /></Suspense>} />
       )}

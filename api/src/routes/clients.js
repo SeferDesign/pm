@@ -3,11 +3,12 @@ import { loadPlanning, planningZone } from '../planning/settings.js';
 import { readRetainer, readRetainers } from '../retainers.js';
 import { clientSummary } from '../summary.js';
 import { clientStatuses } from '../db/store.js';
+import { sourceNames } from '../sync.js';
 import { clientInput, fail, projectInput, text } from './inputs.js';
 
 const onboardingKinds = ['client', 'project'];
 
-export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 }) {
+export function clientsRoutes({ accountInput, credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 }) {
   // --------------------------------------------------------------------------------------------------------- clients
 
   // `?status=active|paused|done|all` narrows the list; left out, it is every client that is not done (what pickers offer).
@@ -82,9 +83,16 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
     const body = req.body || {};
     const kind = body.kind === undefined ? 'client' : onboardingKinds.includes(body.kind) ? body.kind : fail(400, `Kind must be one of ${onboardingKinds.join(', ')}`);
     const existing = kind === 'project' ? await findClient(body.client ?? body.client_id ?? fail(400, 'Choose the client the project is for')) : null;
-    const clientFields = existing ? null : clientInput({ name: body.name }, { creating: true });
+    const clientFields = existing ? null : clientInput({ name: body.name, ...(body.color && { color: body.color }) }, { creating: true });
     const projectName = text(kind === 'project' ? body.project_name ?? body.name : body.project_name);
-    const projectFields = projectName ? projectInput({ name: projectName }, { creating: true }) : kind === 'project' ? fail(400, 'A project needs a name') : null;
+    // The first project can follow work that is already somewhere (as POST /projects takes it), so tasks arrive right away.
+    const sourceFields = ['github_repos', 'clickup_targets', 'linear_targets'];
+    const given = Object.fromEntries(sourceFields.filter((name) => body[name]?.length).map((name) => [name, body[name]]));
+    const accounts = Object.fromEntries(['github', 'clickup', 'linear'].flatMap((name) => [`${name}_account_id`, `${name}_account`]).filter((name) => body[name] !== undefined).map((name) => [name, body[name]]));
+    const linked = Object.keys(given).length > 0;
+    if (linked && !projectName) fail(400, 'A source is linked to the first project: give the project a name too');
+    if (given.github_repos && body.new_github_repo) fail(400, 'Link a repository or make a new one, not both');
+    const projectFields = projectName ? { ...projectInput({ name: projectName, ...given }, { creating: true }), ...(linked && await accountInput(accounts)) } : kind === 'project' ? fail(400, 'A project needs a name') : null;
     if (clientFields && await store.getClient(clientFields.slug)) fail(409, `A client called ${clientFields.slug} already exists`);
     if (existing && await store.findProject(existing.id, projectFields.slug)) fail(409, `${existing.name} already has a project called ${projectFields.slug}`);
     if (body.new_github_repo && !projectFields) fail(400, 'A repository is made for the first project: give the project a name too');
@@ -105,6 +113,7 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
       fail(500, `${error.message} (${repo.url} was made; add the repository to the project in its settings)`);
     }
     if (repo) await sync({ sources: ['github'] }).catch(() => {});
+    if (project && linked) await sync({ sources: sourceNames, projectIds: [project.id] }).catch(() => {});
     res.status(201).json({
       client, project, github: repo && { repo },
       message: `Added ${existing ? `${project.name} to ${client.name}` : `${client.name}${project ? ` with ${project.name}` : ''}`}${repo ? `; at GitHub made ${repoLabel(repo)}` : ''}`

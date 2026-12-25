@@ -4,7 +4,7 @@
 // opening it. The clients' retainers are read from `GET /retainers` (Biz is slow), so they are not part of this answer.
 import { loadPlanning, planningZone } from './settings.js';
 import { addDays, dayOf, mondayOf, weekdayOf } from './time.js';
-import { calendarEvents } from './service.js';
+import { calendarEvents, daysOff } from './service.js';
 import { capacityReport, capacityTasks } from './capacity.js';
 import { holdOf, scheduledDay } from '../holds.js';
 
@@ -65,12 +65,13 @@ export async function weekKickoff(deps, { week = null, now = Date.now() } = {}) 
   const noDueDate = tasks.filter((task) => !waiting(task) && !task.due_date && task.source !== 'github'
     && ((task.planned_for && task.planned_for >= from && task.planned_for <= end) || task.state === 'active' || task.focus)).sort((left, right) => left.id - right.id);
 
-  const report = capacityReport({ tasks: scheduled, settings, today, from, to: end });
+  const off = await daysOff(deps, { from: start, to: addDays(end, 28) });
+  const report = capacityReport({ tasks: scheduled, settings, today, from, to: end, off });
   const events = calendar.events || [];
   const days = Array.from({ length: 7 }, (_, index) => addDays(start, index)).map((day) => {
     const load = report.days.find((item) => item.day === day);
     return {
-      day, working: settings.workdays.includes(weekdayOf(day)), past: day < today,
+      day, working: settings.workdays.includes(weekdayOf(day)) && !off[day], holiday: off[day] ?? null, past: day < today,
       events: events.filter((event) => event.days.includes(day) && !event.free).length,
       due: tasks.filter((task) => task.due_date === day).length,
       planned_minutes: load?.planned_minutes ?? 0, capacity_minutes: load?.capacity_minutes ?? 0, overbooked: Boolean(load?.overbooked), message: load?.message ?? null

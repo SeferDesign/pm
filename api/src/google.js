@@ -190,6 +190,10 @@ export function normalizeEvent(event, calendar) {
     id: event.id, ical_uid: event.iCalUID || event.id, title: event.summary || '(no title)', start, end, all_day: allDay, busy, free,
     calendar_id: calendar.google_id, calendar_name: calendar.name, color: calendar.color || null, pm: mine, pm_plan: priv.pm_plan ? Number(priv.pm_plan) : null, pm_block: priv.pm_block || null,
     declined, location: event.location || null,
+    // Timed out of office is a day off only when it covers the working hours, which daysOff works out.
+    out_of_office: !declined && event.eventType === 'outOfOffice',
+    // A day off: a public holiday on one of Google's holiday calendars (not an observance, which nobody takes off), or an all-day out of office.
+    day_off: allDay && !declined && (event.eventType === 'outOfOffice' || (/#holiday@/.test(calendar.google_id) && !/^\s*observance/i.test(event.description || ''))),
     // On Google's own Birthdays calendar: whose birthday it is, as a contact ("people/c123"), which is how the Message button finds their number.
     birthday_contact: event.eventType === 'birthday' && /^people\/[\w-]+$/.test(event.birthdayProperties?.contact || '') ? event.birthdayProperties.contact : null,
     // For finding the meetings to record (GET /calendar/meetings): the video call, who is on it, and what the invitation says.

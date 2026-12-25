@@ -1,5 +1,6 @@
 import SwiftUI
 import SeferUI
+import SeferBrand
 
 /// Settings → Planning → Plan ahead: pm makes the plan for the next working day, and for next week, on a schedule. The server does it (so it
 /// happens with every device closed); this only holds the choices. See docs/planning.md.
@@ -106,19 +107,21 @@ struct LunchSection: View {
         SettingsSection("Lunch") {
             if let lunch {
                 LabeledContent("Length") {
-                    Stepper(value: Binding(get: { lunch.lunchMinutes }, set: { value in edit { $0.lunchMinutes = value } }), in: 0...180, step: 5) {
-                        Text(lunch.lunchMinutes == 0 ? "None" : Clock.duration(lunch.lunchMinutes)).monospacedDigit()
-                    }
+                    let lengths = [0, 30, 45, 60]
+                    RichMenuPicker(selection: Binding(get: { lunch.lunchMinutes }, set: { value in edit { $0.lunchMinutes = value } }),
+                                   options: (lengths + (lengths.contains(lunch.lunchMinutes) ? [] : [lunch.lunchMinutes])).sorted()
+                                       .map { .init($0, $0 == 0 ? "None" : Clock.duration($0), mark: .symbol("utensils")) })
                 }
                 .help("Used when your calendar has no “lunch”")
                 if lunch.lunchMinutes > 0 {
                     LabeledContent("Somewhere from") {
-                        DatePicker("", selection: timeOfDayBinding(lunch.lunchStart) { value in edit { $0.lunchStart = value } }, displayedComponents: .hourAndMinute)
-                            .labelsHidden().notificationTimeStyle()
-                    }
-                    LabeledContent("To") {
-                        DatePicker("", selection: timeOfDayBinding(lunch.lunchEnd) { value in edit { $0.lunchEnd = value } }, displayedComponents: .hourAndMinute)
-                            .labelsHidden().notificationTimeStyle()
+                        HStack(spacing: 6) {
+                            DatePicker("From", selection: timeOfDayBinding(lunch.lunchStart) { value in edit { $0.lunchStart = value } }, displayedComponents: .hourAndMinute)
+                                .labelsHidden().notificationTimeStyle()
+                            Text("to").font(Theme.small).foregroundStyle(Theme.secondary)
+                            DatePicker("To", selection: timeOfDayBinding(lunch.lunchEnd) { value in edit { $0.lunchEnd = value } }, displayedComponents: .hourAndMinute)
+                                .labelsHidden().notificationTimeStyle()
+                        }
                     }
                 }
             } else {
@@ -191,6 +194,127 @@ struct TodayViewSection: View {
                 session.didChangeData()
             } catch {
                 today = before
+                session.show(.failure, error.localizedDescription)
+            }
+        }
+    }
+}
+
+/// Settings → Planning → Working hours: the days and hours plans are made in, and the breaks they keep clear.
+struct WorkHoursSection: View {
+    @Environment(AppSession.self) private var session
+    @State private var hours: WorkHours?
+    @State private var message: String?
+
+    var body: some View {
+        SettingsSection("Working hours") {
+            if let hours {
+                FlowLayout(spacing: 6) {
+                    ForEach(ClientDraft.weekdays, id: \.day) { weekday in
+                        let on = hours.workdays.contains(weekday.day)
+                        Button {
+                            // At least one working day.
+                            if !on { edit { $0.workdays = ($0.workdays + [weekday.day]).sorted() } } else if hours.workdays.count > 1 { edit { $0.workdays.removeAll { $0 == weekday.day } } }
+                        } label: { Chip(weekday.short, tint: on ? Theme.accent : Theme.secondary) }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(weekday.name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                    }
+                }
+                span("Hours", hours.workStart, hours.workEnd) { start, end in edit { $0.workStart = start; $0.workEnd = end } }
+                ForEach(Array(hours.breaks.enumerated()), id: \.offset) { index, pause in
+                    HStack {
+                        span(pause.label, pause.start, pause.end) { start, end in edit { $0.breaks[index].start = start; $0.breaks[index].end = end } }
+                        Button { edit { $0.breaks.remove(at: index) } } label: { Lucide("x", size: 14) }.buttonStyle(.plain).accessibilityLabel("Remove \(pause.label)")
+                    }
+                }
+                Button("Add break", icon: "plus") { edit { $0.breaks.append(.init(label: "Break", start: "15:00", end: "15:15")) } }
+            } else {
+                Text(message ?? "Loading…").font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+        }
+        .task { await load() }
+    }
+
+    /// From and to on one row.
+    private func span(_ label: String, _ start: String, _ end: String, set: @escaping (String, String) -> Void) -> some View {
+        LabeledContent(label) {
+            HStack(spacing: 6) {
+                DatePicker("From", selection: timeOfDayBinding(start) { set($0, end) }, displayedComponents: .hourAndMinute).labelsHidden().notificationTimeStyle()
+                Text("to").font(Theme.small).foregroundStyle(Theme.secondary)
+                DatePicker("To", selection: timeOfDayBinding(end) { set(start, $0) }, displayedComponents: .hourAndMinute).labelsHidden().notificationTimeStyle()
+            }
+        }
+    }
+
+    private func load() async {
+        do { hours = try await session.get("/planning/settings") } catch { message = error.localizedDescription }
+    }
+
+    private func edit(_ change: (inout WorkHours) -> Void) {
+        guard var changed = hours else { return }
+        let before = changed
+        change(&changed)
+        hours = changed
+        Task {
+            do {
+                hours = try await session.client().send("PATCH", "/planning/settings", body: changed)
+                session.didChangeData()
+            } catch {
+                hours = before
+                session.show(.failure, error.localizedDescription)
+            }
+        }
+    }
+}
+
+/// Settings → Planning → Blocks: how long what the planner makes is.
+struct BlockSizesSection: View {
+    @Environment(AppSession.self) private var session
+    @State private var sizes: BlockSizes?
+    @State private var message: String?
+
+    private static let fields: [(title: String, path: WritableKeyPath<BlockSizes, Int>, choices: [Int])] = [
+        ("Gap between blocks", \.bufferMinutes, [0, 5, 10, 15, 30]),
+        ("Task with no estimate", \.defaultTaskMinutes, [15, 30, 45, 60, 90, 120]),
+        ("Shortest task", \.taskMinutesMin, [15, 30, 45, 60]),
+        ("Longest task", \.taskMinutesMax, [60, 90, 120, 180, 240]),
+        ("Shortest block", \.minBlockMinutes, [15, 20, 25, 30, 45]),
+        ("Longest block", \.maxBlockMinutes, [60, 90, 120, 180, 240]),
+        ("Most in a day", \.maxFocusMinutes, [240, 300, 360, 420, 480])
+    ]
+
+    var body: some View {
+        SettingsSection("Blocks") {
+            if let sizes {
+                ForEach(Self.fields, id: \.title) { field in
+                    let value = sizes[keyPath: field.path]
+                    LabeledContent(field.title) {
+                        RichMenuPicker(selection: Binding(get: { value }, set: { chosen in edit { $0[keyPath: field.path] = chosen } }),
+                                       options: (field.choices + (field.choices.contains(value) ? [] : [value])).sorted().map { .init($0, $0 == 0 ? "None" : Clock.duration($0), mark: .symbol("clock")) })
+                    }
+                }
+            } else {
+                Text(message ?? "Loading…").font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        do { sizes = try await session.get("/planning/settings") } catch { message = error.localizedDescription }
+    }
+
+    private func edit(_ change: (inout BlockSizes) -> Void) {
+        guard var changed = sizes else { return }
+        let before = changed
+        change(&changed)
+        sizes = changed
+        Task {
+            do {
+                sizes = try await session.client().send("PATCH", "/planning/settings", body: changed)
+                session.didChangeData()
+            } catch {
+                sizes = before
                 session.show(.failure, error.localizedDescription)
             }
         }

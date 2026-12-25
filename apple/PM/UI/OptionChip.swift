@@ -26,6 +26,8 @@ struct DueDateChip: View {
     var placeholder = "No Due Date"
     /// Just the calendar while no day is chosen (New task), the day beside it once one is.
     var iconOnlyWhenEmpty = false
+    /// ⌘ and this opens it.
+    var shortcut: KeyEquivalent?
     @State private var open = false
 
     static func dayLabel(_ date: Date) -> String { date.formatted(.dateTime.month(.abbreviated).day()) }
@@ -33,7 +35,13 @@ struct DueDateChip: View {
     var body: some View {
         OptionChip(title: hasDue && allowed ? Self.dayLabel(due) : iconOnlyWhenEmpty ? nil : placeholder, icon: "calendar", on: hasDue && allowed, label: hasDue && allowed ? nil : placeholder) { open = true }
             .disabled(!allowed)
-            .help(allowed ? "Set a due date" : "GitHub issues have no due date.")
+            .help(allowed ? "Set a due date" + (shortcut.map { " ⌘\($0.character)" } ?? "") : "GitHub issues have no due date.")
+            .background {
+                if let shortcut {
+                    Button("") { open = true }.keyboardShortcut(shortcut, modifiers: .command)
+                        .disabled(!allowed).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+                }
+            }
             .picking(isPresented: $open) {
                 picker
                 #if !os(macOS)

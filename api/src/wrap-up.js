@@ -38,8 +38,10 @@ export const canFinish = (task) => task.kind !== 'pr' && Boolean(writers[task.so
 export async function wrapUpQueue(store, { limit = 100 } = {}) {
   const candidates = await store.listWrapUpCandidates({ days: windowDays, doneDays: doneWindowDays, limit });
   const tasks = await store.tasksByIds(candidates.map((candidate) => candidate.task_id));
-  return candidates.map((candidate) => ({ task: tasks.find((task) => task.id === candidate.task_id), merged_at: candidate.merged_at }))
-    .filter((item) => item.task).map((item) => ({ ...item, can_finish: canFinish(item.task) }));
+  const found = candidates.map((candidate) => ({ task: tasks.find((task) => task.id === candidate.task_id), merged_at: candidate.merged_at }))
+    .filter((item) => item.task);
+  // `pull_url` is the latest merged pull request, to open it from the list.
+  return Promise.all(found.map(async (item) => ({ ...item, can_finish: canFinish(item.task), pull_url: mergedPulls(await store.listThreads(item.task.id))[0]?.url ?? null })));
 }
 
 /**
@@ -111,6 +113,26 @@ export function withUpdate(content, line) {
   while (rest.length && !rest[0].trim()) rest.shift();
   // Joined to a list that is there; a paragraph below is kept apart from it.
   return `${[...lines.slice(0, heading + 1), '', line, ...(rest.length && !/^[-*]\s/.test(rest[0]) ? [''] : []), ...rest].join('\n')}\n`;
+}
+
+/** Takes the client's line back out of a note (an undone wrap-up): the first `- <day>: <text>` line that says it. */
+export function withoutUpdate(content, text) {
+  const wanted = updateLine('0000-00-00', text).slice('- 0000-00-00'.length);
+  const lines = String(content ?? '').split('\n');
+  const at = lines.findIndex((line) => /^- \d{4}-\d{2}-\d{2}:/.test(line) && line.slice('- 0000-00-00'.length) === wanted);
+  if (at >= 0) lines.splice(at, 1);
+  return lines.join('\n');
+}
+
+/** Removes a wrap-up's line from the note it was added to, trying once more when the note changed while being saved. */
+export async function removeClientUpdate(store, { noteId, text }) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const note = await store.getPmNote(noteId);
+    if (!note || note.deleted) return;
+    const content = withoutUpdate(note.content, text);
+    if (content === note.content || await store.updatePmNote(note.id, { content, hash: contentHash(content) }, note.version)) return;
+  }
+  throw Object.assign(new Error('The client\'s updates note changed while it was being saved. Try again'), { status: 409 });
 }
 
 /**

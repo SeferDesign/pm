@@ -4,7 +4,8 @@ import { getApiData, query } from '../../lib/api.js';
 import NewNoteButton from '../../components/NewNoteButton.js';
 import NotesSyncStatus from '../../components/NotesSyncStatus.js';
 import FilterBar from '../../components/FilterBar.js';
-import NotesMenu from '../../components/NotesMenu.js';import Notice from '../../components/Notice.js';
+import NotesMenu from '../../components/NotesMenu.js';
+import Notice from '../../components/Notice.js';
 import PmNotesList from '../../components/PmNotesList.js';
 import { ColorDot, Button, FilterMenu, PageHeading } from '@seferdesign/ui';
 
@@ -30,7 +31,7 @@ export default async function NotesPage({ searchParams }) {
   return (
     <>
       <PageHeading title="Notes">
-        <NewNoteButton variant="default" />
+        <NewNoteButton variant="default" client={params.client} project={params.project} />
         <NotesMenu />
       </PageHeading>
       {sync && !deleted ? <NotesSyncStatus initial={sync} /> : null}
@@ -47,7 +48,7 @@ export default async function NotesPage({ searchParams }) {
           ]} />
       </FilterBar>
       <PmNotesList notes={notes} deleted={deleted}
-        empty={deleted ? 'Nothing deleted in the last 30 days.' : filtered ? 'No notes match.' : "No notes yet. Start one here, or on a client's or project's Notes tab."} />
+        empty={deleted ? 'Nothing deleted in the last 30 days.' : filtered ? 'No notes match.' : 'No notes yet.'} action={deleted || filtered ? null : <NewNoteButton />} />
       {data.length > shown ? <div className="flex justify-center"><Button asChild variant="outline" size="sm"><Link href={`/notes?${more}`}>Show more</Link></Button></div> : null}
     </>
   );

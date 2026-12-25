@@ -5,23 +5,41 @@ import SeferBrand
 /// What agents used and cost (an estimate: tokens at list prices), for the account by day, week or month, with Claude's limits where
 /// they can be read.
 struct UsageScreen: View {
+    @Environment(AppSession.self) private var session
     @State private var by = "day"
+    /// What was last read, which stays on screen while another grouping loads.
+    @State private var summary: UsageSummary?
+    @State private var failure: String?
 
     var body: some View {
         VStack(spacing: 0) {
             PageTitle(title: "Usage") {
-                Picker("Group by", selection: $by) {
-                    Text("Day").tag("day")
-                    Text("Week").tag("week")
-                    Text("Month").tag("month")
+                if summary.map({ !$0.series.isEmpty }) == true {
+                    Picker("Group by", selection: $by) {
+                        Text("Day").tag("day")
+                        Text("Week").tag("week")
+                        Text("Month").tag("month")
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
             Hairline()
-            Loaded(load: { [by] session in try await session.get("/usage", query: ["by": by]) as UsageSummary }) { summary, _ in
+            if let summary {
                 ScrollView { UsageContent(summary: summary) }
+            } else if let failure {
+                EmptyNote(text: failure)
+                Spacer(minLength: 0)
+            } else {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .id(by)
+        }
+        .task(id: "\(by)|\(session.revision)") {
+            do {
+                summary = try await session.get("/usage", query: ["by": by]) as UsageSummary
+                failure = nil
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
         }
     }
 }
@@ -48,12 +66,18 @@ struct UsageContent: View {
             if summary.series.isEmpty {
                 Text("No usage yet").font(Theme.small).foregroundStyle(Theme.secondary)
             }
-            group("By \(summary.by)", summary.series.reversed()) { UsageGroupRow(name: $0.period ?? "", totals: $0.totals) }
+            if !summary.series.isEmpty { UsageChart(series: summary.series, by: summary.by) }
+            group("By client", summary.byClient) { item in
+                if let slug = item.clientSlug {
+                    Button { Shared.router.open(.client(slug)) } label: { UsageGroupRow(name: item.clientName ?? slug, totals: item.totals) }.buttonStyle(.plain).hoverFill()
+                } else {
+                    UsageGroupRow(name: item.clientName ?? "No client", totals: item.totals)
+                }
+            }
             group("By model", summary.byModel) { UsageGroupRow(name: $0.model ?? "", totals: $0.totals) }
-            group("By client", summary.byClient) { UsageGroupRow(name: $0.clientName ?? "No client", totals: $0.totals) }
             group("Busiest tasks", summary.topTasks) { item in
                 if let id = item.taskId {
-                    Button { Shared.router.openTask(id) } label: { UsageGroupRow(name: item.title ?? "", totals: item.totals) }.buttonStyle(.plain)
+                    Button { Shared.router.openTask(id) } label: { UsageGroupRow(name: item.title ?? "", totals: item.totals) }.buttonStyle(.plain).hoverFill()
                 }
             }
             if summary.notTiedToATask.totalTokens > 0 {
@@ -71,6 +95,41 @@ struct UsageContent: View {
                     row(item)
                     Hairline()
                 }
+            }
+        }
+    }
+}
+
+/// The cost of each day, week or month as a bar, oldest first: the one under the pointer (or tapped) says its figures above.
+struct UsageChart: View {
+    var series: [UsageGroup]
+    var by: String
+    @State private var chosen: String?
+
+    private var most: Double { max(series.map(\.totals.costUsd).max() ?? 0, 0.01) }
+    private func figures(_ item: UsageGroup) -> String { "\(Self.label(item.period ?? "")): \(item.totals.costText), \(item.totals.tokensText) tokens" }
+    private static func label(_ period: String) -> String { period.count == 10 ? Day.short(period) : period }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(series.first { $0.period == chosen }.map(figures) ?? "By \(by)").font(Theme.heading).monospacedDigit()
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(series) { item in
+                    Rectangle()
+                        .fill(Theme.accent.opacity(chosen == nil || chosen == item.period ? 1 : 0.45))
+                        .frame(maxWidth: 40).frame(height: max(2, 96 * item.totals.costUsd / most))
+                        // The whole column answers, not only the bar.
+                        .frame(maxWidth: 40, maxHeight: .infinity, alignment: .bottom).contentShape(Rectangle())
+                        .onHover { inside in if inside { chosen = item.period } else if chosen == item.period { chosen = nil } }
+                        .onTapGesture { chosen = item.period }
+                        .help(figures(item))
+                        .accessibilityElement().accessibilityLabel(figures(item))
+                }
+            }
+            .frame(height: 96)
+            if let first = series.first?.period, let last = series.last?.period, first != last {
+                HStack { Text(Self.label(first)); Spacer(); Text(Self.label(last)) }.font(Theme.tiny).foregroundStyle(Theme.tertiary)
+                    .frame(maxWidth: CGFloat(series.count) * 42)
             }
         }
     }

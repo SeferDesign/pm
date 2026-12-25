@@ -177,6 +177,8 @@ empty state also opens with a line such as *3 follow-ups overdue*). For each tas
 - **Drop**: closes it as not planned at its source, after asking.
 - **Skip** (⌘→ on the web and Mac) leaves it as it is.
 
+On the web the card also shows the latest comment and how long you have been waiting, **Back** (⌘←) returns to a card, Resolve, Snooze and Drop can be undone, ⌘↩ in the draft is **Copy & wait again** (with **Open in Mail** beside it), and with nothing due the next follow-ups are listed to nudge early.
+
 It ends with a one-line recap, *Swept 5 follow-ups: 2 nudged, 1 snoozed, 1 resolved, 1 skipped.*, to copy. A waiting task someone has replied to is in the sweep, marked *They replied*.
 
 **The chaser, and the AI.** `POST /tasks/:id/nudge` queues the question for the AI through `pm agent`, like a call's summary, and `GET /tasks/nudges/:launch` is read until it

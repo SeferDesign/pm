@@ -248,3 +248,28 @@ nonisolated struct CalendarUse: Encodable, Sendable {
 }
 
 
+
+/// The working week (`GET`/`PATCH /planning/settings`). Times are "HH:MM"; weekdays are the API's: 0 is Sunday.
+nonisolated struct WorkHours: Codable, Hashable, Sendable {
+    nonisolated struct Break: Codable, Hashable, Sendable {
+        var label: String
+        var start: String
+        var end: String
+    }
+
+    var workStart: String
+    var workEnd: String
+    var workdays: [Int]
+    var breaks: [Break]
+}
+
+/// The planner's lengths, in minutes (`GET`/`PATCH /planning/settings`).
+nonisolated struct BlockSizes: Codable, Hashable, Sendable {
+    var bufferMinutes: Int
+    var defaultTaskMinutes: Int
+    var taskMinutesMin: Int
+    var taskMinutesMax: Int
+    var minBlockMinutes: Int
+    var maxBlockMinutes: Int
+    var maxFocusMinutes: Int
+}

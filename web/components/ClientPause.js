@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Check, ChevronDown, CircleAlert, CircleCheck, Handshake, Moon, Play, Trash2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Calendar, CalendarDays, CalendarOff, Check, ChevronDown, CircleAlert, CircleCheck, Handshake, Mail, Moon, Play, Trash2 } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { today } from '../lib/format.js';
 import { addDays } from '../lib/schedule.js';
@@ -12,6 +13,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem
 import ClientPicker from './workflow/ClientPicker.js';
 import DecisionRow from './workflow/DecisionRow.js';
 import DraftBox from './workflow/DraftBox.js';
+import CopyButton from './CopyButton.js';
+import { readPauseDraft, savePauseDraft } from '../lib/pause-draft.js';
 
 const kinds = [{ key: 'away', label: 'Away for a while' }, { key: 'handoff', label: 'Hand over to someone' }, { key: 'pause', label: 'Pause the client' }];
 const choiceList = (handOver) => [[{ key: 'leave', label: 'Leave as it is', icon: Check }, { key: 'snooze', label: 'Set aside until…', icon: Moon }, ...(handOver ? [{ key: 'hand_over', label: 'Hand over', icon: Handshake }] : [])], [{ key: 'drop', label: 'Drop', icon: Trash2, danger: true }]];
@@ -34,6 +37,66 @@ function GroupChoice({ label, onPick, handOver }) {
         )))} />
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+const returns = [{ days: null, label: 'No date', icon: CalendarOff }, { days: 7, label: '1 week', icon: Calendar }, { days: 14, label: '2 weeks', icon: CalendarDays }, { days: 'pick', label: 'Pick a day', icon: CalendarDays }];
+
+/** When they are back: none, a week or two out, or a day you pick. */
+function ReturnDay({ from, to, onChange }) {
+  const [picking, setPicking] = useState(false);
+  const preset = returns.find((item) => typeof item.days === 'number' && to === addDays(from, item.days));
+  const custom = picking || (to && !preset);
+  const label = custom ? 'Pick a day' : preset?.label ?? 'No date';
+  return (
+    <div className="grid gap-1 text-sm"><span className="form-label">Back on</span>
+      <div className="flex gap-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button type="button" variant="outline" aria-label={`Back on: ${label}`}>{label} <ChevronDown aria-hidden="true" className="opacity-60" /></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="min-w-40">
+            {returns.map((item) => (
+              <DropdownMenuItem key={item.label} onSelect={() => { setPicking(item.days === 'pick'); if (item.days !== 'pick') onChange(item.days ? addDays(from, item.days) : ''); }}><item.icon aria-hidden="true" />{item.label}</DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {custom ? <Input type="date" aria-label="Return day" value={to} min={from} onChange={(event) => onChange(event.target.value)} /> : null}
+      </div>
+    </div>
+  );
+}
+
+/** The clients paused or handed off now, each with its return day and Resume. */
+function PausedClients({ clients }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(null);
+  const [problem, setProblem] = useState(null);
+  const paused = clients.filter((item) => item.pause);
+  if (!paused.length) return null;
+  async function resume(client) {
+    setBusy(client.slug);
+    setProblem(null);
+    try {
+      await apiFetch(`/workflows/client-pause/${encodeURIComponent(client.slug)}/resume`, { method: 'POST', body: {} });
+      router.refresh();
+    } catch (failure) {
+      setProblem(failure.message);
+    }
+    setBusy(null);
+  }
+  return (
+    <section className="grid max-w-2xl gap-1.5" aria-label="Paused">
+      <h2 className="text-sm font-medium text-muted-foreground">Paused</h2>
+      <ul className="grid gap-1 text-sm">
+        {paused.map((client) => (
+          <li key={client.slug} className="flex items-center gap-2 rounded-md border border-border px-3 py-1.5">
+            <Link href={`/clients/${client.slug}`} className="font-medium hover:underline">{client.name}</Link>
+            <span className="text-xs text-muted-foreground">{[client.pause.handed_to, client.pause.ends_on && `Until ${dayLabel(client.pause.ends_on)}`].filter(Boolean).join(', ')}</span>
+            <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={() => resume(client)} disabled={busy === client.slug}>{busy === client.slug ? <Spinner /> : <Play aria-hidden="true" />} Resume</Button>
+          </li>
+        ))}
+      </ul>
+      {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
+    </section>
   );
 }
 
@@ -60,6 +123,29 @@ export default function ClientPause({ clients, initialClient = '' }) {
   const [setStatus, setSetStatus] = useState(true);
   const [applying, setApplying] = useState(false);
   const [done, setDone] = useState(null);
+  const [keptFor, setKeptFor] = useState('');
+
+  // What was typed and not applied comes back with its client.
+  const choose = useCallback((next) => {
+    const kept = (next && readPauseDraft(next)) || {};
+    setSlug(next);
+    setLoadedFor('');
+    setKind(kept.kind ?? 'away');
+    setFrom(kept.from >= today() ? kept.from : today());
+    setTo(kept.to >= today() ? kept.to : '');
+    setHandedTo(kept.handedTo ?? '');
+    setPicks(kept.picks ?? {});
+    setNoteTitle(kept.noteTitle ?? '');
+    setNote(kept.note ?? '');
+    setAway(kept.away ?? { subject: '', body: '' });
+    setKeptFor(next);
+  }, []);
+  useEffect(() => { if (initialClient) choose(initialClient); }, [initialClient, choose]);
+  useEffect(() => {
+    if (!keptFor || done) return;
+    const worth = handedTo || to || noteTitle || note || away.subject || away.body || Object.values(picks).some((item) => item.action !== 'leave');
+    savePauseDraft(keptFor, worth ? { kind, from, to, handedTo, picks, noteTitle, note, away } : null);
+  }, [keptFor, done, kind, from, to, handedTo, picks, noteTitle, note, away]);
 
   const client = clients.find((item) => item.slug === slug);
   const key = `${slug}|${from}|${to}`;
@@ -72,7 +158,13 @@ export default function ClientPause({ clients, initialClient = '' }) {
     setList(null);
     setProblem(null);
     apiFetch(`/workflows/client-pause/${encodeURIComponent(slug)}?from=${from}${to ? `&to=${to}` : ''}`)
-      .then((found) => { if (live) { setList(found); setLoadedFor(key); setPicks({}); } })
+      .then((found) => {
+        if (!live) return;
+        const listed = new Set(groups.flatMap((group) => found.tasks[group.key].map((task) => String(task.id))));
+        setList(found);
+        setLoadedFor(key);
+        setPicks((now) => Object.fromEntries(Object.entries(now).filter(([id]) => listed.has(id))));
+      })
       .catch((failure) => live && setProblem(failure.message));
     return () => { live = false; };
   }, [slug, from, to, key, loadedFor]);
@@ -96,11 +188,24 @@ export default function ClientPause({ clients, initialClient = '' }) {
         ...(saveNote && note.trim() && { note: { title: noteTitle.trim() || `${client.name}: status note`, content: note } })
       } });
       setDone(answer);
+      savePauseDraft(slug, null);
     } catch (failure) {
       setProblem(failure.message);
     }
     setApplying(false);
   }, [slug, kind, from, to, handedTo, changes, confirmDrops, setStatus, saveNote, note, noteTitle, client]);
+
+  // ⌘↩ goes forward: Review, then Apply.
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || done || event.defaultPrevented || event.repeat) return;
+      event.preventDefault();
+      if (!reviewing) { if (ready) setReviewing(true); }
+      else if (!applying && !(count('drop') > 0 && !confirmDrops)) apply();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
 
   if (done) {
     const failed = done.results.filter((item) => !item.ok);
@@ -109,6 +214,16 @@ export default function ClientPause({ clients, initialClient = '' }) {
         <p className="flex items-center gap-2 text-sm"><CircleCheck className="size-4 text-primary" aria-hidden="true" />
           {client.name} is {setStatus ? 'paused' : 'handed off'}{to ? ` until ${dayLabel(to)}` : ''}. {done.results.length - failed.length} of {done.results.length} task{done.results.length === 1 ? '' : 's'} changed{done.note ? '; the status note is saved on the client' : ''}.</p>
         {failed.map((item) => <p key={item.task_id} className="flex items-start gap-2 text-sm text-danger"><CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />Task {item.task_id}: {item.error}</p>)}
+        {away.body.trim() ? (
+          <section className="grid gap-2 rounded-md border border-border bg-card p-3 text-sm" aria-label="Away message">
+            {away.subject ? <p className="font-medium">{away.subject}</p> : null}
+            <p className="whitespace-pre-wrap">{away.body}</p>
+            <div className="flex flex-wrap gap-2">
+              <CopyButton text={away.subject ? `Subject: ${away.subject}\n\n${away.body}` : away.body} label="Copy" />
+              <Button asChild variant="outline" size="sm"><a href={`mailto:?subject=${encodeURIComponent(away.subject)}&body=${encodeURIComponent(away.body)}`}><Mail aria-hidden="true" /> Open in Mail</a></Button>
+            </div>
+          </section>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline"><Link href={`/clients/${slug}`}>Open {client.name}</Link></Button>
           {done.note ? <Button asChild variant="ghost"><Link href={`/notes/${done.note.id}`}>Open the note</Link></Button> : null}
@@ -145,7 +260,7 @@ export default function ClientPause({ clients, initialClient = '' }) {
   return (
     <form className="grid max-w-2xl gap-6" onSubmit={(event) => { event.preventDefault(); if (ready) setReviewing(true); }}>
       <div className="grid gap-4">
-        <div className="grid gap-1 text-sm"><span className="form-label">Client</span><ClientPicker clients={clients.filter((item) => item.status !== 'done')} value={slug} onChange={(next) => { setSlug(next); setLoadedFor(''); }} /></div>
+        <div className="grid gap-1 text-sm"><span className="form-label">Client</span><ClientPicker clients={clients.filter((item) => item.status !== 'done')} value={slug} onChange={choose} /></div>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Kind">
           {kinds.map((item) => (
             <button key={item.key} type="button" role="radio" aria-checked={kind === item.key} onClick={() => setKind(item.key)}
@@ -154,13 +269,15 @@ export default function ClientPause({ clients, initialClient = '' }) {
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="grid gap-1 text-sm"><span className="form-label">From</span><Input type="date" value={from} onChange={(event) => { setFrom(event.target.value); setLoadedFor(''); }} required /></label>
-          <label className="grid gap-1 text-sm"><span className="form-label">Back on</span><Input type="date" value={to} min={from} onChange={(event) => { setTo(event.target.value); setLoadedFor(''); }} /></label>
+          <ReturnDay key={slug} from={from} to={to} onChange={(day) => { setTo(day); setLoadedFor(''); }} />
         </div>
         <label className="grid gap-1 text-sm"><span className="form-label">Covered by</span>
           <Input value={handedTo} onChange={(event) => setHandedTo(event.target.value)} maxLength={120} required={kind === 'handoff'} />
         </label>
         {client?.status === 'paused' ? <p className="text-sm text-muted-foreground">{client.name} is already paused.</p> : null}
       </div>
+
+      {!client ? <PausedClients clients={clients} /> : null}
 
       {client ? (
         <>

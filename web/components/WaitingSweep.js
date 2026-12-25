@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Check, CheckCheck, ChevronRight, CircleX, ExternalLink, Hourglass, RefreshCw, Send } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Check, CheckCheck, ChevronLeft, ChevronRight, CircleX, ExternalLink, Hourglass, Mail, RefreshCw, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { canChangeStatus, formatDate, plural, sourceLabels, today } from '../lib/format.js';
+import { canChangeStatus, dayWord, formatDate, heldFor, plural, sourceLabels, timeAgo, today } from '../lib/format.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import { daysOver, defaultFollowUp, dueFollowUps, sweepRecap } from '../lib/sweep.js';
 import { Excerpt } from './DecisionMode.js';
+import LazyMarkdown from './LazyMarkdown.js';
 import CopyButton from './CopyButton.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import SnoozeMenu from './SnoozeMenu.js';
@@ -32,6 +34,8 @@ function NudgePanel({ task, onWait }) {
   const [day, setDay] = useState(defaultFollowUp(now));
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
+  const draftBox = useRef(null);
+  useEffect(() => { if (phase === 'ready') draftBox.current?.focus(); }, [phase]);
   const round = useRef(0);
   const quick = [['Tomorrow', addDays(now, 1)], ['In 3 days', defaultFollowUp(now)], ['Next Monday', nextMonday(now)], ['In a week', addDays(now, 7)]];
 
@@ -86,16 +90,18 @@ function NudgePanel({ task, onWait }) {
   }
 
   return (
-    <div className="grid gap-3 rounded-md border border-border bg-muted/30 p-3">
+    <div className="grid gap-3 rounded-md border border-border bg-muted/30 p-3" role="presentation"
+      onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !busy && phase === 'ready' && message.trim() && day) { event.preventDefault(); copyAndWait(); } }}>
       <label className="grid gap-1.5 text-sm font-medium">
         {task.hold_note ? `Message to ${task.hold_note}` : 'Message'}
-        <Textarea value={phase === 'drafting' ? '' : message} onChange={(event) => setMessage(event.target.value)} rows={7} disabled={phase === 'drafting'}
+        <Textarea ref={draftBox} value={phase === 'drafting' ? '' : message} onChange={(event) => setMessage(event.target.value)} rows={7} disabled={phase === 'drafting'}
           placeholder={phase === 'drafting' ? 'The AI is writing a draft…' : 'Write the message'} aria-busy={phase === 'drafting'} />
       </label>
       {note ? <p className="text-sm text-muted-foreground" role="status">{note}</p> : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" size="sm" variant="outline" onClick={draft} disabled={phase === 'drafting'}><RefreshCw aria-hidden="true" /> Draft again</Button>
         <CopyButton text={message} />
+        {message.trim() ? <Button asChild size="sm" variant="outline"><a href={`mailto:?subject=${encodeURIComponent(task.title)}&body=${encodeURIComponent(message)}`}><Mail aria-hidden="true" /> Open in Mail</a></Button> : null}
       </div>
       <div className="grid gap-1.5">
         <label htmlFor="sweep-follow-up-day" className="text-sm font-medium">Follow up again on</label>
@@ -111,6 +117,31 @@ function NudgePanel({ task, onWait }) {
   );
 }
 
+/** The newest comment on the task, read from its source: the reply itself, not only that there is one. */
+function LatestComment({ id }) {
+  const [comment, setComment] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    apiFetch(`/tasks/${id}/comments`).then((found) => alive && setComment(found.at(-1) ?? null)).catch(() => {});
+    return () => { alive = false; };
+  }, [id]);
+  if (!comment?.body?.trim()) return null;
+  return (
+    <figure className="grid gap-1 rounded-md border border-border bg-card px-3 py-2 text-sm" aria-label="Latest comment">
+      <figcaption className="text-xs text-muted-foreground">{[comment.author, comment.created_at && timeAgo(comment.created_at)].filter(Boolean).join(', ')}</figcaption>
+      <div className="max-h-40 overflow-y-auto"><LazyMarkdown taskChips={false}>{comment.body}</LazyMarkdown></div>
+    </figure>
+  );
+}
+
+/** Puts a task back to waiting as it was, after Resolve, Snooze or Drop. */
+async function waitAsBefore(before, outcome) {
+  if (outcome === 'dropped') await apiFetch(`/tasks/${before.id}`, { method: 'PATCH', body: { status: 'open' } });
+  await apiFetch(`/tasks/${before.id}`, { method: 'PATCH', body: {
+    status: 'waiting', ...(before.hold_note && { waiting_on: before.hold_note }), follow_up_on: before.follow_up_on, ...(before.hold_since && { waiting_since: before.hold_since })
+  } });
+}
+
 /** One waiting task and what to do about it. `onDone(outcome)` moves on, counting what was done. */
 function SweepCard({ task, onDone }) {
   const { current, change } = useTaskChange(task);
@@ -122,13 +153,13 @@ function SweepCard({ task, onDone }) {
 
   const waitAgain = async (day, outcome) => {
     const worked = await change({ wait_again: true, follow_up_on: day }, { undoable: false });
-    if (worked) { toast.success(`Waiting again. Follow up ${formatDate(day)}`); onDone(outcome); }
+    if (worked) { if (outcome === 'nudged') toast.success(`Waiting again. Follow up ${formatDate(day)}`); onDone(outcome); }
     return worked;
   };
-  const resolve = async () => { if (await change({ status: 'in_progress' })) onDone('resolved'); };
+  const resolve = async () => { if (await change({ status: 'in_progress' }, { undoable: false })) onDone('resolved'); };
   const drop = async () => {
     setDropping(false);
-    if (await change({ status: 'dropped' })) onDone('dropped');
+    if (await change({ status: 'dropped' }, { undoable: false })) onDone('dropped');
   };
 
   return (
@@ -144,10 +175,12 @@ function SweepCard({ task, onDone }) {
           {current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
           <SourceBadge task={current} />
           <HoldBadge task={current} />
+          {heldFor(current) ? <span>Waiting {heldFor(current)}</span> : null}
           {current.new_reply ? <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-success">They replied</Badge> : null}
         </div>
       </div>
       <Excerpt id={current.id} />
+      <LatestComment id={current.id} />
       <div className={actions} role="group" aria-label="What to do">
         <Button type="button" variant="outline" aria-expanded={nudging} onClick={() => setNudging(true)}><Send aria-hidden="true" /> Nudge</Button>
         <SnoozeMenu task={current} labeled timeless onSnooze={(day) => day && waitAgain(day, 'snoozed')} />
@@ -175,20 +208,42 @@ function SweepCard({ task, onDone }) {
 }
 
 const empty = { nudged: 0, snoozed: 0, resolved: 0, dropped: 0, skipped: 0 };
+const undone = { snoozed: 'Snoozed', resolved: 'Resolved', dropped: 'Dropped' };
 
 /**
  * The Waiting-on sweep: the waiting tasks whose follow-up day has come, one at a time (the longest overdue first), each with Nudge, Snooze,
- * Resolve and Drop, ending in a one-line recap. The list is taken when the page opens, so acting on one does not reshuffle the rest.
+ * Resolve and Drop, ending in a one-line recap. The list is taken when the page opens, so acting on one does not reshuffle the rest. With
+ * none due, the next ones are listed, and choosing one nudges it early.
  */
 export default function WaitingSweep({ tasks }) {
-  const [items] = useState(() => dueFollowUps(tasks, today()));
+  const router = useRouter();
+  const [items, setItems] = useState(() => dueFollowUps(tasks, today()));
   const [index, setIndex] = useState(0);
-  const [counts, setCounts] = useState(empty);
+  const [outcomes, setOutcomes] = useState({});
   const total = items.length;
   const front = items[index];
   const finished = index >= total;
+  const counts = Object.values(outcomes).reduce((sum, outcome) => ({ ...sum, [outcome]: sum[outcome] + 1 }), empty);
 
-  const done = (outcome) => { setCounts((previous) => ({ ...previous, [outcome]: previous[outcome] + 1 })); setIndex((previous) => previous + 1); };
+  const back = () => setIndex((previous) => Math.max(previous - 1, 0));
+
+  const done = (outcome) => {
+    const at = index;
+    const before = front;
+    setOutcomes((previous) => ({ ...previous, [at]: outcome }));
+    setIndex(at + 1);
+    if (!undone[outcome]) return;
+    toast.success(undone[outcome], { action: { label: 'Undo', onClick: async () => {
+      try {
+        await waitAsBefore(before, outcome);
+        setOutcomes(({ [at]: gone, ...rest }) => rest);
+        setIndex(at);
+        router.refresh();
+      } catch (error) {
+        toast.error('Could not undo', { description: error.message });
+      }
+    } } });
+  };
 
   // ⌘1 to ⌘4 press the actions in the order listed, ⌘→ skips; Ctrl does the same off the Mac. Not while typing.
   useEffect(() => {
@@ -196,6 +251,7 @@ export default function WaitingSweep({ tasks }) {
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
       if (event.target.closest?.('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"]')) return;
       if (event.key === 'ArrowRight') { event.preventDefault(); document.querySelector('[data-sweep-skip]')?.click(); return; }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); document.querySelector('[data-sweep-back]')?.click(); return; }
       if (!/^[1-9]$/.test(event.key)) return;
       const action = document.querySelector('.decision-actions')?.children[Number(event.key) - 1];
       if (!action || action.disabled) return;
@@ -210,11 +266,24 @@ export default function WaitingSweep({ tasks }) {
   }, []);
 
   if (!total) {
-    const waiting = (tasks || []).some((task) => task.hold === 'waiting' && !task.snoozed && task.state !== 'done');
+    const waiting = (tasks || []).filter((task) => task.hold === 'waiting' && !task.snoozed && task.state !== 'done');
+    const upcoming = waiting.filter((task) => task.follow_up_on).sort((left, right) => left.follow_up_on.localeCompare(right.follow_up_on)).slice(0, 5);
     return (
-      <div className="grid max-w-xl justify-items-start gap-3 py-2">
+      <div className="grid max-w-2xl justify-items-start gap-3 py-2">
         <p className="text-lg font-medium">No follow-ups are due</p>
-        {waiting ? <Button asChild variant="outline" size="sm"><Link href="/tasks?state=waiting"><Hourglass aria-hidden="true" /> See what is waiting</Link></Button> : null}
+        {upcoming.length ? (
+          <ul className="grid w-full gap-1 text-sm">
+            {upcoming.map((task) => (
+              <li key={task.id}>
+                <button type="button" onClick={() => setItems([task])} className="flex w-full gap-3 rounded-md border border-border px-3 py-1.5 text-left hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+                  <span className="min-w-0 flex-1 truncate">{task.title}</span>
+                  <span className="text-xs text-muted-foreground">{dayWord(task.follow_up_on)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {waiting.length ? <Button asChild variant="outline" size="sm"><Link href="/tasks?state=waiting"><Hourglass aria-hidden="true" /> See what is waiting</Link></Button> : null}
       </div>
     );
   }
@@ -222,7 +291,10 @@ export default function WaitingSweep({ tasks }) {
   return (
     <div className="grid max-w-2xl gap-4">
       <div className="grid gap-1">
-        <p className="text-sm text-muted-foreground" aria-live="polite">{finished ? `${plural(total, 'follow-up')} swept.` : `${index + 1} of ${total}`}</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground" aria-live="polite">{finished ? `${plural(total, 'follow-up')} swept.` : `${index + 1} of ${total}`}</p>
+          {index > 0 ? <Button type="button" variant="ghost" size="sm" data-sweep-back onClick={back} title="Back (⌘←)"><ChevronLeft aria-hidden="true" /> Back</Button> : null}
+        </div>
         <ProgressBar size="sm" tone="success" value={index / total} label="Swept" valueText={`${index} of ${total}`} />
       </div>
       {front ? (

@@ -71,6 +71,14 @@ nonisolated enum Day {
         return adding(-((weekday + 5) % 7), to: day)
     }
 
+    private static let weekdayFormatter = formatter("EEEE")
+
+    /// "Wednesday".
+    static func weekday(_ day: String) -> String {
+        guard let date = date(day) else { return day }
+        return weekdayFormatter.string(from: date)
+    }
+
     /// "Wed, Dec 9".
     static func label(_ day: String) -> String {
         guard let date = date(day) else { return day }

@@ -7,7 +7,8 @@ import { weekKickoff } from './kickoff.js';
 import { calendarsFor, loadPlanning, planningZone, savePlanning } from './settings.js';
 import { capacityReport, capacityTasks, relieve } from './capacity.js';
 import { fail } from '../http-error.js';
-import { birthdayContact, addProjectToPlan, addTaskToPlan, applyProposal, settleDrafting, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, upcomingMeetings, calendarEvents, completedTasks } from './service.js';
+import { birthdayContact, addProjectToPlan, addTaskToPlan, applyProposal, settleDrafting, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, calendarEvents, daysOff } from './service.js';
+import { completedTasks, pastAttendees, upcomingMeetings } from './meetings.js';
 
 
 export function planningRoutes({ store, credentialsNow, fetch, google, agentStatus }) {
@@ -64,6 +65,22 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
     if (addDays(from, 199) < to) fail(400, 'Ask for at most 200 days at a time');
     return { from, to };
   };
+  // The days not worked between `from` and `to` (holidays and all-day out of office): { days: { "2026-12-25": "Christmas Day" } }.
+  router.get('/calendar/days-off', async (req, res) => {
+    res.json({ days: await daysOff(await deps(req), dayRange(req)) });
+  });
+
+  // Who a client's meetings have been with, to suggest as attendees.
+  router.get('/calendar/attendees', async (req, res) => {
+    const client = await store.getClient(String(req.query.client || '')) || fail(404, 'Client not found');
+    res.json({ attendees: await pastAttendees(await deps(req), client) });
+  });
+
+  // The last few instructions you gave a plan, to use again.
+  router.get('/plans/notes', async (req, res) => {
+    res.json({ notes: await store.recentPlanNotes(userOf(req)) });
+  });
+
   router.get('/calendar/events', async (req, res) => {
     res.json(await calendarEvents(await deps(req), dayRange(req)));
   });
@@ -97,7 +114,8 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
     const to = req.query.to === undefined ? addDays(from < today ? today : from, 27) : isDay(req.query.to) ? req.query.to : fail(400, 'to must be a day (YYYY-MM-DD)');
     if (to < from) fail(400, 'to must not be before from');
     if (addDays(from, 89) < to) fail(400, 'Ask for at most 90 days at a time');
-    res.json(capacityReport({ tasks: await capacityTasks(store), settings, today, from, to }));
+    const off = await daysOff(await deps(req), { from: from < today ? today : from, to: addDays(to, 28) });
+    res.json(capacityReport({ tasks: await capacityTasks(store), settings, today, from, to, off }));
   });
 
   // Pushes the lowest-ranked work off an overbooked day ({ day }) or week ({ week: any day in it }) to the next day with room. It changes
@@ -110,7 +128,8 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
     const settings = await loadPlanning(store, userOf(req));
     const today = dayOf(Date.now(), planningZone(settings));
     if ((scope === 'week' ? addDays(mondayOf(day), 6) : day) < today) fail(409, 'That day is over, so nothing is planned on it');
-    res.json(await relieve({ store, settings, today, scope, day }));
+    const off = await daysOff(await deps(req), { from: today, to: addDays(day, 35) });
+    res.json(await relieve({ store, settings, today, scope, day, off }));
   });
 
   // Wrapping up a day (today unless `day`): what got done, what is still open from its plan or due dates, and the next working day to carry it to.

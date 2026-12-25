@@ -4,7 +4,7 @@ import Foundation
 // tell the client and see what that frees. These mirror what the API answers (contracts/wrap-ups.json, contracts/wrap-up.json).
 
 /// "3 hours ago" for a moment the API wrote.
-nonisolated private func agoText(_ moment: String?) -> String? {
+nonisolated func agoText(_ moment: String?) -> String? {
     moment.flatMap(ISO8601DateFormatter.moment).map { $0.formatted(.relative(presentation: .named, unitsStyle: .wide)) }
 }
 
@@ -104,6 +104,21 @@ nonisolated struct WrapUpDraftStart: Decodable, Sendable {
     var id: Int
 }
 
+/// DELETE /tasks/:id/wrap-up: what the task was before (`TaskRestore`), sent only when wrapping up marked it done.
+nonisolated struct WrapUpUndo: Encodable, Sendable {
+    var status: String?
+    var waitingOn: String?
+    var followUpOn: String?
+    var waitingSince: String?
+
+    init(_ before: PMTask?) {
+        guard let before else { return }
+        status = TaskRestore.status(before)
+        guard status == "waiting" else { return }
+        (waitingOn, followUpOn, waitingSince) = (before.holdNote, before.followUpOn, before.holdSince)
+    }
+}
+
 /// What `POST /tasks/:id/wrap-up` takes. Each step is optional; `skip` takes the task off the list with nothing said.
 nonisolated struct WrapUpBody: Encodable, Sendable {
     var markDone: Bool?
@@ -159,9 +174,10 @@ extension AppSession {
             let answer: WrapUpResult = try await client().send("POST", "/tasks/\(item.id)/wrap-up", body: body)
             didChangeData()
             await loadOverview()
-            if skip { show(.success, "Skipped “\(item.task.title)”") }
+            let was = body.markDone == true ? item.task : nil
+            if skip { show(.success, "Skipped “\(item.task.title)”", action: undoingWrapUp([(item.id, nil)])) }
             else if answer.hasFailure { show(.failure, "Wrapped up “\(item.task.title)”, but it is not done: \(answer.steps.done?.error ?? "the source refused")") }
-            else { show(.success, "Wrapped up “\(item.task.title)”") }
+            else { show(.success, "Wrapped up “\(item.task.title)”", action: undoingWrapUp([(item.id, was)])) }
         } catch {
             show(.failure, error.localizedDescription)
         }
@@ -169,6 +185,24 @@ extension AppSession {
 }
 
 extension AppSession {
+    /// The banner's Undo after wrapping up or skipping: the record goes, so the task is back in the queue, and one that was marked done is
+    /// opened again as it was (`before`), where its source allows.
+    func undoingWrapUp(_ tasks: [(id: Int, before: PMTask?)]) -> BannerAction {
+        BannerAction(label: "Undo") {
+            Task {
+                do {
+                    for task in tasks {
+                        let _: APIClient.Empty = try await self.client().send("DELETE", "/tasks/\(task.id)/wrap-up", body: WrapUpUndo(task.before))
+                    }
+                } catch {
+                    self.show(.failure, error.localizedDescription)
+                }
+                self.didChangeData()
+                await self.loadOverview()
+            }
+        }
+    }
+
     /// Wraps up or skips several merged tasks in batches (SDC-280: marking each done is a write at its source, which rations them), then reloads once and says
     /// how it went in one banner. `progress` hears how many are settled.
     func wrapUp(_ items: [WrapUpItem], skip: Bool = false, progress: @escaping @MainActor (Int, Int) -> Void = { _, _ in }) async {

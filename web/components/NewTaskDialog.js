@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarDays, Clock, Flag, Palette, Plus, Rocket, Search, UserRound, UserRoundX } from 'lucide-react';
+import { CalendarDays, Clock, Flag, ListPlus, Palette, Plus, Rocket, Search, UserRound, UserRoundX } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { durationText, sourceLabels, today } from '../lib/format.js';
@@ -30,6 +30,21 @@ function lastChoice() {
   try { return JSON.parse(window.localStorage.getItem(remembered)) || {}; } catch { return {}; }
 }
 
+/** The client and project of what is on screen, where a button has not said: a client's or project's page, an open task, or Tasks filtered to one. */
+async function lookingAt() {
+  const { pathname, search } = window.location;
+  const id = (pattern) => pathname.match(pattern)?.[1];
+  if (id(/^\/projects\/(\d+)$/)) return { project: Number(id(/^\/projects\/(\d+)$/)) };
+  if (id(/^\/clients\/(?!new$)([^/]+)$/)) return { client: id(/^\/clients\/([^/]+)$/) };
+  if (id(/^\/tasks\/(\d+)$/)) {
+    const task = await apiFetch(`/tasks/${id(/^\/tasks\/(\d+)$/)}`).catch(() => null);
+    return task?.project_id ? { project: task.project_id } : task?.client_slug ? { client: task.client_slug } : {};
+  }
+  if (pathname !== '/tasks') return {};
+  const params = new URLSearchParams(search);
+  return { client: params.get('client') || undefined, project: Number(params.get('project')) || undefined };
+}
+
 /**
  * Makes a GitHub issue, ClickUp task or Linear issue from a client and project. Opened from a client or project page,
  * those are chosen for you (the project's, if you are on one); elsewhere it starts from the last pair you used. It is
@@ -43,8 +58,9 @@ function lastChoice() {
  * client it is probably for (`client`, a slug, with `hint` saying why) and `alternatives` ([{ slug, name, reason }]) to pick instead; `onCreated(task)` runs once the task is made.
  * A form closed without making the task is remembered (SDC-251, lib/task-draft.js): the next plain New task opens with the title, description
  * and options as they were left, unless it was closed with the Cancel button, which throws it away. A form started from a comment's text, and a subtask's, start from scratch and leave the draft alone.
+ * `due` starts it due that day. ⇧⌘↩ makes the task and keeps the form open for the next one; ⌥D and ⌥P open the due date and priority.
  */
-export default function NewTaskDialog({ client = null, project = null, parent = null, initial = null, onCreated, size = 'sm', variant = 'outline', className, label = parent ? 'Add subtask' : 'New task', open: controlledOpen, onOpenChange }) {
+export default function NewTaskDialog({ client = null, project = null, parent = null, initial = null, due = null, onCreated, size = 'sm', variant = 'outline', className, label = parent ? 'Add subtask' : 'New task', open: controlledOpen, onOpenChange }) {
   const router = useRouter();
   const fixedClient = client?.slug || null;
   const fixedProject = project?.id ?? null;
@@ -87,6 +103,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
 
   // What the abandoned form had besides its text, kept until the fields it belongs to are in place: the client and project (read when the
   // projects load), the place and the pull request boxes (read when the project's own are).
+  const formRef = useRef(null);
   const draftRef = useRef(null);
   const draftPlace = useRef(null);
   const draftBoxes = useRef(null);
@@ -103,6 +120,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       return;
     }
     if (parent) return;
+    if (due) setDueDate(due);
     const draft = readDraft(window.localStorage);
     if (!draft) return;
     draftRef.current = draft;
@@ -112,10 +130,10 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     setBody(draft.body || '');
     setBodyKey((key) => key + 1);
     setAssignToMe(draft.assignToMe !== false);
-    setDueDate(draft.dueDate || '');
+    setDueDate(due || draft.dueDate || '');
     setEstimate(draft.estimate || null);
     setPriority(draft.priority || 'none');
-  }, [open, initial, parent]);
+  }, [open, initial, parent, due]);
 
   useEffect(() => {
     if (!open) { setLoaded(false); setWaited(false); return undefined; }
@@ -126,7 +144,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   useEffect(() => {
     if (!open || parent) return undefined;
     let live = true;
-    Promise.all([apiFetch('/clients'), apiFetch('/projects')]).then(([clientList, projectList]) => {
+    Promise.all([apiFetch('/clients'), apiFetch('/projects'), fixedClient || fixedProject || initial?.client ? {} : lookingAt()]).then(([clientList, projectList, seen]) => {
       if (!live) return;
       const usable = projectList;
       setClients(clientList.filter((item) => usable.some((candidate) => candidate.client_slug === item.slug)));
@@ -134,9 +152,10 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       // From a client's or project's page, that is where it starts; elsewhere, where the abandoned form was, else the last pair used.
       const draft = draftRef.current;
       const last = draft && !fixedClient && !fixedProject ? { ...lastChoice(), client: draft.client, project: draft.project } : lastChoice();
-      const own = fixedProject ? projectList.find((item) => item.id === fixedProject) : null;
+      const lookedAt = fixedProject ?? seen.project;
+      const own = lookedAt ? projectList.find((item) => item.id === lookedAt) : null;
       const suggested = initial?.client && usable.some((item) => item.client_slug === initial.client) ? initial.client : null;
-      const pinned = fixedClient || suggested;
+      const pinned = fixedClient || suggested || seen.client;
       const wantedClient = own?.client_slug || pinned || last.client;
       const picked = usable.some((item) => item.client_slug === wantedClient) ? wantedClient : '';
       setClientSlug(picked);
@@ -188,7 +207,8 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   }, [open, parent]);
   const mainType = parent ? null : suggestedAgentType({ last: lastType, canCode: canStartAgent, canResearch: lastType === 'research' || lastType === 'design', canDesign: designReady });
 
-  const projectOptions = useMemo(() => projects.filter((item) => item.client_slug === clientSlug), [projects, clientSlug]);
+  // Every project, the chosen client's first: picking one fills in its client.
+  const projectOptions = useMemo(() => [...projects].sort((left, right) => Number(right.client_slug === clientSlug) - Number(left.client_slug === clientSlug)), [projects, clientSlug]);
 
   useEffect(() => {
     setDestinations(null);
@@ -245,8 +265,15 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     setProjectId(options.length === 1 ? String(options[0].id) : '');
   }
 
+  function chooseProject(id) {
+    const chosen = projects.find((item) => String(item.id) === String(id));
+    if (chosen) setClientSlug(chosen.client_slug);
+    setProjectId(id);
+  }
+
   // `type` says which agent starts too ('coding', 'research' or 'design'), or none (null): the main button's, or one from the menu.
-  async function create(event, type) {
+  // `keepOpen` leaves the form up with the same client, project and options, for the next task.
+  async function create(event, type, keepOpen = false) {
     event.preventDefault();
     const chosen = destinations?.find((item) => keyOf(item) === destination);
     const repos = chosenProject?.repos;
@@ -275,8 +302,15 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       await onCreated?.(made);
       // Long enough to reach for the button.
       toast.success(made.message || 'Task created', { duration: 8000, action: { label: 'Open', onClick: () => router.push(`/tasks/${made.id}`) } });
-      setOpen(false);
-      clearFields();
+      if (keepOpen) {
+        setTitle('');
+        setBody('');
+        setBodyKey((key) => key + 1);
+        formRef.current?.querySelector('[aria-label="Title"]')?.focus();
+      } else {
+        setOpen(false);
+        clearFields();
+      }
       router.refresh();
       // The task is made either way: the launch reports its own result (and asks which folder, if the project has several).
       // A scheduled agent starts when the task is due, not now.
@@ -299,18 +333,30 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
   // ⌘↩ (Ctrl+↩) makes the task from anywhere in the form, the description included (where ↩ is a new line), as the main button does.
-  const formRef = useRef(null);
+  const keepRef = useRef(null);
+  keepRef.current = (event) => create(event, mainType, true);
   useEffect(() => {
-    if (!open || cannotCreate) return undefined;
+    if (!open) return undefined;
     const onKey = (event) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return;
+      // ⌥D and ⌥P: `code`, as ⌥ types another letter on a Mac.
+      if (event.altKey && !event.metaKey && !event.ctrlKey && (event.code === 'KeyD' || event.code === 'KeyP')) {
+        const field = formRef.current?.querySelector(event.code === 'KeyD' ? '[aria-label="Due date"]' : '[aria-label="Priority"]');
+        if (!field || field.disabled) return;
+        event.preventDefault();
+        field.focus();
+        if (event.code === 'KeyD') field.showPicker?.();
+        else field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        return;
+      }
+      if (cannotCreate || !(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return;
       event.preventDefault();
       event.stopPropagation();
-      formRef.current?.requestSubmit();
+      if (event.shiftKey && !parent) keepRef.current(event);
+      else formRef.current?.requestSubmit();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, cannotCreate]);
+  }, [open, cannotCreate, parent]);
 
   return (
     <>
@@ -331,8 +377,8 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                 ) : <>
                   <RichSelect aria-label="Client" value={clientSlug} onValueChange={chooseClient} placeholder="Client" className={chip}
                     options={clients.map((item) => ({ value: item.slug, label: item.name, icon: <ColorDot color={item.color} /> }))} />
-                  <RichSelect aria-label="Project" value={projectId} onValueChange={setProjectId} placeholder="Project" disabled={!clientSlug} className={chip}
-                    options={projectOptions.map((item) => ({ value: String(item.id), label: item.name, icon: <ColorDot color={clientColor[clientSlug]} /> }))} />
+                  <RichSelect aria-label="Project" value={projectId} onValueChange={chooseProject} placeholder="Project" className={chip}
+                    options={projectOptions.map((item) => ({ value: String(item.id), label: item.name, description: item.client_name, icon: <ColorDot color={clientColor[item.client_slug]} /> }))} />
                   {destinations?.length > 1 ? (
                     // With only one place there is nothing to choose, so it is not shown. Rarely changed from here (it starts on where this project's tasks were last made): small grey text, no box until it is pointed at, reading "in Linear · Eng".
                     <RichSelect aria-label="Create in" value={destination} onValueChange={setDestination} className={cn(chip, 'border-transparent bg-transparent text-muted-foreground shadow-none hover:border-input')}
@@ -366,7 +412,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                   options={[{ value: 'me', label: meName ? `Me (${meName})` : 'Me', triggerLabel: 'Me', icon: <UserRound /> }, { value: 'nobody', label: 'Nobody', icon: <UserRoundX /> }]} />
                 {/* "No Due Date" until a day is chosen: the date field itself is the invisible layer over the chip, so a click opens its own calendar. It is lit while the keyboard is on it (Tab goes through its month, day and year, then its calendar). */}
                 <span className="flex items-center gap-1">
-                  <span className={cn(chip, 'form-select relative inline-flex items-center gap-1.5 has-[:focus-visible]:border-ring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50', !dueDateAllowed && 'cursor-not-allowed opacity-50')} title={dueDateAllowed ? (dueDate ? undefined : 'No Due Date') : 'GitHub issues have no due date.'}>
+                  <span className={cn(chip, 'form-select relative inline-flex items-center gap-1.5 has-[:focus-visible]:border-ring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50', !dueDateAllowed && 'cursor-not-allowed opacity-50')} title={dueDateAllowed ? 'Due date ⌥D' : 'GitHub issues have no due date.'}>
                     <CalendarDays aria-hidden="true" />
                     {dueDate && dueDateAllowed ? <span>{dayLabel(dueDate)}</span> : <span className="sr-only">No Due Date</span>}
                     <input type="date" value={dueDateAllowed ? dueDate : ''} onChange={(event) => setDueDate(event.target.value)} disabled={!dueDateAllowed} aria-label="Due date"
@@ -375,8 +421,10 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                   {dueDate && dueDateAllowed ? <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => setDueDate('')}>No Due Date</Button> : <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => setDueDate(today())} disabled={!dueDateAllowed}>Today</Button>}
                 </span>
                 {priorityAllowed ? (
-                  <RichSelect aria-label="Priority" compactValue="none" value={priority} onValueChange={setPriority} className={chip}
-                    options={[...priorityChoices({ source: parent ? parent.source : chosenDestination?.source }).filter(([value]) => value !== 'none').map(([value, label]) => ({ value, label, icon: <PriorityMark priority={value} decorative /> })), { value: 'none', label: 'No Priority', icon: <Flag /> }]} />
+                  <span title="Priority ⌥P">
+                    <RichSelect aria-label="Priority" compactValue="none" value={priority} onValueChange={setPriority} className={chip}
+                      options={[...priorityChoices({ source: parent ? parent.source : chosenDestination?.source }).filter(([value]) => value !== 'none').map(([value, label]) => ({ value, label, icon: <PriorityMark priority={value} decorative /> })), { value: 'none', label: 'No Priority', icon: <Flag /> }]} />
+                  </span>
                 ) : null}
                 {/* One small chip, "Estimate" until a size is chosen: the sizes stay in its menu. */}
                 <RichSelect aria-label="Estimate" compactValue="none" value={estimateSizes.find((item) => item.minutes === estimate)?.size ?? 'none'} onValueChange={(size) => setEstimate(estimateSizes.find((item) => item.size === size)?.minutes ?? null)} className={chip}
@@ -407,7 +455,8 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                     mainType !== 'coding' && canStartAgent ? <DropdownMenuItem key="code" onSelect={(event) => create(event, 'coding')}><Rocket aria-hidden="true" /> Create &amp; Code <span className="ml-3 text-xs text-muted-foreground">An agent in a worktree</span></DropdownMenuItem> : null,
                     mainType !== 'research' ? <DropdownMenuItem key="research" onSelect={(event) => create(event, 'research')}><Search aria-hidden="true" /> Create &amp; Research <span className="ml-3 text-xs text-muted-foreground">The AI looks it up</span></DropdownMenuItem> : null,
                     mainType !== 'design' && designReady ? <DropdownMenuItem key="design" onSelect={(event) => create(event, 'design')}><Palette aria-hidden="true" /> Create &amp; Design <span className="ml-3 text-xs text-muted-foreground">The AI works in Doop or Figma</span></DropdownMenuItem> : null,
-                    mainType ? <DropdownMenuItem key="plain" onSelect={(event) => create(event, null)}><Plus aria-hidden="true" /> Create task <span className="ml-3 text-xs text-muted-foreground">No agent</span></DropdownMenuItem> : null
+                    mainType ? <DropdownMenuItem key="plain" onSelect={(event) => create(event, null)}><Plus aria-hidden="true" /> Create task <span className="ml-3 text-xs text-muted-foreground">No agent</span></DropdownMenuItem> : null,
+                    <DropdownMenuItem key="keep" onSelect={(event) => create(event, mainType, true)}><ListPlus aria-hidden="true" /> Create and keep open <span className="ml-3 text-xs text-muted-foreground">{mac ? '⇧⌘↩' : 'Ctrl+Shift+↩'}</span></DropdownMenuItem>
                   ]]} />
               ) : (
                 <Button type="submit" size="sm" disabled={cannotCreate}><Plus aria-hidden="true" /> {busy ? 'Creating…' : parent ? 'Create subtask' : 'Create task'}</Button>

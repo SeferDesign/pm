@@ -8,7 +8,7 @@ import { buttonVariants } from '@seferdesign/ui';
 const href = (kind, date) => `/plan?kind=${kind}&date=${date}`;
 
 /** Day | Week | Overview, previous / next, today when another is shown, and the link to planning settings. */
-export default function PlanNav({ kind, date, today }) {
+export default function PlanNav({ kind, date, today, holiday = null }) {
   const label = kind === 'week' ? `Week of ${dayLabel(mondayOf(date))}` : dayLabel(date);
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -16,7 +16,7 @@ export default function PlanNav({ kind, date, today }) {
       {/* One piece, so a narrow screen never wraps an arrow away from its date. */}
       <div className="flex items-center gap-2">
         <Link href={href(kind, previous(date, kind))} aria-label={`Previous ${kind}`} className={buttonVariants({ variant: 'ghost', size: 'icon' })}><ChevronLeft /></Link>
-        <span className="min-w-32 text-center text-sm font-medium">{label}</span>
+        <span className="min-w-32 text-center text-sm font-medium">{label}{holiday ? <span className="text-muted-foreground">, {holiday}</span> : null}</span>
         <Link href={href(kind, following(date, kind))} aria-label={`Next ${kind}`} className={buttonVariants({ variant: 'ghost', size: 'icon' })}><ChevronRight /></Link>
       </div>
       {(kind === 'week' ? mondayOf(date) === mondayOf(today) : date === today)

@@ -4,16 +4,21 @@ import { targetSummary } from '../lib/timeline.js';
 import ProjectProgress from './ProjectProgress.js';
 import { quickLinks } from '../lib/quicklinks.js';
 import QuickLinks from './QuickLinks.js';
+import LateChip from './LateChip.js';
+import ProjectRow from './ProjectActions.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, ColorDot } from '@seferdesign/ui';
 
-export default function ProjectCard({ project, links, hideClient = false }) {
+export default function ProjectCard({ project, links, hideClient = false, pinned = false }) {
   const shortcuts = quickLinks([project], links);
   return (
+    <ProjectRow project={project} shortcuts={shortcuts} pinned={pinned}>
     <Card className="gap-3 py-4">
       <CardHeader className="px-4">
         <CardTitle className="flex items-center gap-2 text-base">
           <ColorDot color={clientColor(project)} className="size-2" />
-          <Link href={`/projects/${project.id}`} className="hover:underline">{project.name}</Link>
+          <Link href={`/projects/${project.id}`} data-list-open className="hover:underline">{project.name}</Link>
+          {project.status && project.status !== 'active' ? <span className="text-sm font-normal capitalize text-muted-foreground">{project.status}</span> : null}
+          <span className="ml-auto"><LateChip day={project.earliest_day} /></span>
         </CardTitle>
         <CardDescription className="flex flex-wrap gap-x-3">
           {hideClient ? null : <Link href={`/clients/${project.client_slug}`} className="hover:text-foreground">{project.client_name}</Link>}
@@ -27,5 +32,6 @@ export default function ProjectCard({ project, links, hideClient = false }) {
         {!project.repos?.length ? <span>No repository folder</span> : null}
       </CardContent>
     </Card>
+    </ProjectRow>
   );
 }

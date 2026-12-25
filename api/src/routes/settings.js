@@ -46,7 +46,7 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
   // How each person has the apps set up: theirs alone, so one setting per person (see ../preferences.js).
   v1.get('/preferences', async (req, res) => res.json(await readPreferences(store, req.authUserId)));
   v1.patch('/preferences', async (req, res) => {
-    const { collapsed_sections: sections, terminal_app: terminal, editor_app: editor, task_preview: preview, saved_views: views, include_email: includeEmail, email_query: emailQuery, google_accounts: googleAccounts } = req.body || {};
+    const { collapsed_sections: sections, terminal_app: terminal, editor_app: editor, task_preview: preview, saved_views: views, include_email: includeEmail, email_query: emailQuery, google_accounts: googleAccounts, pinned_projects: pinned } = req.body || {};
     const changes = {};
     if (sections !== undefined) {
       if (!Array.isArray(sections) || sections.some((name) => !sidebarSections.includes(name))) fail(400, `collapsed_sections must be a list of ${sidebarSections.join(', ')}`);
@@ -65,6 +65,10 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
       const listed = preview && typeof preview === 'object' && !Array.isArray(preview) ? Object.entries(preview) : null;
       if (!listed || listed.some(([item, shown]) => !taskPreviewItems.includes(item) || typeof shown !== 'boolean')) fail(400, `task_preview must set some of ${taskPreviewItems.join(', ')} to true or false`);
       changes.task_preview = taskPreviewOf({ ...taskPreviewOf((await readPreferences(store, req.authUserId)).task_preview), ...preview });
+    }
+    if (pinned !== undefined) {
+      if (!Array.isArray(pinned) || pinned.length > 30 || !pinned.every((id) => Number.isInteger(id) && id > 0)) fail(400, 'pinned_projects must be a list of up to 30 project ids');
+      changes.pinned_projects = [...new Set(pinned)];
     }
     if (views !== undefined) {
       // The whole list, replaced: a view is added, renamed or removed by sending the list as it should now be.

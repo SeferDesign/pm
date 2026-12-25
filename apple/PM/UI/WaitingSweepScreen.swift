@@ -17,7 +17,11 @@ struct WaitingSweepScreen: View {
     @State private var waiting: [PMTask] = []
     @State private var queue: [PMTask] = []
     @State private var index = 0
-    @State private var tally = SweepTally()
+    /// What was done with each task, so going back and doing it again counts it once.
+    @State private var outcomes: [Int: SweepOutcome] = [:]
+    private var tally: SweepTally { SweepTally(outcomes.values) }
+    /// The cursor is in the nudge's draft, where ⌘← and ⌘→ move it.
+    @State private var typing = false
 
     private var front: PMTask? { index < queue.count ? queue[index] : nil }
 
@@ -34,7 +38,11 @@ struct WaitingSweepScreen: View {
                 progress
                 Hairline()
                 ScrollView {
-                    SweepCard(task: front, readsDescription: tasks == nil, done: finish)
+                    SweepCard(task: front, readsDescription: tasks == nil, typing: $typing, done: { outcome in
+                        let position = index
+                        finish(outcome)
+                        if outcome != .skipped { session.show(.success, Self.said(outcome, front), action: BannerAction(label: "Undo") { undo(front, at: position, reopen: outcome == .dropped) }) }
+                    })
                         .id(front.id)
                         .padding(.horizontal, 18).padding(.vertical, 16)
                         .frame(maxWidth: 640, alignment: .leading)
@@ -55,13 +63,23 @@ struct WaitingSweepScreen: View {
         waiting = found ?? session.waitingTasks
         queue = WaitingSweep.due(waiting)
         index = 0
-        tally = SweepTally()
+        outcomes = [:]
         loaded = true
     }
 
     private func finish(_ outcome: SweepOutcome) {
-        tally.add(outcome)
+        guard let task = front else { return }
+        outcomes[task.id] = outcome
         index += 1
+    }
+
+    /// The banner's Undo: the task waits as it did, and its card comes back.
+    private func undo(_ task: PMTask, at position: Int, reopen: Bool) {
+        Task {
+            guard await session.restore(task, reopen: reopen) else { return }
+            outcomes[task.id] = nil
+            if queue.indices.contains(position) { index = position }
+        }
     }
 
     private var progress: some View {
@@ -72,11 +90,26 @@ struct WaitingSweepScreen: View {
         .padding(.horizontal, 18).padding(.vertical, 12)
     }
 
+    private static func said(_ outcome: SweepOutcome, _ task: PMTask) -> String {
+        switch outcome {
+        case .resolved: "Resolved \(task.title)"
+        case .dropped: "Closed \(task.title) as not planned"
+        default: "Still waiting on \(task.title)"
+        }
+    }
+
+    private var backButton: some View {
+        Button { index -= 1 } label: { HStack(spacing: 6) { Lucide("chevron-left", size: 12); Text("Back"); ShortcutHint(text: "⌘←") } }
+            .buttonStyle(.quiet).keyboardShortcut(typing ? nil : KeyboardShortcut(.leftArrow, modifiers: .command)).help("The one before (⌘←)")
+            .accessibilityLabel("Back to the previous follow-up")
+    }
+
     private var footer: some View {
         HStack {
+            if index > 0 { backButton }
             Spacer()
             Button { finish(.skipped) } label: { HStack(spacing: 6) { ShortcutHint(text: "⌘→"); Text("Skip"); Lucide("chevron-right", size: 12) } }
-                .buttonStyle(.quiet).keyboardShortcut(.rightArrow, modifiers: .command).help("Leave it for now (⌘→)")
+                .buttonStyle(.quiet).keyboardShortcut(typing ? nil : KeyboardShortcut(.rightArrow, modifiers: .command)).help("Leave it for now (⌘→)")
                 .accessibilityLabel("Skip to the next follow-up")
         }
         .padding(.horizontal, 18).padding(.vertical, 10)
@@ -84,9 +117,27 @@ struct WaitingSweepScreen: View {
 
     private var nothingDue: some View {
         let count = waiting.filter { $0.isWaiting && !$0.isSnoozed }.count
+        let next = WaitingSweep.upcoming(waiting)
         return VStack(alignment: .leading, spacing: 10) {
             Text("No follow-ups are due").font(Theme.heading)
-            if count > 0 { Button { router.tasksState = "waiting"; router.show(.tasks) } label: { Label("See what is waiting", icon: "hourglass") }.buttonStyle(.quiet) }
+            if !next.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(next) { task in
+                        // Opens its card, to nudge early.
+                        Button { queue = [task]; index = 0; outcomes = [:] } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(task.title).font(Theme.body).foregroundStyle(Theme.primary).multilineTextAlignment(.leading)
+                                Text([task.followUpOn.map { Day.relative($0) }, task.holdNote].compactMap(\.self).joined(separator: ", ")).font(Theme.small).foregroundStyle(Theme.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Hairline()
+                    }
+                }
+                .frame(maxWidth: 560, alignment: .leading)
+            }
+            if count > next.count { Button { router.tasksState = "waiting"; router.show(.tasks) } label: { Label("See what is waiting", icon: "hourglass") }.buttonStyle(.quiet) }
             Spacer(minLength: 0)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading)
@@ -97,6 +148,7 @@ struct WaitingSweepScreen: View {
             Lucide("circle-check", size: 32).foregroundStyle(Theme.success)
             Text(tally.recap).font(Theme.heading).textSelection(.enabled)
             FlowLayout(spacing: 8) {
+                if !queue.isEmpty { backButton }
                 Button { Pasteboard.copy(tally.recap); session.show(.success, "Copied") } label: { Label("Copy recap", icon: "copy") }.buttonStyle(.quiet)
                 Button { router.show(.attention) } label: { Label("Back to Needs Me", icon: "bell") }.buttonStyle(.quiet)
                 Button { router.show(.today) } label: { Label("Today", icon: "calendar-check") }.buttonStyle(.quiet)
@@ -114,12 +166,15 @@ private struct SweepCard: View {
     var task: PMTask
     /// Whether to read the task's description from pm for the excerpt (not when a test handed the page its tasks).
     var readsDescription = true
+    @Binding var typing: Bool
     var done: (SweepOutcome) -> Void
 
     @State private var choosingDay = false
     @State private var nudging = false
     @State private var dropping = false
     @State private var details: String?
+    /// The last thing said on the task: the reply itself, not only that there was one.
+    @State private var latest: TaskComment?
 
     private var changeable: Bool { task.canChangeStatus && !task.isDone }
 
@@ -132,6 +187,15 @@ private struct SweepCard: View {
                 HoldChip(task: task, full: true)
                 if ReplyOutcomes.applies(to: task) { Chip("They replied", icon: "message-square", tint: Theme.success) }
             }
+            if let waited = WaitingSweep.waitingText(since: task.holdSince) { Text(waited).font(Theme.small).foregroundStyle(Theme.secondary) }
+            if let latest {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text([latest.author, latest.createdAt.flatMap(agoText)].compactMap(\.self).joined(separator: ", ")).font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary)
+                    MarkdownView(source: String(latest.body.prefix(600)), taskChips: false).frame(maxHeight: 120, alignment: .top).clipped()
+                }
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
+            }
             if let details, !details.isEmpty {
                 MarkdownView(source: String(details.prefix(600)), taskChips: false)
                     .frame(maxHeight: 120, alignment: .top).clipped()
@@ -139,12 +203,16 @@ private struct SweepCard: View {
             }
             ActionGrid(actions: actions)
             if nudging {
-                NudgeEditor(task: task) { day in await waitAgain(until: day, as: .nudged) }
+                NudgeEditor(task: task, typing: $typing) { day in await waitAgain(until: day, as: .nudged) }
             }
         }
         .task {
             guard readsDescription else { return }
             details = (try? await session.get("/tasks/\(task.id)") as PMTask)?.body?.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        .task {
+            guard readsDescription else { return }
+            latest = (try? await session.get("/tasks/\(task.id)/comments") as [TaskComment])?.last
         }
         .confirmationDialog("Drop this task?", isPresented: $dropping, titleVisibility: .visible) {
             Button("Drop task", role: .destructive) { drop() }
@@ -184,7 +252,6 @@ private struct SweepCard: View {
     private func drop() {
         Task {
             guard await session.update(task, status: "dropped") != nil else { return }
-            session.show(.success, "Closed \(task.title) as not planned")
             done(.dropped)
         }
     }
@@ -195,6 +262,7 @@ private struct SweepCard: View {
 private struct NudgeEditor: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
+    @Binding var typing: Bool
     var onWait: (String) async -> Bool
 
     private enum Phase { case drafting, ready }
@@ -204,6 +272,7 @@ private struct NudgeEditor: View {
     @State private var round = 0
     @State private var followUp = Day.date(WaitingSweep.defaultFollowUp()) ?? .now
     @State private var busy = false
+    @FocusState private var editing: Bool
 
     private var quick: [(title: String, days: Int)] { [("Tomorrow", 1), ("In 3 days", 3), ("Next week", 7)] }
 
@@ -213,6 +282,7 @@ private struct NudgeEditor: View {
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $message)
                     .font(Theme.body).scrollContentBackground(.hidden).frame(minHeight: 150)
+                    .focused($editing)
                     .disabled(phase == .drafting).accessibilityLabel("Message")
                 if phase == .drafting { Text("The AI is writing a draft…").font(Theme.body).foregroundStyle(Theme.tertiary).padding(.horizontal, 5).padding(.vertical, 8).allowsHitTesting(false) }
             }
@@ -221,6 +291,7 @@ private struct NudgeEditor: View {
             FlowLayout(spacing: 8) {
                 Button { round += 1 } label: { Label("Draft again", icon: "refresh-cw") }.buttonStyle(.quiet).disabled(phase == .drafting)
                 Button { copy() } label: { Label("Copy", icon: "copy") }.buttonStyle(.quiet).disabled(message.isEmpty)
+                Button { if let url = Mail.url(body: message) { Platform.open(url) } } label: { Label("Open in Mail", icon: "mail") }.buttonStyle(.quiet).disabled(message.isEmpty)
             }
             Text("Follow up again on").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary).padding(.top, 4)
             FlowLayout(spacing: 6) {
@@ -233,9 +304,14 @@ private struct NudgeEditor: View {
             }
             Button { Task { await copyAndWait() } } label: { Label(busy ? "Saving…" : "Copy & wait again", icon: "send") }
                 .buttonStyle(.prominent).disabled(busy || phase == .drafting || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .keyboardShortcut(.return, modifiers: .command)
         }
         .padding(12).background(Theme.hover.opacity(0.5), in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
         .task(id: round) { await draft() }
+        // The draft is ready to edit as it arrives.
+        .onChange(of: phase) { if phase == .ready { editing = true } }
+        .onChange(of: editing) { typing = editing }
+        .onDisappear { typing = false }
     }
 
     private func copy() {

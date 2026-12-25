@@ -37,6 +37,27 @@ export function bucketTasks(tasks, today, dayOf = scheduledDay) {
   return buckets;
 }
 
+const weekdayName = (day) => new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
+
+/**
+ * Upcoming's groups, in order: overdue, today, tomorrow, each day of the week after by name, next week, later. `[{ key, title, day, items }]`,
+ * `day` only on a group that is one day (today on), which takes a dropped task and a new one.
+ */
+export function upcomingGroups(tasks, today, dayOf = scheduledDay) {
+  const days = [1, 2, 3, 4, 5, 6, 7].map((step) => addDays(today, step));
+  const endOfNextWeek = addDays(today, 13 - weekdayIndex(today));
+  const groups = [
+    { key: 'overdue', title: bucketLabels.overdue, day: null },
+    { key: 'today', title: bucketLabels.today, day: today },
+    ...days.map((day, index) => ({ key: index ? day : 'tomorrow', title: index ? weekdayName(day) : bucketLabels.tomorrow, day })),
+    { key: 'nextWeek', title: bucketLabels.nextWeek, day: null },
+    { key: 'later', title: bucketLabels.later, day: null }
+  ].map((group) => ({ ...group, items: [] }));
+  const find = (day) => (day < today ? groups[0] : groups.find((group) => group.day === day) || groups.at(day <= endOfNextWeek ? -2 : -1));
+  for (const item of [...tasks].filter(dayOf).sort((left, right) => dayOf(left).localeCompare(dayOf(right)))) find(dayOf(item)).items.push(item);
+  return groups;
+}
+
 /** The Monday of the week a day is in. */
 export const mondayOf = (day) => addDays(day, -weekdayIndex(day));
 

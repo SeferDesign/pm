@@ -6,7 +6,7 @@
 // merged task in review shows there). Each shows once, in the first section it fits, and a section with nothing in it is left out. A task marked waiting with a
 // follow-up day still ahead is set aside from all of them until that day.
 import { attentionOf, scheduledDay, setAside } from './holds.js';
-import { awaitsYou } from './research.js';
+import { agentResponse, awaitsYou } from './research.js';
 import { wrapUpQueue } from './wrap-up.js';
 
 export const sections = [
@@ -33,6 +33,28 @@ export const pullRequestNeedsWork = (task) => {
 };
 
 const taskItem = (task) => ({ kind: 'task', key: `task:${task.id}`, task });
+
+/** The first line with words in it, without Markdown marks, for a row's one line of what an agent said. */
+export function firstLine(text) {
+  for (const line of String(text ?? '').split('\n')) {
+    const plain = line.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*(?:#{1,6}|>|[-*+]|\d+[.)])\s+/, '').replace(/[*_`]/g, '').trim();
+    if (plain) return plain.length > 200 ? `${plain.slice(0, 199)}…` : plain;
+  }
+  return null;
+}
+
+/** The question one of a task's threads ended on, answerable from the row: the newest thread that has one. */
+async function questionOf(store, task) {
+  const thread = (await store.listThreads(task.id)).find((item) => item.question && ['needs_you', 'idle'].includes(item.status));
+  if (!thread) return null;
+  const { title, body, options } = thread.question;
+  return { thread_id: thread.thread_id, link: thread.link || null, title: title ?? null, body: body ?? '', options: options ?? [] };
+}
+
+/** What a row can say about an agent's result, and what to do next with it. */
+const resultOf = (task, text = null) => (task.pr_url
+  ? { text, action: 'open_pr', url: task.pr_url }
+  : text ? { text, action: 'mark_done', url: null } : null);
 const requestItem = (request) => ({ kind: 'review_request', key: `review:${request.repo}#${request.number}`, request });
 const emailItem = (thread) => ({ kind: 'email', key: `email:${thread.account_id}:${thread.id}`, email: thread });
 const mentionItem = (mention) => ({ kind: 'mention', key: `mention:${mention.key}`, mention });
@@ -84,6 +106,16 @@ export async function readAttention({ store, reviews = [], mentions = [], email 
   lists.woke.sort((left, right) => left.task.follow_up_on.localeCompare(right.task.follow_up_on));
   lists.follow_up.sort((left, right) => left.task.follow_up_on.localeCompare(right.task.follow_up_on));
   lists.overdue.sort((left, right) => scheduledDay(left.task).localeCompare(scheduledDay(right.task)));
+  await Promise.all(lists.agents.map(async (item) => {
+    const question = item.task.thread_asks || item.task.thread_reason === 'question' ? await questionOf(store, item.task) : null;
+    const result = question ? null : resultOf(item.task);
+    Object.assign(item, question && { question }, result && { result });
+  }));
+  await Promise.all(lists.responses.map(async (item) => {
+    const text = firstLine(agentResponse(item.task, await store.latestAgentRun(item.task.id))?.text);
+    const result = text ? { text, action: item.task.pr_url ? 'open_pr' : 'mark_done', url: item.task.pr_url ?? null } : resultOf(item.task);
+    if (result) item.result = result;
+  }));
   const found = sections.map(({ key, title }) => ({ key, title, items: lists[key] })).filter((section) => section.items.length);
   return { count: found.reduce((sum, section) => sum + section.items.length, 0), sections: found };
 }

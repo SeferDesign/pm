@@ -27,13 +27,13 @@ export function PreviewToggle({ preview, onChange, what = 'the description', cla
  * editor owns its text between renders). `onSubmit` is ⌘↩ (Ctrl+Enter elsewhere) in the box; give it when the field first shows. `compact` drops the box, for a field that sits in a form with no other borders (the New task
  * dialog). A form that puts the eye among its own options passes `preview` (and gets no eye of its own).
  */
-export default function MarkdownField({ value, onChange, ariaLabel, placeholder = 'Start writing…', minHeight = '12rem', className = '', compact = false, preview: controlled, onSubmit }) {
+export default function MarkdownField({ value, onChange, ariaLabel, placeholder = 'Start writing…', minHeight = '12rem', className = '', compact = false, preview: controlled, onSubmit, autoFocus = false }) {
   const [own, setOwn] = useState(false);
   const preview = controlled ?? own;
   return (
     <div className={cn('relative grid', className)}>
       <div className={cn('rounded-md border border-input bg-background px-3 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50', compact && 'border-transparent px-0 shadow-none focus-within:border-transparent focus-within:ring-0', controlled === undefined && 'pr-10', preview ? 'hidden' : '')} style={{ minHeight }}>
-        <MarkdownEditor value={value} onChange={onChange} ariaLabel={ariaLabel} placeholder={placeholder} minHeight={minHeight} onSaveClose={onSubmit} />
+        <MarkdownEditor value={value} onChange={onChange} ariaLabel={ariaLabel} placeholder={placeholder} minHeight={minHeight} onSaveClose={onSubmit} autoFocus={autoFocus} />
       </div>
       {preview ? (
         <div className={cn('rounded-md border border-border bg-card px-3 py-3', compact && 'border-transparent bg-transparent px-0', controlled === undefined && 'pr-10')} style={{ minHeight }}>

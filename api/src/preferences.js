@@ -88,6 +88,8 @@ export async function readPreferences(store, userId) {
     task_preview: taskPreviewOf(saved.task_preview),
     // The Tasks page's filters and sort, kept under a name: [{ id, name, filters }] (task-filters.js).
     saved_views: savedViewsOf(saved.saved_views),
+    // Projects pinned in the sidebar, by id, in the order they were pinned.
+    pinned_projects: (Array.isArray(saved.pinned_projects) ? saved.pinned_projects : []).filter((id) => Number.isInteger(id) && id > 0),
     task_preview_items: taskPreviewItems,
     // Email in Needs Me (Gmail, read when the page loads and never saved): off until chosen, and the search that says which mail counts.
     // Which Google accounts this person uses for their calendar and for email on Needs Me (each on its own), and whether any email is on.
@@ -108,6 +110,7 @@ export async function savePreferences(store, userId, changes) {
     build_url: saved.build_url,
     task_preview: saved.task_preview,
     saved_views: saved.saved_views,
+    pinned_projects: saved.pinned_projects,
     include_email: saved.include_email,
     google_accounts: saved.google_accounts,
     email_query: saved.email_query,

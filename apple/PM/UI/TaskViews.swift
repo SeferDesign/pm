@@ -35,10 +35,10 @@ struct TaskMenu: View {
             } else {
                 if !onPage {
                     if !task.isActive { Button("Start", icon: "circle-dot") { Task { await session.update(task, status: "in_progress") } } }
-                    Button("Mark done", icon: "check") { Task { await session.update(task, status: "done") } }
+                    Button("Mark done", icon: "check") { Task { await session.finish(task) } }
                 }
                 // Closed at GitHub as not planned; cancelled in pm, ClickUp, Linear and Jira.
-                Button("Close as not planned", icon: "circle-x") { Task { await session.update(task, status: "dropped") } }
+                Button("Close as not planned", icon: "circle-x") { Task { await session.finish(task, as: "dropped") } }
             }
             if !task.isDone && task.kind != "pr" && task.canChangeStatus {
                 // With someone else, or being checked. Both go to the source's own status where it has one, else only pm marks the task.
@@ -171,6 +171,11 @@ struct TaskSections: View {
     var empty = "Nothing here."
     /// Whether the list carries its own Select button above the rows (the Tasks page puts it in its filter row instead).
     var selectButton = true
+    /// Remember which groups are folded, under this name.
+    var remember: String?
+    /// What goes under a task's row, inside the list: a question to answer, what an agent said.
+    var below: ((PMTask) -> AnyView?)?
+    @Environment(\.listCursor) private var cursor
     /// The titles of the sections folded away: tap a header to fold or unfold its group.
     @State private var folded: Set<String> = []
     /// The sections that start folded and have been opened since.
@@ -184,24 +189,58 @@ struct TaskSections: View {
         if section.foldedAtStart {
             if value { opened.remove(section.id) } else { opened.insert(section.id) }
         } else if value { folded.insert(section.id) } else { folded.remove(section.id) }
+        if let remember { UserDefaults.standard.set(folded.sorted(), forKey: "folded.\(remember)") }
+    }
+
+    /// The rows as the keyboard moves through them: what is drawn, in its order.
+    private var rows: [ListRow] {
+        sections.filter { $0.count > 0 && !isFolded($0) }.flatMap { section in
+            let limit = section.limit.flatMap { opened.contains("\(section.id)/all") ? nil : $0 }
+            let entries: [PMTask] = section.entries?.filter { $0.birthday == nil }.prefix(limit ?? .max).compactMap { entry in
+                if case .task(let task, _) = entry { task } else { nil }
+            } ?? []
+            return (entries + section.tasks.prefix(limit ?? .max)).map { ListRow(id: "\(section.id)/\($0.id)", task: $0) }
+        }
+    }
+
+    /// ⇧-click ticks every row from the one the keyboard was on to this one.
+    private func tickRange(to id: String, task: PMTask) {
+        let rows = rows
+        if !session.bulk.selecting { session.bulk.begin(sections.flatMap(\.allTasks)) }
+        let from = rows.firstIndex { $0.id == cursor.wrappedValue }
+        let to = rows.firstIndex { $0.id == id }
+        let range = from.flatMap { from in to.map { rows[min(from, $0)...max(from, $0)].map(\.task) } } ?? [task]
+        for task in range where !session.bulk.contains(task.id) { session.bulk.toggle(task) }
+        cursor.wrappedValue = id
     }
 
     /// A task's row, with a checkbox in select mode (a tap ticks it instead of opening it).
-    @ViewBuilder private func row(_ task: PMTask, highlight: Bool = false, groupDay: String? = nil) -> some View {
+    @ViewBuilder private func row(_ task: PMTask, id: String, highlight: Bool = false, groupDay: String? = nil) -> some View {
         let selecting = session.bulk.selecting
         HStack(alignment: .top, spacing: 0) {
             if selecting { SelectionBox(checked: session.bulk.contains(task.id)).padding(.leading, 14).padding(.top, 12) }
             TaskRow(task: task, showClient: showClient, showProject: showProject, showAssigned: showAssigned, isSelected: !selecting && router.selectedTaskID == task.id, highlight: highlight, groupDay: groupDay)
         }
         .contentShape(Rectangle())
-        .onTapGesture { if selecting { session.bulk.toggle(task) } else { router.select(task) } }
+        .hoverActions { if !selecting && !task.isDone { TaskRowActions(task: task) } }
+        .listSelected(cursor.wrappedValue == id)
+        .onTapGesture {
+            cursor.wrappedValue = id
+            if selecting { session.bulk.toggle(task) } else { router.select(task) }
+        }
+        .modifierTaps {
+            if selecting { session.bulk.toggle(task) } else { session.bulk.begin(sections.flatMap(\.allTasks), ticking: task) }
+            cursor.wrappedValue = id
+        } shift: { tickRange(to: id, task: task) }
+        .draggable(TaskDrag(id: task.id, waiting: task.isWaiting))
         .contextMenu { if !selecting { TaskMenu(task: task) } }
         .accessibilityAddTraits(selecting && session.bulk.contains(task.id) ? .isSelected : [])
+        if let extra = below?(task) { extra }
     }
 
     var body: some View {
-        let visible = sections.filter { $0.count > 0 }
-        if visible.isEmpty {
+        let visible = sections.filter { $0.count > 0 || $0.keepsEmpty }
+        if !visible.contains(where: { $0.count > 0 }) {
             EmptyNote(text: empty)
         } else {
             let selectable = visible.flatMap(\.allTasks)
@@ -219,7 +258,40 @@ struct TaskSections: View {
                 }
                 list(visible)
             }
+            .preference(key: ListRowsKey.self, value: rows)
+            .onAppear {
+                if let remember { folded = Set(UserDefaults.standard.stringArray(forKey: "folded.\(remember)") ?? []) }
+            }
         }
+    }
+
+    @ViewBuilder private func header(_ section: TaskSection) -> some View {
+        let collapsed = Binding(get: { isFolded(section) }, set: { setFolded(section, $0) })
+        switch section.header {
+        case nil:
+            GroupHeader(title: section.title, icon: section.icon, collapsed: collapsed)
+        case .moveOverdue:
+            GroupHeader(title: section.title, icon: section.icon, collapsed: collapsed) { MoveOverdueButton(tasks: section.allTasks) }
+        case .add(let day):
+            GroupHeader(title: section.title, icon: section.icon, collapsed: collapsed, onHover: true) {
+                addButton("New task due \(Day.relative(day))") { router.startNewTask(due: day) }
+            }
+        case .client(let slug):
+            GroupHeader(title: section.title, icon: section.icon, collapsed: collapsed, onHover: true) {
+                addButton("New task for \(section.title)") { router.startNewTask(client: slug) }
+            }
+            .contextMenu {
+                Group {
+                    Button("New task", icon: "plus") { router.startNewTask(client: slug) }
+                    Button("Open client", icon: "users") { router.open(.client(slug)) }
+                }
+                .menuIcons()
+            }
+        }
+    }
+
+    private func addButton(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Lucide("plus") }.buttonStyle(.quiet).help(label).accessibilityLabel(label)
     }
 
     private func list(_ visible: [TaskSection]) -> some View {
@@ -242,7 +314,7 @@ struct TaskSections: View {
                                 case .event(let event):
                                     EventRow(entry: event).reveal(order: lane * 2 + 1, enabled: arriving)
                                 case .task(let task, _):
-                                    row(task, highlight: true, groupDay: section.day).reveal(order: lane * 2 + 1, enabled: arriving)
+                                    row(task, id: "\(section.id)/\(task.id)", highlight: true, groupDay: section.day).dayDrop(section.day).reveal(order: lane * 2 + 1, enabled: arriving)
                                 }
                                 Hairline()
                             }
@@ -256,7 +328,7 @@ struct TaskSections: View {
                             Hairline()
                         }
                         ForEach(section.tasks.prefix(limit ?? .max).map { Scoped(section: section.id, item: $0) }) { scoped in
-                            row(scoped.item, groupDay: section.day).reveal(order: lane * 2 + 1, enabled: arriving)
+                            row(scoped.item, id: scoped.id, groupDay: section.day).dayDrop(section.day).reveal(order: lane * 2 + 1, enabled: arriving)
                             Hairline()
                         }
                         if let limit, (section.entries?.count ?? section.tasks.count) > limit {
@@ -267,9 +339,7 @@ struct TaskSections: View {
                     }
                 } header: {
                     if !section.headerless {
-                        GroupHeader(title: section.title, icon: section.icon,
-                                    collapsed: Binding(get: { isFolded(section) }, set: { setFolded(section, $0) }))
-                            .reveal(order: lane * 2, enabled: arriving)
+                        header(section).dayDrop(section.day).reveal(order: lane * 2, enabled: arriving)
                     }
                 }
             }
@@ -311,8 +381,8 @@ struct TaskDetailView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.canvas)
         #if os(macOS)
-        .onExitCommand { if pushed, !router.path.isEmpty { router.path.removeLast() } }
-        .paneToolbar(help: "Close the task (Esc)", shown: !pushed) { router.selectedTaskID = nil }
+        .onExitCommand { if pushed, !router.path.isEmpty, !router.editingText { router.path.removeLast() } }
+        .paneToolbar(help: "Close the task (Esc)", shown: !pushed, escCloses: !router.editingText) { router.selectedTaskID = nil }
         #endif
     }
 }
@@ -326,7 +396,7 @@ extension TaskDetailView {
             Button { router.selectedTaskID = nil } label: { Lucide("panel-right", size: 16) }
             .buttonStyle(.quiet)
             .accessibilityLabel("Close")
-            .keyboardShortcut(.cancelAction)
+            .keyboardShortcut(router.editingText ? nil : .cancelAction)
             .help("Close the task (Esc)")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
@@ -369,16 +439,20 @@ struct TaskDetailBody: View {
 
     /// Open the task in the terminal or the editor, or copy it as a prompt: icons only, so they fit beside the main buttons.
     @ViewBuilder private var toolButtons: some View {
-        toolButton("Open in terminal", icon: "terminal") { await session.launch(task: task, action: "terminal") }
-        toolButton("Open in editor", icon: "code-xml") { await session.launch(task: task, action: "editor") }
-        toolButton("Copy as prompt", icon: "clipboard") { await session.copyPrompt(task) }
+        toolButton("Open in terminal", icon: "terminal", keys: "⌃⌘T") { await session.launch(task: task, action: "terminal") }
+        toolButton("Open in editor", icon: "code-xml", keys: "⌃⌘E") { await session.launch(task: task, action: "editor") }
+        toolButton("Copy as prompt", icon: "clipboard", keys: "⇧⌘C") { await session.copyPrompt(task) }
     }
 
-    private func toolButton(_ title: String, icon: String, action: @escaping () async -> Void) -> some View {
+    private func toolButton(_ title: String, icon: String, keys: String, action: @escaping () async -> Void) -> some View {
         Button { Task { await action() } } label: { Lucide(icon) }
             .buttonStyle(.quiet)
             .accessibilityLabel(title)
+            #if os(macOS)
+            .help("\(title) (\(keys))")
+            #else
             .help(title)
+            #endif
     }
 
     /// What is left that the buttons do not already do.
@@ -524,11 +598,13 @@ struct TaskDetailBody: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task(id: task.id) { if !artifactsGiven { await artifacts.load(task.id, session: session) } }
+        .onChange(of: task, initial: true) { router.openTaskInfo = task }
+        .task(id: task.id) { if !AppEnvironment.isUnitTest { RecentTasks.add(.init(id: task.id, title: task.title)) } }
     }
 }
 
 /// Opens the task a subtask is part of, in the pane or page the app is set to open tasks in. Plain text when pm does not hold the parent.
-private struct ParentButton: View {
+struct ParentButton: View {
     @Environment(AppRouter.self) private var router
     var task: PMTask
     var title: String
@@ -558,301 +634,5 @@ private struct ParentLink: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .contain)
         }
-    }
-}
-
-/// The task's properties as labelled rows, the way Linear lists them beside an issue: its status, due day, client and project, then who
-/// it is for, when, how long, where it lives and which folders it is worked on in. A row with nothing to say is left out. Beside the text
-/// it is the sidebar (all of it, in two groups); where the page is narrow the first four are already in the line under the title (`summaryShown`), and
-/// the rest come last, under "Details".
-private struct TaskProperties: View {
-    @Environment(AppSession.self) private var session
-    @Environment(AppRouter.self) private var router
-    var task: PMTask
-    var summaryShown: Bool
-
-    private func go(_ destination: AppRouter.Destination) {
-        if router.compact { router.selectedTaskID = nil }
-        router.open(destination)
-    }
-
-    private var statusName: String { task.status.map { $0.capitalized } ?? StatusIcon.name(task.shownState) }
-
-    private var showsHold: Bool { task.isWaiting || (task.isInReview && !statusSaysInReview(task)) }
-    private var showsDue: Bool { task.canChangeDueDate || DueField.value(task) != nil }
-
-    /// Two groups: the ones you look at (status, due day, client, project, when it changed), then the rest, quieter, after a gap and a
-    /// hairline. In the sidebar there is no heading; on a narrow page, where they come last, "Details" says what they are, and the
-    /// first four are already in the line under the title.
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if summaryShown {
-                Hairline()
-                Text("Details").font(Theme.heading)
-            }
-            VStack(alignment: .leading, spacing: 9) {
-                if !summaryShown {
-                    PropertyRow("Status") {
-                        HStack(spacing: 6) { StatusIcon(state: task.shownState, size: 14); Text(statusName) }
-                    }
-                    if showsDue { PropertyRow("Due") { DueChip(task: task, bordered: false) } }
-                    if let name = task.clientName {
-                        PropertyRow("Client") {
-                            if let slug = task.clientSlug {
-                                Button { go(.client(slug)) } label: { propertyLabel(name, icon: "users", tint: task.clientColorValue) }
-                                    .buttonStyle(.hover).help("Open \(name)").accessibilityHint("Opens the client")
-                            } else { propertyLabel(name, icon: "users", tint: task.clientColorValue) }
-                        }
-                    }
-                    if let project = task.projectName {
-                        PropertyRow("Project") {
-                            if let clientSlug = task.clientSlug, let slug = task.projectSlug {
-                                Button { go(.project("\(clientSlug)/\(slug)")) } label: { propertyLabel(project, icon: "folder-kanban", tint: nil) }
-                                    .buttonStyle(.hover).help("Open \(project)").accessibilityHint("Opens the project")
-                            } else { propertyLabel(project, icon: "folder-kanban", tint: nil) }
-                        }
-                    }
-                }
-            }
-            if !summaryShown { Hairline() }
-            VStack(alignment: .leading, spacing: 8) {
-                if task.canChangePriority && !task.isDone {
-                    PropertyRow("Priority", quiet: true) { PriorityField(task: task) }
-                } else if PriorityIcon(priority: task.priority).level > 0 {
-                    PropertyRow("Priority", quiet: true) { HStack(spacing: 6) { PriorityIcon(priority: task.priority); Text((task.priority ?? "").capitalized) } }
-                }
-                if showsHold { PropertyRow(task.isSnoozed ? "Snoozed" : "Waiting", quiet: true) { HoldChip(task: task, full: true) } }
-                if let plan = task.plannedFor, !task.isWaiting { PropertyRow("Planned", quiet: true) { Text(Day.relative(plan)) } }
-                // One person who also opened it is said once; otherwise who opened it, and who has it where that is not just you.
-                if task.showsAssignee, let names = task.assigneeText { PropertyRow("Assignee", quiet: true) { Text(names).help((task.assignees ?? []).joined(separator: ", ")) } }
-                if !task.isDone { PropertyRow("Estimate", quiet: true) { EstimateField(task: task) } } else if let minutes = task.shownEstimate { PropertyRow("Estimate", quiet: true) { Text(Clock.duration(minutes)) } }
-                if let progress = task.progress { PropertyRow("Progress", quiet: true) { Text(progress.title) } }
-                if let blockers = task.blockedBy, !blockers.isEmpty { PropertyRow("Blocked by", quiet: true) { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
-                // A task made in pm can repeat, and any open task can start an agent when it is due; a source's own repeat is only said.
-                if task.isDone || task.kind == "pr" || task.source != "pm" {
-                    if task.recurring == true { PropertyRow("Repeats", quiet: true) { Text(task.recurringLabel ?? "On a schedule") } }
-                }
-                if !task.isDone && task.kind != "pr" { ScheduleRows(task: task) }
-                if !task.isDone, let show = task.showOn, show > Day.today() { PropertyRow("Shows from", quiet: true) { Text(Day.short(show)) } }
-                if let parent = task.parentTitle { PropertyRow("Part of", quiet: true) { ParentButton(task: task, title: parent) } }
-                if let start = task.startDate, start <= Day.today() { PropertyRow("Started", quiet: true) { Text(Day.short(start)) } }
-                if let author = task.author, task.assignees != [author] { PropertyRow("Opened by", quiet: true) { Text(author) } }
-                PropertyRow("Source", quiet: true) { SourceLine(task: task) }
-                if let moved = task.legacyUrl.flatMap(URL.init(string:)) { PropertyRow("Moved from", quiet: true) { Link(destination: moved) { Label("Linear", source: "linear") } } }
-                #if os(macOS)
-                let folders = task.projectRepos ?? task.projectRepoPath.map { [$0] } ?? []
-                if !folders.isEmpty { PropertyRow("Folders", quiet: true) { RepoFolders(paths: folders, wraps: true) } }
-                #endif
-            }
-        }
-    }
-
-    private func propertyLabel(_ text: String, icon: String, tint: Color?) -> some View {
-        HStack(spacing: 6) {
-            Lucide(icon, size: 12).foregroundStyle(tint ?? Theme.secondary)
-            Text(text).foregroundStyle(Theme.primary)
-        }
-    }
-}
-
-extension Theme {
-    /// The properties list is one size: the monospaced ids and folder names match the text beside them.
-    fileprivate static let propertyMono = Theme.mono
-}
-
-/// One line of the properties: its name in grey, its value beside it.
-struct PropertyRow<Value: View>: View {
-    var label: String
-    var value: Value
-    /// The second group's rows: the value is grey too, so the first group stands out.
-    var quiet: Bool
-
-    init(_ label: String, quiet: Bool = false, @ViewBuilder value: () -> Value) {
-        self.label = label
-        self.quiet = quiet
-        self.value = value()
-    }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(label).foregroundStyle(Theme.secondary).frame(width: 78, alignment: .leading)
-            value.frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .font(Theme.small)
-        .foregroundStyle(quiet ? Theme.secondary : Theme.primary)
-        .accessibilityElement(children: .contain)
-    }
-}
-
-#if os(macOS)
-/// The project's folders on this Mac: each one's own name (the last part of its path) with a button that copies the whole path.
-private struct RepoFolders: View {
-    @Environment(AppSession.self) private var session
-    var paths: [String]
-    /// Wrap onto more lines when there is not room for them all on one.
-    var wraps: Bool
-
-    var body: some View {
-        if !paths.isEmpty {
-            if wraps { FlowLayout(spacing: 10) { folders } } else { HStack(spacing: 10) { folders }.fixedSize() }
-        }
-    }
-
-    private var folders: some View {
-        Group {
-            ForEach(paths, id: \.self) { path in
-                HStack(spacing: 4) {
-                    Lucide("folder", size: 12)
-                    Text((path as NSString).lastPathComponent).font(Theme.propertyMono).textSelection(.enabled)
-                    Button { Pasteboard.copy(path); session.show(.success, "Copied the folder's path") } label: { Lucide("copy", size: 12) }
-                        .buttonStyle(.hover)
-                        .frame(width: 22, height: 22).contentShape(Rectangle())
-                        .accessibilityLabel("Copy the path of \((path as NSString).lastPathComponent)")
-                        .help("Copy the path: \(path)")
-                }
-                .foregroundStyle(Theme.secondary)
-            }
-        }
-    }
-}
-#endif
-
-/// Where the task lives: its source's logo, which opens it there (with its name when there is no address).
-private struct SourceLine: View {
-    var task: PMTask
-
-    var body: some View {
-        let name = "Open \(task.kind == "pr" ? "the pull request " : "")in \(task.sourceName)"
-        if let url = task.url.flatMap(URL.init(string:)) {
-            Link(destination: SourceLinks.destination(for: url, source: task.source)) { SourceLogo(source: task.source, size: 15) }
-                .help(name).accessibilityLabel(name)
-        } else {
-            HStack(spacing: 6) {
-                SourceLogo(source: task.source, size: 13)
-                Text(task.sourceName).foregroundStyle(Theme.secondary)
-            }
-        }
-    }
-}
-
-/// Where a finished task stands, apart from the buttons: a solid green badge, not something to press.
-private struct DoneBadge: View {
-    var text: String
-    /// Closed without doing it: quiet and grey, not the green of something finished.
-    var notPlanned = false
-
-    var body: some View {
-        Label(text, icon: notPlanned ? "circle-x" : "circle-check")
-            .font(Theme.small.weight(.medium))
-            .foregroundStyle(notPlanned ? Theme.secondary : Theme.canvas)
-            .padding(.horizontal, 10)
-            .frame(height: 26)
-            .fixedSize()
-            .background(notPlanned ? Theme.secondary.opacity(0.15) : Theme.success, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
-            .transition(.scale(scale: 0.85).combined(with: .opacity))
-            .accessibilityElement(children: .combine)
-    }
-}
-
-/// The task's client and project as chips that open their pages.
-private struct ClientProjectChips: View {
-    @Environment(AppRouter.self) private var router
-    var task: PMTask
-
-    /// Opens the client's or project's page. Where the task is a sheet (the iPhone, a compact iPad) it is closed first so the page
-    /// shows; a task in the pane beside the page stays open, as it does when you move around.
-    private func go(_ destination: AppRouter.Destination) {
-        if router.compact { router.selectedTaskID = nil }
-        router.open(destination)
-    }
-
-    var body: some View {
-        // A row of its own width (not a flow), so it sits at the end of a line beside the due date.
-        HStack(spacing: 6) {
-            if let name = task.clientName {
-                if let slug = task.clientSlug {
-                    Button { go(.client(slug)) } label: { ClientChip(name: name, color: task.clientColorValue) }
-                        .buttonStyle(.hover).help("Open \(name)").accessibilityHint("Opens the client")
-                } else {
-                    ClientChip(name: name, color: task.clientColorValue)
-                }
-            }
-            if let project = task.projectName {
-                if let clientSlug = task.clientSlug, let slug = task.projectSlug {
-                    Button { go(.project("\(clientSlug)/\(slug)")) } label: { ProjectChip(name: project) }
-                        .buttonStyle(.hover).help("Open \(project)").accessibilityHint("Opens the project")
-                } else {
-                    ProjectChip(name: project)
-                }
-            }
-        }
-        .fixedSize()
-    }
-}
-
-/// The status at the top already says "In review", so a chip saying it again is left out.
-private func statusSaysInReview(_ task: PMTask) -> Bool {
-    task.isInReview && (task.status ?? "").lowercased().filter(\.isLetter) == "inreview"
-}
-
-/// The due date, directly under the title: "Due today" with a calendar and a chevron, in the text color (red once late), in an
-/// outlined button so it reads as something to change. Where the task can change it, it opens the day choices and a task with none
-/// shows a dashed "Set a due date"; where it cannot (GitHub, Bitbucket) the day shows without the chevron.
-private struct DueChip: View {
-    var task: PMTask
-    /// In the properties list the value stands without the outline.
-    var bordered = true
-
-    var body: some View {
-        if task.canChangeDueDate {
-            Menu {
-                DueDateMenuItems(task: task)
-            } label: {
-                DueField(task: task, editable: true, bordered: bordered)
-            }
-            #if os(macOS)
-            // The system's borderless menu draws its label as a picture of itself (an oversized, soft icon); a button's menu draws it as it is.
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-            #else
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            #endif
-            .help("Change or remove the due date")
-            .accessibilityLabel(DueField.value(task).map { "\(task.isOverdue ? "Overdue" : "Due") \($0). Change the due date" } ?? "Set a due date")
-        } else if DueField.value(task) != nil {
-            DueField(task: task, editable: false, bordered: bordered)
-        }
-    }
-}
-
-/// The priority in the properties list: its level (or "No priority") with a chevron, opening the levels the source offers.
-private struct PriorityField: View {
-    var task: PMTask
-
-    private var name: String? {
-        PriorityChoice.choices(for: task).first { $0.level == PriorityIcon.level(of: task.priority) && $0.level > 0 }?.title
-    }
-
-    var body: some View {
-        Menu {
-            PriorityMenuItems(task: task)
-        } label: {
-            HStack(spacing: 6) {
-                if let name {
-                    PriorityIcon(priority: task.priority)
-                    Text(name).foregroundStyle(Theme.primary)
-                } else {
-                    Text("No priority").foregroundStyle(Theme.secondary)
-                }
-                Lucide("chevron-down", size: 10).opacity(0.7)
-            }
-            .font(Theme.small)
-        }
-        #if os(macOS)
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        #else
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-        #endif
-        .help("Change the priority")
-        .accessibilityLabel(name.map { "Priority \($0). Change the priority" } ?? "Set a priority")
     }
 }

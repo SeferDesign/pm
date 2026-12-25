@@ -17,11 +17,17 @@ struct TaskCommentsSection: View {
     @State private var draft = NewCommentDraft()
     /// Folded away until it has a comment, or until you open it (then it stays as you left it for this task).
     @State private var opened: Bool?
+    /// Opened from "Add comment", so the cursor goes in the box.
+    @State private var writing = false
 
     private var expanded: Bool { opened ?? ((comments?.count ?? 0) > 0) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if comments?.isEmpty == true && !expanded && problem == nil {
+                Button { opened = true; writing = true } label: { Text("Add comment").font(Theme.body).foregroundStyle(Theme.tertiary).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+            } else {
             Button { opened = !expanded } label: {
                 HStack(spacing: 6) {
                     Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary).rotationEffect(.degrees(expanded ? 0 : -90))
@@ -36,11 +42,13 @@ struct TaskCommentsSection: View {
             .accessibilityValue(expanded ? "Expanded" : "Collapsed")
             .accessibilityHint("Shows or hides the comments and the box to add one")
             if expanded { thread }
+            }
         }
         .task(id: task.id) {
             comments = nil
             draft = NewCommentDraft()
             opened = nil
+            writing = false
             await load()
         }
         .sheet(item: $subtaskFrom) { comment in
@@ -63,9 +71,7 @@ struct TaskCommentsSection: View {
                     Button("Try again") { Task { await load() } }.buttonStyle(.quiet)
                 }
             } else if let comments {
-                if comments.isEmpty {
-                    Text("No comments yet.").font(Theme.small).foregroundStyle(Theme.secondary)
-                } else {
+                if !comments.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(comments) { comment in
                             TaskCommentRow(task: task, comment: comment, onTask: { newTask(from: comment) }, onSubtask: { subtaskFrom = comment },
@@ -77,7 +83,7 @@ struct TaskCommentsSection: View {
             } else {
                 ProgressView().controlSize(.small)
             }
-            NewCommentBox(task: task, draft: draft) { made in comments = (comments ?? []) + [made] }
+            NewCommentBox(task: task, draft: draft, focus: writing) { made in comments = (comments ?? []) + [made] }
         }
     }
 
@@ -107,14 +113,17 @@ private struct NewCommentBox: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
     @Bindable var draft: NewCommentDraft
+    var focus = false
     var onAdded: (TaskComment) -> Void
+    @State private var handle = MarkdownEditorHandle()
 
     var body: some View {
         Group {
             if draft.previewing {
                 MarkdownPreview(source: draft.text).padding(12)
             } else {
-                MarkdownTextEditor(text: $draft.text, selection: $draft.selection, onSubmit: send)
+                MarkdownTextEditor(text: $draft.text, selection: $draft.selection, handle: handle, onSubmit: send)
+                    .onAppear { if focus { Task { handle.focus() } } }
             }
         }
         .frame(minHeight: 100)

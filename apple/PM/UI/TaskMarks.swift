@@ -64,12 +64,14 @@ extension PMTask {
 struct TaskMarks: View {
     var task: PMTask
     var preview: TaskPreview
+    @Environment(\.saysPullProblems) private var saysProblems
 
     var body: some View {
         if preview.shows(.agent), let mark = task.agentMark { icon(mark) }
         if preview.shows(.agent), let mark = task.workLeftMark { icon(mark) }
         // In a row, only a pull request that needs something (failing checks, changes asked for, conflicts).
-        if preview.shows(.pullRequest), task.prStatus?.problemTexts.isEmpty == false, let mark = task.pullRequestMark {
+        if preview.shows(.pullRequest), let status = task.prStatus, !status.problemTexts.isEmpty,
+           !saysProblems || status.hasConflict || status.openThreads > 0, let mark = task.pullRequestMark {
             // The pull request itself is its task's address; a task's own is the one that names it. It opens beside the page.
             PullRequestButton(taskId: task.id, url: task.kind == "pr" ? task.url : task.prUrl) { icon(mark).contentShape(Rectangle().inset(by: -5)) }
         }
@@ -82,4 +84,9 @@ struct TaskMarks: View {
             Lucide(mark.icon, size: 12).foregroundStyle(mark.tint).help(mark.tooltip).accessibilityLabel(mark.text)
         }
     }
+}
+
+extension EnvironmentValues {
+    /// The page writes out failing checks and asked-for changes under each row (Needs Me), so the row does not mark them too.
+    @Entry var saysPullProblems = false
 }

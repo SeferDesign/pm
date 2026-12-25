@@ -10,6 +10,10 @@ nonisolated enum SweepOutcome: String, CaseIterable, Sendable {
 nonisolated struct SweepTally: Equatable, Sendable {
     private var counts: [SweepOutcome: Int] = [:]
 
+    init() {}
+    /// Of what was done with each task: one that was gone back to counts once, with what was done last.
+    init(_ outcomes: some Sequence<SweepOutcome>) { outcomes.forEach { add($0) } }
+
     mutating func add(_ outcome: SweepOutcome) { counts[outcome, default: 0] += 1 }
 
     func count(_ outcome: SweepOutcome) -> Int { counts[outcome] ?? 0 }
@@ -30,6 +34,19 @@ nonisolated enum WaitingSweep {
     static func due(_ tasks: [PMTask], today: String = Day.today()) -> [PMTask] {
         tasks.filter { $0.isWaiting && !$0.isSnoozed && ($0.followUpOn.map { $0 <= today } ?? false) }
             .sorted { ($0.followUpOn ?? "", $0.id) < ($1.followUpOn ?? "", $1.id) }
+    }
+
+    /// The next few still to come, soonest first: any of them can be nudged early.
+    static func upcoming(_ tasks: [PMTask], today: String = Day.today(), limit: Int = 5) -> [PMTask] {
+        Array(tasks.filter { $0.isWaiting && !$0.isSnoozed && ($0.followUpOn.map { $0 > today } ?? false) }
+            .sorted { ($0.followUpOn ?? "", $0.id) < ($1.followUpOn ?? "", $1.id) }.prefix(limit))
+    }
+
+    /// "Waiting since today", "Waiting 1 day", "Waiting 12 days".
+    static func waitingText(since: String?, now: Date = .now) -> String? {
+        guard let since = since.flatMap(ISO8601DateFormatter.moment) else { return nil }
+        let days = max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: since), to: Calendar.current.startOfDay(for: now)).day ?? 0)
+        return days == 0 ? "Waiting since today" : "Waiting \(days) \(days == 1 ? "day" : "days")"
     }
 
     /// The earliest follow-up day still ahead among the waiting tasks.

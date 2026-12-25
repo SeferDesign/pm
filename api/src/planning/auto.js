@@ -4,7 +4,7 @@
 // replaced (service.js `adjustPlan`), and what changed is noted on the plan and in the notification. The person is told when it is ready (a push, an email, or both: whatever they chose in Settings → Notifications).
 import { clockLabel, dayOf, minutesOf, mondayOf, toMinutes, weekdayOf, addDays } from './time.js';
 import { loadPlanning, planningZone } from './settings.js';
-import { adjustPlan, createPlan, planDays, settleDrafting } from './service.js';
+import { adjustPlan, createPlan, daysOff, planDays, settleDrafting } from './service.js';
 import { describeAdjustments } from './adjustments.js';
 
 // A run is still made this long after its time (the server was down, or was starting up), and not after that.
@@ -14,8 +14,11 @@ const weekdayLabel = (day) => new Intl.DateTimeFormat('en-US', { weekday: 'short
 const dateLabel = (day) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
 
 /** The next day after `today` that is one of the working days, or null when there are none. */
-export function nextWorkingDay(today, workdays) {
-  for (let ahead = 1; ahead <= 7; ahead += 1) if (workdays.includes(weekdayOf(addDays(today, ahead)))) return addDays(today, ahead);
+export function nextWorkingDay(today, workdays, off = {}) {
+  for (let ahead = 1; ahead <= 14; ahead += 1) {
+    const day = addDays(today, ahead);
+    if (workdays.includes(weekdayOf(day)) && !off[day]) return day;
+  }
   return null;
 }
 
@@ -102,6 +105,11 @@ export function createAutoPlanner({ store, buildDeps, log = console }) {
     const { all, ...own } = await ownPlans(run, userId, settings, now);
     if (all) return { outcome: 'skipped' };
     const deps = await buildDeps(userId);
+    // The automatic plan for a day skips a holiday: the next day worked is planned instead.
+    if (run.kind === 'day') {
+      const off = await daysOff(deps, { from: run.date, to: addDays(run.date, 14) });
+      if (off[run.date]) run = { ...run, date: nextWorkingDay(run.date, settings.workdays, off) ?? run.date };
+    }
     const existing = await existingPlan(run, userId);
     if (existing) {
       const settled = await settleDrafting(store, existing);

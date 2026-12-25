@@ -1,5 +1,8 @@
 import SwiftUI
 import SeferUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// The apps an agent can start in, as the API lists them (`agent_apps`). T3 Code is the default, and the only one pm follows afterwards.
 enum AgentApp {
@@ -46,6 +49,23 @@ nonisolated struct OpenApps: Codable, Sendable {
         ("rex", "Rex", "AppRex"), ("ghostty", "Ghostty", "AppGhostty"), ("iterm", "iTerm 2", "AppITerm"), ("terminal", "Terminal", "AppTerminal")
     ]
     static let editors: [(id: String, name: String, asset: String)] = [("zed", "Zed", "AppZed"), ("vscode", "VS Code", "AppVSCode")]
+
+    private static let bundles = ["rex": "com.superlogical.rex", "ghostty": "com.mitchellh.ghostty", "iterm": "com.googlecode.iterm2", "terminal": "com.apple.Terminal",
+                                  "zed": "dev.zed.Zed", "vscode": "com.microsoft.VSCode"]
+
+    /// Whether the app is on this Mac. An iPhone cannot tell (the Mac is elsewhere), so it says yes.
+    @MainActor static func installed(_ id: String) -> Bool {
+        #if os(macOS)
+        bundles[id].map { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil } ?? true
+        #else
+        true
+        #endif
+    }
+
+    /// The apps as menu rows: one that is not installed says so, and only the one already chosen stays to be seen.
+    @MainActor static func options(_ apps: [(id: String, name: String, asset: String)], chosen: String) -> [RichMenuPicker<String>.Option] {
+        apps.filter { installed($0.id) || $0.id == chosen }.map { .init($0.id, $0.name, detail: installed($0.id) ? nil : "Not installed", mark: .app($0.asset)) }
+    }
 }
 
 /// Which app each type of agent uses unless a project says otherwise: Start Agent (coding) and Research with AI. Shared with the web app.
@@ -56,7 +76,7 @@ struct AgentAppSection: View {
     @State private var openApps = OpenApps()
 
     var body: some View {
-        SettingsSection("Apps and Agents") {
+        SettingsSection("Apps") {
             LabeledContent("Coding agents in") {
                 RichMenuPicker(selection: Binding(get: { app }, set: { value in Task { await choose(value) } }), options: AgentApp.options())
             }
@@ -66,10 +86,10 @@ struct AgentAppSection: View {
             }
             DesignToolsField()
             LabeledContent("Open terminal in") {
-                RichMenuPicker(selection: Binding(get: { openApps.terminalApp }, set: { value in Task { await choose(terminal: value) } }), options: OpenApps.terminals.map { .init($0.id, $0.name, mark: .app($0.asset)) })
+                RichMenuPicker(selection: Binding(get: { openApps.terminalApp }, set: { value in Task { await choose(terminal: value) } }), options: OpenApps.options(OpenApps.terminals, chosen: openApps.terminalApp))
             }
             LabeledContent("Open editor in") {
-                RichMenuPicker(selection: Binding(get: { openApps.editorApp }, set: { value in Task { await choose(editor: value) } }), options: OpenApps.editors.map { .init($0.id, $0.name, mark: .app($0.asset)) })
+                RichMenuPicker(selection: Binding(get: { openApps.editorApp }, set: { value in Task { await choose(editor: value) } }), options: OpenApps.options(OpenApps.editors, chosen: openApps.editorApp))
             }
             DisclosureGroup("Advanced") { PMRepoField() }
         }

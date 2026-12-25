@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '../lib/utils.js';
+import { useTaskDrop } from '../lib/drag.js';
 
 const prefix = 'pm.collapsed.';
 
@@ -25,9 +26,10 @@ function write(id, collapsed, fallback) {
  * A list's subheading ("Overdue", "Today") that folds its list away: click the heading, or press Enter or Space on it.
  * `id` names it for this browser, which remembers whether it was folded. `note` (a count, a hint) stays visible when folded.
  * `level` is 'h2' for a page's sections, or 'h3' for one within another section. `defaultCollapsed` starts it folded until
- * the browser has been told otherwise.
+ * the browser has been told otherwise. `action` is a control at the end of the heading, and `onDropTask` takes a task dragged onto it.
  */
-export default function CollapsibleSection({ id, title, note, titleClassName, level = 'h2', className, defaultCollapsed = false, children }) {
+export default function CollapsibleSection({ id, title, note, titleClassName, level = 'h2', className, defaultCollapsed = false, action = null, onDropTask = null, children }) {
+  const drop = useTaskDrop(onDropTask);
   const body = useId();
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   // Only a lane the person opens fades in: on arrival the page's own entrance (`#content`) already does it.
@@ -41,7 +43,7 @@ export default function CollapsibleSection({ id, title, note, titleClassName, le
   const Heading = level;
   const small = level === 'h3';
   return (
-    <section className={cn(small ? 'grid gap-2' : 'grid gap-3', className)}>
+    <section {...drop} className={cn(small ? 'grid gap-2' : 'grid gap-3', onDropTask && 'drop-target', className)}>
       <div className={small ? 'flex items-center gap-2' : 'section-heading flex-row! items-center! justify-start! gap-2 rounded-lg bg-muted/70 px-3 py-1.5'}>
         <Heading className={cn(small && 'text-sm font-medium', titleClassName)}>
           <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={body}
@@ -51,6 +53,7 @@ export default function CollapsibleSection({ id, title, note, titleClassName, le
           </button>
         </Heading>
         {note ? <span className={small ? 'text-sm font-normal text-muted-foreground' : 'section-note tabular-nums'}>{note}</span> : null}
+        {action ? <span className="ml-auto flex items-center">{action}</span> : null}
       </div>
       <div id={body} className={cn(collapsed ? 'hidden' : 'grid', small ? 'gap-2' : 'gap-3', opened && !collapsed && 'motion-fade')}>{children}</div>
     </section>

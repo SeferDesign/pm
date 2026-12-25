@@ -20,6 +20,9 @@ struct NotificationsSection: View {
     @State private var testResult: String?
     @State private var digest: DigestPreview?
     @State private var working = false
+    /// The server has nobody to keep choices for: the app uses the shared token.
+    @State private var needsSignIn = false
+    @State private var shownRecent = 5
     /// Projects picked to skip things for that have nothing ticked yet, so their row stays until it has.
     @State private var addedProjects: Set<Int> = []
     private let push = PushRegistration.shared
@@ -33,11 +36,14 @@ struct NotificationsSection: View {
                 projectSkipsSection(settings)
                 digestSection(settings)
                 quietSection(settings)
-                trySection(settings)
                 recent
             } else {
                 SettingsSection("Notifications") {
-                    Text(problem ?? "Loading…").font(Theme.small).foregroundStyle(problem == nil ? Theme.secondary : Theme.danger)
+                    if needsSignIn {
+                        Button("Sign in", icon: "log-in") { router.chooseSettings(SettingsPane.account.rawValue) }
+                    } else {
+                        Text(problem ?? "Loading…").font(Theme.small).foregroundStyle(problem == nil ? Theme.secondary : Theme.danger)
+                    }
                 }
                 // Kept on this device, so it can be changed whether or not the server answered.
                 BadgeSection()
@@ -52,9 +58,15 @@ struct NotificationsSection: View {
     @ViewBuilder private func choices(_ settings: NotificationSettings) -> some View {
         SettingsSection("Notifications") {
             LabeledContent("Tell me by") {
-                RichMenuPicker(selection: Binding(get: { settings.channel }, set: { value in edit({ $0.channel = value }, NotificationSettingsChange(channel: value)) }),
-                               options: settings.channels.map { .init($0, NotificationSettings.channelTitles[$0] ?? $0, mark: .symbol("bell")) })
+                HStack(spacing: 8) {
+                    RichMenuPicker(selection: Binding(get: { settings.channel }, set: { value in edit({ $0.channel = value }, NotificationSettingsChange(channel: value)) }),
+                                   options: settings.channels.map { .init($0, NotificationSettings.channelTitles[$0] ?? $0, mark: .symbol("bell")) })
+                    if settings.channel != "neither" {
+                        Button(working ? "Sending…" : "Send a test", icon: "send") { Task { await sendTest() } }.disabled(working)
+                    }
+                }
             }
+            if let testResult { note(testResult) }
             if settings.wantsEmail {
                 note(settings.emailAvailable ? "Email goes to \(settings.email ?? "your address")." : "Email is not set up on the server (it needs SMTP), so none can be sent yet.", warn: !settings.emailAvailable)
             }
@@ -179,20 +191,10 @@ struct NotificationsSection: View {
         }
     }
 
-    @ViewBuilder private func trySection(_ settings: NotificationSettings) -> some View {
-        SettingsSection("Try it") {
-            HStack {
-                Button(working ? "Sending…" : "Send a test") { Task { await sendTest() } }.disabled(working || settings.channel == "neither")
-                if settings.channel == "neither" { Text("Choose push, email or both first.").font(Theme.small).foregroundStyle(Theme.secondary) }
-            }
-            if let testResult { Text(testResult).font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true) }
-        }
-    }
-
     @ViewBuilder private var recent: some View {
         SettingsSection("Recent") {
             if let inbox, !inbox.notifications.isEmpty {
-                ForEach(inbox.notifications.prefix(20)) { item in
+                ForEach(inbox.notifications.prefix(shownRecent)) { item in
                     Button { open(item) } label: {
                         HStack(alignment: .top, spacing: 8) {
                             Circle().fill(fresh.contains(item.id) ? Theme.accent : Color.clear).frame(width: 7, height: 7).padding(.top, 6)
@@ -207,6 +209,7 @@ struct NotificationsSection: View {
                     }
                     .buttonStyle(.plain)
                 }
+                if inbox.notifications.count > shownRecent { Button("Show more", icon: "chevron-down") { shownRecent += 10 } }
             } else {
                 Text("Nothing yet.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
@@ -244,12 +247,16 @@ struct NotificationsSection: View {
             let found: NotificationSettings = try await session.get("/notifications/settings")
             settings = found
             problem = nil
+            needsSignIn = false
             let list: NotificationInbox = try await session.get("/notifications", query: ["limit": "30"])
             inbox = list
             fresh.formUnion(list.notifications.filter(\.unseen).map(\.id))
             if list.unseen > 0 { let _: APIClient.Empty? = try? await session.client().send("POST", "/notifications/seen") }
         } catch {
-            if settings == nil { problem = error.localizedDescription }
+            if settings == nil {
+                if case APIError.server(409, _) = error, session.connection.oauth == nil { needsSignIn = true }
+                problem = error.localizedDescription
+            }
         }
     }
 
@@ -318,14 +325,17 @@ struct BadgeSection: View {
 
     var body: some View {
         SettingsSection("App icon") {
+            #if os(macOS)
+            Picker("Needs Me badge", selection: Binding(get: { badged ? numbered ? 2 : 1 : 0 }, set: { badged = $0 > 0; if $0 > 0 { numbered = $0 == 2 } })) {
+                Text("Off").tag(0)
+                Text("Dot").tag(1)
+                Text("Number").tag(2)
+            }
+            #else
             Picker("Needs Me badge", selection: $badged) {
                 Text("Off").tag(false)
-                Text("Badged").tag(true)
+                Text("Number").tag(true)
             }
-            #if os(macOS)
-            if badged { Toggle("Show the number", isOn: $numbered) }
-            #else
-            note("iOS badges always show the number.")
             if badged, push.allowed == false {
                 note("Notifications are off for pm, so no badge.", warn: true)
                 Button("Open settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }

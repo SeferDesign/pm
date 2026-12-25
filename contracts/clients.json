@@ -16,6 +16,8 @@
     "updated_at": "2026-01-01T00:00:00.000Z",
     "project_count": 1,
     "open_count": 1,
-    "active_count": 0
+    "active_count": 0,
+    "earliest_day": "2026-12-20",
+    "pause": null
   }
 ]

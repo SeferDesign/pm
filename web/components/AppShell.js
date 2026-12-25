@@ -30,12 +30,19 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  ColorDot,
+  useListKeys,
   useSidebar
 } from '@seferdesign/ui';
 import { BrandLockup, BrandProvider } from './Brand.js';
 import SearchPalette from './SearchPalette.js';
 import BrowserNotifications from './BrowserNotifications.js';
+import ScopeWatcher from './ScopeWatcher.js';
 import SyncButton from './SyncButton.js';
+import { planTask, useTaskDrop } from '../lib/drag.js';
+import { sawPage } from '../lib/history.js';
+import { useFindKeys } from '../lib/find-keys.js';
+import { clientColor, today } from '../lib/format.js';
 
 // Needs Me follows Today and is always there: greyed (and still a link) while nothing needs you (agents, pull requests, reviews, overdue tasks and the like).
 const attentionItem = { href: '/attention', label: 'Needs Me', icon: Bell, iconColor: 'text-danger' };
@@ -65,11 +72,14 @@ const settingsPages = [
 
 function NavItem({ pathname, item, views = [] }) {
   const { setOpenMobile, state, isMobile } = useSidebar();
+  const router = useRouter();
+  // A task dropped on Today is planned for today.
+  const drop = useTaskDrop(item.href === '/' ? (task) => planTask(task, today(), () => router.refresh()) : null);
   // On a saved view's page its own line is the one selected; shrunk to icons there are no such lines, so the page's icon is.
   const onView = views.some((view) => pathname === `/tasks/views/${view.id}`) && (isMobile || state !== 'collapsed');
   const active = !onView && (item.href === '/' ? pathname === '/' : [item.href, ...(item.also || [])].some((href) => pathname === href || pathname.startsWith(`${href}/`)));
   return (
-    <SidebarMenuItem>
+    <SidebarMenuItem {...drop} className={item.href === '/' ? 'drop-target' : undefined}>
       <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
         <Link href={item.href} aria-current={active ? 'page' : undefined} onClick={() => setOpenMobile(false)} className={item.quiet && !active ? 'opacity-50' : undefined}>
           <item.icon className={active && item.iconColor === 'text-muted-foreground' ? 'text-foreground' : item.quiet ? 'text-muted-foreground' : item.iconColor} {...item.iconProps} />
@@ -95,6 +105,33 @@ function NavItem({ pathname, item, views = [] }) {
         </SidebarMenuSub>
       ) : null}
     </SidebarMenuItem>
+  );
+}
+
+/** The projects pinned from their page or their row, one click away. */
+function PinnedProjects({ pathname, projects }) {
+  const { setOpenMobile } = useSidebar();
+  if (!projects.length) return null;
+  return (
+    <SidebarGroup aria-label="Pinned projects" role="group">
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {projects.map((project) => {
+            const href = `/projects/${project.id}`;
+            return (
+              <SidebarMenuItem key={project.id}>
+                <SidebarMenuButton asChild isActive={pathname === href} tooltip={project.name}>
+                  <Link href={href} aria-current={pathname === href ? 'page' : undefined} onClick={() => setOpenMobile(false)}>
+                    <span className="flex size-4 shrink-0 items-center justify-center"><ColorDot color={clientColor(project)} className="size-2" /></span>
+                    <span>{project.name}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            );
+          })}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
   );
 }
 
@@ -193,8 +230,12 @@ function AccountMenu({ user, version, readOnly, demo }) {
   );
 }
 
-export default function AppShell({ children, version, readOnly = false, demo = false, user, brand, savedViews = [], attentionCount = 0 }) {
+export default function AppShell({ children, version, readOnly = false, demo = false, user, brand, savedViews = [], pinned = [], attentionCount = 0 }) {
   const pathname = usePathname();
+  // ↑ and ↓ move through any page's rows, and Return opens one.
+  const listRef = useListKeys();
+  useFindKeys();
+  useEffect(() => { sawPage(pathname); }, [pathname]);
   // The page rises in once, when the site first opens (SDC-253); moving between pages afterwards is not staged, so it never feels slow.
   const [arriving, setArriving] = useState(true);
   useEffect(() => {
@@ -224,6 +265,7 @@ export default function AppShell({ children, version, readOnly = false, demo = f
             <SidebarGroup>
               <SidebarGroupContent><SidebarMenu>{library.map((item) => <NavItem key={item.href} pathname={pathname} item={item} views={item.href === '/tasks' ? savedViews : undefined} />)}</SidebarMenu></SidebarGroupContent>
             </SidebarGroup>
+            <PinnedProjects pathname={pathname} projects={pinned} />
           </nav>
         </SidebarContent>
         <SidebarFooter>
@@ -238,8 +280,9 @@ export default function AppShell({ children, version, readOnly = false, demo = f
         <header className="flex h-16 shrink-0 items-center gap-2 px-4 transition-[height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
           <SidebarTrigger />
         </header>
-        <div id="content" tabIndex={-1} className={`flex min-w-0 flex-1 flex-col gap-6 p-4 pt-0 outline-none md:p-6 md:pt-0${arriving ? ' motion-arrive' : ''}`}>{children}</div>
+        <div id="content" ref={listRef} tabIndex={-1} className={`flex min-w-0 flex-1 flex-col gap-6 p-4 pt-0 outline-none md:p-6 md:pt-0${arriving ? ' motion-arrive' : ''}`}>{children}</div>
         <BrowserNotifications />
+        <ScopeWatcher />
       </SidebarInset>
       </SearchPalette>
     </SidebarProvider>

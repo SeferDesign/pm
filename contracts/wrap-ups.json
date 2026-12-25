@@ -85,7 +85,8 @@
         "new_reply": false
       },
       "merged_at": "2026-01-01T00:00:00.000Z",
-      "can_finish": true
+      "can_finish": true,
+      "pull_url": "https://github.com/acme/site/pull/9"
     }
   ]
 }

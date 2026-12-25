@@ -122,7 +122,7 @@ function Comment({ task, comment, onTask, onSubtask, onSaved, onDeleted }) {
  * The box a new comment is written in. It keeps its own draft: held by the section, every key typed would draw every comment (and parse
  * its Markdown) again.
  */
-function NewComment({ task, onAdded }) {
+function NewComment({ task, onAdded, autoFocus = false }) {
   const [draft, setDraft] = useState('');
   // The editor owns its text between renders: a new key empties it after a comment is sent.
   const [round, setRound] = useState(0);
@@ -150,7 +150,7 @@ function NewComment({ task, onAdded }) {
 
   return (
     <>
-      <MarkdownField key={round} value={draft} onChange={setDraft} onSubmit={send} ariaLabel="New comment" placeholder={`Comment or paste a picture. Start with ${task.source === 'pm' ? '@ai' : '/ai'} to ask AI`} minHeight="6rem" />
+      <MarkdownField key={round} value={draft} onChange={setDraft} onSubmit={send} autoFocus={autoFocus && round === 0} ariaLabel="New comment" placeholder={`Comment or paste a picture. Start with ${task.source === 'pm' ? '@ai' : '/ai'} to ask AI`} minHeight="6rem" />
       <div className="flex justify-end">
         <Button type="button" onClick={send} disabled={sending || !draft.trim()}><MessageSquare aria-hidden="true" /> {sending ? 'Sending…' : 'Comment'}</Button>
       </div>
@@ -161,7 +161,7 @@ function NewComment({ task, onAdded }) {
 /**
  * A task's comments, read live from its source (GitHub, ClickUp or Linear; a task made in pm keeps its own) and shown as Markdown, with a box to add one: the same
  * editor as the description, so a picture can be pasted or dropped in. They are loaded here, not with the page, because the source
- * answers in its own time and may be unreachable. The section is folded until there are comments (the heading opens it, to add one).
+ * answers in its own time and may be unreachable. With none it is one "Add comment" line.
  */
 export default function TaskComments({ task }) {
   const [comments, setComments] = useState(null);
@@ -184,6 +184,15 @@ export default function TaskComments({ task }) {
   }, [task.id]);
   useEffect(() => { load(); }, [load]);
 
+  // With none yet there is one quiet line, which opens the box with the cursor in it.
+  if (comments?.length === 0 && !problem && chosen === null) {
+    return (
+      <section data-testid="task-comments">
+        <button type="button" className="w-full rounded-md py-1 text-left text-sm text-muted-foreground hover:text-foreground" onClick={() => setChosen(true)}>Add comment</button>
+      </section>
+    );
+  }
+
   return (
     <section className="grid gap-2" data-testid="task-comments">
       <div className="section-heading">
@@ -205,10 +214,8 @@ export default function TaskComments({ task }) {
           <p className="text-sm text-muted-foreground" role="status">Loading the comments…</p>
         ) : comments.length ? (
           <ul className="grid gap-2" aria-label={plural(comments.length, 'comment')}>{comments.map((comment) => <Comment key={comment.id} task={task} comment={comment} onSaved={(saved) => setComments((now) => now.map((item) => (item.id === saved.id ? saved : item)))} onDeleted={(id) => setComments((now) => now.filter((item) => item.id !== id))} onTask={() => setMaking({ kind: 'task', comment })} onSubtask={() => setMaking({ kind: 'subtask', comment })} />)}</ul>
-        ) : (
-          <p className="flex items-center justify-center gap-2 rounded-md border border-dashed border-border px-4 py-6 text-sm text-muted-foreground"><MessageSquare className="size-4" aria-hidden="true" />No comments yet.</p>
-        )}
-        <NewComment task={task} onAdded={(made) => setComments((now) => [...(now || []), made])} />
+        ) : null}
+        <NewComment autoFocus={chosen === true && comments?.length === 0} task={task} onAdded={(made) => setComments((now) => [...(now || []), made])} />
       </div>
       {making ? (
         <NewTaskDialog key={making.kind} open onOpenChange={(next) => { if (!next) setMaking(null); }} initial={made}

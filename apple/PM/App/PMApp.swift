@@ -65,6 +65,8 @@ struct PMApp: App {
                     menuButton("Sync", .syncInApp, icon: "refresh-cw") { Task { await Shared.session.sync() } }
                 }.menuIcons()
             }
+            CommandMenu("Format") { FormatCommands() }
+            CommandMenu("Task") { TaskCommands().environment(session).environment(router) }
             CommandMenu("Go") {
                 Group {
                     ForEach(Array(Route.sidebarOrder.prefix(9).enumerated()), id: \.element) { index, route in

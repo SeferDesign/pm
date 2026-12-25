@@ -12,6 +12,9 @@ import Notice from '../components/Notice.js';
 import NewTaskDialog from '../components/NewTaskDialog.js';
 import CapacityBanner from '../components/CapacityBanner.js';
 import CollapsibleSection from '../components/CollapsibleSection.js';
+import DaySection from '../components/DaySections.js';
+import NextUp from '../components/NextUp.js';
+import DayLoad from '../components/DayLoad.js';
 import DayNav from '../components/DayNav.js';
 import EndOfDay from '../components/EndOfDay.js';
 import { PageHeading } from '@seferdesign/ui';
@@ -62,8 +65,9 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
     lunch,
     free
   }) : null;
+  const overdue = open.filter((task) => scheduledDay(task) && scheduledDay(task) < now);
   const sections = combinedList ? (isToday ? [{ name: 'tomorrow', title: bucketLabels.tomorrow, rows: agenda(tomorrow, onDay(tomorrow)), day: tomorrow, folded: true }] : []) : isToday ? [
-    { name: 'overdue', title: bucketLabels.overdue, rows: dayAgenda({ day: now, today: now, tasks: open.filter((task) => scheduledDay(task) && scheduledDay(task) < now) }), danger: true },
+    { name: 'overdue', title: bucketLabels.overdue, rows: dayAgenda({ day: now, today: now, tasks: overdue }), danger: true, move: overdue },
     { name: 'today', title: bucketLabels.today, rows: agenda(now, onDay(now)), day: now },
     { name: 'tomorrow', title: bucketLabels.tomorrow, rows: agenda(tomorrow, onDay(tomorrow)), day: tomorrow, folded: true }
   ] : [{ name: 'day', rows: agenda(day, onDay(day)), day, bare: true }];
@@ -82,13 +86,19 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
       ) : null}
       <div className="empty:hidden"><SelectButton /></div>
       {combinedList ? <CombinedDay rows={combinedList} day={day} links={links} /> : null}
-      {sections.filter((section) => section.rows.length).map((section) => section.bare || (section.name === 'today' && !late) ? (
-        <Agenda key={section.name} rows={section.rows} day={section.day || now} links={links} />
-      ) : (
-        <CollapsibleSection key={section.name} id={`today.${section.name}`} title={section.title} titleClassName={section.danger ? 'text-danger' : undefined} defaultCollapsed={section.folded}>
-          <Agenda rows={section.rows} day={section.day || now} links={links} limit={section.name === 'overdue' ? 5 : 0} />
-        </CollapsibleSection>
-      ))}
+      {isToday && !loading ? (
+        <NextUp day={now} events={events.filter((event) => !event.all_day && event.days.includes(now))}
+          task={agenda(now, [...overdue, ...onDay(now)]).find((row) => row.kind === 'task')?.task ?? null} />
+      ) : null}
+      {/* Tomorrow is listed even with nothing on it, so a task can be dragged there. */}
+      {sections.filter((section) => section.rows.length || (section.name === 'tomorrow' && !empty)).map((section) => {
+        const bare = section.bare || (section.name === 'today' && !late);
+        return (
+          <DaySection key={section.name} day={section.day} late={section.move} header={!bare} id={`today.${section.name}`} title={section.title} titleClassName={section.danger ? 'text-danger' : undefined} defaultCollapsed={section.folded}>
+            <Agenda rows={section.rows} day={section.day || now} links={links} limit={section.name === 'overdue' ? 5 : 0} />
+          </DaySection>
+        );
+      })}
       {finished.length ? (
         <CollapsibleSection id="today.completed" title="Completed" titleClassName="text-success">
           <TaskList tasks={finished} links={links} />
@@ -141,7 +151,7 @@ export default async function TodayPage({ searchParams }) {
   const listing = { day, now, open, held, finished, links, plan, combined: canCombine && layout === 'combined', showEvents: !(canCombine && layout === 'separate'), showFreeTime };
   return (
     <>
-      <PageHeading title={pageTitle(day, now)} detail={pageTitleDate(day, now)}>
+      <PageHeading title={pageTitle(day, now)} detail={<>{pageTitleDate(day, now)}{day >= now ? <Suspense><DayLoad day={day} /></Suspense> : null}</>}>
         <NewTaskDialog />
       </PageHeading>
       <DayNav day={day} today={now} layout={layout} planned={canCombine} past={day < now} plan={plan} />

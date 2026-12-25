@@ -1,8 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, TriangleAlert } from 'lucide-react';
+import { accountState } from '../lib/accounts.js';
 import { apiFetch } from '../lib/client-api.js';
 import { syncSources } from '../lib/client-sync.js';
 import { plural, sourceLabels, timeAgo } from '../lib/format.js';
@@ -32,6 +34,19 @@ export default function SyncButton({ source, label = 'Sync', variant = 'outline'
 
   const stale = Boolean(lastSync) && Date.now() - Date.parse(lastSync) > staleAfter;
 
+  // A failing source opens where it is put right: the account that needs reconnecting, else the source's page.
+  const [fix, setFix] = useState(null);
+  const broken = failing[0]?.source;
+  useEffect(() => {
+    if (!watching || !broken) return undefined;
+    let live = true;
+    apiFetch('/accounts').then((data) => {
+      const account = data?.accounts?.find((item) => item.provider === broken && accountState(item) === 'needs_reconnect');
+      if (live) setFix(account ? `/connections/accounts/${account.id}` : `/connections/sources/${broken}`);
+    }, () => { if (live) setFix(`/connections/sources/${broken}`); });
+    return () => { live = false; };
+  }, [watching, broken]);
+
   async function sync() {
     setBusy(true);
     if (await syncSources({ source })) {
@@ -48,12 +63,23 @@ export default function SyncButton({ source, label = 'Sync', variant = 'outline'
   if (variant === 'sidebar') {
     // Like the Mac sidebar: nothing while the sources are fine. A sync under way, one that failed or one long overdue says so, and a click syncs.
     if (!busy && !failing.length && !stale) return null;
-    const text = busy ? 'Syncing…' : failing.length ? 'Sync problem' : `Last synced ${timeAgo(lastSync)}`;
+    const text = busy ? 'Syncing…' : failing.length === 1 ? `${sourceLabels[broken] || broken} sync failed` : failing.length ? 'Sync problem' : `Last synced ${timeAgo(lastSync)}`;
+    if (failing.length && !busy) {
+      return (
+        <SidebarMenuButton asChild size="sm" tooltip={status} className="text-muted-foreground">
+          <Link href={fix || `/connections/sources/${broken}`}>
+            <span className="relative flex size-4 shrink-0 items-center justify-center">
+              <TriangleAlert className="size-3 text-warning" aria-hidden="true" />
+            </span>
+            <span>{text}</span>
+          </Link>
+        </SidebarMenuButton>
+      );
+    }
     return (
       <SidebarMenuButton type="button" size="sm" tooltip={busy ? 'Syncing…' : status} onClick={sync} disabled={busy} aria-busy={busy} aria-label={busy ? 'Syncing' : status} className="text-muted-foreground">
         <span className="relative flex size-4 shrink-0 items-center justify-center">
           <RefreshCw className={busy ? 'size-3 animate-spin text-info' : 'size-3'} aria-hidden="true" />
-          {failing.length && !busy ? <span className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-warning" aria-hidden="true" /> : null}
         </span>
         <span>{text}</span>
       </SidebarMenuButton>

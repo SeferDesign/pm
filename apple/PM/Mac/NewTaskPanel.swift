@@ -85,14 +85,14 @@ final class NewTaskPanel: NSPanel {
     /// brings pm's main window forward when the form's window goes, and a task made from another app would take you to pm (SDC-264).
     private var returnTo: NSRunningApplication?
 
-    func show(details: String = "", title: String = "", writeTitle: Bool = false, clientSlug: String? = nil, projectId: Int? = nil, projectRef: String? = nil) {
+    func show(details: String = "", title: String = "", writeTitle: Bool = false, clientSlug: String? = nil, projectId: Int? = nil, projectRef: String? = nil, due: String? = nil) {
         if !isVisible {
             let front = NSWorkspace.shared.frontmostApplication
             openedOverPM = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier
             returnTo = openedOverPM ? nil : front
         }
         // A fresh form each time, not what was left in it.
-        contentView = NSHostingView(rootView: NewTaskView(clientSlug: clientSlug, projectId: projectId, projectRef: projectRef, prefill: details, prefillTitle: title, writeTitle: writeTitle, onClose: { [weak self] in self?.close() })
+        contentView = NSHostingView(rootView: NewTaskView(clientSlug: clientSlug, projectId: projectId, projectRef: projectRef, prefill: details, prefillTitle: title, writeTitle: writeTitle, startDue: due, onClose: { [weak self] in self?.close() })
             .environment(Shared.session).environment(Shared.router).brandTheme(.pm).softFocus())
         setContentSize(NSSize(width: 620, height: 340))
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main

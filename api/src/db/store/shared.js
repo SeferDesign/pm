@@ -57,7 +57,8 @@ export function presentClient(row) {
     ...('retainer_hours' in row && { retainer_hours: row.retainer_hours === null || row.retainer_hours === undefined ? null : Number(row.retainer_hours) }),
     created_at: isoTime(row.created_at),
     updated_at: isoTime(row.updated_at),
-    ...(row.open_count !== undefined && { open_count: Number(row.open_count), active_count: Number(row.active_count), project_count: Number(row.project_count) })
+    ...(row.open_count !== undefined && { open_count: Number(row.open_count), active_count: Number(row.active_count), project_count: Number(row.project_count) }),
+    ...(row.earliest_day !== undefined && { earliest_day: row.earliest_day ? String(row.earliest_day).slice(0, 10) : null })
   };
 }
 
@@ -83,7 +84,8 @@ export function presentProject(row) {
     ...('client_auto_pr' in row && { client_auto_pr: Boolean(row.client_auto_pr) }),
     created_at: isoTime(row.created_at),
     updated_at: isoTime(row.updated_at),
-    ...(row.open_count !== undefined && { open_count: Number(row.open_count), active_count: Number(row.active_count) })
+    ...(row.open_count !== undefined && { open_count: Number(row.open_count), active_count: Number(row.active_count) }),
+    ...(row.earliest_day !== undefined && { earliest_day: row.earliest_day ? String(row.earliest_day).slice(0, 10) : null })
   };
 }
 
@@ -303,4 +305,5 @@ export const finishedOrder = 'ORDER BY COALESCE(t.completed_at, t.source_updated
 // A pull request that names an open task is shown with that task, not on its own.
 export const hideLinkedPullRequests = "NOT (t.kind = 'pr' AND EXISTS (SELECT 1 FROM tasks linked WHERE linked.external_key = t.closes_key AND linked.state <> 'done'))";
 
-export const countColumns = `COALESCE(SUM(t.state IN ('open', 'active')), 0) AS open_count, COALESCE(SUM(t.state = 'active'), 0) AS active_count`;
+export const countColumns = `COALESCE(SUM(t.state IN ('open', 'active')), 0) AS open_count, COALESCE(SUM(t.state = 'active'), 0) AS active_count,
+        MIN(CASE WHEN t.state IN ('open', 'active') AND t.kind <> 'pr' AND COALESCE(t.hold, '') <> 'waiting' THEN COALESCE(t.planned_for, t.due_date) END) AS earliest_day`;

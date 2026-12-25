@@ -1,9 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useRowKeys } from '../lib/row-keys.js';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, Repeat2, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck, Tags } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, ChevronDown, ExternalLink, FolderKanban, Repeat2, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Sun, Trash2, UserRound, Eye, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck, Tags } from 'lucide-react';
+import NeedsDetail from './NeedsDetail.js';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { taskWorkLeft } from '../lib/agent-runs.js';
@@ -18,6 +20,9 @@ import { GotIt } from './AssignedToYou.js';
 import { useListSelection } from './BulkBar.js';
 import { DueItems, DueMenu, PhoneMenuSection, PlanItems, PlanMenu } from './DayMenus.js';
 import { markActed, useFold, useLeaving } from './useLeaving.js';
+import { cameFromApp } from '../lib/history.js';
+import { dragProps } from '../lib/drag.js';
+import { snoozeBack, statusBack } from '../lib/task-undo.js';
 import { PriorityItems, PriorityMark, PriorityMenu } from './PriorityMenu.js';
 import { useTaskPreview } from './TaskPreview.js';
 import BrandIcon from './BrandIcon.js';
@@ -25,7 +30,7 @@ import CopyButton from './CopyButton.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import LaunchDialog from './LaunchDialog.js';
 import MoveDialog from './MoveDialog.js';
-import { NewNoteDialog } from './NewNoteButton.js';
+import { useStartNote } from './NewNoteButton.js';
 import NewTaskDialog from './NewTaskDialog.js';
 import ParentDialog from './ParentDialog.js';
 import ReplyOutcomes from './ReplyOutcomes.js';
@@ -76,32 +81,42 @@ function TaskFacts({ task, detail = false }) {
 }
 
 /**
- * The circle cycles open → in progress → done. GitHub, ClickUp and Linear tasks change at the source (starting one also assigns it to you). Pull requests only show their state.
+ * The task's status circle. A press opens the statuses the task can take (GitHub, ClickUp, Linear and Jira change at the source; starting also
+ * assigns it to you). Pull requests only show their state. `label` puts words beside the circle, as a task's properties do.
  */
-function StateButton({ task, onChange }) {
+function StateButton({ task, onChange, label = null }) {
   const shown = shownState(task);
   const held = task.state !== 'done' ? task.hold : null;
   const snoozed = held === 'waiting' && Boolean(task.snoozed);
   const Icon = (snoozed ? Moon : held === 'waiting' ? Hourglass : held === 'in_review' ? Eye : { done: CircleCheck, dropped: CircleX, active: CircleDot }[shown]) || Circle;
   const color = snoozed ? 'text-info' : held === 'waiting' ? 'text-warning' : shown === 'done' ? 'text-success' : held ? 'text-info' : shown === 'active' ? 'text-warning' : 'text-muted-foreground';
-  // Waiting goes back to work, in review goes to done; otherwise the circle cycles open, in progress, done.
-  const next = held === 'waiting' ? 'in_progress' : held === 'in_review' ? 'done' : task.state === 'open' ? 'in_progress' : task.state === 'active' ? 'done' : 'open';
-  if (snoozed) {
-    // A snooze is pm's own: the circle wakes it, and nothing changes at the source.
-    return (
-      <button type="button" className="shrink-0 rounded-full" onClick={() => onChange({ snooze: null })} aria-label="Wake now" title="Wake now">
-        <Icon className={`size-4 ${color}`} aria-hidden="true" />
-      </button>
-    );
-  }
+  const [waiting, setWaiting] = useState(false);
+  const name = snoozed ? 'Snoozed' : held === 'waiting' ? 'Waiting' : held === 'in_review' ? 'In review' : stateLabels[shown] || shown;
   if (task.kind === 'pr' || !canChangeStatus(task)) {
-    return <Icon className={`size-4 shrink-0 ${color}`} aria-label={stateLabels[shown] || shown} />;
+    return <span className="inline-flex items-center gap-2"><Icon className={`size-4 shrink-0 ${color}`} aria-label={name} />{label}</span>;
   }
+  const done = task.state === 'done';
+  const items = done
+    ? [<DropdownMenuItem key="open" onSelect={() => onChange({ status: 'open' })}><RotateCcw /> Reopen</DropdownMenuItem>]
+    : [
+      snoozed ? <DropdownMenuItem key="wake" onSelect={() => onChange({ snooze: null })}><Sun /> Wake now</DropdownMenuItem> : null,
+      shown !== 'active' || held ? <DropdownMenuItem key="start" onSelect={() => onChange({ status: 'in_progress' })}><Play /> {held ? 'Back to work' : 'Start'}</DropdownMenuItem> : null,
+      <DropdownMenuItem key="done" onSelect={() => onChange({ status: 'done' })}><Check /> Mark done</DropdownMenuItem>,
+      held !== 'in_review' ? <DropdownMenuItem key="review" onSelect={() => onChange({ status: 'in_review' })}><Eye /> In review</DropdownMenuItem> : null,
+      <DropdownMenuItem key="waiting" onSelect={() => setWaiting(true)}><Hourglass /> Waiting…</DropdownMenuItem>
+    ];
   return (
-    <button type="button" className="shrink-0 rounded-full" onClick={() => onChange({ status: next })}
-      aria-label={`Mark ${next.replace('_', ' ')}`} title={`Mark ${next.replace('_', ' ')}`}>
-      <Icon className={`size-4 ${color}`} aria-hidden="true" />
-    </button>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" className="inline-flex shrink-0 items-center gap-2 rounded-full" aria-label={`Status: ${name}. Change it`} title={`Status: ${name}`}>
+            <Icon className={`size-4 ${color}`} aria-hidden="true" />{label}
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start"><DropdownMenuGroups groups={[items]} /></DropdownMenuContent>
+      </DropdownMenu>
+      {waiting ? <WaitingDialog task={task} open={waiting} onOpenChange={setWaiting} onSave={(fields) => onChange({ status: 'waiting', ...fields })} /> : null}
+    </>
   );
 }
 
@@ -221,8 +236,8 @@ function expected(body) {
 }
 
 /**
- * A task you can change: what it is now, and `change` to send an edit to the API (and say what it did, with Undo for a status).
- * `leaveOnDone` (a task's own page) goes to Today once the task is marked done, and its toast goes with you.
+ * A task you can change: what it is now, and `change` to send an edit to the API (and say what it did, with Undo for a status or a snooze).
+ * `leaveOnDone` (a task's own page) goes back once the task is marked done, and its toast goes with you.
  */
 export function useTaskChange(task, { leaveOnDone = false } = {}) {
   const router = useRouter();
@@ -241,15 +256,16 @@ export function useTaskChange(task, { leaveOnDone = false } = {}) {
       else setCurrent((previous) => ({ ...previous, ...updated }));
       // A change made in GitHub, ClickUp or Linear says what it did, and can be taken back.
       const leaving = leaveOnDone && body.status === 'done' && !updated.deleted;
-      // Leaving the page always says what happened (pm's own tasks have no message from a source).
-      const said = updated.message || (leaving ? `Marked ${current.title} done` : null);
-      if (said) {
-        toast.success(said, undoable && body.status && before !== body.status
-          ? { action: { label: 'Undo', onClick: () => change({ status: before }, { undoable: false }) } }
-          : undefined);
-      }
-      if (leaving) router.push('/');
-      else { markActed([current.id]); router.refresh(); }
+      // Done, dropped and snoozed say what happened and can be taken back, with or without a message from a source.
+      // A mark (waiting, in review, snoozed) is put back with the status, even when the status itself reads the same.
+      const undoStatus = body.status && (before !== body.status || current.hold) ? statusBack(current) : null;
+      const back = undoable ? undoStatus || (body.snooze ? snoozeBack(current) : null) : null;
+      const said = updated.message || (['done', 'dropped'].includes(body.status) ? `Marked ${current.title} ${body.status === 'done' ? 'done' : 'not planned'}` : body.snooze ? 'Snoozed' : null);
+      const undoIt = async () => { for (const step of back) if (!await change(step, { undoable: false })) break; };
+      if (said) toast.success(said, back ? { action: { label: 'Undo', onClick: undoIt } } : undefined);
+      // A task's own page goes back to where you came from (a list, a project), not to Today; reached directly, it stays.
+      markActed([current.id]);
+      if (leaving && cameFromApp()) { router.back(); setTimeout(() => router.refresh(), 300); } else router.refresh();
       return true;
     } catch (error) {
       setCurrent((previous) => ({ ...previous, ...undo }));
@@ -263,7 +279,8 @@ export function useTaskChange(task, { leaveOnDone = false } = {}) {
     if (!window.confirm(deleteWarning(current))) return false;
     try {
       const result = await apiFetch(`/tasks/${current.id}`, { method: 'DELETE' });
-      toast.success(result.message);
+      // GitHub only closes an issue, so it can be opened again.
+      toast.success(result.message, result.dropped ? { action: { label: 'Undo', onClick: () => change({ status: 'open' }, { undoable: false }) } } : undefined);
       if (leave) router.push(current.client_slug ? `/clients/${current.client_slug}` : '/');
       else { markActed([current.id]); router.refresh(); }
       return true;
@@ -286,6 +303,29 @@ function Property({ label, children }) {
       <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm" style={{ overflowWrap: 'anywhere' }}>{children}</dd>
     </div>
+  );
+}
+
+/** The project on a task's own page: a menu to open it or move the task to another of the client's (or, through the dialog, any). */
+function ProjectMenuValue({ task, change }) {
+  const [projects, setProjects] = useState([]);
+  const [moving, setMoving] = useState(false);
+  return (
+    <>
+      <DropdownMenu onOpenChange={(open) => { if (open && !projects.length && task.client_slug) apiFetch(`/projects?client=${task.client_slug}`).then(setProjects, () => {}); }}>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="ghost" size="sm" className="-ml-2 h-7 px-2"><FolderKanban aria-hidden="true" /><span className="font-normal">{task.project_name}</span><ChevronDown className="opacity-60" aria-hidden="true" /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          <DropdownMenuGroups groups={[
+            [<DropdownMenuItem key="open" asChild><Link href={`/projects/${task.project_id}`}><ExternalLink /> Open project</Link></DropdownMenuItem>],
+            projects.filter((project) => project.id !== task.project_id).map((project) => <DropdownMenuItem key={project.id} onSelect={() => change({ project: project.id })}><FolderKanban /> {project.name}</DropdownMenuItem>),
+            [<DropdownMenuItem key="other" onSelect={() => setMoving(true)}><FolderInput /> Another project…</DropdownMenuItem>]
+          ]} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {moving ? <MoveDialog task={task} open={moving} onOpenChange={setMoving} onMove={(project) => change({ project })} /> : null}
+    </>
   );
 }
 
@@ -329,14 +369,14 @@ function TaskProperties({ task, links, change, className = '' }) {
     <aside aria-label="Properties" className={className}>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-1 lg:gap-y-2.5">
         <Property label="Status">
-          <span className="inline-flex items-center gap-2"><StateButton task={task} onChange={change} /><span title={status ? state : undefined}>{status || state}</span></span>
+          <StateButton task={task} onChange={change} label={<span title={status ? state : undefined}>{status || state}</span>} />
         </Property>
         {/* A closed task (done, or not planned) keeps its due day as text: there is nothing left to change. */}
         {canChangeDueDate(task) && task.state !== 'done'
           ? <Property label="Due"><DueMenu task={task} withDate bare onChange={(day) => change({ due_date: day })} /></Property>
           : task.due_date ? <Property label="Due"><span title={task.state === 'done' ? undefined : 'Set at its source'}>{dayWord(task.due_date)}</span></Property> : null}
         {task.client_slug ? <Property label="Client"><ClientPill slug={task.client_slug} name={task.client_name} task={task} /></Property> : null}
-        {task.project_id ? <Property label="Project"><ProjectPill id={task.project_id} name={task.project_name} /></Property> : null}
+        {task.project_id ? <Property label="Project">{canMoveProject(task) ? <ProjectMenuValue task={task} change={change} /> : <ProjectPill id={task.project_id} name={task.project_name} />}</Property> : null}
       </dl>
       {/* The rest, quieter: grey values after a hairline. */}
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-4 sm:grid-cols-3 lg:grid-cols-1 lg:gap-y-2.5 [&_dd]:text-muted-foreground">
@@ -427,14 +467,16 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
 /** The priority a list row marks with an icon, or null: only urgent and high, and never a finished task, so the list stays calm. */
 const rowPriority = (task) => (task.state === 'done' ? null : { 4: 'urgent', 3: 'high' }[priorityLevel(task.priority)] || null);
 
-export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, selecting = false, leaving = false, lead = null, assigned = false, bareAssigner = false, acknowledge = false, day = null, hideSnoozeEnded = false, note = null, body = null, children }) {
+export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, selecting = false, leaving = false, lead = null, assigned = false, bareAssigner = false, acknowledge = false, day = null, hideSnoozeEnded = false, note = null, body = null, needs = null, onPick = null, children }) {
   const { current, change, started, remove } = useTaskChange(task, { leaveOnDone: detail });
   const fold = useFold(leaving);
+  const byPointer = useRef(false);
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
   const [renaming, setRenaming] = useState(false); const [detailing, setDetailing] = useState(false);
   const [parenting, setParenting] = useState(false); const [subtasking, setSubtasking] = useState(false);
-  const [waiting, setWaiting] = useState(false); const [noting, setNoting] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [startNote] = useStartNote({ task: task.id });
   const [snoozing, setSnoozing] = useState(false);
   const canLaunch = Boolean(current.project_repos?.length);
   const repos = current.project_repos;
@@ -499,7 +541,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             canHaveSubtasks(current) ? <DropdownMenuItem key="parent" onSelect={() => setParenting(true)}><CornerDownRight /> Make a subtask of…</DropdownMenuItem> : null,
           ],
           // A note about the task is rare, so it has no button of its own: the task's Notes section appears once it has one.
-          [current.kind !== 'pr' ? <DropdownMenuItem key="wrap-up" asChild><Link href={`/workflows/wrap-up?task=${current.id}`}><PackageCheck /> Wrap up…</Link></DropdownMenuItem> : null, <DropdownMenuItem key="note" onSelect={() => setNoting(true)}><NotebookPen /> New note…</DropdownMenuItem>],
+          [current.kind !== 'pr' ? <DropdownMenuItem key="wrap-up" asChild><Link href={`/workflows/wrap-up?task=${current.id}`}><PackageCheck /> Wrap up…</Link></DropdownMenuItem> : null, <DropdownMenuItem key="note" onSelect={() => startNote()}><NotebookPen /> New note…</DropdownMenuItem>],
           [current.url ? <DropdownMenuItem key="source" asChild><a href={sourceUrl(current, links)} {...linkTarget(sourceUrl(current, links))}><BrandIcon source={current.source} /> Open in {sourceLabels[current.source]}</a></DropdownMenuItem> : null],
           [canDeleteTask(current) ? <DropdownMenuItem key="delete" variant="destructive" onSelect={() => remove({ leave: detail })}><Trash2 /> {current.source === 'github' ? 'Close as not planned…' : 'Delete task…'}</DropdownMenuItem> : null],
         ]} />
@@ -513,17 +555,41 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
       {waiting ? <WaitingDialog task={current} open={waiting} onOpenChange={setWaiting} onSave={(fields) => change({ status: 'waiting', ...fields })} /> : null}
       {subtasking ? <NewTaskDialog parent={current} open={subtasking} onOpenChange={setSubtasking} /> : null}
       {parenting ? <ParentDialog task={current} open={parenting} onOpenChange={setParenting} onChoose={(parent) => change({ parent_id: parent })} /> : null}
-      {noting ? <NewNoteDialog task={current.id} open={noting} onOpenChange={setNoting} /> : null}
       {detailing ? <TaskDetailsDialog task={current} open={detailing} onOpenChange={setDetailing} onSave={(fields) => change(fields, { undoable: false })} /> : null}
       {renaming ? <EditTitleDialog task={current} open={renaming} onOpenChange={setRenaming} onSave={(title) => change({ title })} /> : null}
       {moving ? <MoveDialog task={current} open={moving} onOpenChange={setMoving} onMove={(project) => change({ project })} /> : null}
     </>
   );
 
+  // With a row focused (arrows, see AppShell's list keys): Space or x marks done, s snoozes, d the due date, p plans, a starts an agent.
+  function onRowKey(event) {
+    if (event.target !== fold.current || event.metaKey || event.ctrlKey || event.altKey || selecting) return;
+    const open = (name) => fold.current.querySelector(`[data-key="${name}"]`)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    // A click on a row's blank space focuses it too, and Space there is someone scrolling.
+    if (event.key === ' ' && byPointer.current) return;
+    if ((event.key === ' ' || event.key === 'x') && current.state !== 'done' && current.kind !== 'pr' && canChangeStatus(current)) change({ status: 'done' });
+    else if (event.key === 's') open('snooze');
+    else if (event.key === 'd') open('due');
+    else if (event.key === 'p') open('plan');
+    else if (event.key === 'a' && canLaunch && !closed) launch({ taskId: current.id, repos, newThread: hasThread, onStarted: started });
+    else return;
+    event.preventDefault();
+  }
+
+  useRowKeys(fold, onRowKey);
+
   if (detail) return <DetailHeader task={current} links={links} change={change} moreMenu={moreMenu} dialogs={dialogs} body={body}>{children}</DetailHeader>;
 
   return (
-    <li ref={fold} className="task-row" data-snoozed={asleep(current) || undefined} data-leaving={leaving || undefined} aria-hidden={leaving || undefined} style={depth ? { paddingLeft: `${1.25 + depth * 1.75}rem` } : undefined}>
+    <li ref={fold} className="task-row" tabIndex={-1} data-list-row data-task-id={current.id} onPointerDown={() => { byPointer.current = true; }}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) byPointer.current = false; }} onClickCapture={onPick ? (event) => {
+      // ⌘-click on a link keeps its meaning (a new tab).
+      if (!(event.shiftKey || event.metaKey || event.ctrlKey) || event.target.closest('button, input') || ((event.metaKey || event.ctrlKey) && event.target.closest('a'))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      window.getSelection()?.removeAllRanges();
+      onPick(current.id, event.shiftKey);
+    } : undefined} {...(closed || selecting || needs ? {} : dragProps(current))} data-snoozed={asleep(current) || undefined} data-leaving={leaving || undefined} aria-hidden={leaving || undefined} style={depth ? { paddingLeft: `${1.25 + depth * 1.75}rem` } : undefined}>
       <div className="flex min-w-0 flex-1 items-start gap-3 md:items-center">
         {lead ? <div className="pt-1 md:pt-0">{lead}</div> : null}
         <div className="pt-0.5 md:pt-0"><StateButton task={current} onChange={change} /></div>
@@ -562,6 +628,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             {note}
           </div>
           {current.new_reply ? <div className="mt-2 md:basis-full"><ReplyOutcomes task={current} change={change} /></div> : null}
+          {needs && !selecting ? <div className="mt-2 min-w-0 empty:hidden md:basis-full"><NeedsDetail task={current} item={needs} change={change} /></div> : null}
         </div>
       </div>
       {selecting ? null : <div className={`task-actions${detail ? ' flex-wrap' : ' hover-actions'}`}>
@@ -574,9 +641,9 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
               <Target className={current.focus ? 'text-warning' : 'text-muted-foreground'} aria-hidden="true" />
             </Button>
           )}
-          <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />
-          <SnoozeMenu task={current} onSnooze={(day, at) => change({ snooze: day, ...(at && { snooze_at: at }) })} />
-          {canChangeDueDate(current) ? <DueMenu task={current} withDate={detail} onChange={(day) => change({ due_date: day })} /> : null}
+          <PlanMenu task={current} dataKey="plan" onPlan={(day) => change({ planned_for: day })} />
+          <SnoozeMenu task={current} buttonProps={{ 'data-key': 'snooze' }} onSnooze={(day, at) => change({ snooze: day, ...(at && { snooze_at: at }) })} />
+          {canChangeDueDate(current) ? <DueMenu task={current} dataKey="due" withDate={detail} onChange={(day) => change({ due_date: day })} /> : null}
           {compact || closed ? null : (
             // With an agent already on the task this starts another (the one working on it is opened from the More menu).
             <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, repos, newThread: hasThread, onStarted: started })}
@@ -616,8 +683,8 @@ export function nestTasks(tasks) {
   return rows;
 }
 
-export default function TaskList({ tasks, links, showClient, showProject, highlight = false, empty = 'Nothing here.', selectable = true, assigned = false, bareAssigner = false, acknowledge = false, day = null, hideSnoozeEnded = false, limit = 0 }) {
-  const { selecting, lead, startButton, bar, shared, barAtPage } = useListSelection(tasks ?? []);
+export default function TaskList({ tasks, links, showClient, showProject, highlight = false, empty = 'Nothing here.', selectable = true, assigned = false, bareAssigner = false, acknowledge = false, day = null, hideSnoozeEnded = false, limit = 0, needs = null }) {
+  const { selecting, pick, lead, startButton, bar, shared, barAtPage } = useListSelection(tasks ?? []);
   const shown = useLeaving(tasks ?? []);
   const [rows, more] = useShowMore(nestTasks(shown.map((row) => row.item)), limit);
   if (!shown.length) return <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p>;
@@ -627,7 +694,7 @@ export default function TaskList({ tasks, links, showClient, showProject, highli
       {selectable && !shared ? startButton : null}
       <ul className="task-list">
         {rows.map(({ task, depth }) => (
-          <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} selecting={selecting} lead={lead(task)} leaving={leavingIds.has(task.id)} assigned={assigned} bareAssigner={bareAssigner} day={day} hideSnoozeEnded={hideSnoozeEnded} acknowledge={acknowledge} />
+          <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} selecting={selecting} lead={lead(task)} leaving={leavingIds.has(task.id)} assigned={assigned} bareAssigner={bareAssigner} day={day} hideSnoozeEnded={hideSnoozeEnded} acknowledge={acknowledge} needs={needs?.[task.id] ?? null} onPick={selectable ? pick : null} />
         ))}
       </ul>
       {more}

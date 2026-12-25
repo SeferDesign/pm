@@ -30,6 +30,10 @@ export const wrapUpsMethods = {
     return this.getWrapUp(taskId);
   },
 
+  async deleteWrapUp(taskId) {
+    await this.pool.query('DELETE FROM task_wrapups WHERE task_id = ?', [Number(taskId)]);
+  },
+
   /** The open tasks of the same source whose `blocked_by` names this task (only Linear says what blocks a task). */
   async listDependents(task) {
     if (!task.external_id) return [];

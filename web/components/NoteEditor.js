@@ -291,12 +291,16 @@ export default function NoteEditor({ note: initial }) {
   const statusText = { saved: 'Saved', unsaved: 'Editing…', saving: 'Saving…', failed: 'Not saved, trying again', conflict: 'Changed elsewhere' }[status];
 
   return (
-    <div className="grid gap-3">
+    <div className="grid w-full max-w-3xl content-start gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <PreviewToggle preview={mode === 'preview'} onChange={(on) => setMode(on ? 'preview' : 'write')} what="the note" />
         <Button asChild size="sm" variant={note.follow_up === 'pending' ? 'default' : 'outline'} title="Go through this meeting's action items and draft a recap">
           <Link href={`/workflows/meeting/${note.id}/follow-up`} onClick={async (event) => { event.preventDefault(); if (await settle()) router.push(`/workflows/meeting/${note.id}/follow-up`); }}><ListChecks aria-hidden="true" /> Follow up</Link>
         </Button>
+        <div className="flex min-w-0 items-center gap-2 text-sm">
+          <span className="form-label whitespace-nowrap">Tied to</span>
+          <NoteTiePicker note={note} onChange={retie} disabled={status === 'conflict'} />
+        </div>
         <span className="ml-auto"><NoteSyncBadge note={note} /></span>
         {checks ? <span className="text-xs text-muted-foreground tabular-nums" title="Checklist items ticked"><ListChecks className="mr-1 inline size-3.5" aria-hidden="true" />{checkLabel(checks)}</span> : null}
         {/* Saved is the usual state and is not said. */}
@@ -327,11 +331,6 @@ export default function NoteEditor({ note: initial }) {
         </DropdownMenu>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="form-label">Tied to</span>
-        <NoteTiePicker note={note} onChange={retie} disabled={status === 'conflict'} />
-      </div>
-
       {note.conflict_copy ? <NoteConflict note={note} original={initial.conflict_of ?? null} text={text} disabled={status !== 'saved'} /> : null}
 
       {theirs ? (
@@ -346,7 +345,7 @@ export default function NoteEditor({ note: initial }) {
 
       <div className={cn('rounded-lg border border-border bg-card px-4 sm:px-6', mode === 'write' ? '' : 'hidden')}>
         <MarkdownEditor key={editorKey} value={text} onChange={typed} onSelection={setSelection} onCaret={(from, to) => setCaret({ from, to })} onSave={settle} onSaveClose={saveAndClose}
-          controls={controls} menus find spellcheck={spell} ariaLabel={note.title} />
+          controls={controls} menus find autoFocus spellcheck={spell} ariaLabel={note.title} />
       </div>
       {mode === 'preview' ? (
         <div className="rounded-lg border border-border bg-card px-4 py-4 sm:px-6">

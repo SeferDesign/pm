@@ -1,6 +1,7 @@
 import SwiftUI
 import SeferUI
 import SeferBrand
+import UniformTypeIdentifiers
 
 /// Scope a Project, the same page as the web app's: paste a brief, an email or a call transcript (or choose a note), and AI (through the Mac helper)
 /// proposes a project with its milestones and tasks. You edit the proposal, and only when you confirm does pm make the project (or add to one
@@ -10,46 +11,58 @@ struct ScopeProjectScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
-    private enum Phase { case brief, asking, review, creating }
-    private static let newProject = 0
+    private typealias Phase = ScopeStore.Phase
+    private static let newProject = ScopeStore.newProject
 
-    @State private var phase = Phase.brief
     @State private var clients: [Client] = []
     @State private var projects: [Project] = []
     @State private var notes: [PMNote] = []
     @State private var githubConnected = false
-
-    // The brief.
-    @State private var fromNote = false
-    @State private var text = ""
-    @State private var note = 0
-    @State private var client = ""
-    @State private var project = Self.newProject
-    @State private var notice: String?
-
-    // The proposal, as the drafts you edit, and where the work goes.
-    @State private var drafts = ScopeDrafts()
-    @State private var place = ""
     @State private var destinations: [TaskDestination]?
-    @State private var destination = ""
-    @State private var repo = NewRepoDraft()
-    /// The project once it is made: trying again after a task failed adds the rest to it.
-    @State private var made: (id: Int, name: String, address: String, destinations: [TaskDestination])?
-    @State private var error: String?
-    @State private var asking: Task<Void, Never>?
+    /// The tasks whose description is open.
+    @State private var opened: Set<Int> = []
+    @State private var choosingFile = false
 
     /// Starts on the review with a proposal already read (for the snapshot test), and asks the server for nothing.
+    @State private var sample: ScopeStore?
     private let preview: Bool
 
     init(preview drafts: ScopeDrafts? = nil) {
         preview = drafts != nil
         if let drafts {
-            _phase = State(initialValue: .review)
-            _drafts = State(initialValue: drafts)
+            let sample = ScopeStore()
+            sample.phase = .review
+            sample.drafts = drafts
+            sample.place = "github"
+            _sample = State(initialValue: sample)
             _githubConnected = State(initialValue: true)
-            _place = State(initialValue: "github")
         }
     }
+
+    /// The session's, so leaving the page loses nothing.
+    private var store: ScopeStore { sample ?? session.scope }
+    private func bind<Value>(_ path: ReferenceWritableKeyPath<ScopeStore, Value>) -> Binding<Value> {
+        let store = store
+        return Binding(get: { store[keyPath: path] }, set: { store[keyPath: path] = $0 })
+    }
+
+    private var phase: Phase { get { store.phase } nonmutating set { store.phase = newValue } }
+    private var fromNote: Bool { get { store.fromNote } nonmutating set { store.fromNote = newValue } }
+    private var text: String { get { store.text } nonmutating set { store.text = newValue } }
+    private var note: Int { get { store.note } nonmutating set { store.note = newValue } }
+    private var client: String {
+        get { store.client }
+        // Another client: its projects start again from a new one.
+        nonmutating set { if store.client != newValue { store.client = newValue; store.project = Self.newProject } }
+    }
+    private var project: Int { get { store.project } nonmutating set { store.project = newValue } }
+    private var notice: String? { get { store.notice } nonmutating set { store.notice = newValue } }
+    private var drafts: ScopeDrafts { get { store.drafts } nonmutating set { store.drafts = newValue } }
+    private var place: String { get { store.place } nonmutating set { store.place = newValue } }
+    private var destination: String { get { store.destination } nonmutating set { store.destination = newValue } }
+    private var repo: NewRepoDraft { store.repo }
+    private var made: (id: Int, name: String, address: String, destinations: [TaskDestination])? { get { store.made } nonmutating set { store.made = newValue } }
+    private var error: String? { get { store.error } nonmutating set { store.error = newValue } }
 
     private var chosenClient: Client? { clients.first { $0.slug == client } }
     private var existing: Project? { project == Self.newProject ? nil : projects.first { $0.id == project } }
@@ -68,9 +81,12 @@ struct ScopeProjectScreen: View {
             }
         }
         .task { await load() }
-        .onChange(of: client) { project = Self.newProject }
         .onChange(of: fromNote) { notice = nil }
-        .onDisappear { asking?.cancel() }
+        .onAppear { store.visible = true }
+        .onDisappear { store.visible = false }
+        .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.pdf, .plainText, .emailMessage, .text], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { text = BriefFile.adding(urls, to: text) }
+        }
     }
 
     // MARK: The brief
@@ -78,36 +94,38 @@ struct ScopeProjectScreen: View {
     private var briefForm: some View {
         Form {
             Section {
-                Picker("Source", selection: $fromNote) {
+                Picker("Source", selection: bind(\.fromNote)) {
                     Text("Paste").tag(false)
                     Text("Note").tag(true)
                 }
                 .pickerStyle(.segmented).labelsHidden().disabled(phase == .asking)
                 if fromNote {
                     LabeledContent("Note") {
-                        RichMenuPicker(selection: $note, options: notes.map { .init($0.id, $0.title, detail: $0.client?.name, mark: .symbol("notebook-pen")) },
+                        RichMenuPicker(selection: bind(\.note), options: notes.map { .init($0.id, $0.title, detail: $0.client?.name, mark: .symbol("notebook-pen")) },
                                        placeholder: notes.isEmpty ? "No notes yet" : "Choose a note…")
                             .disabled(notes.isEmpty || phase == .asking)
                     }
                 } else {
-                    TextEditor(text: $text)
+                    TextEditor(text: bind(\.text))
                         .font(Theme.body).scrollContentBackground(.hidden).frame(minHeight: 200)
                         .overlay(alignment: .topLeading) {
                             if text.isEmpty { Text("Paste a brief, an email or a call transcript…").font(Theme.body).foregroundStyle(Theme.tertiary).padding(.top, 8).padding(.leading, 5).allowsHitTesting(false) }
                         }
                         .disabled(phase == .asking)
                         .accessibilityLabel("Text to scope")
+                        .dropsFiles { urls in if phase == .brief { text = BriefFile.adding(urls, to: text) } }
+                    Button("Add file", icon: "paperclip") { choosingFile = true }.buttonStyle(.quiet).disabled(phase == .asking)
                 }
             } footer: {
                 if tooLong { Text("Over 100,000 characters").foregroundStyle(Theme.danger) }
             }
             Section {
                 LabeledContent("Client") {
-                    RichMenuPicker(selection: $client, options: clients.map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }, placeholder: "Choose a client…")
+                    RichMenuPicker(selection: Binding(get: { client }, set: { client = $0 }), options: clients.map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }, placeholder: "Choose a client…")
                         .disabled(phase == .asking)
                 }
                 LabeledContent("Project") {
-                    RichMenuPicker(selection: $project, options: [.init(Self.newProject, "A new project", mark: .symbol("plus"))]
+                    RichMenuPicker(selection: bind(\.project), options: [.init(Self.newProject, "A new project", mark: .symbol("plus"))]
                         + clientProjects.map { .init($0.id, $0.name, mark: .color(Color(hex: $0.clientColor))) })
                         .disabled(client.isEmpty || phase == .asking)
                 }
@@ -115,8 +133,8 @@ struct ScopeProjectScreen: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if phase == .asking { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Asking AI…").font(Theme.small).foregroundStyle(Theme.secondary) } }
                     if let notice { Text(notice).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
-                    Button { asking = Task { await ask() } } label: { Label(phase == .asking ? "Asking…" : "Propose a project", icon: "wand") }
-                        .buttonStyle(.prominent).disabled(!canAsk).keyboardShortcut(.defaultAction)
+                    Button { store.asking = Task { await ask() } } label: { Label(phase == .asking ? "Asking…" : "Propose a project", icon: "wand") }
+                        .buttonStyle(.prominent).disabled(!canAsk).keyboardShortcut(.return, modifiers: .command)
                 }
                 .padding(.top, 8)
             }
@@ -181,14 +199,14 @@ struct ScopeProjectScreen: View {
                 card("Adding to \(existing.name)") { placeFields }
             } else {
                 card("New project") {
-                    field("Name") { TextField("Name", text: $drafts.name).textFieldStyle(.roundedBorder).disabled(busy) }
-                    field("Description (optional)") { TextField("What the project is for…", text: $drafts.details, axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder).disabled(busy) }
+                    field("Name") { TextField("Name", text: bind(\.drafts.name)).textFieldStyle(.roundedBorder).disabled(busy) }
+                    field("Description (optional)") { TextField("What the project is for…", text: bind(\.drafts.details), axis: .vertical).lineLimit(2...5).textFieldStyle(.roundedBorder).disabled(busy) }
                     HStack(spacing: 10) {
-                        Toggle("Target date", isOn: $drafts.hasTarget).toggleStyle(.switch).fixedSize().disabled(busy)
-                        if drafts.hasTarget { DatePicker("Target date", selection: $drafts.target, displayedComponents: .date).labelsHidden().disabled(busy) }
+                        Toggle("Target date", isOn: bind(\.drafts.hasTarget)).toggleStyle(.switch).fixedSize().disabled(busy)
+                        if drafts.hasTarget { DatePicker("Target date", selection: bind(\.drafts.target), displayedComponents: .date).labelsHidden().disabled(busy) }
                     }
                     field("Where its tasks live") {
-                        RichMenuPicker(selection: $place, options: placeOptions).disabled(busy)
+                        RichMenuPicker(selection: bind(\.place), options: placeOptions).disabled(busy)
                         if place == "github" { Form { NewRepoFields(draft: repo, project: drafts.name.trimmingCharacters(in: .whitespaces)) }.pageForm().frame(minHeight: 180).scrollDisabled(true) }
                         if place.hasPrefix("same:") { placeFields }
                     }
@@ -207,7 +225,7 @@ struct ScopeProjectScreen: View {
                 Label("Tasks are made in \(destinations[0].place)", source: destinations[0].source).font(Theme.small).foregroundStyle(Theme.secondary)
             } else {
                 field("Make the tasks in") {
-                    RichMenuPicker(selection: $destination, options: destinations.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source)) }).disabled(busy)
+                    RichMenuPicker(selection: bind(\.destination), options: destinations.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source)) }).disabled(busy)
                 }
             }
         } else {
@@ -220,7 +238,7 @@ struct ScopeProjectScreen: View {
             if drafts.milestones.isEmpty {
                 Text("No milestones proposed.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
-            ForEach($drafts.milestones) { $mark in
+            ForEach(bind(\.drafts.milestones)) { $mark in
                 HStack(spacing: 8) {
                     includeButton($mark.include, what: "this milestone")
                     Lucide("flag", size: 13).foregroundStyle(Theme.secondary)
@@ -265,13 +283,23 @@ struct ScopeProjectScreen: View {
 
     private func taskCard(_ draft: Binding<ScopeTaskDraft>) -> some View {
         let on = draft.wrappedValue.include
+        let id = draft.wrappedValue.id
+        let open = opened.contains(id)
+        let toggle = { if open { opened.remove(id) } else { opened.insert(id) } }
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 includeButton(draft.include, what: "this task")
                 TextField("Title", text: draft.title).textFieldStyle(.plain).font(Theme.rowTitle).disabled(!on || busy)
-                if on { PreviewEye(on: draft.preview) }
+                    // Return opens the description.
+                    .onSubmit(toggle)
+                if on {
+                    if open { PreviewEye(on: draft.preview) }
+                    Button(action: toggle) { Lucide(open ? "chevron-up" : "chevron-down", size: 14) }
+                        .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary)
+                        .help("Description").accessibilityLabel(open ? "Hide description" : "Show description")
+                }
             }
-            if on {
+            if on && open {
                 Group {
                     if draft.wrappedValue.preview {
                         MarkdownPreview(source: draft.wrappedValue.body)
@@ -284,6 +312,8 @@ struct ScopeProjectScreen: View {
                     }
                 }
                 .frame(minHeight: 48, maxHeight: 140)
+            }
+            if on {
                 FlowLayout(spacing: 6) {
                     RichMenuPicker(selection: draft.minutes, options: [.init(0, "No estimate", mark: .symbol("x"))]
                         + EstimateSize.allCases.map { .init($0.minutes, $0.title, detail: Clock.duration($0.minutes), mark: .symbol("clock")) }, placeholder: "Estimate")
@@ -303,10 +333,10 @@ struct ScopeProjectScreen: View {
         VStack(spacing: 0) {
             Hairline()
             HStack(spacing: 8) {
-                Button("Start over") { startOver() }.buttonStyle(.quiet).disabled(busy)
+                Button("Start over") { discard() }.buttonStyle(.quiet).disabled(busy)
                 Spacer()
                 Button { Task { await create() } } label: { Label(createLabel, icon: "plus") }
-                    .buttonStyle(.prominent).disabled(!canCreate).keyboardShortcut(.defaultAction)
+                    .buttonStyle(.prominent).disabled(!canCreate).keyboardShortcut(.return, modifiers: .command)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
         }
@@ -373,9 +403,11 @@ struct ScopeProjectScreen: View {
         clients = await loadedClients ?? []
         projects = await loadedProjects ?? []
         notes = await loadedNotes ?? []
-        // Asked for from a project, a note or Onboard Client.
+        // Asked for from a project, a note or Add client. One with nothing to say comes back to what was there.
         if let request = router.scopeRequest {
             router.scopeRequest = nil
+            guard request.client != nil || request.project != nil || request.note != nil, phase != .asking, phase != .creating else { return }
+            if phase == .review { discard() }
             if let id = request.note, let picked = notes.first(where: { $0.id == id }) {
                 fromNote = true
                 note = id
@@ -416,6 +448,7 @@ struct ScopeProjectScreen: View {
                 error = nil
                 place = "pm"
                 phase = .review
+                announce()
                 return
             }
             notice = "No answer from AI. Is the Mac helper running?"
@@ -428,6 +461,13 @@ struct ScopeProjectScreen: View {
         }
     }
 
+    private func announce() {
+        ScopeStore.notify()
+        guard !store.visible else { return }
+        let router = router
+        session.show(.success, "Proposal ready", action: BannerAction(label: "Open") { router.openScope() })
+    }
+
     private func startOver() {
         phase = .brief
         drafts = ScopeDrafts()
@@ -435,16 +475,29 @@ struct ScopeProjectScreen: View {
         error = nil
         destinations = nil
         place = "pm"
+        opened = []
+    }
+
+    /// Start over, with the proposal a click away.
+    private func discard() {
+        let store = store
+        // Everything it was for, so Undo cannot put it on whatever was chosen since.
+        let kept = (store.drafts, store.made, store.place, store.destination, store.client, store.project, store.fromNote, store.note, store.text)
+        startOver()
+        session.show(.success, "Discarded the proposal", action: BannerAction(label: "Undo") {
+            (store.drafts, store.made, store.place, store.destination, store.client, store.project, store.fromNote, store.note, store.text) = kept
+            store.phase = .review
+        })
     }
 
     private func loadDestinations() async {
         destinations = nil
-        destination = ""
         guard reviewing, let id = placeProject else { return }
         do {
             let found: TaskDestinations = try await session.get("/projects/\(id)/destinations")
             destinations = found.destinations
-            destination = found.destinations.first?.key ?? ""
+            // The one chosen stays, also after leaving the page.
+            if !found.destinations.contains(where: { $0.key == destination }) { destination = found.destinations.first?.key ?? "" }
             if found.destinations.isEmpty, let problem = found.problems?.first { error = problem }
         } catch {
             destinations = []

@@ -1,9 +1,10 @@
 import { Suspense } from 'react';
 import { getApiData, getLinks, query } from '../../lib/api.js';
-import { today } from '../../lib/format.js';
-import { addDays, bucketLabels, bucketTasks, EVENT_DAYS_AHEAD, listedDay, monthOf, monthWeeks, showOf } from '../../lib/schedule.js';
+import { asleep, today } from '../../lib/format.js';
+import { addDays, EVENT_DAYS_AHEAD, listedDay, monthOf, monthWeeks, showOf, upcomingGroups } from '../../lib/schedule.js';
 import CapacityBanner from '../../components/CapacityBanner.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
+import DaySection from '../../components/DaySections.js';
 import EventList from '../../components/EventList.js';
 import Notice from '../../components/Notice.js';
 import { PageHeading } from '@seferdesign/ui';
@@ -43,12 +44,16 @@ export default async function UpcomingPage({ searchParams }) {
     ...(completedResult.error ? [`Finished tasks could not be read: ${completedResult.error}`] : [])
   ];
   const targets = (projectsResult.data || []).filter((project) => project.target_date);
-  const buckets = bucketTasks(tasks, now);
-  const targetBuckets = bucketTasks(targets, now, (project) => project.target_date);
+  // Snoozed tasks are one folded group at the end, not dimmed rows among the days.
+  const snoozed = tasks.filter((task) => asleep(task, now)).sort((left, right) => String(left.follow_up_on).localeCompare(String(right.follow_up_on)));
+  const groups = upcomingGroups(tasks.filter((task) => !asleep(task, now)), now);
+  const targetGroups = upcomingGroups(targets, now, (project) => project.target_date);
   // An event that is over is not overdue: it is not listed at all.
-  const eventBuckets = bucketTasks(events, now, (event) => listedDay(event, now));
-  eventBuckets.overdue = [];
-  const empty = [buckets, eventBuckets, targetBuckets].every((group) => Object.values(group).every((list) => !list.length));
+  const eventGroups = upcomingGroups(events, now, (event) => listedDay(event, now));
+  eventGroups[0].items = [];
+  const listed = groups.map((group, index) => ({ ...group, events: eventGroups[index].items, targets: targetGroups[index].items }))
+    .filter((group) => group.items.length || group.events.length || group.targets.length);
+  const empty = !listed.length && !snoozed.length;
   const nothing = { all: 'Nothing scheduled. Plan a task or set a due date.', tasks: 'No tasks scheduled. Plan a task or set a due date.', events: `No events in the next ${EVENT_DAYS_AHEAD} days on the calendars you use.` }[show];
   return (
     <>
@@ -58,13 +63,19 @@ export default async function UpcomingPage({ searchParams }) {
       {problems.map((problem) => <p key={problem} className="text-sm text-danger">{problem}</p>)}
       {view === 'calendar' ? <UpcomingCalendar key={`${month}-${show}`} month={month} today={now} tasks={tasks} events={events} targets={targets} completed={completed} links={links} show={show} /> : null}
       {view === 'list' && empty ? <p className="text-sm text-muted-foreground">{nothing}</p> : null}
-      {view === 'list' ? Object.keys(buckets).filter((name) => buckets[name].length || eventBuckets[name].length || targetBuckets[name].length).map((name) => (
-        <CollapsibleSection key={name} id={`upcoming.${name}`} title={bucketLabels[name]} titleClassName={name === 'overdue' ? 'text-danger' : undefined}>
-          <ProjectTargets projects={targetBuckets[name]} today={now} />
-          <EventList events={eventBuckets[name]} today={now} />
-          {buckets[name].length ? <TaskList tasks={buckets[name]} links={links} limit={name === 'overdue' ? 5 : 0} day={name === 'today' ? now : name === 'tomorrow' ? addDays(now, 1) : null} /> : null}
-        </CollapsibleSection>
+      {view === 'list' ? listed.map((group) => (
+        <DaySection key={group.key} id={`upcoming.${group.key}`} day={group.day} add={show !== 'events'} late={group.key === 'overdue' && group.items.length ? group.items : null}
+          title={group.title} titleClassName={group.key === 'overdue' ? 'text-danger' : undefined}>
+          <ProjectTargets projects={group.targets} today={now} />
+          <EventList events={group.events} today={now} />
+          {group.items.length ? <TaskList tasks={group.items} links={links} limit={group.key === 'overdue' ? 5 : 0} day={group.day} /> : null}
+        </DaySection>
       )) : null}
+      {view === 'list' && snoozed.length ? (
+        <CollapsibleSection id="upcoming.snoozed" title="Snoozed" defaultCollapsed>
+          <TaskList tasks={snoozed} links={links} />
+        </CollapsibleSection>
+      ) : null}
     </>
   );
 }

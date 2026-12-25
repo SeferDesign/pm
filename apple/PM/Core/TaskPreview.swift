@@ -76,5 +76,7 @@ nonisolated struct TaskPreviewPreferences: Decodable, Sendable {
     var includeEmail: Bool?
     /// What each connected Google account is used for, by you (a server that does not know it leaves this out).
     var googleAccounts: [GoogleAccountUse]?
+    /// The projects pinned to the sidebar, by id, in the order pinned.
+    var pinnedProjects: [Int]?
     var preview: TaskPreview { TaskPreview(taskPreview) }
 }

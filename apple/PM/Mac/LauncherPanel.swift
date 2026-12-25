@@ -61,6 +61,8 @@ final class LauncherPanel: NSPanel {
             Task { await model.run(item, close: { [weak self] in self?.close() }) }
             return true
         }
+        // ⌘K on a task line lists its actions, rather than closing the launcher as the menu's ⌘K would.
+        if held == .command, event.charactersIgnoringModifiers == "k", model.showActions() { return true }
         return super.performKeyEquivalent(with: event)
     }
 

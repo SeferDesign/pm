@@ -177,3 +177,30 @@ export function snoozeMoment(value) {
   if (time > Date.now() + 400 * 86_400_000) fail(400, 'Snooze for a year at most');
   return new Date(time).toISOString();
 }
+
+/** Who a task waits on: text up to 255 characters, null (or blank) for nobody; `keep` when it was not given. */
+export const holdNote = (value, keep) => {
+  if (value === undefined) return keep ?? null;
+  if (value !== null && typeof value !== 'string') fail(400, 'waiting_on must be text, or null for nobody');
+  return (value ?? '').trim().slice(0, 255) || null;
+};
+/** The day to follow up (YYYY-MM-DD), null for none; `keep` when it was not given. */
+export const followUp = (value, keep) => {
+  if (value === undefined) return keep ?? null;
+  if (value !== null && !/^\d{4}-\d{2}-\d{2}$/.test(value)) fail(400, 'follow_up_on must be a day like 2026-12-31, or null to clear it');
+  return value;
+};
+
+/** A moment that has happened, as ISO 8601 (`waiting_since`, from an undo). */
+export const pastMoment = (value) => {
+  const time = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) ? Date.parse(value) : NaN;
+  if (Number.isNaN(time) || time > Date.now() + 60_000) fail(400, 'waiting_since must be a past time like 2026-12-01T12:00:00Z');
+  return new Date(time).toISOString();
+};
+
+/** Refuses what `PATCH /tasks/:id` would refuse of a waiting mark's fields, for a caller that reports the change as one step of several. */
+export function checkWaitingFields(body) {
+  holdNote(body.waiting_on);
+  followUp(body.follow_up_on);
+  if (body.waiting_since) pastMoment(body.waiting_since);
+}

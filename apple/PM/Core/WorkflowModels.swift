@@ -95,6 +95,8 @@ nonisolated struct WeekKickoff: Decodable, Sendable {
         var capacityMinutes: Int
         var overbooked: Bool
         var message: String?
+        /// The day off's name, on a public holiday or a day out of office.
+        var holiday: String?
         var id: String { day }
     }
 

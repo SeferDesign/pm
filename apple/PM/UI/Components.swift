@@ -272,7 +272,7 @@ struct TaskRow: View {
     /// In a narrow column (the iPhone, a narrow iPad pane) a task is two lines: its title (which may wrap), then what it belongs to and when.
     private var phoneBody: some View {
         HStack(alignment: .top, spacing: 10) {
-            RowStatusIcon(task: task).padding(.top, 2)
+            StatusMenu(task: task).padding(.top, 2)
             VStack(alignment: .leading, spacing: 5) {
                 title.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 FlowLayout(spacing: 6) {
@@ -306,7 +306,7 @@ struct TaskRow: View {
     private var leading: some View {
         HStack(spacing: 10) {
             if preview.shows(.source) { SourceMark(task: task, plain: !preview.shows(.sourceLogo), size: 12).frame(width: 12).help(task.sourceName) }
-            RowStatusIcon(task: task)
+            StatusMenu(task: task)
         }
     }
 
@@ -398,22 +398,49 @@ struct TaskRow: View {
 }
 
 /// A group header in a list, with a hairline under it.
-struct GroupHeader: View {
+struct GroupHeader<Accessory: View>: View {
     var title: String
     var icon: String?
     /// When given, the header is a button that folds its group away (and back), with a chevron to say so.
     var collapsed: Binding<Bool>?
+    /// The accessory shows only under the pointer (always on a touch screen).
+    var onHover: Bool
+    var accessory: Accessory
+    @State private var hovering = false
+
+    init(title: String, icon: String? = nil, collapsed: Binding<Bool>? = nil, onHover: Bool = false, @ViewBuilder accessory: () -> Accessory) {
+        self.title = title
+        self.icon = icon
+        self.collapsed = collapsed
+        self.onHover = onHover
+        self.accessory = accessory()
+    }
+
+    private var shows: Bool {
+        #if os(macOS)
+        !onHover || hovering
+        #else
+        true
+        #endif
+    }
 
     var body: some View {
-        if let collapsed {
-            Button { withAnimation(BrandMotion.fold) { collapsed.wrappedValue.toggle() } } label: { row(folded: collapsed.wrappedValue) }
-                .buttonStyle(.plain)
-                .accessibilityLabel(title)
-                .accessibilityValue(collapsed.wrappedValue ? "Collapsed" : "Expanded")
-                .accessibilityHint("Shows or hides the list")
-        } else {
-            row(folded: nil)
+        HStack(spacing: 8) {
+            if let collapsed {
+                Button { withAnimation(BrandMotion.fold) { collapsed.wrappedValue.toggle() } } label: { row(folded: collapsed.wrappedValue) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(title)
+                    .accessibilityValue(collapsed.wrappedValue ? "Collapsed" : "Expanded")
+                    .accessibilityHint("Shows or hides the list")
+            } else {
+                row(folded: nil)
+            }
+            accessory.opacity(shows ? 1 : 0)
         }
+        .padding(.horizontal, 20)
+        .frame(minHeight: Theme.headerHeight)
+        .background(Theme.raised)
+        .onHover { hovering = $0 }
     }
 
     private func row(folded: Bool?) -> some View {
@@ -423,10 +450,14 @@ struct GroupHeader: View {
             Text(title).font(Theme.heading).foregroundStyle(Theme.primary)
             Spacer()
         }
-        .padding(.horizontal, 20)
-        .frame(height: Theme.headerHeight)
-        .background(Theme.raised)
+        .frame(minHeight: Theme.headerHeight)
         .contentShape(Rectangle())
+    }
+}
+
+extension GroupHeader where Accessory == EmptyView {
+    init(title: String, icon: String? = nil, collapsed: Binding<Bool>? = nil) {
+        self.init(title: title, icon: icon, collapsed: collapsed) { EmptyView() }
     }
 }
 

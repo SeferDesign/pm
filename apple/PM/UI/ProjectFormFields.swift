@@ -200,6 +200,7 @@ struct GithubReposField: View {
     @Binding var repos: [String]
     /// The project's name, which a new repository is named after.
     var projectName = ""
+    var canMake = true
     @State private var picking = false
     @State private var making = false
 
@@ -216,7 +217,7 @@ struct GithubReposField: View {
             HStack(spacing: 12) {
                 Button { picking = true } label: { Label(repos.isEmpty ? "Choose…" : "Add more…", icon: "plus") }
                     .buttonStyle(.quiet).labelStyle(.titleAndIcon)
-                if source == "github" {
+                if source == "github", canMake {
                     Button { making = true } label: { Label("New repository…", icon: "plus") }
                         .buttonStyle(.quiet).labelStyle(.titleAndIcon)
                 }

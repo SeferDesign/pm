@@ -26,9 +26,9 @@ export function durationLabel(minutes) {
   return rest ? `${hours}h ${rest}m` : `${hours}h`;
 }
 
-/** How much task time a working day holds: its hours minus breaks and lunch, but no more than the planner puts in a day. 0 on a day off. */
-export function dayCapacityMinutes(settings, day) {
-  if (!isWorkday(settings, day)) return 0;
+/** How much task time a working day holds: its hours minus breaks and lunch, but no more than the planner puts in a day. 0 on a day off (`off`: holidays by day). */
+export function dayCapacityMinutes(settings, day, off = {}) {
+  if (!isWorkday(settings, day) || off[day]) return 0;
   const open = (toMinutes(settings.work_end) ?? 0) - (toMinutes(settings.work_start) ?? 0);
   const breaks = settings.breaks.reduce((sum, item) => sum + Math.max((toMinutes(item.end) ?? 0) - (toMinutes(item.start) ?? 0), 0), 0);
   return Math.max(Math.min(open - breaks - (settings.lunch_minutes || 0), settings.max_focus_minutes), 0);
@@ -71,7 +71,7 @@ function lowestFirst(items, ranked) {
  * The report for the days from `from` to `to`: each day's capacity and load, each week's, and the warnings (with what would move to fix
  * them). `tasks` are the open tasks with a day. `today` is the day it is now, in the planning zone.
  */
-export function capacityReport({ tasks, settings, today, from = today, to = addDays(from, 27) }) {
+export function capacityReport({ tasks, settings, today, from = today, to = addDays(from, 27), off = {} }) {
   const first = from < today ? today : from;
   // Everything is worked out a month past the range, so a warning near its end can still say where its work would go.
   const horizon = addDays(to, LOOK_AHEAD_DAYS);
@@ -92,7 +92,7 @@ export function capacityReport({ tasks, settings, today, from = today, to = addD
   /** The first working day after `after` (and not past the horizon) with room for `minutes` more, given what is already moved there. */
   const roomOn = (extra, minutes, after) => {
     for (let day = addDays(after, 1); day <= horizon; day = addDays(day, 1)) {
-      const capacity = dayCapacityMinutes(settings, day);
+      const capacity = dayCapacityMinutes(settings, day, off);
       if (capacity && loadOf(day) + (extra.get(day) || 0) + minutes <= capacity) return day;
     }
     return null;
@@ -119,14 +119,14 @@ export function capacityReport({ tasks, settings, today, from = today, to = addD
   const days = [];
   for (let day = first; day <= to; day = addDays(day, 1)) {
     const items = byDay.get(day) || [];
-    const capacity = dayCapacityMinutes(settings, day);
+    const capacity = dayCapacityMinutes(settings, day, off);
     const planned = loadOf(day);
     // A day off holds nothing, and nobody is warned about a due date that falls on a Saturday.
     const over = capacity ? Math.max(planned - capacity, 0) : 0;
     const start = mondayOf(day);
     const entry = {
       day, weekday: weekdayOf(day), working: capacity > 0, capacity_minutes: capacity, planned_minutes: planned, over_minutes: over,
-      overbooked: over > 0, task_count: items.length, due_that_week: dueInWeek(start)
+      overbooked: over > 0, task_count: items.length, due_that_week: dueInWeek(start), holiday: off[day] ?? null
     };
     if (over) {
       // Only what was planned for the day itself can go to another day; the rest is due, or late.
@@ -147,7 +147,7 @@ export function capacityReport({ tasks, settings, today, from = today, to = addD
     const weekDays = Array.from({ length: 7 }, (_, index) => addDays(start, index));
     // What is left of this week counts, not the days already gone.
     const live = weekDays.filter((day) => day >= today);
-    const capacity = live.reduce((sum, day) => sum + dayCapacityMinutes(settings, day), 0);
+    const capacity = live.reduce((sum, day) => sum + dayCapacityMinutes(settings, day, off), 0);
     const items = weekDays.flatMap((day) => byDay.get(day) || []);
     const planned = items.reduce((sum, task) => sum + task.minutes, 0);
     const over = capacity ? Math.max(planned - capacity, 0) : 0;
@@ -182,8 +182,8 @@ export const capacityTasks = (store) => store.listTasks({ scheduled: true, state
  * Pushes the lowest-ranked work off an overbooked day (`scope` 'day') or week (`scope` 'week', `day` any day in it) to the next day with
  * room, by changing the day pm keeps for each task. Nothing changes at a source. Says what moved.
  */
-export async function relieve({ store, settings, today, scope = 'day', day }) {
-  const report = capacityReport({ tasks: await capacityTasks(store), settings, today, from: scope === 'week' ? mondayOf(day) : day, to: scope === 'week' ? addDays(mondayOf(day), 6) : day });
+export async function relieve({ store, settings, today, scope = 'day', day, off = {} }) {
+  const report = capacityReport({ tasks: await capacityTasks(store), settings, today, from: scope === 'week' ? mondayOf(day) : day, to: scope === 'week' ? addDays(mondayOf(day), 6) : day, off });
   const target = scope === 'week' ? report.weeks.find((week) => week.start === mondayOf(day)) : report.days.find((item) => item.day === day);
   if (!target?.overbooked) return { moved: [], scope, day, message: `${scope === 'week' ? weekLabel(mondayOf(day), today) : dayLabel(day, today)} is not overbooked, so nothing moved.` };
   if (!target.moves.length) return { moved: [], scope, day, message: target.suggestion };

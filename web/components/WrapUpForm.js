@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { CircleAlert, CircleCheck, ExternalLink, GitMerge, PackageCheck, PenLine } from 'lucide-react';
+import { CircleAlert, CircleCheck, ExternalLink, GitMerge, Mail, PackageCheck, PenLine } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { linkTarget, mayHaveArtifacts, plural, pullRequestLabel, sourceLabels, timeAgo, today } from '../lib/format.js';
 import { ColorDot, Button, Input, Spinner } from '@seferdesign/ui';
+import CopyButton from './CopyButton.js';
+import { undoWrapUp } from '../lib/undo-wrap-up.js';
 import LazyMarkdown from './LazyMarkdown.js';
 import MarkdownField from './MarkdownField.js';
 import { PictureStrip, TaskArtifactsProvider } from './TaskArtifacts.js';
@@ -122,12 +124,14 @@ export default function WrapUpForm({ data }) {
     }
   }
 
-  /** Back to Needs Me while anything is waiting there, otherwise to Today. */
+  /** The next merged task to wrap up; with none, back to Needs Me while anything is waiting there, otherwise to Today. */
   async function leave() {
     let target = '/';
     try {
-      const attention = await apiFetch(`/attention?today=${today()}`);
-      if (attention.count > 0) target = '/attention';
+      const queue = await apiFetch('/wrap-ups');
+      const next = queue.items.find((item) => item.task.id !== task.id);
+      if (next) target = `/workflows/wrap-up?task=${next.task.id}`;
+      else if ((await apiFetch(`/attention?today=${today()}`)).count > 0) target = '/attention';
     } catch {
       // Today is a fine place to land.
     }
@@ -143,8 +147,9 @@ export default function WrapUpForm({ data }) {
       const failed = [answer.steps?.done, answer.steps?.client_note].some((step) => step && !step.ok);
       // Wrapped up (or skipped) cleanly: back to where the work is. A step that failed, or a wrap-up being edited, stays to say so.
       if (!saved && !failed) {
-        if (body.skip) toast(`Skipped “${task.title}”`);
-        else toast.success(`Wrapped up “${task.title}”`, { description: answer.unblocked?.length ? `Now unblocked: ${answer.unblocked.map((item) => item.title).join(', ')}` : undefined });
+        const action = { label: 'Undo', onClick: () => undoWrapUp(task, answer, () => { router.push(`/workflows/wrap-up?task=${task.id}`); router.refresh(); }) };
+        if (body.skip) toast(`Skipped “${task.title}”`, { action });
+        else toast.success(`Wrapped up “${task.title}”`, { action, description: answer.unblocked?.length ? `Now unblocked: ${answer.unblocked.map((item) => item.title).join(', ')}` : undefined });
         await leave();
         return;
       }
@@ -162,7 +167,7 @@ export default function WrapUpForm({ data }) {
   const aiTitle = data.agent_online ? 'AI drafts it from the task and its pull requests, through the Mac helper' : 'Mac helper offline';
 
   return (
-    <form className="grid max-w-3xl gap-6" onSubmit={(event) => { event.preventDefault(); send({ mark_done: markDone && canFinish, outcome_note: outcome, client_update: update, add_to_client_notes: addNote && hasUpdate }); }}>
+    <form className="grid max-w-3xl gap-6" onKeyDownCapture={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); event.stopPropagation(); if (!busy) event.currentTarget.requestSubmit(); } }} onSubmit={(event) => { event.preventDefault(); send({ mark_done: markDone && canFinish, outcome_note: outcome, client_update: update, add_to_client_notes: addNote && hasUpdate }); }}>
       <section className="grid gap-2">
         <div className="section-heading">
           <h2 className="flex min-w-0 items-center gap-2"><ColorDot color={task.client_color} /><Link href={`/tasks/${task.id}`} className="truncate hover:underline">{task.title}</Link></h2>
@@ -201,6 +206,12 @@ export default function WrapUpForm({ data }) {
           <span className="form-label">One line for {client?.name || 'the client'}</span>
           <Input value={update} onChange={(event) => setUpdate(event.target.value)} maxLength={500} />
         </label>
+        {hasUpdate ? (
+          <div className="flex flex-wrap gap-2">
+            <CopyButton text={update} label="Copy" />
+            <Button asChild variant="outline" size="sm"><a href={`mailto:?subject=${encodeURIComponent(task.title)}&body=${encodeURIComponent(update)}`}><Mail aria-hidden="true" /> Open in Mail</a></Button>
+          </div>
+        ) : null}
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={addNote && hasUpdate && Boolean(client)} disabled={!hasUpdate || !client} onChange={(event) => setAddNote(event.target.checked)} />
           Add it to {client ? `${client.name}'s notes` : 'the client\'s notes'}

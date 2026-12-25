@@ -422,9 +422,18 @@ renews them, and shows up under **Account settings → API keys → Connected ap
 out, the window shows a sign-in page. A Mac build with no team signature (`make run`, `make test`, an ad hoc install) keeps
 the sign-in in UserDefaults instead, because the Keychain would ask for your login password after every rebuild. Launches and plans that use AI still need `pm agent` running on the Mac, except plans made in the apps on a device with Apple Intelligence: the app answers those with the on-device model (see [planning](planning.md)) and falls back to the agent when it cannot.
 
+## Lists, keys and dragging
+
+- **Keys** (Mac, and an iPad with a keyboard): in a task list **↑/↓** move, **↩** opens, **E** marks done, **D** sets the due day, **S** snoozes, **X** or **Space** ticks. Projects, Clients, Notes and Wrap Up move and open the same way, and **⌫** deletes a note (with **Undo**). **⌘F** focuses the page's search. **⌘↩** is the main button of Plan, Scope, Hand Off and Wrap Up, **Copy & wait again** in Follow-ups, and saves a description.
+- **Task menu** (menu bar) acts on the open task; **Format** acts on the open note.
+- **Rows**: hover (Mac, iPad pointer) for done, snooze and due; click the status circle to change status; **⌘-click** and **⇧-click** tick (Mac). Marking done, closing and snoozing offer **Undo**.
+- **Dragging** a task onto a day (Today, Upcoming, Week, the sidebar's Today) moves it there; a waiting task's follow-up day moves instead.
+- **Launcher**: the empty launcher lists your work and recently opened tasks before the commands; **⌘K** lists a task's actions; a search with no match makes a task of it; *Settings* opens the topic typed (*calendar* opens Planning).
+- **Settings** has a search field. **Planning** also sets working hours, days, breaks and block sizes; **Apps and Agents** can start the Mac helper (copy its command on iPhone and iPad) and **Sync now**.
+
 ## Appearance
 
-**Settings → Appearance** (an *Appearance* tab under **Settings → Account** on the web) chooses **Light**, **Dark** or **System**, with System, which follows
+**Settings → General** (an *Appearance* tab under **Settings → Account** on the web) chooses **Light**, **Dark** or **System**, with System, which follows
 the device's own setting, the default. The choice is kept on the device (the web app's, in the browser, as a cookie so the page is drawn right from the first
 paint), so each can differ.
 
@@ -469,7 +478,7 @@ told (push, email, both or neither; nothing is sent until you choose), **what** 
 tasks, assignments, agents, failing sources), which of those to **skip for a project** (*Skip for a project*: add a project, tick
 what to skip for it; a project's own page also has a folded *Your notifications* section for that one project), the **daily digest** and its time, and **quiet hours**. *Send a test* sends to the
 channels you chose and says what happened to each, *Preview* and *Send now* show or send the morning digest, and **Recent** lists
-what pm has told you (the new ones marked; tap one to open its task or page, or a pull request in the browser).
+what pm has told you (the new ones marked; tap one to open its task or page, or a pull request in the browser; five show, then **Show more**). With the shared token instead of a sign-in, the page has a **Sign in** button.
 
 - **iPhone and iPad** receive a **push** (APNs). With push or both chosen, the app asks iOS for permission, registers the device
   token with the server (`POST /notifications/devices`, as `sandbox` for a build run from Xcode and `production` for TestFlight and
@@ -484,8 +493,7 @@ what pm has told you (the new ones marked; tap one to open its task or page, or 
   and shows each as a macOS notification from pm; a click opens what it points at. It needs permission under System Settings →
   Notifications → pm, which the app asks for when push or both is chosen. When pm is not running nothing is shown.
 
-**App icon** (same page) badges pm's icon while Needs Me has something on it: **Off** or **Badged** (the default), and on the Mac
-**Show the number** (on by default; off, a dot). iPhone and iPad can only badge with the number. It is kept on the device. The
+**App icon** (same page) badges pm's icon while Needs Me has something on it: **Off**, **Dot** (Mac) or **Number** (the default). iPhone and iPad can only badge with the number. It is kept on the device. The
 Mac's Dock badge follows while pm is running; an iPhone or iPad is also pushed the number while pm is closed, so it asks to
 allow notifications even when no push channel is chosen ([notifications](notifications.md#the-needs-me-badge)). The launcher has
 no command for it: it is a setting chosen once.
