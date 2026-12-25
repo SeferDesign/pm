@@ -12,6 +12,7 @@ struct PlanAheadSection: View {
         SettingsSection("Plan ahead") {
             if let settings {
                 Toggle("Plan the next working day automatically", isOn: Binding(get: { settings.autoDay }, set: { on in edit { $0.autoDay = on } }))
+                    .help("Nothing is booked until you approve. Days you planned are left alone.")
                 if settings.autoDay {
                     FlowLayout(spacing: 6) {
                         ForEach(ClientDraft.weekdays, id: \.day) { weekday in
@@ -30,7 +31,6 @@ struct PlanAheadSection: View {
                         DatePicker("", selection: timeBinding(settings.autoDayTime) { value in edit { $0.autoDayTime = value } }, displayedComponents: .hourAndMinute)
                             .labelsHidden().notificationTimeStyle()
                     }
-                    Text("Plans the next working day (Friday plans Monday).").font(Theme.small).foregroundStyle(Theme.secondary)
                 }
                 Toggle("Plan next week automatically", isOn: Binding(get: { settings.autoWeek }, set: { on in edit { $0.autoWeek = on } }))
                 if settings.autoWeek {
@@ -42,10 +42,7 @@ struct PlanAheadSection: View {
                         DatePicker("", selection: timeBinding(settings.autoWeekTime) { value in edit { $0.autoWeekTime = value } }, displayedComponents: .hourAndMinute)
                             .labelsHidden().notificationTimeStyle()
                     }
-                    Text("Next week starts on the next Monday.").font(Theme.small).foregroundStyle(Theme.secondary)
                 }
-                Text("Nothing is booked until you approve. Days you planned are left alone. For alerts, turn on Plans made ahead in Notifications.")
-                    .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(message ?? "Loading…").font(Theme.small).foregroundStyle(Theme.secondary)
             }
@@ -113,6 +110,7 @@ struct LunchSection: View {
                         Text(lunch.lunchMinutes == 0 ? "None" : Clock.duration(lunch.lunchMinutes)).monospacedDigit()
                     }
                 }
+                .help("Used when your calendar has no “lunch”")
                 if lunch.lunchMinutes > 0 {
                     LabeledContent("Somewhere from") {
                         DatePicker("", selection: timeOfDayBinding(lunch.lunchStart) { value in edit { $0.lunchStart = value } }, displayedComponents: .hourAndMinute)
@@ -123,8 +121,6 @@ struct LunchSection: View {
                             .labelsHidden().notificationTimeStyle()
                     }
                 }
-                Text("Used when your calendar has no “lunch”. None is off.")
-                    .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(message ?? "Loading…").font(Theme.small).foregroundStyle(Theme.secondary)
             }
@@ -168,8 +164,7 @@ struct TodayViewSection: View {
         SettingsSection("Today") {
             if let today {
                 Toggle("Show free time", isOn: Binding(get: { today.showFreeTime }, set: { on in edit { $0.showFreeTime = on } }))
-                Text("Show unscheduled stretches in Today’s combined view.")
-                    .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                    .help("In Today’s combined view")
             } else {
                 Text(message ?? "Loading…").font(Theme.small).foregroundStyle(Theme.secondary)
             }

@@ -10,34 +10,15 @@ import EmailList, { SnoozedEmails } from '../../components/EmailList.js';
 import { SelectButton, SelectionBar, TaskSelection } from '../../components/BulkBar.js';
 import EmailToggle from '../../components/EmailToggle.js';
 import FilterBar from '../../components/FilterBar.js';
-import FilterSelect from '../../components/FilterSelect.js';
 import Notice from '../../components/Notice.js';
 import Mentions from '../../components/Mentions.js';
 import NewTaskDialog from '../../components/NewTaskDialog.js';
-import { ColorDot, Button, PageHeading } from '@seferdesign/ui';
+import { ColorDot, Button, FilterMenu, PageHeading } from '@seferdesign/ui';
 import ReviewRequests from '../../components/ReviewRequests.js';
 import TaskList from '../../components/TaskList.js';
 import WrapUpList from '../../components/WrapUpList.js';
 
 export const metadata = { title: 'Needs Me' };
-
-// What each section says to do, under its heading.
-const notes = {
-  agents: 'An agent is waiting on your answer or approval.',
-  responses: 'The AI commented its research or design.',
-  work_left: 'Uncommitted or unpushed work, only on your Mac.',
-  pull_requests: 'Failing checks, changes requested, open comments or a merge conflict.',
-  reviews: 'Pull requests someone asked you to review.',
-  mentions: 'You were @-mentioned.',
-  email: 'Your Gmail inbox. Archive and reply act in Gmail; snooze is only in pm.',
-  replies: 'They replied.',
-  assigned: 'Someone put these on your list.',
-  wrap_up: 'Record what shipped and tell the client.',
-  woke: 'You snoozed it, and its day has come.',
-  follow_up: 'Time to follow up.',
-  overdue: 'The day it was planned for or due has passed.',
-  in_review: 'In review, by you or by someone else.'
-};
 
 // The icon of each reason in the "Why" filter, as the Apple app's section headers have them.
 const reasonIcons = { agents: <Bot />, responses: <MessageSquare />, work_left: <TriangleAlert />, pull_requests: <GitPullRequest />, reviews: <Eye />, mentions: <MessageSquare />, email: <Mail />, replies: <MessageSquare />, assigned: <UserRoundPlus />, wrap_up: <GitMerge />, woke: <Moon />, follow_up: <Hourglass />, overdue: <CalendarX2 />, in_review: <Eye /> };
@@ -59,38 +40,38 @@ export default async function AttentionPage({ searchParams }) {
   return (
     <TaskSelection tasks={everyTask} barAtPage>
       <PageHeading title="Needs Me">
-        {data.sections.some((section) => section.key === 'follow_up') ? <Button asChild size="sm" variant="ghost"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Sweep follow-ups</Link></Button> : null}
+        {data.sections.some((section) => section.key === 'follow_up') ? <Button asChild size="sm" variant="ghost"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Follow-ups</Link></Button> : null}
         <NewTaskDialog />
         <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
       </PageHeading>
       {/* Select, the filters and the email menu are one bar, as on Tasks (SDC-281). */}
-      <FilterBar action="/attention" formKey={JSON.stringify(filters)} active={filtered} start={<SelectButton />} end={<EmailToggle accounts={preferences?.google_accounts || []} />}>
+      <FilterBar action="/attention" formKey={JSON.stringify(filters)} active={filtered} start={<SelectButton />} submit={null} end={<EmailToggle accounts={preferences?.google_accounts || []} />}>
         {choices.reasons.length ? (
-          <>
-            <FilterSelect name="reason" compactValue="" defaultValue={filters.reason || ''} className="w-[calc(50%-0.5rem)] sm:w-56" aria-label="Why it needs you"
-              options={[{ value: '', label: 'Any reason', icon: <ListFilter /> }, ...withChosen(choices.reasons, filters.reason, (value) => value).map((choice) => ({ value: choice.value, label: choice.label, description: String(choice.count), icon: reasonIcons[choice.value] }))]} />
-            <FilterSelect name="client" compactValue="" defaultValue={filters.client || ''} className="w-[calc(50%-0.5rem)] sm:w-48" aria-label="Client"
-              options={[{ value: '', label: 'All clients', icon: <Users /> }, ...withChosen(choices.clients, filters.client, (value) => value).map((choice) => ({ value: choice.value, label: choice.label, description: String(choice.count), icon: <ColorDot color={choice.color} /> }))]} />
-            <FilterSelect name="project" compactValue="" defaultValue={filters.project || ''} className="w-[calc(50%-0.5rem)] sm:w-48" aria-label="Project"
-              options={[{ value: '', label: 'All projects', icon: <FolderKanban /> }, ...withChosen(choices.projects, filters.project, (value) => `Project ${value}`).map((choice) => ({ value: choice.value, label: choice.label, description: String(choice.count), icon: <ColorDot color={choice.color} /> }))]} />
-            <FilterSelect name="source" compactValue="" defaultValue={filters.source || ''} className="w-[calc(50%-0.5rem)] sm:w-40" aria-label="Source"
-              options={[{ value: '', label: 'All sources', icon: <Layers /> }, ...withChosen(choices.sources, filters.source, (value) => value).map((choice) => ({ value: choice.value, label: sourceLabels[choice.value] || choice.label, description: String(choice.count), icon: <BrandIcon source={choice.value} /> }))]} />
-          </>
+          <FilterMenu key={JSON.stringify(filters)}
+            filters={[
+              { name: 'reason', label: 'Why it needs you', icon: <ListFilter />, value: filters.reason || '',
+                options: [{ value: '', label: 'Any reason', icon: <ListFilter /> }, ...withChosen(choices.reasons, filters.reason, (value) => value).map((choice) => ({ value: choice.value, label: choice.label, icon: reasonIcons[choice.value] }))] },
+              { name: 'client', label: 'Client', icon: <Users />, value: filters.client || '',
+                options: [{ value: '', label: 'All clients', icon: <Users /> }, ...withChosen(choices.clients, filters.client, (value) => value).map((choice) => ({ value: choice.value, label: choice.label, icon: <ColorDot color={choice.color} /> }))] },
+              { name: 'project', label: 'Project', icon: <FolderKanban />, value: filters.project || '',
+                options: [{ value: '', label: 'All projects', icon: <FolderKanban /> }, ...withChosen(choices.projects, filters.project, (value) => `Project ${value}`).map((choice) => ({ value: choice.value, label: choice.label, icon: <ColorDot color={choice.color} /> }))] },
+              { name: 'source', label: 'Source', icon: <Layers />, value: filters.source || '',
+                options: [{ value: '', label: 'All sources', icon: <Layers /> }, ...withChosen(choices.sources, filters.source, (value) => value).map((choice) => ({ value: choice.value, label: sourceLabels[choice.value] || choice.label, icon: <BrandIcon source={choice.value} /> }))] }
+            ]} />
         ) : null}
       </FilterBar>
-      {data.email_notice ? <p className="text-sm text-muted-foreground">Email: {data.email_notice}. <Link href="/connections/accounts" className="underline underline-offset-4">Accounts</Link></p> : null}
+      {data.email_notice ? <p className="text-sm text-muted-foreground">Email: {data.email_notice}. <Link href="/connections/sources" className="underline underline-offset-4">Sources</Link></p> : null}
       <SnoozedEmails emails={data.email_snoozed || []} />
       {sections.length ? sections.map((section) => (
-        <CollapsibleSection key={section.key} id={`attention.${section.key}`} title={section.title} note={`${section.items.length} · ${notes[section.key]}`}
-          titleClassName={['agents', 'pull_requests', 'overdue'].includes(section.key) ? 'text-danger' : undefined}>
+        <CollapsibleSection key={section.key} id={`attention.${section.key}`} title={section.title}>
           {section.key === 'reviews' ? <ReviewRequests requests={section.items.map((item) => item.request)} /> : section.key === 'mentions' ? <Mentions mentions={section.items.map((item) => item.mention)} /> : section.key === 'email' ? <EmailList emails={section.items.map((item) => item.email)} /> : section.key === 'wrap_up' ? <WrapUpList items={section.items} /> : (
-            <TaskList tasks={section.items.map((item) => item.task)} links={links} assigned acknowledge={section.key === 'assigned'} />
+            <TaskList tasks={section.items.map((item) => item.task)} links={links} assigned acknowledge={section.key === 'assigned'} bareAssigner={section.key === 'assigned'} hideSnoozeEnded={section.key === 'woke'} />
           )}
         </CollapsibleSection>
       )) : filtered && data.sections.length ? (
         <p className="py-6 text-base text-muted-foreground">Nothing that needs you matches these filters. <Link href="/attention" className="underline underline-offset-4">Clear them</Link> to see all {data.count}.</p>
       ) : (
-        <p className="py-6 text-xl font-semibold text-foreground">Nothing is waiting on you. <span className="text-base font-normal text-muted-foreground">See <Link href="/" className="underline underline-offset-4">Today</Link> for what is on for today.</span></p>
+        <p className="py-6 text-xl font-semibold text-foreground">Nothing is waiting on you.</p>
       )}
       <SelectionBar />
     </TaskSelection>

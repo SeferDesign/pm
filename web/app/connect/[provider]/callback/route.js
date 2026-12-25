@@ -10,7 +10,7 @@ export async function GET(request, context) {
   const { provider } = await context.params;
   const search = request.nextUrl.searchParams;
   if (isAppSignIn(search.get('state'))) return new Response(null, { status: 303, headers: { Location: appCallbackUrl(provider, search), 'Cache-Control': 'no-store' } });
-  if (search.get('error')) return back('/connections/accounts', { error: search.get('error_description') || search.get('error') });
+  if (search.get('error')) return back('/connections/sources', { error: search.get('error_description') || search.get('error') });
   try {
     const response = await fetch(`${apiBaseUrl}/v1/accounts/${encodeURIComponent(provider)}/callback`, {
       method: 'POST',
@@ -19,9 +19,9 @@ export async function GET(request, context) {
       cache: 'no-store'
     });
     const body = await response.json().catch(() => null);
-    if (!response.ok) return back('/connections/accounts', { error: body?.error || `Sign-in failed (${response.status})` });
-    return back(body.return_to || '/connections/accounts', { connected: `${provider}:${body.account.login}` });
+    if (!response.ok) return back('/connections/sources', { error: body?.error || `Sign-in failed (${response.status})` });
+    return back(body.return_to || '/connections/sources', { connected: `${provider}:${body.account.login}` });
   } catch {
-    return back('/connections/accounts', { error: 'The API is not reachable. Check that the API service is running.' });
+    return back('/connections/sources', { error: 'The API is not reachable. Check that the API service is running.' });
   }
 }

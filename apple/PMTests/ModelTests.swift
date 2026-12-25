@@ -31,7 +31,7 @@ struct ModelTests {
         #expect(running.duration(now: now) == "3m 20s")
         #expect(!failed.isOpen && failed.kindText == "Design" && failed.nowText == "Claude took longer than forty minutes" && failed.duration() == "40m 00s")
         let queued = BackgroundRun(id: 1, action: "research", status: "queued", createdAt: "2026-12-20T10:00:00.000Z")
-        #expect(queued.duration(now: now) == nil && queued.nowText.hasPrefix("Waiting for pm agent"))
+        #expect(queued.duration(now: now) == nil && queued.nowText.hasPrefix("Waiting for the Mac helper"))
         // A task from an older API has none.
         let older = try decoder.decode(TaskDetail.self, from: Data(#"{"id":2,"title":"Old","source":"github","state":"open","focus":false}"#.utf8))
         #expect(older.backgroundRuns.isEmpty)
@@ -72,7 +72,7 @@ struct ModelTests {
         #expect(task.assigneeText == "dana, sam +1" && task.showsAssigneesInRow)
         #expect(task.commentChipText == "Reply from sam")
         #expect(task.lastCommentText?.hasPrefix("Last comment by sam, ") == true)
-        #expect(task.sourceFactsText?.hasPrefix("Opened by dana · Last comment by sam") == true)
+        #expect(task.sourceFactsText?.hasPrefix("Opened by dana, Last comment by sam") == true)
         // Yours alone on a project that reads only what is yours says nothing; your own comment says "you"; a source that does not count says "Comment".
         var mine = task
         mine.assignees = ["rob"]; mine.projectAssignedOnly = true; mine.newReply = false; mine.lastCommentMine = true; mine.commentCount = nil
@@ -111,7 +111,7 @@ struct ModelTests {
         let found = try decoder.decode(Attention.self, from: Data(json.utf8))
         #expect(found.sections.map(\.key) == ["mentions", "replies", "later"])
         let mention = try #require(found.sections[0].mentions.first)
-        #expect(mention.summary == "by dana · Can you look?" && mention.ref == "acme/site#7" && mention.id == "github:1:x")
+        #expect(mention.summary == "by dana, Can you look?" && mention.ref == "acme/site#7" && mention.id == "github:1:x")
         #expect(found.sections[0].tasks.isEmpty && found.sections[1].tasks.map(\.id) == [2] && found.sections[2].mentions.isEmpty)
         #expect(found.tasks.map(\.id) == [2])
     }
@@ -213,8 +213,8 @@ struct ModelTests {
         // A waiting task's day is its follow-up day, not the planned or due one.
         #expect(waiting.scheduledDay == "2026-12-18")
         #expect(!waiting.followUpDue(today: "2026-12-17") && waiting.followUpDue(today: "2026-12-18"))
-        #expect(waiting.waitingText(today: "2026-12-12") == "Waiting on Dana · 3 days · follow up Dec 18")
-        #expect(waiting.dueText == "Due Dec 1" && !waiting.isOverdue, "a waiting task is with someone else, so it is not overdue")
+        #expect(waiting.waitingText(today: "2026-12-12") == "Waiting on Dana, 3 days, follow up Dec 18")
+        #expect(waiting.dueText == "Dec 1" && !waiting.isOverdue, "a waiting task is with someone else, so it is not overdue")
         let bare = try decoder.decode(PMTask.self, from: Data(##"{"id":10,"title":"Quote","source":"github","state":"open","focus":false,"due_date":"2026-12-01","hold":"waiting"}"##.utf8))
         #expect(bare.waitingText() == "Waiting" && bare.scheduledDay == nil && !bare.followUpDue())
         let review = try decoder.decode(PMTask.self, from: Data(##"{"id":11,"title":"PR","source":"linear","state":"active","focus":false,"planned_for":"2026-12-02","hold":"in_review"}"##.utf8))
@@ -277,7 +277,7 @@ struct ModelTests {
         #expect(drafts.name == "Website" && drafts.hasTarget)
         #expect(drafts.keptMilestones.map(\.name) == ["Design", "Launch"])
         #expect(drafts.groups.map { $0.milestone?.name } == ["Design", "Launch", nil])
-        #expect(drafts.summary == "3 tasks · \(Clock.duration(165)) estimated")
+        #expect(drafts.summary == "3 tasks, \(Clock.duration(165)) estimated")
         // Unticking a milestone moves its tasks under none; unticking a task leaves it out.
         drafts.milestones[0].include = false
         drafts.tasks[2].include = false
@@ -654,7 +654,7 @@ struct ModelTests {
     }
 
     @Test func destinationsDecodeAndANewTaskEncodesSnakeCase() throws {
-        let json = #"{"destinations":[{"source":"clickup","kind":"list","id":"102","name":"Inbox","label":"ClickUp · Web › Inbox"}],"problems":[],"assignees":{"clickup":"rob"}}"#
+        let json = #"{"destinations":[{"source":"clickup","kind":"list","id":"102","name":"Inbox","label":"ClickUp: Web › Inbox"}],"problems":[],"assignees":{"clickup":"rob"}}"#
         let found = try decoder.decode(TaskDestinations.self, from: Data(json.utf8))
         #expect(found.destinations.first?.key == "clickup:list:102" && found.assignees?["clickup"] == "rob")
         let encoder = JSONEncoder()
@@ -662,9 +662,9 @@ struct ModelTests {
         let body = NewTaskBody(project: 3, title: "Fix", body: nil, destination: .init(source: "clickup", kind: "list", id: "102"), assignToMe: true)
         let text = String(decoding: try encoder.encode(body), as: UTF8.self)
         #expect(text.contains("\"assign_to_me\":true") && text.contains("\"project\":3") && !text.contains("\"body\""))
-        let team = TaskDestination(source: "linear", kind: "team", id: "ENG", name: "Eng", label: "Linear · Eng (team)")
+        let team = TaskDestination(source: "linear", kind: "team", id: "ENG", name: "Eng", label: "Linear: Eng (team)")
         #expect(team.place == "Eng" && team.kindLabel == "Team" && team.supportsDueDate)
-        #expect(!TaskDestination(source: "github", kind: "repo", id: "acme/a", name: "acme/a", label: "GitHub · acme/a").supportsDueDate)
+        #expect(!TaskDestination(source: "github", kind: "repo", id: "acme/a", name: "acme/a", label: "GitHub: acme/a").supportsDueDate)
         let due = String(decoding: try encoder.encode(NewTaskBody(project: 3, title: "Fix", body: nil, dueDate: "2026-12-31", destination: nil, assignToMe: true)), as: UTF8.self)
         #expect(due.contains("\"due_date\":\"2026-12-31\""))
         // The pull request and merge boxes go with the task; left out, the project's settings apply.
@@ -846,7 +846,7 @@ extension ModelTests {
         #expect(try task(#","start_date":"2020-01-02""#).historyText == "Started Jan 2")
         // A start date still to come is not a start.
         #expect(try task(#","start_date":"2999-01-02""#).historyText == nil)
-        #expect(try task(#","updated_at":"2020-01-02T03:04:05.000Z","start_date":"2020-01-01""#).historyText?.hasSuffix(" · Started Jan 1") == true)
+        #expect(try task(#","updated_at":"2020-01-02T03:04:05.000Z","start_date":"2020-01-01""#).historyText?.hasSuffix(", Started Jan 1") == true)
     }
 
     @Test func aServerThatIgnoredADescriptionOrAMoveIsNoticed() throws {

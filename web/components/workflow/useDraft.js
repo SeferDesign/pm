@@ -32,7 +32,7 @@ export function useDraft() {
         if (!live()) return null;
         if (answer.status === 'done') { setState({ phase: 'done', draft: answer.draft, problem: null }); return answer.draft; }
         if (answer.status === 'failed' || answer.status === 'expired') return fail(answer.message || 'AI could not answer');
-        if (Date.now() - started > giveUpAfter) return fail('No answer from AI yet. Is pm agent running?');
+        if (Date.now() - started > giveUpAfter) return fail('No answer from AI yet. Is the Mac helper running?');
       }
     } catch (failure) {
       return fail(failure.message);

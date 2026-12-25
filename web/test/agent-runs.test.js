@@ -11,7 +11,7 @@ test('the merged share counts only the runs that were followed to an end', () =>
 test('a run is said by its app and, when chosen, its model; outcomes are colored', () => {
   const labels = { t3: 'T3 Code', codex: 'Codex' };
   assert.equal(runWho({ app: 't3', model: null }, labels), 'T3 Code');
-  assert.equal(runWho({ app: 'codex', model: 'gpt-5.5' }, labels), 'Codex · gpt-5.5');
+  assert.equal(runWho({ app: 'codex', model: 'gpt-5.5' }, labels), 'Codex, gpt-5.5');
   assert.equal(outcomeTone('merged'), 'text-success');
   assert.equal(outcomeTone('failed'), 'text-danger');
   assert.equal(outcomeTone('unknown'), 'text-muted-foreground');
@@ -43,7 +43,7 @@ test('how long a thread has been idle is said in a word', () => {
 });
 
 test('work a thread left behind says what is not saved, in the words of what it is', () => {
-  assert.deepEqual(workLeftOf({ dirty: 3, unpushed: 2 }), { short: '3 uncommitted · 2 unpushed', text: '3 files not committed, 2 commits not pushed' });
+  assert.deepEqual(workLeftOf({ dirty: 3, unpushed: 2 }), { short: '3 uncommitted, 2 unpushed', text: '3 files not committed, 2 commits not pushed' });
   assert.deepEqual(workLeftOf({ dirty: 1, unpushed: 0 }), { short: '1 uncommitted', text: '1 file not committed' });
   assert.deepEqual(workLeftOf({ unpushed: 1 }), { short: '1 unpushed', text: '1 commit not pushed' });
   assert.equal(workLeftOf({ dirty: 0, unpushed: 0 }), null);
@@ -58,7 +58,7 @@ test('a background run says where it is, how long it has gone on and what it is 
   const running = { status: 'running', created_at: at(0), started_at: at(5), finished_at: null, steps: [{ text: 'Searching the web: x' }, { text: 'Reading example.com' }] };
   const done = { status: 'done', created_at: at(0), started_at: at(5), finished_at: at(3725), message: 'Posted the research', steps: [] };
   assert.deepEqual([queued, running, done].map(backgroundRunOpen), [true, true, false]);
-  assert.deepEqual(backgroundRunStatus(queued), { text: 'Waiting for pm agent', variant: 'outline' });
+  assert.deepEqual(backgroundRunStatus(queued), { text: 'Waiting for the Mac helper', variant: 'outline' });
   assert.equal(backgroundRunStatus({ status: 'strange' }).text, 'strange');
   assert.equal(runDuration(queued, Date.parse(at(90))), '');
   assert.equal(runDuration(running, Date.parse(at(50))), '45s');

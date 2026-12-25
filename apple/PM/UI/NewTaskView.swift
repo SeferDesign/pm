@@ -241,7 +241,10 @@ struct NewTaskView: View {
             // Marks where the description starts (it has no box of its own).
             Hairline().padding(.horizontal, 4)
             #endif
-            descriptionField
+            HStack(alignment: .top, spacing: 4) {
+                descriptionField
+                PreviewEye(on: $previewDetails)
+            }
             clientSuggestion
             if let problem = splitProblem ?? error {
                 Label(problem, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2)
@@ -311,7 +314,7 @@ struct NewTaskView: View {
         if saving {
             EmptyView()
         } else if title.trimmingCharacters(in: .whitespaces).isEmpty {
-            Text("Add a title").font(Theme.small).foregroundStyle(Theme.tertiary)
+            EmptyView()
         } else if parent == nil && project == 0 {
             Text(client.isEmpty ? "Choose a client and project" : "Choose a project").font(Theme.small).foregroundStyle(Theme.tertiary)
         } else if canCreate {
@@ -348,14 +351,14 @@ struct NewTaskView: View {
         if parent == nil {
             let main = mainType
             AgentSplitButton(
-                title: saving ? "Creating…" : main.map { "Create & \($0.title)" } ?? "Create", icon: main?.icon ?? "plus",
+                title: saving ? "Creating…" : main.map { "Create & \($0.title)" } ?? "Create task", icon: main?.icon ?? "plus",
                 help: main == .coding ? "Make the task and start a coding agent on it" : main == .research ? "Make the task and have the AI research it" : main == .design ? "Make the task and have the AI design it in your connected design tools" : "Make the task",
                 defaultAction: true,
                 groups: agentSchedule != nil ? [] : [[
                     .init(id: "code", title: "Create & Code", icon: "rocket", detail: "An agent in a worktree", enabled: true) { Task { await create(agent: .coding) } },
                     .init(id: "research", title: "Create & Research", icon: "search", detail: "The AI looks it up") { Task { await create(agent: .research) } },
                     .init(id: "design", title: "Create & Design", icon: "palette", detail: "The AI works in Doop or Figma") { Task { await create(agent: .design) } },
-                    .init(id: "plain", title: "Create", icon: "plus", detail: "No agent") { Task { await create() } }
+                    .init(id: "plain", title: "Create task", icon: "plus", detail: "No agent") { Task { await create() } }
                 ].filter { item in
                     switch item.id {
                     case "code": main != .coding && canStartAgent
@@ -469,14 +472,11 @@ struct NewTaskView: View {
                     #endif
                 }
             }
-            // Detect Tasks, an icon beside the preview button: the form's way of making several tasks from the text.
-            HStack(spacing: 6) {
-                if parent == nil && !details.isBlank {
-                    OptionChip(title: nil, icon: splitting ? "hourglass" : "sparkles", on: splitting, label: "Detect Tasks") { Task { await makeTasks() } }
-                        .disabled(splitting || saving)
-                        .help(splitting ? "Asking AI…" : "Detect Tasks: AI splits the selection or description into tasks to review")
-                }
-                PreviewEye(on: $previewDetails)
+            // Detect Tasks: the form's way of making several tasks from the text.
+            if parent == nil && !details.isBlank {
+                OptionChip(title: nil, icon: splitting ? "hourglass" : "wand", on: splitting, label: "Detect Tasks") { Task { await makeTasks() } }
+                    .disabled(splitting || saving)
+                    .help(splitting ? "Asking AI…" : "Detect Tasks: AI splits the selection or description into tasks to review")
             }
         }
     }
@@ -494,7 +494,7 @@ struct NewTaskView: View {
         if title.isEmpty { title = written }
     }
 
-    /// Hands the selected text to AI (through pm agent), waits for its answer (up to four minutes), then shows the tasks it found to review.
+    /// Hands the selected text to AI (through the Mac helper), waits for its answer (up to four minutes), then shows the tasks it found to review.
     private func makeTasks() async {
         guard !splitting else { return }
         splitting = true
@@ -515,7 +515,7 @@ struct NewTaskView: View {
                 }
                 return
             }
-            splitProblem = "No answer from AI. Is pm agent running?"
+            splitProblem = "No answer from AI. Is the Mac helper running?"
         } catch is CancellationError {
         } catch {
             splitProblem = error.localizedDescription

@@ -23,7 +23,7 @@ Pin a project when more than one account can see it and you care which one reads
 
 ## Connect, reconnect, disable and delete
 
-**Accounts** lists the connected accounts with their status, and each opens its own page. **Add account** there picks a service and opens its form. It is the same in the web app and in the Mac, iPhone and iPad apps (which sign in at GitHub, ClickUp, Linear, Google or Biz in a sheet, and come back to the app). An account's page has four actions:
+**Sources** lists the connected accounts under **Accounts**, with their status, and each opens its own page. **Add account** there picks a service and opens its form. It is the same in the web app and in the Mac, iPhone and iPad apps (which sign in at GitHub, ClickUp, Linear, Google or Biz in a sheet, and come back to the app). An account's page has four actions:
 
 - **Status**: *Connected* (the last test of its token worked), *Needs reconnecting* (the provider refuses the token, or pm
   cannot read it, with the reason underneath), *Disabled*, or *Not checked yet*. Connecting an account tests it, and **Check**

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Circle, CircleAlert, CircleCheck, Mail, Plus, Sparkles } from 'lucide-react';
+import { Circle, CircleAlert, CircleCheck, Mail, Plus, RotateCw } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { sourceLabels, today } from '../lib/format.js';
 import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../lib/destinations.js';
@@ -62,7 +62,7 @@ export default function MeetingFollowUp({ note, attendees, projects: allProjects
           setMessage(answer.message || 'AI could not answer');
           setPhase('failed');
         } else if (Date.now() - started > giveUpAfter) {
-          setMessage('No answer from AI yet. Is pm agent running?');
+          setMessage('No answer from AI yet. Is the Mac helper running?');
           setPhase('failed');
         } else timer = setTimeout(() => poll(id), pollEvery);
       } catch (failure) {
@@ -157,10 +157,10 @@ export default function MeetingFollowUp({ note, attendees, projects: allProjects
       {step === 'items' ? (
         <div className="grid gap-3">
           <p className="text-sm text-muted-foreground">Tick the suggestions to make into tasks. Nothing is created until the last step.</p>
-          {phase === 'asking' ? <p className="flex items-center gap-2 py-3 text-sm text-muted-foreground"><Spinner /> Asking AI through pm agent on your Mac…</p> : null}
+          {phase === 'asking' ? <p className="flex items-center gap-2 py-3 text-sm text-muted-foreground"><Spinner /> Asking AI through the Mac helper on your Mac…</p> : null}
           {phase === 'failed' ? (
             <div className="grid gap-2"><p className="text-sm text-danger" role="alert">{message}</p>
-              <div><Button type="button" variant="outline" size="sm" onClick={() => setAsked((n) => n + 1)}><Sparkles aria-hidden="true" /> Try again</Button></div></div>
+              <div><Button type="button" variant="outline" size="sm" onClick={() => setAsked((n) => n + 1)}><RotateCw aria-hidden="true" /> Try again</Button></div></div>
           ) : null}
           {phase === 'ready' && !tasks.length ? <p className="text-sm text-muted-foreground">AI found no action items. Add one yourself if the meeting had some.</p> : null}
           <div className="flex flex-wrap items-center gap-1.5">
@@ -244,7 +244,7 @@ export default function MeetingFollowUp({ note, attendees, projects: allProjects
                   <span className="font-medium">{task.title}</span>
                   <span className="text-xs text-muted-foreground">
                     {projects.find((item) => String(item.id) === String(there.projectId))?.name ?? 'Choose a project'}
-                    {task.due ? ` · due ${task.due}` : ''}{task.waitingOn.trim() ? ` · waiting on ${task.waitingOn.trim()}${task.followUp ? ` until ${task.followUp}` : ''}` : ''}
+                    {task.due ? `, due ${task.due}` : ''}{task.waitingOn.trim() ? `, waiting on ${task.waitingOn.trim()}${task.followUp ? ` until ${task.followUp}` : ''}` : ''}
                   </span>
                   {result && !result.ok ? <span className="basis-full text-xs text-danger">{result.error}</span> : null}
                   {result?.ok && result.hold ? <span className="basis-full text-xs text-danger">Made, but not marked waiting: {result.hold}</span> : null}

@@ -17,7 +17,7 @@ struct ReleaseStatusTests {
         #expect(BuildStatus.label("2026.12.092") == "Release 2026.12.092")
         #expect(BuildStatus.label("dev-1a2b3c4") == "Dev build 1a2b3c4")
         #expect(BuildStatus.label("dev") == "Dev build")
-        #expect(BuildStatus.label("dev-1a2b3c4", branch: "sdc-254-test") == "Dev build 1a2b3c4 · sdc-254-test")
+        #expect(BuildStatus.label("dev-1a2b3c4", branch: "sdc-254-test") == "Dev build 1a2b3c4 on sdc-254-test")
         #expect(BuildStatus.label("2026.12.092", branch: "main") == "Release 2026.12.092", "a release never shows a branch")
     }
 

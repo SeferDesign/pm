@@ -134,7 +134,7 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
                 <span className="min-w-0 flex-1 font-medium">{block.title}</span>
                 {block.pinned ? <Lock className="mt-px size-3 shrink-0" aria-label="Locked" /> : null}
               </span>
-              {dragging ? <span className="block opacity-80">{clock12(shownStart)}–{clock12(shownEnd)}{dragging.how === 'overlap' ? ' · overlaps another block' : dragging.how === 'busy' ? ' · not free time' : dragging.how === 'blocked' ? ' · past midnight' : ''}</span> : item.height > 36 && lanes[index].lanes === 1 ? <span className={cn('block opacity-80', compact && 'md:hidden')}>{clock12(block.start_local)}–{clock12(block.end_local)}</span> : null}
+              {dragging ? <span className="block opacity-80">{clock12(shownStart)}–{clock12(shownEnd)}{dragging.how === 'overlap' ? ', overlaps another block' : dragging.how === 'busy' ? ', not free time' : dragging.how === 'blocked' ? ', past midnight' : ''}</span> : item.height > 36 && lanes[index].lanes === 1 ? <span className={cn('block opacity-80', compact && 'md:hidden')}>{clock12(block.start_local)}–{clock12(block.end_local)}</span> : null}
             </div>
           );
         })}
@@ -142,7 +142,7 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
           // Where a block or event sits over it, the label goes to the bottom corner on a solid chip, clear of the block's own title,
           // and a span too short to hold both shows only its outline (the label is in its tooltip).
           const covered = items.some((other) => other.top < item.top + item.height && other.top + other.height > item.top);
-          const label = <><span className="font-medium">{item.label}</span>{item.key === 'lunch' ? null : <span> · Free</span>}</>;
+          const label = <><span className="font-medium">{item.label}</span>{item.key === 'lunch' ? null : <span>, free</span>}</>;
           return (
             // Not booked time: an outline over the plan, so it shows even where work is booked over it, and never pushes a block aside.
             <div key={item.key} className={cn('pointer-events-none absolute inset-x-0 overflow-hidden rounded-sm border border-dashed border-muted-foreground/50 text-right text-xs leading-tight text-muted-foreground', covered ? 'flex items-end justify-end' : 'px-1.5 py-0.5')}

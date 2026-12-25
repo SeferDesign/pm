@@ -10,7 +10,7 @@ struct EstimateField: View {
 
     private var other: String? {
         guard EstimateSize.of(task.estimateMinutes) == nil, let shown = task.shownEstimate else { return nil }
-        return task.estimateMinutes == nil ? "\(Clock.duration(shown)) · source" : Clock.duration(shown)
+        return task.estimateMinutes == nil ? "\(Clock.duration(shown)) (source)" : Clock.duration(shown)
     }
 
     var body: some View {

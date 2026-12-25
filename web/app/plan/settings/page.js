@@ -12,7 +12,7 @@ export default async function PlanSettingsPage() {
   if (calendars.error) return <Notice>{calendars.error}</Notice>;
   return (
     <>
-      <PageHeading title="Planning Settings" description={settings.data.personal ? 'Your planning rules. Changes affect only you.' : 'Shared planning rules. Signed-in users keep their own.'}><Link href="/plan" className="text-sm underline-offset-4 hover:underline">Back to the plan</Link></PageHeading>
+      <PageHeading title="Planning Settings"><Link href="/plan" className="text-sm underline-offset-4 hover:underline">Back to the plan</Link></PageHeading>
       <PlanSettings settings={settings.data} calendars={calendars.data.calendars} target={calendars.data.target} />
     </>
   );

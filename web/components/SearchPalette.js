@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, BellRing, Bookmark, CalendarClock, CircleDot, FolderKanban, ListTodo, Plus, Target, Terminal, Users } from 'lucide-react';
+import { ArrowRight, BellRing, Bookmark, CalendarClock, CircleDot, FolderKanban, ListTodo, Target, Terminal, Users } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { syncSources } from '../lib/client-sync.js';
 import { formatDate, today } from '../lib/format.js';
@@ -50,13 +50,12 @@ export default function SearchPalette({ children }) {
   const typed = query.trim().length >= 2;
   const found = results && typed ? [
     ['Tasks', ListTodo, results.tasks.map(taskItem('t'))],
-    ['Projects', FolderKanban, results.projects.map((project) => ({ key: `p${project.id}`, label: project.name, hint: [project.client_name, project.target_date && `Target ${formatDate(project.target_date)}`].filter(Boolean).join(' · '), href: `/projects/${project.id}` }))],
-    ['Clients', Users, results.clients.map((client) => ({ key: `c${client.id}`, label: client.name, hint: '', href: `/clients/${client.slug}` }))]
+    ['Projects', FolderKanban, results.projects.map((project) => ({ key: `p${project.id}`, label: project.name, hint: [project.client_name, project.target_date && `Target ${formatDate(project.target_date)}`].filter(Boolean).join(', '), href: `/projects/${project.id}` }))],
+    ['Clients', Users, results.clients.map((client) => ({ key: `c${client.id}`, label: client.name, href: `/clients/${client.slug}` }))]
   ] : [];
   const groups = [
-    ['Create', Plus, commands.Create],
+    ['Actions', Terminal, commands.Actions],
     ['Saved views', Bookmark, viewCommands(views, query)],
-    ['Commands', Terminal, commands.Commands],
     ...(query.trim() ? [['Go to', ArrowRight, commands['Go to']]] : attention.map(([title, items]) => [title, attentionIcons[title], items])),
     ...found
   ].filter(([, , items]) => items.length);
@@ -106,7 +105,7 @@ export default function SearchPalette({ children }) {
         groups={groups.map(([heading, Icon, list]) => ({ heading, items: list.map((item) => ({ ...item, icon: Icon, detail: item.hint })) }))}
         onSelect={go}
         loading={typed && !results && !groups.length}
-        placeholder="Search tasks, projects, clients…"
+        placeholder="Search"
         description="Find a task, project, client, or run a command. Use the up and down arrows to move, Enter to choose, and Command or Control with Enter to start an agent on a task."
       >
         {children}

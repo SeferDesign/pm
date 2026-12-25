@@ -38,7 +38,7 @@ export default async function TaskPage({ params }) {
                     <h2>Subtasks</h2>
                     {canHaveSubtasks(task) ? <NewTaskDialog parent={{ id: task.id, title: task.title, source: task.source }} /> : null}
                   </div>
-                ) : canHaveSubtasks(task) ? <div><NewTaskDialog parent={{ id: task.id, title: task.title, source: task.source }} /></div> : null}
+                ) : canHaveSubtasks(task) ? <div><NewTaskDialog parent={{ id: task.id, title: task.title, source: task.source }} variant="ghost" className="-ml-3 font-normal text-muted-foreground" /></div> : null}
                 {task.subtasks?.length ? <TaskList tasks={task.subtasks} links={links} showClient={false} showProject={false} /> : null}
               </section>
             ) : null}

@@ -739,7 +739,7 @@ struct MarkdownView: View {
     /// GitHub's alert: a colored edge, its kind as a title with an icon (color is never the only sign), then its text.
     private func alert(_ kind: String, _ text: String) -> some View {
         let look: (title: String, icon: String, color: Color) = switch kind {
-        case "tip": ("Tip", "sparkles", Theme.success)
+        case "tip": ("Tip", "lightbulb", Theme.success)
         case "important": ("Important", "message-square-warning", Theme.primary)
         case "warning": ("Warning", "triangle-alert", Theme.inProgress)
         case "caution": ("Caution", "circle-alert", Theme.danger)

@@ -10,7 +10,7 @@ struct ProjectProgressView: View {
         if let text = Timeline.progressText(progress), let progress, let percent = progress.percent {
             VStack(alignment: .leading, spacing: 4) {
                 ProgressBar(value: Double(percent) / 100, tint: Theme.success)
-                Text("\(text) · \(percent)%").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("\(text), \(percent)%").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Progress")
@@ -50,7 +50,7 @@ struct ProjectTimelineView: View {
                             .buttonStyle(.plain)
                         }
                         let facts = [Timeline.summary(project, today: today), Timeline.sourceText(project), showNames ? Timeline.progressText(project.progress) : nil].compactMap { $0 }
-                        if !facts.isEmpty { Text(facts.joined(separator: " · ")).font(Theme.small).foregroundStyle(Theme.secondary) }
+                        if !facts.isEmpty { Text(facts.joined(separator: ", ")).font(Theme.small).foregroundStyle(Theme.secondary) }
                         line(Timeline.line(project, span: span, today: today), today: today)
                         marks(Timeline.line(project, span: span, today: today).marks)
                     }
@@ -97,7 +97,7 @@ struct ProjectTimelineView: View {
                 HStack(spacing: 6) {
                     if mark.kind == .target { Lucide("flag", size: 11).foregroundStyle(Theme.accent) } else { diamond(size: 6).frame(width: 11, height: 11) }
                     Text(mark.name).foregroundStyle(mark.kind == .target ? Theme.primary : Theme.secondary).fontWeight(mark.kind == .target ? .medium : .regular)
-                    Text("· \(Day.label(mark.day))").foregroundStyle(Theme.secondary)
+                    Text(Day.label(mark.day)).foregroundStyle(Theme.secondary)
                     if let source = mark.source, source != "pm" { SourceLogo(source: source, size: 11) }
                 }
                 .font(Theme.small)
@@ -112,15 +112,14 @@ struct ProjectTimelineSection: View {
     var project: Project
 
     var body: some View {
-        if Timeline.hasTimeline(project) || (project.progress?.total ?? 0) > 0 {
+        if Timeline.hasTimeline(project) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Timeline").font(Theme.heading)
                     Spacer()
-                    Text([Timeline.summary(project), Timeline.sourceText(project)].compactMap { $0 }.joined(separator: " · ")).font(Theme.small).foregroundStyle(Theme.secondary)
+                    Text([Timeline.summary(project), Timeline.sourceText(project)].compactMap { $0 }.joined(separator: " ")).font(Theme.small).foregroundStyle(Theme.secondary)
                 }
                 ProjectTimelineView(projects: [project])
-                ProjectProgressView(progress: project.progress)
             }
             .padding(14)
             Hairline()

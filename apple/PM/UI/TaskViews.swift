@@ -187,14 +187,12 @@ struct TaskSections: View {
     }
 
     /// A task's row, with a checkbox in select mode (a tap ticks it instead of opening it).
-    @ViewBuilder private func row(_ task: PMTask, highlight: Bool = false) -> some View {
+    @ViewBuilder private func row(_ task: PMTask, highlight: Bool = false, groupDay: String? = nil) -> some View {
         let selecting = session.bulk.selecting
         HStack(alignment: .top, spacing: 0) {
             if selecting { SelectionBox(checked: session.bulk.contains(task.id)).padding(.leading, 14).padding(.top, 12) }
-            TaskRow(task: task, showClient: showClient, showProject: showProject, showAssigned: showAssigned, isSelected: !selecting && router.selectedTaskID == task.id, highlight: highlight, marked: !selecting)
+            TaskRow(task: task, showClient: showClient, showProject: showProject, showAssigned: showAssigned, isSelected: !selecting && router.selectedTaskID == task.id, highlight: highlight, groupDay: groupDay)
         }
-        // With the checkbox before the row, the wash and the edge belong to the whole line: the edge at its start, before the checkbox.
-        .modifier(MarkedRow(tint: selecting ? TaskRow.markTint(for: task, highlight: highlight) : nil))
         .contentShape(Rectangle())
         .onTapGesture { if selecting { session.bulk.toggle(task) } else { router.select(task) } }
         .contextMenu { if !selecting { TaskMenu(task: task) } }
@@ -236,13 +234,15 @@ struct TaskSections: View {
                             BirthdayStrip(entries: section.birthdays, showDay: section.entries == nil).reveal(order: lane * 2 + 1, enabled: arriving)
                             Hairline()
                         }
+                        // A capped section (Overdue) lists its first few until "Show more".
+                        let limit = section.limit.flatMap { opened.contains("\(section.id)/all") ? nil : $0 }
                         if let entries = section.entries {
-                            ForEach(entries.filter { $0.birthday == nil }.map { Scoped(section: section.id, item: $0) }) { scoped in
+                            ForEach(entries.filter { $0.birthday == nil }.prefix(limit ?? .max).map { Scoped(section: section.id, item: $0) }) { scoped in
                                 switch scoped.item {
                                 case .event(let event):
                                     EventRow(entry: event).reveal(order: lane * 2 + 1, enabled: arriving)
                                 case .task(let task, _):
-                                    row(task, highlight: true).reveal(order: lane * 2 + 1, enabled: arriving)
+                                    row(task, highlight: true, groupDay: section.day).reveal(order: lane * 2 + 1, enabled: arriving)
                                 }
                                 Hairline()
                             }
@@ -255,14 +255,19 @@ struct TaskSections: View {
                             EventRow(entry: scoped.item).reveal(order: lane * 2 + 1, enabled: arriving)
                             Hairline()
                         }
-                        ForEach(section.tasks.map { Scoped(section: section.id, item: $0) }) { scoped in
-                            row(scoped.item).reveal(order: lane * 2 + 1, enabled: arriving)
+                        ForEach(section.tasks.prefix(limit ?? .max).map { Scoped(section: section.id, item: $0) }) { scoped in
+                            row(scoped.item, groupDay: section.day).reveal(order: lane * 2 + 1, enabled: arriving)
+                            Hairline()
+                        }
+                        if let limit, (section.entries?.count ?? section.tasks.count) > limit {
+                            Button("Show more", icon: "chevron-down") { opened.insert("\(section.id)/all") }
+                                .buttonStyle(.quiet).padding(.horizontal, 20).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
                             Hairline()
                         }
                     }
                 } header: {
                     if !section.headerless {
-                        GroupHeader(title: section.title, count: section.count, tint: section.tint, icon: section.icon,
+                        GroupHeader(title: section.title, icon: section.icon,
                                     collapsed: Binding(get: { isFolded(section) }, set: { setFolded(section, $0) }))
                             .reveal(order: lane * 2, enabled: arriving)
                     }
@@ -396,7 +401,7 @@ struct TaskDetailBody: View {
         if task.isNewlyAssigned {
             HStack(spacing: 8) {
                 Lucide("user-round", size: 14).foregroundStyle(Theme.accent)
-                Text(task.assignedText).font(Theme.small.weight(.medium)).foregroundStyle(Theme.primary)
+                Text(task.assignedLabel ?? "Assigned to you").font(Theme.small.weight(.medium)).foregroundStyle(Theme.primary).help(task.assignedText)
                 Spacer(minLength: 8)
                 Button { Task { await session.markAssignmentSeen(task) } } label: { Label("Got it", icon: "check") }.buttonStyle(.quiet)
             }
@@ -441,7 +446,6 @@ struct TaskDetailBody: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Text("Subtasks").font(Theme.heading)
-                Text("\(subtasks.count)").font(Theme.small).foregroundStyle(Theme.secondary)
                 Spacer(minLength: 8)
                 if task.canHaveSubtasks {
                     Button { session.subtaskParent = task } label: { Label("Add subtask", icon: "list-plus") }.buttonStyle(.quiet)
@@ -475,7 +479,9 @@ struct TaskDetailBody: View {
             if !detail.subtasks.isEmpty {
                 subtasks(detail.subtasks)
             } else if task.canHaveSubtasks {
-                Button { session.subtaskParent = task } label: { Label("Add subtask", icon: "list-plus") }.buttonStyle(.quiet)
+                // A line to start from, like an empty description's.
+                Button { session.subtaskParent = task } label: { Text("Add subtask").font(Theme.body).foregroundStyle(Theme.tertiary).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
             }
 
             // Its pull requests first, then its agents, then what they left (artifacts).
@@ -607,7 +613,6 @@ private struct TaskProperties: View {
                         }
                     }
                 }
-                if let moment = task.lastUpdated { PropertyRow("Updated") { Text(moment.formatted(.relative(presentation: .named, unitsStyle: .wide))) } }
             }
             if !summaryShown { Hairline() }
             VStack(alignment: .leading, spacing: 8) {
@@ -618,8 +623,8 @@ private struct TaskProperties: View {
                 }
                 if showsHold { PropertyRow(task.isSnoozed ? "Snoozed" : "Waiting", quiet: true) { HoldChip(task: task, full: true) } }
                 if let plan = task.plannedFor, !task.isWaiting { PropertyRow("Planned", quiet: true) { Text(Day.relative(plan)) } }
-                if task.assignedLabel != nil { PropertyRow("Assigned", quiet: true) { Text(task.assignedBy.map { "By \($0)" } ?? "To you").help(task.assignedText) } }
-                if let names = task.assigneeText { PropertyRow("Assignees", quiet: true) { Text(names).help((task.assignees ?? []).joined(separator: ", ")) } }
+                // One person who also opened it is said once; otherwise who opened it, and who has it where that is not just you.
+                if task.showsAssignee, let names = task.assigneeText { PropertyRow("Assignee", quiet: true) { Text(names).help((task.assignees ?? []).joined(separator: ", ")) } }
                 if !task.isDone { PropertyRow("Estimate", quiet: true) { EstimateField(task: task) } } else if let minutes = task.shownEstimate { PropertyRow("Estimate", quiet: true) { Text(Clock.duration(minutes)) } }
                 if let progress = task.progress { PropertyRow("Progress", quiet: true) { Text(progress.title) } }
                 if let blockers = task.blockedBy, !blockers.isEmpty { PropertyRow("Blocked by", quiet: true) { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
@@ -631,7 +636,7 @@ private struct TaskProperties: View {
                 if !task.isDone, let show = task.showOn, show > Day.today() { PropertyRow("Shows from", quiet: true) { Text(Day.short(show)) } }
                 if let parent = task.parentTitle { PropertyRow("Part of", quiet: true) { ParentButton(task: task, title: parent) } }
                 if let start = task.startDate, start <= Day.today() { PropertyRow("Started", quiet: true) { Text(Day.short(start)) } }
-                if let author = task.author { PropertyRow("Opened by", quiet: true) { Text(author) } }
+                if let author = task.author, task.assignees != [author] { PropertyRow("Opened by", quiet: true) { Text(author) } }
                 PropertyRow("Source", quiet: true) { SourceLine(task: task) }
                 if let moved = task.legacyUrl.flatMap(URL.init(string:)) { PropertyRow("Moved from", quiet: true) { Link(destination: moved) { Label("Linear", source: "linear") } } }
                 #if os(macOS)
@@ -712,21 +717,20 @@ private struct RepoFolders: View {
 }
 #endif
 
-/// Where the task lives: its source's logo and its id there, which opens it (the source's name when it has none).
+/// Where the task lives: its source's logo, which opens it there (with its name when there is no address).
 private struct SourceLine: View {
     var task: PMTask
 
     var body: some View {
-        HStack(spacing: 6) {
-            SourceLogo(source: task.source, size: 13)
-            if let key = task.externalId {
-                if let url = task.url.flatMap(URL.init(string:)) {
-                    Link(key, destination: SourceLinks.destination(for: url, source: task.source)).font(Theme.propertyMono)
-                } else {
-                    Text(key).font(Theme.propertyMono).foregroundStyle(Theme.secondary).textSelection(.enabled)
-                }
+        let name = "Open \(task.kind == "pr" ? "the pull request " : "")in \(task.sourceName)"
+        if let url = task.url.flatMap(URL.init(string:)) {
+            Link(destination: SourceLinks.destination(for: url, source: task.source)) { SourceLogo(source: task.source, size: 15) }
+                .help(name).accessibilityLabel(name)
+        } else {
+            HStack(spacing: 6) {
+                SourceLogo(source: task.source, size: 13)
+                Text(task.sourceName).foregroundStyle(Theme.secondary)
             }
-            Text(task.sourceName + (task.kind == "pr" ? " pull request" : "")).foregroundStyle(Theme.secondary)
         }
     }
 }
@@ -813,7 +817,7 @@ private struct DueChip: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             #endif
             .help("Change or remove the due date")
-            .accessibilityLabel(DueField.value(task).map { "Due \($0). Change the due date" } ?? "Set a due date")
+            .accessibilityLabel(DueField.value(task).map { "\(task.isOverdue ? "Overdue" : "Due") \($0). Change the due date" } ?? "Set a due date")
         } else if DueField.value(task) != nil {
             DueField(task: task, editable: false, bordered: bordered)
         }

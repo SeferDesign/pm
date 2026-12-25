@@ -25,9 +25,8 @@ struct PMRepoField: View {
                     #endif
                 }
             }
-            Text("For updating your iPhone or iPad. Without it, the release opens.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
         }
+        .help("For updating your iPhone or iPad from this folder")
         .onChange(of: focused) { _, now in if !now { Task { await save() } } }
         .task {
             // What the app already knows shows at once; the server's answer follows.

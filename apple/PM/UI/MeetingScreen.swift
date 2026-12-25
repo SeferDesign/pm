@@ -22,6 +22,9 @@ struct MeetingScreen: View {
     @State private var suggestion: (client: String, reason: String)?
     @State private var saving = false
     @State private var error: String?
+    #if os(macOS)
+    @State private var recording = false
+    #endif
 
     private var options: [Project] { projects.filter { $0.clientSlug == client && $0.status != "done" } }
 
@@ -41,31 +44,23 @@ struct MeetingScreen: View {
                             .disabled(client.isEmpty)
                     }
                     DatePicker("Date", selection: $date, displayedComponents: .date)
-                    TextField("Title (optional)", text: $title, prompt: Text("Meeting \(Day.string(date))"))
-                    TextField("Attendees (optional)", text: $attendees, prompt: Text("Dana Lee, Sam Roe"))
-                } footer: {
+                    TextField("Title (optional)", text: $title)
+                    TextField("Attendees (optional)", text: $attendees)
                     #if os(macOS)
-                    Text("Start a meeting note, or record now to add a transcript beside your notes.")
-                    #else
-                    Text("Starts a meeting note and opens it.")
+                    Toggle("Record", isOn: $recording)
+                        .disabled(CallTranscription.shared.recorder.isRecording)
+                        .help(CallTranscription.shared.isReady ? "Record the call and transcribe it beside your notes" : "Set up recording in Settings → Call Transcription first")
                     #endif
+                } footer: {
                     if let suggestion, suggestion.client == client {
-                        Label("Filled in from your calendar: \(suggestion.reason). Change it if that is wrong.", icon: "sparkles").font(Theme.small)
+                        Label("From your calendar: \(suggestion.reason)", icon: "wand").font(Theme.small)
                     }
                 }
                 Section {
                     if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
-                    HStack(spacing: 8) {
-                        Button(saving ? "Starting…" : "Start meeting note") { Task { await start() } }
-                            .buttonStyle(.prominent).disabled(saving || client.isEmpty)
-                            .keyboardShortcut(.defaultAction)
-                        #if os(macOS)
-                        Button { record() } label: { Label("Record meeting", icon: "mic") }
-                            .buttonStyle(.quiet)
-                            .disabled(client.isEmpty || CallTranscription.shared.recorder.isRecording)
-                            .help(CallTranscription.shared.isReady ? "Record the call and transcribe it into a note beside your own" : "Set up recording in Settings → Call Transcription first")
-                        #endif
-                    }
+                    Button(saving ? "Starting…" : "Start note") { submit() }
+                        .buttonStyle(.prominent).disabled(saving || client.isEmpty)
+                        .keyboardShortcut(.defaultAction)
                 }
             }
             .pageForm()
@@ -92,6 +87,16 @@ struct MeetingScreen: View {
         }
         // A different client's project no longer applies; one of the new client's does.
         .onChange(of: client) { if !options.contains(where: { $0.id == project }) { project = 0 } }
+    }
+
+    private func submit() {
+        #if os(macOS)
+        if recording && !CallTranscription.shared.recorder.isRecording {
+            record()
+            return
+        }
+        #endif
+        Task { await start() }
     }
 
     #if os(macOS)

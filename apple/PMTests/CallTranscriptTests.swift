@@ -59,7 +59,7 @@ struct CallTranscriptTests {
         #expect(text == """
         # Meeting with Example Co, 11 Dec 2026
 
-        *Recorded 10:02–10:47 · 2 speakers*
+        *Recorded 10:02–10:47, 2 speakers*
 
         **You** (10:02): Thanks everyone for joining.
 
@@ -100,7 +100,7 @@ struct CallTranscriptTests {
         #expect(notes.hasPrefix("# Call, 11 Dec 2026\n\n**Attendees:** "))
         #expect(notes.contains("## Action items"))
         let transcript = CTTranscript.markdown(title: "Call", lines: [], started: day, ended: nil, label: "Transcript", timeZone: utc, locale: Locale(identifier: "en_GB"))
-        #expect(transcript.hasPrefix("# Call, 11 Dec 2026 · Transcript\n\n*Recording since 10:02"))
+        #expect(transcript.hasPrefix("# Call, 11 Dec 2026, Transcript\n\n*Recording since 10:02"))
     }
 
     @Test func findsAndRenamesSpeakers() {
@@ -127,10 +127,10 @@ struct CallTranscriptTests {
     }
 
     @Test func putsTheSummaryAboveTheTranscript() {
-        let note = "# Meeting, 11 Dec 2026\n\n*Recorded 10:02–10:47 · 2 speakers*\n\n**You** (10:02): Hi.\n"
+        let note = "# Meeting, 11 Dec 2026\n\n*Recorded 10:02–10:47, 2 speakers*\n\n**You** (10:02): Hi.\n"
         let summary = CTTranscript.summaryMarkdown(summary: "A kickoff.", decisions: ["Ship Monday"], actionItems: [])
         let merged = CTTranscript.inserting(summary: summary, into: note)
-        #expect(merged.hasPrefix("# Meeting, 11 Dec 2026\n\n*Recorded 10:02–10:47 · 2 speakers*\n\n## Summary"))
+        #expect(merged.hasPrefix("# Meeting, 11 Dec 2026\n\n*Recorded 10:02–10:47, 2 speakers*\n\n## Summary"))
         #expect(merged.contains("## Decisions\n\n- Ship Monday"))
         #expect(!merged.contains("## Action items"))
         #expect(merged.contains("## Transcript\n\n**You** (10:02): Hi."))

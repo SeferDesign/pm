@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { CircleAlert, CircleCheck, ExternalLink, GitMerge, PackageCheck, Sparkles } from 'lucide-react';
+import { CircleAlert, CircleCheck, ExternalLink, GitMerge, PackageCheck, PenLine } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { linkTarget, mayHaveArtifacts, plural, pullRequestLabel, sourceLabels, timeAgo, today } from '../lib/format.js';
 import { ColorDot, Button, Input, Spinner } from '@seferdesign/ui';
@@ -30,7 +30,7 @@ function Result({ task, result, onContinue }) {
         {rows.map((row) => (
           <li key={row.text} className="flex items-start gap-2">
             {row.ok ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" /> : <CircleAlert className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden="true" />}
-            <span className={row.ok ? undefined : 'text-danger'}>{row.text}{row.href ? <> · <Link href={row.href} className="underline underline-offset-4">Open the note</Link></> : null}</span>
+            <span className={row.ok ? undefined : 'text-danger'}>{row.text}{row.href ? <Link href={row.href} className="ml-2 underline underline-offset-4">Open the note</Link> : null}</span>
           </li>
         ))}
       </ul>
@@ -63,8 +63,8 @@ function Pull({ pull }) {
       </div>
       {details ? (
         <p className="text-xs text-muted-foreground">
-          {plural(details.changed_files, 'file')} changed, <span className="text-success">+{details.additions}</span> <span className="text-danger">−{details.deletions}</span>{details.author ? ` · by ${details.author}` : ''}
-          {(details.labels || []).length ? ` · ${details.labels.join(', ')}` : ''}
+          {plural(details.changed_files, 'file')} changed, <span className="text-success">+{details.additions}</span> <span className="text-danger">−{details.deletions}</span>{details.author ? ` by ${details.author}` : ''}
+          {(details.labels || []).length ? <span className="ml-2">{details.labels.join(', ')}</span> : null}
         </p>
       ) : <p className="text-xs text-muted-foreground">{pull.problem ? `pm could not read it from GitHub: ${pull.problem}` : 'pm reads the details of GitHub pull requests only.'}</p>}
       {details?.body?.trim() ? (
@@ -115,7 +115,7 @@ export default function WrapUpForm({ data }) {
           return;
         }
         if (answer.status === 'failed' || answer.status === 'expired') throw new Error(answer.message || 'AI could not answer');
-        if (Date.now() - started > giveUpAfter) throw new Error('No answer from AI yet. Is pm agent running?');
+        if (Date.now() - started > giveUpAfter) throw new Error('No answer from AI yet. Is the Mac helper running?');
       }
     } catch (failure) {
       if (alive.current) setDraft({ phase: 'idle', problem: failure.message });
@@ -159,7 +159,7 @@ export default function WrapUpForm({ data }) {
 
   if (result) return <Result task={task} result={result} onContinue={leave} />;
   const hasUpdate = Boolean(update.trim());
-  const aiTitle = data.agent_online ? 'AI drafts it from the task and its pull requests, through pm agent' : 'AI runs through pm agent on your Mac, and it is not running';
+  const aiTitle = data.agent_online ? 'AI drafts it from the task and its pull requests, through the Mac helper' : 'Mac helper offline';
 
   return (
     <form className="grid max-w-3xl gap-6" onSubmit={(event) => { event.preventDefault(); send({ mark_done: markDone && canFinish, outcome_note: outcome, client_update: update, add_to_client_notes: addNote && hasUpdate }); }}>
@@ -167,10 +167,10 @@ export default function WrapUpForm({ data }) {
         <div className="section-heading">
           <h2 className="flex min-w-0 items-center gap-2"><ColorDot color={task.client_color} /><Link href={`/tasks/${task.id}`} className="truncate hover:underline">{task.title}</Link></h2>
         </div>
-        <p className="text-sm text-muted-foreground">{[task.client_name, task.project_name, task.state === 'done' ? 'Done' : null].filter(Boolean).join(' · ')}</p>
+        <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">{[task.client_name, task.project_name, task.state === 'done' ? 'Done' : null].filter(Boolean).map((text) => <span key={text}>{text}</span>)}</p>
         <TaskArtifactsProvider task={task} enabled={mayHaveArtifacts(task)}>
           {pulls.length ? <ul className="grid gap-2">{pulls.map((pull) => <Pull key={pull.url} pull={pull} />)}</ul> : (
-            <p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">No merged pull request. You can still record the outcome.</p>
+            <p className="rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">No merged pull request.</p>
           )}
         </TaskArtifactsProvider>
       </section>
@@ -181,33 +181,30 @@ export default function WrapUpForm({ data }) {
           <input type="checkbox" checked={markDone && canFinish} disabled={!canFinish} onChange={(event) => setMarkDone(event.target.checked)} />
           Mark the task done{sourceLabels[task.source] ? ` at ${sourceLabels[task.source]}` : ''}
         </label>
-        <p className="form-help">
-          {task.state === 'done' ? 'It is already done.' : !data.can_finish ? 'pm cannot finish this kind of task at its source.' : data.finish_on_merge ? 'Already done on merge, unless that failed.' : 'Not done on merge (see project settings).'}
-        </p>
+        {!data.can_finish && task.state !== 'done' ? <p className="form-help">pm can’t finish this kind of task at its source.</p> : null}
       </section>
 
       <section className="grid gap-2">
         <div className="section-heading">
           <h2>What shipped</h2>
           <Button type="button" variant="outline" size="sm" disabled={!data.agent_online || draft.phase === 'asking'} title={aiTitle} onClick={askAi}>
-            {draft.phase === 'asking' ? <Spinner /> : <Sparkles aria-hidden="true" />}{draft.phase === 'asking' ? 'Drafting…' : 'Draft with AI'}
+            {draft.phase === 'asking' ? <Spinner /> : <PenLine aria-hidden="true" />}{draft.phase === 'asking' ? 'Drafting…' : 'Draft with AI'}
           </Button>
         </div>
-        <MarkdownField key={editorKey} value={outcome} onChange={setOutcome} ariaLabel="What shipped" placeholder="What shipped, and anything to watch…" minHeight="8rem" />
+        <MarkdownField key={editorKey} value={outcome} onChange={setOutcome} ariaLabel="What shipped" minHeight="8rem" />
         {draft.problem ? <p className="text-sm text-danger" role="alert">{draft.problem}</p> : null}
       </section>
 
       <section className="grid gap-2">
         <div className="section-heading"><h2>Tell the client</h2></div>
         <label className="grid gap-1 text-sm">
-          <span className="form-label">One line for {client?.name || 'the client'} <span className="font-normal text-muted-foreground">(optional)</span></span>
-          <Input value={update} onChange={(event) => setUpdate(event.target.value)} maxLength={500} placeholder="The new checkout is live" />
+          <span className="form-label">One line for {client?.name || 'the client'}</span>
+          <Input value={update} onChange={(event) => setUpdate(event.target.value)} maxLength={500} />
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={addNote && hasUpdate && Boolean(client)} disabled={!hasUpdate || !client} onChange={(event) => setAddNote(event.target.checked)} />
           Add it to {client ? `${client.name}'s notes` : 'the client\'s notes'}
         </label>
-        <p className="form-help">{client ? 'It goes at the top of the client\'s “Client updates” note, with today\'s date.' : 'This task has no client.'}</p>
       </section>
 
       <section className="grid gap-2">

@@ -39,7 +39,7 @@ export default function NoDueDateList({ tasks, week }) {
         <li key={task.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border bg-card px-3 py-2 text-sm">
           <div className="min-w-0 flex-1 basis-60">
             <Link href={`/tasks/${task.id}`} className="font-medium hover:underline">{task.title}</Link>
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground"><ColorDot color={task.client_color} />{[task.client_name, task.project_name].filter(Boolean).join(' / ')}{task.planned_for ? ` · planned ${task.planned_for}` : ''}</div>
+            <div className="flex items-center gap-1.5 text-xs text-muted-foreground"><ColorDot color={task.client_color} />{[task.client_name, task.project_name].filter(Boolean).join(' / ')}{task.planned_for ? `, planned ${task.planned_for}` : ''}</div>
             {problems[task.id] ? <p className="text-xs text-danger" role="alert">{problems[task.id]}</p> : null}
           </div>
           <Input type="date" aria-label={`Due date for ${task.title}`} className="h-8 w-40" min={week.start} value={days[task.id] || task.planned_for || addDays(week.end, 0)} onChange={(event) => setDays((list) => ({ ...list, [task.id]: event.target.value }))} />

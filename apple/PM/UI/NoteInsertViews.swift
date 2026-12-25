@@ -237,7 +237,7 @@ extension NoteLinkTarget {
     init(client: Client) { self.init(kind: .client, title: client.name, detail: "client", path: "/clients/\(client.slug)") }
     init(project: Project) { self.init(kind: .project, title: project.name, detail: project.clientName ?? "project", path: "/projects/\(project.id)") }
     init(task: PMTask) {
-        self.init(kind: .task, title: [task.externalId, task.title].compactMap { $0 }.joined(separator: " "), detail: [task.clientName, task.projectName].compactMap { $0 }.joined(separator: " · "), path: "/tasks/\(task.id)")
+        self.init(kind: .task, title: [task.externalId, task.title].compactMap { $0 }.joined(separator: " "), detail: [task.clientName, task.projectName].compactMap { $0 }.joined(separator: ", "), path: "/tasks/\(task.id)")
     }
     init(note: PMNote) { self.init(kind: .note, title: note.title, detail: note.client?.name ?? "note", path: "/notes/\(note.id)") }
 }

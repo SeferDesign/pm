@@ -17,7 +17,6 @@ struct NoteRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Lucide("file-text", size: 12).foregroundStyle(Theme.secondary)
             VStack(alignment: .leading, spacing: 4) {
                 Text(note.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(2)
                 if let snippet = note.snippet, !snippet.isEmpty { Text(snippet).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
@@ -41,7 +40,7 @@ struct NoteRow: View {
                     }
                     if note.followUp == "pending" { Chip("Follow up", icon: "list-checks", tint: Theme.inProgress).help("Go through this meeting's action items") }
                     if !deleted, let mark = note.syncMark, mark.tone != .ok { NoteSyncChip(mark: mark) }
-                    if let when = deleted ? note.deletedText : note.editedText { Text(when).font(Theme.small).foregroundStyle(Theme.secondary) }
+                    if deleted, let when = note.deletedText { Text(when).font(Theme.small).foregroundStyle(Theme.secondary) }
                 }
             }
             Spacer(minLength: 0)
@@ -101,7 +100,7 @@ struct NotesSyncLine: View {
                 }
                 .buttonStyle(.quiet)
                 .disabled(syncing || !status.agent.online)
-                .help(status.agent.online ? "Ask pm agent to sync the notes now" : "pm agent is not running on your Mac")
+                .help(status.agent.online ? "Ask the Mac helper to sync the notes now" : "The Mac helper is not running on your Mac")
             }
             if status.agent.online, let skipped = status.last?.skipped {
                 ForEach(skipped, id: \.self) { item in
@@ -156,7 +155,7 @@ struct NotesSyncBar: View {
                 case "done":
                     session.show(.success, state.message ?? "Notes are in step.")
                 case "failed", "expired":
-                    session.show(.failure, state.message ?? "pm agent did not pick the sync up. Is it running?")
+                    session.show(.failure, state.message ?? "The Mac helper did not pick the sync up. Is it running?")
                 default:
                     continue
                 }
@@ -164,7 +163,7 @@ struct NotesSyncBar: View {
                 session.didChangeData()
                 return
             }
-            session.show(.failure, "The sync is still waiting for pm agent.")
+            session.show(.failure, "The sync is still waiting for the Mac helper.")
         } catch is CancellationError {
         } catch {
             session.show(.failure, error.localizedDescription)
@@ -178,6 +177,8 @@ struct NotesScreen: View {
     @Environment(AppSession.self) private var session
     /// False inside the iPhone's More stack, which pushes the notes itself.
     var stacked = true
+    /// The filter just picked from the Filter menu: it shows, with its list open, before it has a value.
+    @State private var adding: String?
     @State private var creating = false
     @State private var search = ""
     /// What the list was last asked for: `search` once typing has paused, so each key does not reload the list.
@@ -186,6 +187,16 @@ struct NotesScreen: View {
     @State private var client = ""
     @State private var project = 0
     @State private var clients: [Client] = []
+
+    /// The meeting ways to start a note, in New note's menu.
+    private var newNoteMore: [SplitMenuItem] {
+        var items = [SplitMenuItem(id: "meeting", title: "New meeting", icon: "handshake") { router.push(.meeting) }]
+        #if os(macOS)
+        let recording = CallTranscription.shared.recorder.isRecording
+        items.append(SplitMenuItem(id: "record", title: recording ? "Recording…" : "Record meeting", icon: "mic", enabled: !recording) { CallTranscription.shared.recordRequest = CTRecordRequest() })
+        #endif
+        return items
+    }
 
     private var filtered: Bool { !searched.isEmpty || !client.isEmpty || project != 0 }
     private var query: [String: String] {
@@ -211,21 +222,26 @@ struct NotesScreen: View {
         PageStack(stacked: stacked) {
             VStack(spacing: 0) {
                 PageTitle(title: "Notes") {
-                    #if os(macOS)
-                    RecordMeetingButton()
-                    #endif
-                    Button { router.push(.meeting) } label: { Label("New Meeting", icon: "handshake") }.buttonStyle(.quiet)
-                    Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
+                    AgentSplitButton(title: "New note", icon: "plus", help: "New note", prominent: false, groups: [newNoteMore], menuLabel: "Meetings") { creating = true }
                 }
                 Hairline()
                 if !showDeleted { NotesSyncBar() }
                 FilterBar(isActive: filtered || showDeleted, onClear: { search = ""; searched = ""; client = ""; project = 0; showDeleted = false }) {
-                    SearchField("Search titles, text, clients and projects", text: $search).frame(maxWidth: 360)
+                    SearchField("Search", text: $search).frame(maxWidth: 360)
                 } chips: {
-                    RichMenuPicker(selection: $showDeleted, collapsedAt: false, label: "Show",
-                                   options: [.init(false, "Notes", mark: .symbol("notebook-pen")), .init(true, "Recently deleted", mark: .symbol("trash-2"))])
-                    RichMenuPicker(selection: $client, collapsedAt: "", label: "Client", options: clientOptions)
-                    RichMenuPicker(selection: $project, collapsedAt: 0, label: "Project", options: projectOptions)
+                    if showDeleted {
+                        RichMenuPicker(selection: $showDeleted, label: "Show",
+                                       options: [.init(false, "Notes", mark: .symbol("notebook-pen")), .init(true, "Recently deleted", mark: .symbol("trash-2"))])
+                    }
+                    if !client.isEmpty || adding == "client" {
+                        RichMenuPicker(selection: $client, label: "Client", options: clientOptions).opening(adding == "client") { adding = nil }
+                    }
+                    if project != 0 || adding == "project" {
+                        RichMenuPicker(selection: $project, label: "Project", options: projectOptions).opening(adding == "project") { adding = nil }
+                    }
+                    SeferUI.FilterMenu(filters: (client.isEmpty ? [.init("Client", icon: "users") { adding = "client" }] : [])
+                                       + (project == 0 ? [.init("Project", icon: "folder-kanban") { adding = "project" }] : []),
+                                       toggles: [.init("Recently deleted", icon: "trash-2", isOn: showDeleted) { showDeleted.toggle() }])
                 }
                 Hairline()
                 if showDeleted {
@@ -298,7 +314,6 @@ struct TaskNotesBlock: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Text("Notes").font(Theme.heading)
-                Text("\(notes.count)").font(Theme.small).foregroundStyle(Theme.secondary)
                 Spacer(minLength: 8)
                 Button(action: new) { Lucide("plus").frame(width: 26, height: 22).contentShape(Rectangle()) }
                     .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary)
@@ -345,10 +360,11 @@ struct NotesSection: View {
         }) { notes, _ in
             if let taskId {
                 if !notes.isEmpty { TaskNotesBlock(taskId: taskId, notes: notes, new: { creating = true }, open: openFromTask) }
-            } else {
+            } else if !notes.isEmpty {
+                // Nothing to show: no section (the page's More menu starts the first note).
                 VStack(spacing: 0) {
                     ZStack(alignment: .trailing) {
-                        GroupHeader(title: "Notes", count: notes.count, icon: "file-text")
+                        GroupHeader(title: "Notes", icon: "file-text")
                         HStack(spacing: 4) {
                             #if os(macOS)
                             RecordMeetingButton(project: projectId, client: projectId == nil ? clientSlug : nil)

@@ -209,6 +209,7 @@ struct TaskThreadsSection: View {
                 // A closed task (done, or not planned) has no work to start.
                 if !task.isDone { agentButton }
             }
+            if !task.isDone && task.kind != "pr" { ScheduleRows(task: task, agentOnly: true) }
             // The AI's runs have no thread: where each is, and what it is doing as it goes.
             if !runs.isEmpty {
                 BackgroundRunsList(taskId: task.id, initial: runs)
@@ -305,7 +306,7 @@ struct TaskThreadsSection: View {
                         Button("All skills…", icon: "search") { pickingSkill = thread }
                     }
                 } else {
-                    Text(skills == nil ? "Loading…" : "No skills yet. pm agent lists them after starting.")
+                    Text(skills == nil ? "Loading…" : "No skills yet. The Mac helper lists them after starting.")
                 }
             } label: { Lucide("square-slash").frame(width: 26, height: 22).contentShape(Rectangle()) }
                 // Not `.borderlessButton`: on the Mac it draws the label as a picture, black in dark mode.
@@ -339,23 +340,31 @@ struct TaskThreadsSection: View {
 
 /// How agents did: the totals, runs by app, model and kind, and the latest runs.
 struct AgentRunsScreen: View {
+    @Environment(AppSession.self) private var session
     @State private var days = 90
+    /// False once a year's read finds nothing, so there is no range to choose.
+    @State private var any = true
 
     var body: some View {
         VStack(spacing: 0) {
             PageTitle(title: "Agent Runs") {
-                Picker("Period", selection: $days) {
-                    Text("30 days").tag(30)
-                    Text("90 days").tag(90)
-                    Text("A year").tag(365)
+                if any {
+                    Picker("Period", selection: $days) {
+                        Text("30 days").tag(30)
+                        Text("90 days").tag(90)
+                        Text("A year").tag(365)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
             Hairline()
             Loaded(load: { [days] session in try await session.get("/agent-runs", query: ["days": String(days)]) as AgentRunStats }) { stats, _ in
                 AgentRunStatsView(stats: stats)
             }
             .id(days)
+        }
+        .task {
+            if let year = try? await session.get("/agent-runs", query: ["days": "365"]) as AgentRunStats { any = !year.recent.isEmpty }
         }
     }
 }
@@ -375,11 +384,13 @@ struct AgentRunStatsContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Only T3 Code runs are followed.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
-            Text(stats.summary).font(Theme.body)
+            if stats.recent.isEmpty {
+                Text("No agent runs").font(Theme.body).foregroundStyle(Theme.secondary).help("Only T3 Code runs are followed")
+            } else {
+                Text(stats.summary).font(Theme.body).help("Only T3 Code runs are followed")
+            }
             group("By app", stats.byApp) { AgentRun.appName($0.app ?? "") }
-            group("By model", stats.byModel) { "\(AgentRun.appName($0.app ?? "")) · \($0.model ?? "default model")" }
+            group("By model", stats.byModel) { "\(AgentRun.appName($0.app ?? "")), \($0.model ?? "default model")" }
             group("By kind", stats.byKind) { AgentRun.kindText($0.kind ?? "") }
             if !stats.recent.isEmpty {
                 Text("Latest").font(Theme.heading)

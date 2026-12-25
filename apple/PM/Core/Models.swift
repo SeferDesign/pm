@@ -129,7 +129,7 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var doneText: String {
         let word = isNotPlanned ? "Not planned" : "Done"
         guard let completedAt, let moment = ISO8601DateFormatter.moment(completedAt) else { return word }
-        return "\(word) · \(Day.short(Day.string(moment)))"
+        return "\(word) \(Day.short(Day.string(moment)))"
     }
     var isActive: Bool { state == "active" }
     /// Someone else assigned it to you and you have not yet said you have seen that.
@@ -143,8 +143,10 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var assignedText: String {
         var parts = [assignedBy.map { "Assigned by \($0)" } ?? "Assigned to you"]
         if let assignedAt, let moment = ISO8601DateFormatter.moment(assignedAt) { parts.append(moment.formatted(.relative(presentation: .named, unitsStyle: .wide))) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: " ")
     }
+    /// Who has it, on the task's page: named when one person both opened it and has it, or when it is not just you.
+    var showsAssignee: Bool { showsAssigneesInRow || (assignees?.count == 1 && assignees?.first == author) }
     /// Minutes it is expected to take: yours, else its source's.
     var shownEstimate: Int? { estimateMinutes ?? sourceEstimateMinutes }
     /// The first names of who it is assigned to, "Dana, Sam" or "Dana, Sam +2"; nil when nobody is.
@@ -171,7 +173,7 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     /// "Opened by Dana · Last comment by Sam, 2 hours ago": who made it and the newest comment, for the task's page. Nil with neither.
     var sourceFactsText: String? {
         let parts = [author.map { "Opened by \($0)" }, lastCommentText].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
     /// The last time the task changed.
     var lastUpdated: Date? { (sourceUpdatedAt ?? updatedAt).flatMap(ISO8601DateFormatter.moment) }
@@ -180,7 +182,7 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
         var parts: [String] = []
         if let moment = lastUpdated { parts.append("Updated \(moment.formatted(.relative(presentation: .named, unitsStyle: .wide)))") }
         if let start = startDate, start <= Day.today() { parts.append("Started \(Day.short(start))") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
     /// With someone else (the client, say): not yours to work on until the follow-up day.
     var isWaiting: Bool { hold == "waiting" && !isDone }
@@ -211,7 +213,7 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
             parts.append(days == 0 ? "today" : days == 1 ? "1 day" : "\(days) days")
         }
         if let followUpOn { parts.append("follow up \(Day.short(followUpOn))") }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
     /// The day this task is for: the one planned for it, else its due date. A waiting task's is its follow-up day (none when it has none).
     var scheduledDay: String? { isWaiting ? followUpOn : plannedFor ?? dueDate }
@@ -762,14 +764,15 @@ nonisolated struct TaskDestination: Codable, Hashable, Identifiable, Sendable {
     var name: String
     var label: String
     var key: String { "\(source):\(kind):\(id)" }
-    /// "Eng" for "Linear · Eng (team)": the logo already says where.
+    /// "Eng" for "Linear: Eng (team)": the logo already says where.
     var place: String {
         var text = label
-        if let dot = text.range(of: " · ") { text = String(text[dot.upperBound...]) }
+        // The source's name leads ("Linear: "); an older server used a middle dot.
+        if let lead = text.range(of: ": ") ?? text.range(of: " \u{B7} ") { text = String(text[lead.upperBound...]) }
         if text.hasSuffix(" (team)") { text.removeLast(7) }
         return text
     }
-    /// What the closed "Create in" field says: "in pm", "in Linear · Eng".
+    /// What the closed "Create in" field says: "in pm", "in Linear: Eng".
     var closedTitle: String {
         var text = label
         if text.hasSuffix(" (team)") { text.removeLast(7) }

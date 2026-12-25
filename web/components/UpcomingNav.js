@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { CalendarDays, ChevronLeft, ChevronRight, List } from 'lucide-react';
 import { addMonths, monthOf, showOptions } from '../lib/schedule.js';
 import { cn } from '../lib/utils.js';
-import { Button, buttonVariants } from '@seferdesign/ui';
+import { buttonVariants } from '@seferdesign/ui';
 
 export const monthLabel = (month) => new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T12:00:00Z`));
 
@@ -38,7 +38,7 @@ export default function UpcomingNav({ view, month, today, show = 'all' }) {
           <span className="min-w-36 text-center text-sm font-medium">{monthLabel(month)}</span>
           <Link href={href('calendar', addMonths(month, 1), show)} aria-label="Next month" className={buttonVariants({ variant: 'ghost', size: 'icon' })}><ChevronRight /></Link>
           {month === thisMonth
-            ? <Button type="button" variant="outline" size="sm" disabled>Today</Button>
+            ? null
             : <Link href={href('calendar', thisMonth, show)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>Today</Link>}
         </>
       ) : null}

@@ -47,12 +47,12 @@ export default function MeetingForm({ clients, projects, initial = {} }) {
     <form className="grid max-w-2xl gap-4" onSubmit={start}>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1 text-sm">
-          <span className="form-label">Client</span>
+          <span className="form-label" title={initial.why && known && clientSlug === initial.client ? initial.why : undefined}>Client</span>
           <RichSelect aria-label="Client" value={clientSlug} onValueChange={(slug) => { setClientSlug(slug); setProjectId(wholeClient); }} placeholder="Choose a client…"
             options={clients.map((item) => ({ value: item.slug, label: item.name, icon: <ColorDot color={item.color} /> }))} />
         </div>
         <div className="grid gap-1 text-sm">
-          <span className="form-label">Project <span className="font-normal text-muted-foreground">(optional)</span></span>
+          <span className="form-label">Project</span>
           <RichSelect aria-label="Project" value={projectId} onValueChange={setProjectId} disabled={!clientSlug}
             options={[{ value: wholeClient, label: 'The client in general', icon: <ColorDot color={color[clientSlug]} /> },
               ...options.map((item) => ({ value: String(item.id), label: item.name, icon: <ColorDot color={color[clientSlug]} /> }))]} />
@@ -64,17 +64,16 @@ export default function MeetingForm({ clients, projects, initial = {} }) {
           <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
         </label>
         <label className="grid gap-1 text-sm">
-          <span className="form-label">Title <span className="font-normal text-muted-foreground">(optional)</span></span>
-          <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80} placeholder={`Meeting ${date}`} />
+          <span className="form-label">Title</span>
+          <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80} />
         </label>
       </div>
       <label className="grid gap-1 text-sm">
-        <span className="form-label">Attendees <span className="font-normal text-muted-foreground">(optional, separated by commas)</span></span>
-        <Input value={attendees} onChange={(event) => setAttendees(event.target.value)} maxLength={400} placeholder="Dana Lee, Sam Roe" />
+        <span className="form-label">Attendees</span>
+        <Input value={attendees} onChange={(event) => setAttendees(event.target.value)} maxLength={400} title="Separate names with commas" />
       </label>
-      {initial.why && known && clientSlug === initial.client ? <p className="text-sm text-muted-foreground">{initial.why}.</p> : null}
       {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
-      <div><Button type="submit" disabled={busy || !clientSlug || !date}>{busy ? 'Starting…' : 'Start meeting note'}</Button></div>
+      <div><Button type="submit" disabled={busy || !clientSlug || !date}>{busy ? 'Starting…' : 'Start note'}</Button></div>
     </form>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { Sparkles } from 'lucide-react';
+import { PenLine } from 'lucide-react';
 import CopyButton from '../CopyButton.js';
 import { Button, Input, Spinner, Textarea } from '@seferdesign/ui';
 import { useDraft } from './useDraft.js';
@@ -25,14 +25,14 @@ export default function DraftBox({ label, path, body, value, onChange, subject =
         <span className="form-label">{label}</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" size="sm" onClick={draft} disabled={state.phase === 'asking'}>
-            {state.phase === 'asking' ? <Spinner /> : <Sparkles aria-hidden="true" />} {state.phase === 'asking' ? 'Drafting…' : value ? 'Draft again' : buttonLabel}
+            {state.phase === 'asking' ? <Spinner /> : <PenLine aria-hidden="true" />} {state.phase === 'asking' ? 'Drafting…' : value ? 'Draft again' : buttonLabel}
           </Button>
           {value.trim() ? <CopyButton text={copy} label="Copy" /> : null}
           {children}
         </div>
       </div>
       {subject ? <Input aria-label={`${label}: subject`} value={subjectValue} onChange={(event) => onSubjectChange?.(event.target.value)} placeholder="Subject" maxLength={200} /> : null}
-      <Textarea aria-label={label} rows={rows} value={value} onChange={(event) => onChange(event.target.value)} className="leading-relaxed" placeholder="Write it, or draft from the notes with AI." />
+      <Textarea aria-label={label} rows={rows} value={value} onChange={(event) => onChange(event.target.value)} className="leading-relaxed" />
       {state.phase === 'failed' ? <p className="text-sm text-danger" role="alert">{state.problem}</p> : null}
     </div>
   );

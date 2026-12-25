@@ -866,11 +866,11 @@ struct SnapshotTests {
     @MainActor @Test func drawsTaskLists() {
         for dark in [true, false] {
             render(VStack(spacing: 0) {
-                GroupHeader(title: "Focus", count: 1, tint: Theme.inProgress, icon: "target")
+                GroupHeader(title: "Focus", icon: "target")
                 TaskRow(task: tasks[0], isSelected: true)
-                GroupHeader(title: "In progress", count: 1, icon: "circle-dot")
+                GroupHeader(title: "In progress", icon: "circle-dot")
                 TaskRow(task: tasks[1])
-                GroupHeader(title: "Open", count: 3, icon: "circle-dashed")
+                GroupHeader(title: "Open", icon: "circle-dashed")
                 ForEach(tasks[2...]) { TaskRow(task: $0) }
             }, name: "tasks", dark: dark, size: CGSize(width: 900, height: 330))
         }
@@ -890,7 +890,7 @@ struct SnapshotTests {
         for dark in [true, false] {
             for width in [760, 390] {
                 render(VStack(spacing: 0) {
-                    GroupHeader(title: "Merged, to wrap up", count: items.count, icon: "git-merge")
+                    GroupHeader(title: "Merged, to wrap up", icon: "git-merge")
                     ForEach(items) { WrapUpRow(item: $0, open: {}); Hairline() }
                 }, name: "wrap-up-rows-\(width)", dark: dark, size: CGSize(width: CGFloat(width), height: width < 500 ? 300 : 220))
             }
@@ -912,7 +912,7 @@ struct SnapshotTests {
         for dark in [true, false] {
             for width in [900, 640] {
                 render(VStack(spacing: 0) {
-                    GroupHeader(title: "Waiting", count: 2, icon: "hourglass")
+                    GroupHeader(title: "Waiting", icon: "hourglass")
                     ForEach(crowded) { TaskRow(task: $0) }
                 }, name: "crowded-rows-\(width)", dark: dark, size: CGSize(width: CGFloat(width), height: 220))
             }
@@ -928,7 +928,7 @@ struct SnapshotTests {
         for dark in [false, true] {
             for width in [900, 390] {
                 let list = VStack(spacing: 0) {
-                    GroupHeader(title: "New replies", count: 1, icon: "message-square")
+                    GroupHeader(title: "New replies", icon: "message-square")
                     TaskRow(task: task)
                 }
                 let size = CGSize(width: CGFloat(width), height: width == 900 ? 130 : 190)
@@ -953,7 +953,7 @@ struct SnapshotTests {
         let bulk = Shared.session.bulk
         // Before Select is pressed there are no checkboxes: only the quiet Select button above the list.
         #if os(macOS)
-        await renderInWindow(TaskSections(sections: [TaskSection(title: "Overdue", tasks: tasks, tint: Theme.danger)]), name: "select-mode-off-900", dark: false, size: CGSize(width: 900, height: 300))
+        await renderInWindow(TaskSections(sections: [TaskSection(title: "Overdue", tasks: tasks)]), name: "select-mode-off-900", dark: false, size: CGSize(width: 900, height: 300))
         #endif
         bulk.begin(tasks)
         bulk.toggle(tasks[0])
@@ -962,7 +962,7 @@ struct SnapshotTests {
         for dark in [false, true] {
             for width in [900, 390] {
                 let page = VStack(spacing: 8) {
-                    TaskSections(sections: [TaskSection(title: "Overdue", tasks: tasks, tint: Theme.danger)])
+                    TaskSections(sections: [TaskSection(title: "Overdue", tasks: tasks)])
                     BulkBar()
                 }
                 // The bar's menus are system controls, which only a real window draws.
@@ -986,7 +986,7 @@ struct SnapshotTests {
         let woke = try task(2, "Send the quarterly report", Day.adding(-1, to: Day.today()))
         for width in [900, 390] {
             let list = VStack(spacing: 0) {
-                GroupHeader(title: "Open", count: 2, icon: "circle-dashed")
+                GroupHeader(title: "Open", icon: "circle-dashed")
                 TaskRow(task: sleeping)
                 TaskRow(task: woke)
             }
@@ -1009,7 +1009,7 @@ struct SnapshotTests {
         let rows = [try task(1, "Launch the new site", "github", 3, 5), try task(2, "Collect the client's content", "clickup", 1, 4), try task(3, "Migrate the mailboxes", "jira", 2, 2)]
         for width in [900, 390] {
             let list = VStack(spacing: 0) {
-                GroupHeader(title: "In progress", count: 3, icon: "circle-dot")
+                GroupHeader(title: "In progress", icon: "circle-dot")
                 ForEach(rows) { TaskRow(task: $0) }
             }
             let size = CGSize(width: CGFloat(width), height: width == 900 ? 190 : 330)
@@ -1126,9 +1126,9 @@ struct SnapshotTests {
         Shared.session.waitingTasks = [try waiting(1, "Signed contract for the site rebuild", who: "Dana at Acme", followUp: 7), try waiting(2, "Logo files in vector format", who: "Sam from Globex", followUp: 1), try waiting(3, "Confirm the hosting plan", who: "Priya", followUp: 0)]
         let model = LauncherModel()
         model.rebuild()
-        let shown = model.items.filter { ["Create", "Follow up"].contains($0.section) }
+        let shown = model.items.filter { ["Actions", "Follow up"].contains($0.section) }
         let list = VStack(alignment: .leading, spacing: 0) {
-            ForEach(["Create", "Follow up"], id: \.self) { title in
+            ForEach(["Actions", "Follow up"], id: \.self) { title in
                 Text(title).font(Theme.tiny.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 4)
                 ForEach(shown.filter { $0.section == title }) { item in
                     LauncherRow(item: item, selected: item.id == "sweep-due", outlined: false, number: nil)
@@ -1192,7 +1192,7 @@ struct SnapshotTests {
         let events = [event("a", "Company offsite", "00:00", "23:59", allDay: true), event("b", "Team standup", "09:00", "09:15"), event("c", "Acme weekly sync", "11:30", "12:00"), event("d", "Sprint retro", "16:00", "17:00")]
         let times = [4: "\(today)T10:00", 5: "\(today)T14:30"]
         let sections = [
-            TaskSection(title: "Overdue", tasks: [], tint: Theme.danger, entries: DayAgenda.entries(day: today, today: today, tasks: late, events: [])),
+            TaskSection(title: "Overdue", tasks: [], entries: DayAgenda.entries(day: today, today: today, tasks: late, events: [])),
             TaskSection(title: "Today", tasks: [], entries: DayAgenda.entries(day: today, today: today, tasks: todays, events: events, times: times))
         ]
         for dark in [true, false] {

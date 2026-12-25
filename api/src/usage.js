@@ -158,6 +158,6 @@ export function presentReading(saved, now = Date.now()) {
   const warnings = [];
   if (saved.skipped_lines > 0) warnings.push(`${saved.skipped_lines} line${saved.skipped_lines === 1 ? '' : 's'} of Claude Code's logs could not be read, so some usage may be missing. Its log format may have changed.`);
   if (saved.rates_found === false) warnings.push('No price list was found on the Mac, so costs are unknown.');
-  if (age > 180) warnings.push(`Nothing has been read from the Mac for ${hoursText(age)}. Is \`pm agent\` running?`);
+  if (age > 180) warnings.push(`Nothing has been read from the Mac for ${hoursText(age)}. Is the Mac helper running?`);
   return { available: true, as_of: saved.as_of, age_minutes: age, files: saved.files ?? 0, messages: saved.messages ?? 0, skipped_lines: saved.skipped_lines ?? 0, rates_found: saved.rates_found !== false, limits_found: saved.limits_found !== false, warnings };
 }

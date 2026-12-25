@@ -171,7 +171,7 @@ struct FileRow: View {
     }
 
     private var detail: String {
-        [kind.name, file.size.map { Int64($0).formatted(.byteCount(style: .file)) }].compactMap(\.self).joined(separator: " · ")
+        [kind.name, file.size.map { Int64($0).formatted(.byteCount(style: .file)) }].compactMap(\.self).joined(separator: ", ")
     }
 
     var body: some View {

@@ -10,7 +10,7 @@ export function workflowsRoutes({ store, v1 }) {
     res.json({
       id: launch.id, status: launch.status, purpose: launch.options.purpose, ref: launch.options.ref ?? null,
       draft: launch.status === 'done' ? readDraft(launch.output) : null,
-      message: launch.status === 'failed' ? launch.message : launch.status === 'expired' ? 'pm agent did not pick this up. Is it running?' : null
+      message: launch.status === 'failed' ? launch.message : launch.status === 'expired' ? 'Mac helper did not pick this up. Is it running?' : null
     });
   });
 }

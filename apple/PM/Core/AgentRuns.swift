@@ -26,7 +26,7 @@ nonisolated struct AgentRun: Decodable, Hashable, Identifiable, Sendable {
     }
 
     var appName: String { Self.appName(app) }
-    var who: String { model.map { "\(appName) · \($0)" } ?? appName }
+    var who: String { model.map { "\(appName), \($0)" } ?? appName }
     var kindText: String { Self.kindText(kind) }
     var outcomeText: String { Self.outcomeText(outcome) }
 

@@ -8,8 +8,8 @@ const clip = (text, length) => (String(text).length > length ? `${String(text).s
 export const taskUrl = (id) => (id ? `/tasks/${id}` : null);
 export const dayLabel = (day) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
 export const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
-/** "Client · Project" for the end of a notification's text. */
-export const whereOf = (row) => [row.client_name, row.project_name].filter(Boolean).join(' · ');
+/** "Client, Project" for the end of a notification's text. */
+export const whereOf = (row) => [row.client_name, row.project_name].filter(Boolean).join(', ');
 
 /** A pull request's lowercase logins: who wrote it and who it is assigned to. */
 const peopleOf = (task) => [task.author, ...(task.assignees || [])].filter(Boolean).map((login) => String(login).toLowerCase());
@@ -47,7 +47,7 @@ export function taskNotifications({ task, change, project = {}, logins = [], ass
   // A task that is new to your list in a project that reads only what is assigned to you, or that came back after leaving it
   // (reassigned to you). Your own pull requests are not "assigned", and neither is what you assigned to yourself (`assignment.self`).
   if ((change.created || previous?.vanished) && project.assigned_only && task.state !== 'done' && !own && !assignment?.self) {
-    found.push({ ...base, kind: 'assigned', title: `Assigned to you${assignment?.by ? ` by ${assignment.by}` : ''}: ${clip(task.title, 160)}`, body: [project.client_name, project.name].filter(Boolean).join(' · ') || null });
+    found.push({ ...base, kind: 'assigned', title: `Assigned to you${assignment?.by ? ` by ${assignment.by}` : ''}: ${clip(task.title, 160)}`, body: [project.client_name, project.name].filter(Boolean).join(', ') || null });
   }
   return found;
 }
@@ -83,12 +83,12 @@ export function followUpNotification(task) {
   if (task.snoozed) {
     return {
       kind: 'overdue', key: `follow_up:${task.id}:${task.snoozed_until || task.follow_up_on}`, task_id: task.id, client_id: task.client_id ?? null, project_id: task.project_id ?? null, url: taskUrl(task.id),
-      title: `Snooze ended: ${clip(task.title, 170)}`, body: [whereOf(task), `snoozed until ${dayLabel(task.follow_up_on)}`].filter(Boolean).join(' · ')
+      title: `Snooze ended: ${clip(task.title, 170)}`, body: [whereOf(task), `snoozed until ${dayLabel(task.follow_up_on)}`].filter(Boolean).join(', ')
     };
   }
   return {
     kind: 'overdue', key: `follow_up:${task.id}:${task.follow_up_on}`, task_id: task.id, client_id: task.client_id ?? null, project_id: task.project_id ?? null, url: taskUrl(task.id),
-    title: `Follow up: ${clip(task.title, 170)}`, body: [whereOf(task), task.hold_note ? `waiting on ${task.hold_note}` : 'waiting', `follow up ${dayLabel(task.follow_up_on)}`].filter(Boolean).join(' · ')
+    title: `Follow up: ${clip(task.title, 170)}`, body: [whereOf(task), task.hold_note ? `waiting on ${task.hold_note}` : 'waiting', `follow up ${dayLabel(task.follow_up_on)}`].filter(Boolean).join(', ')
   };
 }
 
@@ -96,7 +96,7 @@ export function followUpNotification(task) {
 export function overdueNotification({ task, late }) {
   return {
     kind: 'overdue', key: `overdue:${task.id}:${late.day}`, task_id: task.id, client_id: task.client_id ?? null, project_id: task.project_id ?? null, url: taskUrl(task.id),
-    title: `Overdue: ${clip(task.title, 170)}`, body: [whereOf(task), `${late.why === 'due' ? 'was due' : 'was planned for'} ${dayLabel(late.day)}`].filter(Boolean).join(' · ')
+    title: `Overdue: ${clip(task.title, 170)}`, body: [whereOf(task), `${late.why === 'due' ? 'was due' : 'was planned for'} ${dayLabel(late.day)}`].filter(Boolean).join(', ')
   };
 }
 
@@ -122,7 +122,7 @@ export function reviewRequestNotification(request, project = null) {
 export function mentionNotification(mention, { project = null, task = null } = {}) {
   return {
     kind: 'mention', key: `mention:${mention.key}`.slice(0, 190), task_id: task?.id ?? null, client_id: task?.client_id ?? project?.client_id ?? null, project_id: task?.project_id ?? project?.id ?? null, url: mention.url,
-    title: `${mention.by ? `${mention.by} mentioned you` : 'You were mentioned'}: ${clip(mention.title, 150)}`, body: [mention.excerpt, mention.ref].filter(Boolean).join(' · ') || null
+    title: `${mention.by ? `${mention.by} mentioned you` : 'You were mentioned'}: ${clip(mention.title, 150)}`, body: [mention.excerpt, mention.ref].filter(Boolean).join(', ') || null
   };
 }
 

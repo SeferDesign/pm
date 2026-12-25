@@ -95,7 +95,7 @@ export default function ClientForm({ client, initial = {} }) {
       <span className="form-help form-field-wide -mt-4">Off: agents don’t push or open one unless asked. Projects can override.</span>
       {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
       <div className="form-actions">
-        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : client ? 'Save' : 'Add Client'}</Button>
+        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : client ? 'Save' : 'Add client'}</Button>
       </div>
     </form>
   );

@@ -478,7 +478,7 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     const kind = ['folder', 'file'].includes(req.body?.kind) ? req.body.kind : fail(400, 'kind must be folder or file');
     // Queued for later, a Finder dialog would pop up out of nowhere when the agent next starts, so don't queue one.
     const agent = await agentStatus();
-    if (!agent.online) fail(409, 'pm agent is not running on your Mac, so it cannot show a Finder dialog. Run `pm agent install`, or type the path');
+    if (!agent.online) fail(409, 'Mac helper offline. Run `pm agent install`, or type the path');
     const options = { kind, start: text(req.body?.start), extensions: Array.isArray(req.body?.extensions) ? req.body.extensions.map(String).slice(0, 10) : null };
     const pick = await store.createLaunch({ action: 'pick', title: text(req.body?.prompt) || `Choose a ${kind}`, options });
     res.status(201).json({ pick: presentPick(pick), agent });
@@ -494,7 +494,7 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
   v1.post('/updates', async (req, res) => {
     const target = updateTargets.includes(req.body?.target) ? req.body.target : fail(400, `target must be one of ${updateTargets.join(', ')}`);
     const repo = (await store.getSetting('pm_repo')) || fail(409, 'Set where pm\'s repository is on your Mac first (Settings, under Apps and Agents)');
-    if (!(await agentStatus()).online) fail(409, 'The update runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    if (!(await agentStatus()).online) fail(409, 'Mac helper offline. Start it with `pm agent install`');
     if (await store.hasOpenUpdate()) fail(409, 'An update is already running');
     const launch = await store.createLaunch({ action: 'update', title: `Update pm on your ${target === 'mac' ? 'Mac' : 'iPhone'}`, options: { repo, target, ...(req.body?.switch === true && { switch: true }) } });
     res.status(202).json({ id: launch.id, status: launch.status });

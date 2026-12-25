@@ -15,22 +15,18 @@ struct ProjectNotificationsSection: View {
             if let settings, let types = settings.projectEventTypes, !types.isEmpty {
                 let skipped = settings.skipped(for: project.id)
                 VStack(alignment: .leading, spacing: 0) {
-                    GroupHeader(title: "Your notifications", count: skipped.isEmpty ? nil : skipped.count, icon: "bell", collapsed: $folded)
+                    GroupHeader(title: "Your notifications", icon: "bell", collapsed: $folded)
                     if !folded {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Tick what to mute for \(project.name). Only affects you.")
-                                .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                             ForEach(types) { type in
                                 Toggle(isOn: Binding(get: { skipped.contains(type.key) }, set: { on in
                                     var next = skipped.filter { $0 != type.key }
                                     if on { next.append(type.key) }
                                     Task { await save(next) }
                                 })) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Skip \(type.label.lowercased())")
-                                        Text(type.description).font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
-                                    }
+                                    Text("Skip \(type.label.lowercased())")
                                 }
+                                .help(type.description)
                             }
                         }
                         .padding(.horizontal, 16).padding(.vertical, 8)

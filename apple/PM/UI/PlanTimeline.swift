@@ -50,7 +50,7 @@ struct DayTimeline: View {
         let ignored = events.filter { $0.ignored == true && !$0.allDay && span($0.startLocal, $0.endLocal).visible }
         var freeSpans: [(id: String, label: String, top: CGFloat, height: CGFloat)] = events.filter { $0.free == true && $0.ignored != true && !$0.allDay && span($0.startLocal, $0.endLocal).visible }.map { event in
             let place = span(event.startLocal, event.endLocal)
-            return ("f\(event.id)", "\(event.title) · Free", place.top, place.height)
+            return ("f\(event.id)", "\(event.title), free", place.top, place.height)
         }
         if let lunch, span(lunch.startLocal, lunch.endLocal).visible {
             let place = span(lunch.startLocal, lunch.endLocal)
@@ -224,7 +224,7 @@ struct DayTimeline: View {
                     Lucide("lock", size: 11).padding(.top, 1).accessibilityLabel("Locked")
                 }
             }
-            if let held { Text("\(Clock.label(Clock.text(held.start)))–\(Clock.label(Clock.text(held.start + held.minutes)))" + (held.how == .overlap ? " · overlaps another block" : held.how == .busy ? " · not free time" : held.how == .blocked ? " · past midnight" : "")).font(.system(size: 11)).opacity(0.8) }
+            if let held { Text("\(Clock.label(Clock.text(held.start)))–\(Clock.label(Clock.text(held.start + held.minutes)))" + (held.how == .overlap ? ", overlaps another block" : held.how == .busy ? ", not free time" : held.how == .blocked ? ", past midnight" : "")).font(.system(size: 11)).opacity(0.8) }
             else if height > 36 && !compact && alone { Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(.system(size: 11)).opacity(0.8) }
         }
         .foregroundStyle(tint)

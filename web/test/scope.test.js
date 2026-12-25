@@ -30,7 +30,7 @@ test('tasks are grouped under their milestones by day, the rest last; a removed 
 
 test('the summary counts the tasks that will be made and their estimates', () => {
   const drafts = draftsFrom(proposal);
-  assert.equal(summaryText(drafts.tasks), '3 tasks · 6h estimated');
+  assert.equal(summaryText(drafts.tasks), '3 tasks, 6h estimated');
   drafts.tasks[0].keep = false;
   drafts.tasks[1].title = '  ';
   assert.equal(summaryText(drafts.tasks), '1 task');

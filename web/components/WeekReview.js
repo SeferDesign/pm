@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { plural } from '../lib/format.js';
 import { cn } from '../lib/utils.js';
 import CollapsibleSection from './CollapsibleSection.js';
 import { ColorDot, Empty, EmptyDescription } from '@seferdesign/ui';
@@ -29,7 +28,7 @@ export default function WeekReview({ review, links, mode }) {
   const shown = kinds[mode] || kinds.current;
   return (
     <div className="grid gap-4">
-      <div className="stat-grid">
+      <div className="stat-grid" title={mode === 'past' ? 'Done: completed since pm started watching. Not finished: planned or due this week, still open.' : 'Done: completed since pm started watching. Slipped: planned or due before today, still open.'}>
         {shown.map(([key, label]) => <Stat key={key} label={label} value={review.totals[key] ?? 0} danger={key === 'slipped'} />)}
       </div>
       {review.clients.length ? review.clients.map((client) => (
@@ -38,18 +37,13 @@ export default function WeekReview({ review, links, mode }) {
             <h2 className="flex items-center gap-2"><ColorDot color={client.color} /><Link href={`/clients/${client.slug}`} className="hover:underline">{client.name}</Link></h2>
           </div>
           {shown.filter(([key]) => client[key]?.length).map(([key, title]) => (
-            <CollapsibleSection key={key} id={`review.${client.slug}.${key}`} level="h3" title={title} note={client[key].length}
+            <CollapsibleSection key={key} id={`review.${client.slug}.${key}`} level="h3" title={title}
               titleClassName={key === 'slipped' ? 'text-danger' : 'text-muted-foreground'}>
               <TaskList tasks={client[key]} links={links} showClient={false} />
             </CollapsibleSection>
           ))}
         </section>
       )) : <Empty className="flex-none border px-4 py-6 md:px-4 md:py-6"><EmptyDescription>{mode === 'past' ? 'Nothing was finished, and nothing planned or due in this week is still open.' : 'Nothing finished, late, under way or coming up yet.'}</EmptyDescription></Empty>}
-      <p className="text-xs text-muted-foreground">
-        Done counts tasks completed since pm started watching.
-        {mode === 'past' ? ' Not finished: planned or due this week, still open.' : ' Slipped: planned or due before today, still open.'}
-        {review.totals.finished ? ` ${plural(review.totals.finished, 'task')} done.` : ''}
-      </p>
     </div>
   );
 }

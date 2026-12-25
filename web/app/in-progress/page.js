@@ -37,7 +37,7 @@ export default async function OverviewPage() {
       {agent.online ? null : agent.standby?.online ? (
         <p className="text-sm text-muted-foreground">Your Mac is offline. {agent.standby.host} runs AI work only.</p>
       ) : (
-        <p className="text-sm text-muted-foreground">pm agent is not running, so launches will wait. Run <code>pm agent install</code> on your Mac.</p>
+        <p className="text-sm text-muted-foreground">Mac helper offline, so launches will wait. Run <code>pm agent install</code> on your Mac.</p>
       )}
       {todaysPlan && todaysPlan.status !== 'drafting' ? (
         <section className="grid gap-2 rounded-lg border border-border bg-card px-4 py-3">
@@ -73,7 +73,7 @@ export default async function OverviewPage() {
         </CollapsibleSection>
       ) : null}
 
-      <CollapsibleSection id="in-progress.projects" title="Active projects" note={<>{projects.length ? `${projects.length} · ` : ''}<Link href="/projects/new" className="underline-offset-4 hover:underline">Add a project</Link></>} defaultCollapsed>
+      <CollapsibleSection id="in-progress.projects" title="Active projects" note={<><Link href="/projects/new" className="underline-offset-4 hover:underline">Add a project</Link></>} defaultCollapsed>
         {projects.length ? (
           <div className="project-grid">{projects.map((project) => <ProjectCard key={project.id} project={project} links={links} />)}</div>
         ) : (

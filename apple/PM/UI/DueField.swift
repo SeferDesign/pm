@@ -6,10 +6,10 @@ struct DueField: View {
     var editable: Bool
     var bordered = true
 
-    /// "today", "tomorrow", "Dec 23" or "Dec 11 · overdue"; nil when there is no due date.
+    /// "today", "tomorrow" or "Dec 23"; nil when there is no due date. A late one is its date alone, shown in red.
     static func value(_ task: PMTask) -> String? {
         guard let due = task.dueDate else { return nil }
-        if task.isOverdue { return "\(Day.short(due)) · overdue" }
+        if task.isOverdue { return Day.short(due) }
         let word = Day.relative(due)
         return word == Day.short(due) ? word : word.lowercased()
     }
@@ -20,10 +20,10 @@ struct DueField: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Lucide("calendar", size: 12)
+            Lucide(task.isOverdue ? "calendar-x" : "calendar", size: 12)
             if let value {
                 // In the properties list the row's own name says "Due".
-                if bordered { Text("Due").foregroundStyle(task.isOverdue ? Theme.danger : Theme.secondary) }
+                if bordered && !task.isOverdue { Text("Due").foregroundStyle(Theme.secondary) }
                 Text(value).fontWeight(bordered ? .medium : .regular)
             } else {
                 Text("Set a due date")

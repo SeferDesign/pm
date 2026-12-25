@@ -108,7 +108,7 @@ struct PullRequestBody: View {
             }
             if details.additions != nil {
                 (Text("+\(details.additions ?? 0)").foregroundStyle(Theme.success) + Text(" ") + Text("−\(details.deletions ?? 0)").foregroundStyle(Theme.danger)
-                    + Text(" · \(count(details.changedFiles, "file")) · \(count(details.commitCount, "commit"))").foregroundStyle(Theme.secondary))
+                    + Text(", \(count(details.changedFiles, "file")), \(count(details.commitCount, "commit"))").foregroundStyle(Theme.secondary))
                     .font(Theme.small)
             }
             if let labels = details.labels, !labels.isEmpty {
@@ -132,7 +132,7 @@ struct PullRequestBody: View {
     private func count(_ number: Int?, _ word: String) -> String { "\(number ?? 0) \(word)\(number == 1 ? "" : "s")" }
 
     private var checks: some View {
-        section("Checks · \(details.checkSummary)") {
+        section("Checks, \(details.checkSummary)") {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(details.checksByNeed) { check in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -167,7 +167,7 @@ struct PullRequestBody: View {
     }
 
     private func commentsSection(_ threads: [PullRequestDetails.ReviewThread]) -> some View {
-        section("Open comments · \(threads.count)") {
+        section("Open comments") {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(Array(threads.prefix(5).enumerated()), id: \.offset) { _, thread in
                     VStack(alignment: .leading, spacing: 2) {

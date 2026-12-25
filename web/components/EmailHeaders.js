@@ -19,7 +19,7 @@ export default function EmailHeaders({ message, className = '' }) {
       <Row label="From">{from}</Row>
       {message.to?.length ? <Row label="To">{message.to.map(addressFull).join(', ')}</Row> : null}
       {message.cc?.length ? <Row label="Cc">{message.cc.map(addressFull).join(', ')}</Row> : null}
-      {sent ? <Row label="Sent">{sent}{received ? <span className="text-muted-foreground"> · received {received}</span> : null}</Row> : null}
+      {sent ? <Row label="Sent">{sent}{received ? <span className="text-muted-foreground">, received {received}</span> : null}</Row> : null}
     </dl>
   );
 }

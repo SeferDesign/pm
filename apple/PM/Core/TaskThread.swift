@@ -77,7 +77,7 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
         guard let url = prUrl else { return nil }
         let number = url.range(of: #"/pull/(\d+)"#, options: .regularExpression).map { String(url[$0].dropFirst("/pull/".count)) }
         let state = ["open", "merged", "closed"].contains(prState ?? "") ? prState : nil
-        return ["Pull request" + (number.map { " #\($0)" } ?? ""), state].compactMap { $0 }.joined(separator: " · ")
+        return ["Pull request" + (number.map { " #\($0)" } ?? ""), state].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// "Spawned from Fix the header": where a spawned thread came from, by the title of the thread it was spawned off when that is on the task too.
@@ -107,7 +107,7 @@ nonisolated struct WorkLeft: Hashable, Sendable {
 
     /// "3 uncommitted · 2 unpushed": the chip.
     var short: String {
-        [dirty > 0 ? "\(dirty) uncommitted" : nil, unpushed > 0 ? "\(unpushed) unpushed" : nil].compactMap { $0 }.joined(separator: " · ")
+        [dirty > 0 ? "\(dirty) uncommitted" : nil, unpushed > 0 ? "\(unpushed) unpushed" : nil].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// "3 files not committed, 2 commits not pushed": the tooltip.

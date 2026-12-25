@@ -98,7 +98,7 @@ struct DraftEditor: View {
             HStack(spacing: 8) {
                 Text(title).font(Theme.heading).foregroundStyle(Theme.primary)
                 Spacer()
-                Button { Task { await draft() } } label: { Label(asking ? "Drafting…" : text.isBlank ? "Draft with AI" : "Draft again", icon: "sparkles").labelStyle(.titleAndIcon) }
+                Button { Task { await draft() } } label: { Label(asking ? "Drafting…" : text.isBlank ? "Draft with AI" : "Draft again", icon: "wand").labelStyle(.titleAndIcon) }
                     .buttonStyle(.quiet).disabled(asking)
                 if !text.isBlank {
                     Button { Pasteboard.copy(showsSubject && !subject.isBlank ? "Subject: \(subject)\n\n\(text)" : text); session.show(.success, "Copied") } label: { Label("Copy", icon: "clipboard").labelStyle(.titleAndIcon) }
@@ -133,7 +133,7 @@ struct DraftEditor: View {
                 }
                 return
             }
-            error = "No answer from AI. Is pm agent running?"
+            error = "No answer from AI. Is the Mac helper running?"
         } catch is CancellationError {
         } catch {
             self.error = error.localizedDescription

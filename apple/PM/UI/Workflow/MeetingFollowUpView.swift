@@ -114,10 +114,10 @@ struct MeetingFollowUpContent: View {
             Text("Tick the suggestions to make into tasks. Nothing is created until the last step.")
                 .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             switch phase {
-            case .asking: HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Asking AI through pm agent on your Mac…").font(Theme.small).foregroundStyle(Theme.secondary) }
+            case .asking: HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Asking AI through the Mac helper on your Mac…").font(Theme.small).foregroundStyle(Theme.secondary) }
             case .failed:
                 if let message { Label(message, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger) }
-                Button { asked += 1 } label: { Label("Try again", icon: "sparkles") }.buttonStyle(.quiet)
+                Button { asked += 1 } label: { Label("Try again", icon: "wand") }.buttonStyle(.quiet)
             case .ready:
                 if rows.isEmpty { Text("AI found no action items. Add one yourself if the meeting had some.").font(Theme.small).foregroundStyle(Theme.secondary) }
             }
@@ -196,7 +196,7 @@ struct MeetingFollowUpContent: View {
         var parts = [usable.first { $0.id == project }?.name ?? "Choose a project (step 2)"]
         if row.hasDue, dueAllowed { parts.append("due \(Day.string(row.due))") }
         if !row.waitingOn.isBlank { parts.append("waiting on \(row.waitingOn.trimmingCharacters(in: .whitespaces))\(row.hasFollowUp ? " until \(Day.string(row.followUp))" : "")") }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: ", ")
     }
 
     private func finishedView(_ how: String) -> some View {
@@ -233,7 +233,7 @@ struct MeetingFollowUpContent: View {
                 }
                 return
             }
-            message = "No answer from AI. Is pm agent running?"
+            message = "No answer from AI. Is the Mac helper running?"
             phase = .failed
         } catch is CancellationError {
         } catch {

@@ -65,7 +65,7 @@ nonisolated struct PMNote: Decodable, Hashable, Identifiable, Sendable {
             return NoteSyncMark(tone: .warn, text: "Conflict copy", detail: "Your Mac and pm both changed this note. pm kept its version and put yours here. Merge what you need into the original, then delete this one.")
         }
         switch macSync {
-        case "waiting": return NoteSyncMark(tone: .warn, text: "Waiting for Mac", detail: "This version is not in ~/.pm/notes on your Mac yet: pm agent syncs within a few seconds.")
+        case "waiting": return NoteSyncMark(tone: .warn, text: "Waiting for Mac", detail: "This version is not in ~/.pm/notes on your Mac yet: the Mac helper syncs within a few seconds.")
         case "synced": return NoteSyncMark(tone: .ok, text: "On your Mac", detail: "The file in ~/.pm/notes on your Mac has this version.")
         default: return nil
         }
@@ -74,7 +74,7 @@ nonisolated struct PMNote: Decodable, Hashable, Identifiable, Sendable {
     /// What the note is tied to, in a word or two: "SDC-19 Kickoff", "Site rebuild", "Acme Co", "Standalone".
     var tieText: String {
         if let task { return [task.externalId, task.title].compactMap { $0 }.joined(separator: " ") }
-        if let project { return client.map { "\($0.name) · \(project.name)" } ?? project.name }
+        if let project { return client.map { "\($0.name), \(project.name)" } ?? project.name }
         return client?.name ?? "Standalone"
     }
 
@@ -139,9 +139,9 @@ nonisolated struct NotesSyncStatus: Decodable, Sendable {
     func line(now: Date = .now) -> (tone: NoteSyncTone, text: String) {
         let ago = last?.at.flatMap(NoteTime.parse).map { NoteTime.relative.localizedString(for: $0, relativeTo: now) } ?? "a while ago"
         guard agent.online else {
-            return last == nil ? (.idle, "pm agent isn't running on your Mac, so the notes are not kept there.") : (.warn, "pm agent isn't running on your Mac. Last synced \(ago).")
+            return last == nil ? (.idle, "The Mac helper isn't running on your Mac, so the notes are not kept there.") : (.warn, "The Mac helper isn't running on your Mac. Last synced \(ago).")
         }
-        guard let last else { return (.idle, "pm agent is running and has not synced the notes yet.") }
+        guard let last else { return (.idle, "The Mac helper is running and has not synced the notes yet.") }
         if !last.ok { return (.bad, "The last sync failed \(ago): \(last.error ?? "unknown error")") }
         if let skipped = last.skipped, let first = skipped.first {
             return (.warn, "\(skipped.count) \(skipped.count == 1 ? "file is" : "files are") not syncing: \(first.path)\(skipped.count > 1 ? " and \(skipped.count - 1) more" : ""). The other notes are in step.")

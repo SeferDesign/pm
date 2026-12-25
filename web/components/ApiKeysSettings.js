@@ -8,7 +8,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { useLocale } from './LocaleProvider.js';
 
 const businessTimeZone = process.env.NEXT_PUBLIC_TIMEZONE;
-import { RichSelect, Alert, AlertDescription, Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@seferdesign/ui';
+import { RichSelect, Alert, AlertDescription, Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Spinner, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@seferdesign/ui';
 
 function formatDateTime(value, locale) {
   if (!value) return 'Never';
@@ -138,7 +138,6 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
       <Card>
         <CardHeader>
           <CardTitle>Create API key</CardTitle>
-          <CardDescription>For scripts and integrations.</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="grid gap-4" onSubmit={createKey}>
@@ -164,10 +163,9 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
                 required
               />
             </label>
-            <label className="form-field">
+            <label className="form-field" title="Read only keys can’t change or send anything">
               <span className="form-label">Access</span>
               <AccessSelect name="scope" value={newScope} onChange={(event) => setNewScope(event.target.value)} />
-              <span className="text-sm text-muted-foreground">Read only keys can’t change or send anything.</span>
             </label>
             {message && <Alert role="status" variant="info"><AlertDescription>{message}</AlertDescription></Alert>}
             <div className="flex flex-wrap gap-2">
@@ -181,7 +179,6 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
       <Card>
         <CardHeader>
           <CardTitle>MCP server</CardTitle>
-          <CardDescription>Add this URL to an MCP client. Sign in with OAuth, or use an API key as a bearer token.</CardDescription>
         </CardHeader>
         <CardContent>
           {mcpUrl ? (
@@ -197,7 +194,6 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
         <Card>
           <CardHeader>
             <CardTitle>Connected apps</CardTitle>
-            <CardDescription>Disconnecting revokes access immediately.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="table-wrap">
@@ -240,7 +236,6 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
         <Card>
           <CardHeader>
             <CardTitle>Existing API keys</CardTitle>
-            <CardDescription>Rename, rotate or remove keys, or change their access.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="table-wrap">

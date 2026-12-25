@@ -72,8 +72,8 @@ async function searchPm(query) {
   ]);
   return [
     ...found.clients.slice(0, 4).map((item) => ({ kind: 'client', item, title: item.name, detail: 'Client' })),
-    ...found.projects.slice(0, 4).map((item) => ({ kind: 'project', item, title: item.name, detail: ['Project', item.client_name].filter(Boolean).join(' · ') })),
-    ...found.tasks.slice(0, 6).map((item) => ({ kind: 'task', item, title: item.title, detail: ['Task', item.project_name || item.client_name].filter(Boolean).join(' · ') })),
+    ...found.projects.slice(0, 4).map((item) => ({ kind: 'project', item, title: item.name, detail: ['Project', item.client_name].filter(Boolean).join(', ') })),
+    ...found.tasks.slice(0, 6).map((item) => ({ kind: 'task', item, title: item.title, detail: ['Task', item.project_name || item.client_name].filter(Boolean).join(', ') })),
     ...notes.map((item) => ({ kind: 'note', item, title: item.title, detail: 'Note' }))
   ];
 }

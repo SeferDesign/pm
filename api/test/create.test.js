@@ -56,7 +56,7 @@ test('ClickUp: a followed space is opened into its lists, and the task goes into
     return ok({});
   });
   const listed = await inject(app, { method: 'GET', url: '/v1/projects/1/destinations', headers: auth });
-  assert.deepEqual(listed.json().destinations.map((item) => [item.id, item.label]), [['1', 'pm'], ['101', 'ClickUp · Web › Backlog'], ['102', 'ClickUp · Web › Inbox']]);
+  assert.deepEqual(listed.json().destinations.map((item) => [item.id, item.label]), [['1', 'pm'], ['101', 'ClickUp: Web › Backlog'], ['102', 'ClickUp: Web › Inbox']]);
   const made = await inject(app, { method: 'POST', url: '/v1/tasks', headers: auth, payload: { project: 1, title: 'Copy', destination: { source: 'clickup', kind: 'list', id: '102' } } });
   assert.equal(made.statusCode, 201);
   assert.deepEqual(calls.at(-1), { url: 'https://api.clickup.com/api/v2/list/102/task', method: 'POST', body: { name: 'Copy', assignees: [77] } });

@@ -7,10 +7,10 @@ extension LauncherItem {
         guard !tasks.isEmpty else { return [] }
         let count = tasks.count
         let summary = LauncherItem(id: "wrap-up-summary", section: "To wrap up", title: "\(count) merged \(count == 1 ? "PR" : "PRs") to wrap up",
-                                   subtitle: tasks.prefix(2).map(\.title).joined(separator: " · "), icon: "package-check", tint: Theme.accent, kind: .command(.goTo(.prWrapUp)))
+                                   subtitle: tasks.prefix(2).map(\.title).joined(separator: ", "), icon: "package-check", tint: Theme.accent, kind: .command(.goTo(.prWrapUp)))
         return [summary] + tasks.prefix(3).map { task in
             LauncherItem(id: "wrap-up-\(task.id)", section: "To wrap up", title: "Wrap up \(task.title)",
-                         subtitle: [task.clientName, task.projectName].compactMap { $0 }.joined(separator: " · ").nilIfEmpty, icon: "package-check", kind: .command(.wrapUp(task)))
+                         subtitle: [task.clientName, task.projectName].compactMap { $0 }.joined(separator: ", ").nilIfEmpty, icon: "package-check", kind: .command(.wrapUp(task)))
         }
     }
 

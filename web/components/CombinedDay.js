@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Clock, Utensils } from 'lucide-react';
 import { blockLabel, blockProjectId } from '../lib/combined.js';
 import { minutesOfLocal } from '../lib/plan.js';
@@ -10,6 +10,7 @@ import { isBirthday } from '../lib/birthday.js';
 import BirthdayStrip from './BirthdayStrip.js';
 import { EventRow } from './EventList.js';
 import TaskRows from './TaskRows.js';
+import { ColorDot } from '@seferdesign/ui';
 import { Fold, useLeaving } from './useLeaving.js';
 import { Clocked } from './Clocked.js';
 
@@ -27,11 +28,11 @@ function BlockCell({ block, tasks }) {
   }, []);
   const isNow = now !== null && block.start_local <= now && now < block.end_local;
   return (
-    <div className={`flex min-h-10 items-start justify-between gap-3 py-[7px] pl-4 pr-5 md:border-l md:border-border ${isNow ? 'bg-accent-soft' : 'bg-muted/40'}`}
-      style={{ boxShadow: `inset 3px 0 0 ${isNow ? 'var(--primary)' : clientColor(tasks[0])}` }}>
+    <div className={`flex min-h-10 items-start justify-between gap-3 py-[7px] pl-4 pr-5 md:border-l md:border-border ${isNow ? 'bg-accent-soft' : 'bg-muted/40'}`}>
       <div className="min-w-0 pt-[3px] text-sm font-medium leading-snug [overflow-wrap:anywhere]">
+        <ColorDot color={clientColor(tasks[0])} className="mr-1.5 inline-block" />
         {href ? <Link href={href} className="hover:underline">{label}</Link> : label}
-        {isNow ? <span className="ml-2 rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-primary-foreground">Now</span> : null}
+        {isNow ? <span className="ml-2 rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold text-primary-foreground">Now</span> : null}
       </div>
       <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
         <span>{durationText(block.minutes)}</span>
@@ -84,7 +85,8 @@ function rowKey(row) {
 export default function CombinedDay({ rows: all, day, links }) {
   // Birthdays are a small strip above the card, not rows in it.
   const birthdays = all.filter((row) => row.kind === 'event' && isBirthday(row.event)).map((row) => row.event);
-  const rows = all.filter((row) => !(row.kind === 'event' && isBirthday(row.event)));
+  // Kept from render to render: useLeaving takes a new list as a change.
+  const rows = useMemo(() => all.filter((row) => !(row.kind === 'event' && isBirthday(row.event))), [all]);
   // A task on its own (no block beside it) takes its whole row with it when it goes; one in a block leaves its block where it is.
   const shown = useLeaving(rows, { key: rowKey, tasks: (row) => (row.kind === 'task' ? [row.task.id] : []) });
   return (

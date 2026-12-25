@@ -39,8 +39,8 @@ export default function NotesSyncStatus({ initial }) {
         await new Promise((resolve) => setTimeout(resolve, 1000));
         const launch = await apiFetch(`/launches/${id}`);
         if (launch.status === 'done') { toast.success(launch.message || 'Notes are in step.'); break; }
-        if (launch.status === 'failed' || launch.status === 'expired') { toast.error('The sync failed', { description: launch.message || 'pm agent did not pick it up. Is it running?' }); break; }
-        if (attempt === 29) progressToast('The sync is still waiting for pm agent');
+        if (launch.status === 'failed' || launch.status === 'expired') { toast.error('The sync failed', { description: launch.message || 'Mac helper did not pick it up. Is it running?' }); break; }
+        if (attempt === 29) progressToast('The sync is still waiting for the Mac helper');
       }
       await refresh();
       router.refresh();
@@ -66,7 +66,7 @@ export default function NotesSyncStatus({ initial }) {
           </ul>
         ) : null}
       </span>
-      <Button type="button" size="sm" variant="outline" onClick={syncNow} disabled={busy || !status?.agent?.online} title={status?.agent?.online ? 'Ask pm agent to sync the notes now' : 'pm agent is not running on your Mac'}>
+      <Button type="button" size="sm" variant="outline" onClick={syncNow} disabled={busy || !status?.agent?.online} title={status?.agent?.online ? 'Ask the Mac helper to sync the notes now' : 'Mac helper offline'}>
         <RefreshCw className={busy ? 'animate-spin' : undefined} aria-hidden="true" />
         {busy ? 'Syncing…' : 'Sync now'}
       </Button>

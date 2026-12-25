@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Spinner } from '@seferdesign/ui';
+import { Alert, AlertDescription, Button, Card, CardContent, CardHeader, CardTitle, Input, Spinner } from '@seferdesign/ui';
 
 export default function AccountProfileForm({ initialUser }) {
   const [firstName, setFirstName] = useState(initialUser?.first_name || '');
@@ -35,7 +35,6 @@ export default function AccountProfileForm({ initialUser }) {
       <Card>
         <CardHeader>
           <CardTitle>Profile</CardTitle>
-          <CardDescription>Update your name for this account.</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="grid gap-4 sm:grid-cols-2" onSubmit={submit}>

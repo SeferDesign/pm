@@ -103,6 +103,8 @@ struct AgentScheduleField: View {
 struct ScheduleRows: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
+    /// Only the agent that starts on its day (the Agents section); otherwise only the repeat (the properties).
+    var agentOnly = false
     @State private var rule: RepeatRule?
     @State private var days: Int? = 0
     @State private var agent: ScheduleAgent?
@@ -126,12 +128,12 @@ struct ScheduleRows: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if task.source == "pm" {
+            if task.source == "pm" && !agentOnly {
                 PropertyRow("Repeats", quiet: true) { FlowLayout(spacing: 6) { RepeatField(rule: $rule, due: task.dueDate.flatMap(Day.date) ?? Date(), brief: true) } }
             }
-            if rule != nil { PropertyRow("Shows", quiet: true) { ShowField(days: $days) } }
-            if task.source == "pm" || task.dueDate != nil || task.plannedFor != nil || agent != nil {
-                PropertyRow("Agent", quiet: true) {
+            if rule != nil && !agentOnly { PropertyRow("Shows", quiet: true) { ShowField(days: $days) } }
+            if agentOnly && (task.source == "pm" || task.dueDate != nil || task.plannedFor != nil || agent != nil) {
+                PropertyRow("When due", quiet: true) {
                     FlowLayout(spacing: 6) {
                         AgentScheduleField(agent: $agent, repos: repos, designReady: designReady)
                         if let current = agent, current.type == "coding" {

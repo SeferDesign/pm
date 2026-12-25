@@ -8,33 +8,29 @@ import { workflowItems } from './workflows.js';
 export const pages = [
   ['Today', '/'], ['Needs Me', '/attention'], ['In Progress', '/in-progress'], ['Upcoming', '/upcoming'], ['Plan', '/plan'], ['Week', '/week'], ['Tasks', '/tasks'], ['Projects', '/projects'],
   ['Clients', '/clients'], ['Notes', '/notes'], ['Agent Runs', '/agents'], ['Usage', '/usage'],
-  ['Sources', '/connections/sources'], ['Accounts', '/connections/accounts']
+  ['Sources', '/connections/sources']
 ];
 
 // Commands are found by what they do as well as by name (`calendar` finds Plan my day), as in the launcher.
 const commands = [
-  { key: 'sync', label: 'Sync All Sources', hint: 'GitHub, ClickUp, Linear, Jira, Bitbucket', action: 'sync', words: 'refresh update pull fetch' },
-  { key: 'plan-day', label: 'Plan My Day', hint: 'From your calendar and tasks', href: '/plan', words: 'agenda calendar schedule today' },
-  { key: 'decide', label: 'Decide What Needs Me', hint: 'Go through Needs Me one item at a time', href: '/attention?decide', words: 'decision mode needs me attention triage inbox snooze done' },
-  { key: 'waiting', label: 'Waiting on Others', hint: 'Tasks with the client or someone else', href: '/tasks?state=waiting', words: 'client follow up with hold blocked' },
-  { key: 'wrapup', label: 'End of Day', hint: 'What got done, and carry the rest to tomorrow', href: '/#end-of-day', words: 'end evening close carry over tomorrow shutdown done' },
-  { key: 'week', label: 'Week', hint: 'Look ahead at the week, see how it is going, or look back at one', href: '/week', words: 'start of week review weekly monday kickoff week ahead overbooked retainer follow up due summary slipped done last' },
-  ...workflowItems('Commands'),
-  { key: 'new-note', label: 'Notes', hint: 'Write or open a note', href: '/notes', words: 'new note write meeting' },
-  { key: 'settings', label: 'Settings', hint: 'Your account and preferences', href: '/settings/account', words: 'preferences account password security api keys notifications' }
+  { key: 'sync', label: 'Sync all sources', action: 'sync', words: 'refresh update pull fetch' },
+  { key: 'plan-day', label: 'Plan my day', href: '/plan', words: 'agenda calendar schedule today' },
+  { key: 'decide', label: 'Decide what Needs Me', href: '/attention?decide', words: 'decision mode needs me attention triage inbox snooze done' },
+  { key: 'waiting', label: 'Waiting on Others', href: '/tasks?state=waiting', words: 'client follow up with hold blocked' },
+  { key: 'wrapup', label: 'End of Day', href: '/#end-of-day', words: 'end evening close carry over tomorrow shutdown done' },
+  { key: 'week', label: 'Week', href: '/week', words: 'start of week review weekly monday kickoff week ahead overbooked retainer follow up due summary slipped done last' },
+  { key: 'new-note', label: 'Notes', href: '/notes', words: 'new note write meeting' },
+  { key: 'settings', label: 'Settings', href: '/settings/account', words: 'preferences account password security api keys notifications' }
 ];
 
-/** "New Task" and the commands are listed as soon as the palette opens; the pages only match what you type. */
+/** The actions are listed as soon as the palette opens; the pages only match what you type. */
 export function paletteCommands(query) {
   const text = String(query || '').trim().toLowerCase();
-  const create = [
-    { key: 'new-task', label: 'New Task', hint: 'In pm, or at GitHub, ClickUp or Linear', action: 'new-task' },
-    ...workflowItems('Create')
-  ];
-  const goTo = pages.map(([label, href]) => ({ key: `page${href}`, label, hint: '', href }));
-  if (!text) return { Create: create, Commands: commands, 'Go to': [] };
-  const match = (item) => `${item.label} ${item.hint} ${item.words || ''}`.toLowerCase().includes(text);
-  return { Create: create.filter(match), Commands: commands.filter(match), 'Go to': goTo.filter((item) => item.label.toLowerCase().includes(text)) };
+  const actions = [{ key: 'new-task', label: 'New task', words: 'add create github clickup linear', action: 'new-task' }, ...workflowItems('Actions'), ...commands];
+  const goTo = pages.map(([label, href]) => ({ key: `page${href}`, label, href }));
+  if (!text) return { Actions: actions, 'Go to': [] };
+  const match = (item) => `${item.label} ${item.words || ''}`.toLowerCase().includes(text);
+  return { Actions: actions.filter(match), 'Go to': goTo.filter((item) => item.label.toLowerCase().includes(text)) };
 }
 
 /**
@@ -44,15 +40,15 @@ export function paletteCommands(query) {
 export function viewCommands(views, query) {
   const text = String(query || '').trim().toLowerCase();
   return (views || [])
-    .map((view) => ({ key: `view-${view.id}`, label: view.name, hint: 'Saved view of Tasks', href: `/tasks/views/${view.id}` }))
-    .filter((item) => !text || `${item.label} ${item.hint} filter`.toLowerCase().includes(text));
+    .map((view) => ({ key: `view-${view.id}`, label: view.name, href: `/tasks/views/${view.id}` }))
+    .filter((item) => !text || `${item.label} saved view of tasks filter`.toLowerCase().includes(text));
 }
 
 /** A task's line. `agent` is what ⌘↩ starts an agent with. */
 export const taskItem = (prefix) => (task) => ({
   key: `${prefix}${task.id}`,
   label: task.title,
-  hint: [task.client_name, task.project_name].filter(Boolean).join(' · '),
+  hint: [task.client_name, task.project_name].filter(Boolean).join(', '),
   href: `/tasks/${task.id}`,
   agent: { taskId: task.id, repos: task.project_repos, hasThread: Boolean(task.thread_status) }
 });

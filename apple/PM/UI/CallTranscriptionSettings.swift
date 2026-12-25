@@ -16,11 +16,6 @@ struct CallTranscriptionSettings: View {
 
     var body: some View {
         @Bindable var model = model
-        Section {
-            Text("Record and transcribe calls from any app. Audio and transcripts stay on this Mac.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
-        }
-
         Section("1. Audio capture") {
             PermissionRow(title: "Microphone", detail: "Your side of the call.", permission: model.microphone,
                           ask: { Task { await model.requestMicrophone() } },
@@ -45,14 +40,12 @@ struct CallTranscriptionSettings: View {
         Section("3. Speech model") {
             LabeledContent("Model") {
                 RichMenuPicker(selection: $model.modelID, options: CTCatalog.speechModels.map {
-                    .init($0.id, $0.label, detail: "\(CTFormat.bytes($0.component.downloadSize)) · \($0.detail)",
+                    .init($0.id, $0.label, detail: "\(CTFormat.bytes($0.component.downloadSize)), \($0.detail)",
                           mark: .symbol(installer.isInstalled($0.component) ? "circle-check" : "download"))
                 })
             }
             ComponentRow(component: model.model.component, installer: installer,
                          detail: "\(CTFormat.bytes(model.model.component.downloadSize)) download, \(CTFormat.bytes(model.model.component.diskSize)) on disk.")
-            Text("Parakeet is about 4× faster: 5–7 minutes per hour of call.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
         }
 
         Section("4. Speaker models") {
@@ -75,15 +68,11 @@ struct CallTranscriptionSettings: View {
                 .labelsHidden().fixedSize()
             }
             Toggle("Add an AI summary above the transcript", isOn: $model.summarize)
-            Text("Summary, decisions and action items via pm agent. Only the transcript is sent.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
+                .help("Summary, decisions and action items. Only the transcript is sent.")
             Toggle("Suggest speaker names with AI after each call", isOn: $model.autoSuggest)
-            Text("AI guesses names for you to confirm. Only the transcript is sent.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
+                .help("You confirm the names. Only the transcript is sent.")
             MeetingSuggestionRows(model: model)
             Toggle("Remind me to tell people before every recording", isOn: $model.remindEveryTime)
-            Text("Always shown before your first recording.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
         }
 
         Section("Files") {
@@ -130,9 +119,8 @@ struct MeetingSuggestionRows: View {
 
     var body: some View {
         Toggle("Suggest recording when a video call is about to start", isOn: $model.suggestMeetings)
+            .help("A notification with a Record button, before video meetings on your planning calendars")
             .task { await suggester.refreshNotifications(ask: false) }
-        Text("A notification with a Record button before video meetings on your planning calendars.")
-            .font(Theme.small).foregroundStyle(Theme.secondary)
         if model.suggestMeetings {
             LabeledContent("Notify me") {
                 Picker("Notify me", selection: $model.suggestLead) {

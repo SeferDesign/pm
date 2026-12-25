@@ -98,7 +98,7 @@ export default function EmailThread({ email, onSent, autoFocus = false, fill = f
   return (
     <div className={fill ? 'flex h-full min-h-0 flex-col gap-3' : 'grid grid-cols-[minmax(0,1fr)] gap-3'}>
       <p className="text-xs text-muted-foreground">
-        {plural(messages.length, 'message')}{others.length ? ` with ${addressNames(others.slice(0, 4))}${others.length > 4 ? ` and ${others.length - 4} more` : ''}` : ''} · in {thread.account}
+        {plural(messages.length, 'message')}{others.length ? ` with ${addressNames(others.slice(0, 4))}${others.length > 4 ? ` and ${others.length - 4} more` : ''}` : ''}, in {thread.account}
       </p>
       <EmailTaskChips email={email} tasks={thread.tasks} onChange={() => setReload((count) => count + 1)} />
       <div className={`grid grid-cols-[minmax(0,1fr)] content-start gap-2 overflow-y-auto pr-1 ${fill ? 'min-h-0 flex-1' : 'max-h-96'}`}>

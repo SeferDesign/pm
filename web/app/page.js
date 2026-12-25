@@ -1,16 +1,14 @@
 import { Suspense } from 'react';
-import Link from 'next/link';
 import { getApiData, getLinks, query } from '../lib/api.js';
 import { dayAgenda } from '../lib/agenda.js';
 import { combinedRows, freeSpans, isPlanned } from '../lib/combined.js';
 import { nowLocal, today } from '../lib/format.js';
-import { dayLabel, pageTitle, pageTitleDate } from '../lib/plan.js';
+import { pageTitle, pageTitleDate } from '../lib/plan.js';
 import { addDays, bucketLabels, scheduledDay } from '../lib/schedule.js';
 import Agenda from '../components/Agenda.js';
 import { SelectButton, SelectionBar, TaskSelection } from '../components/BulkBar.js';
 import CombinedDay from '../components/CombinedDay.js';
 import Notice from '../components/Notice.js';
-import NeedsYouStrip from '../components/NeedsYouStrip.js';
 import NewTaskDialog from '../components/NewTaskDialog.js';
 import CapacityBanner from '../components/CapacityBanner.js';
 import CollapsibleSection from '../components/CollapsibleSection.js';
@@ -71,6 +69,7 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
   ] : [{ name: 'day', rows: agenda(day, onDay(day)), day, bare: true }];
   const empty = !loading && !combinedList && sections.every((section) => !section.rows.length) && !held.length && !finished.length;
   // Today's own list needs a heading only when the overdue one is above it: alone, the day in the page's title says which it is.
+  // The late list shows five at first.
   const late = sections.some((section) => section.name === 'overdue' && section.rows.length);
   // One Select button for every list on the page.
   const selectable = [...sections.flatMap((section) => section.rows.filter((row) => row.kind !== 'event').map((row) => row.task)), ...held];
@@ -79,27 +78,24 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
       {loading ? <p className="text-sm text-muted-foreground" role="status">Reading your calendar…</p> : null}
       {problems.map((problem) => <p key={problem} className="text-sm text-danger">{problem}</p>)}
       {empty ? (
-        <p className="text-sm text-muted-foreground">
-          {isToday ? 'Nothing overdue or due by tomorrow. ' : `Nothing is planned, due or on your calendar for ${dayLabel(day)}. `}
-          See <Link href="/upcoming" className="underline underline-offset-4">Upcoming</Link> for what is further out, or <Link href="/plan" className="underline underline-offset-4">plan the day</Link>.
-        </p>
+        <p className="text-sm text-muted-foreground">Nothing due.</p>
       ) : null}
       <div className="empty:hidden"><SelectButton /></div>
       {combinedList ? <CombinedDay rows={combinedList} day={day} links={links} /> : null}
       {sections.filter((section) => section.rows.length).map((section) => section.bare || (section.name === 'today' && !late) ? (
         <Agenda key={section.name} rows={section.rows} day={section.day || now} links={links} />
       ) : (
-        <CollapsibleSection key={section.name} id={`today.${section.name}`} title={section.title} titleClassName={section.danger ? 'text-danger' : undefined} note={section.rows.length} defaultCollapsed={section.folded}>
-          <Agenda rows={section.rows} day={section.day || now} links={links} />
+        <CollapsibleSection key={section.name} id={`today.${section.name}`} title={section.title} titleClassName={section.danger ? 'text-danger' : undefined} defaultCollapsed={section.folded}>
+          <Agenda rows={section.rows} day={section.day || now} links={links} limit={section.name === 'overdue' ? 5 : 0} />
         </CollapsibleSection>
       ))}
       {finished.length ? (
-        <CollapsibleSection id="today.completed" title="Completed" titleClassName="text-success" note={finished.length}>
+        <CollapsibleSection id="today.completed" title="Completed" titleClassName="text-success">
           <TaskList tasks={finished} links={links} />
         </CollapsibleSection>
       ) : null}
       {held.length ? (
-        <CollapsibleSection id="today.waiting" title="Waiting" note={held.length}>
+        <CollapsibleSection id="today.waiting" title="Waiting">
           <TaskList tasks={held} links={links} />
         </CollapsibleSection>
       ) : null}
@@ -145,10 +141,9 @@ export default async function TodayPage({ searchParams }) {
   const listing = { day, now, open, held, finished, links, plan, combined: canCombine && layout === 'combined', showEvents: !(canCombine && layout === 'separate'), showFreeTime };
   return (
     <>
-      <PageHeading title={pageTitle(day, now)} detail={pageTitleDate(day, now)} description={isToday ? 'Overdue, today and tomorrow.' : `Tasks and events for ${dayLabel(day)}. Back to Today for what needs you now.`}>
+      <PageHeading title={pageTitle(day, now)} detail={pageTitleDate(day, now)}>
         <NewTaskDialog />
       </PageHeading>
-      {isToday ? <Suspense><NeedsYouStrip today={now} /></Suspense> : null}
       <DayNav day={day} today={now} layout={layout} planned={canCombine} past={day < now} plan={plan} />
       <Suspense><CapacityBanner from={day} to={isToday ? addDays(now, 1) : day} /></Suspense>
       <Suspense fallback={<Listing {...listing} loading />}>

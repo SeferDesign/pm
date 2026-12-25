@@ -41,11 +41,11 @@ export default async function PlanPage({ searchParams }) {
 
   return (
     <>
-      <PageHeading title="Plan" description="Your tasks, planned around your calendar." />
+      <PageHeading title="Plan" />
       <PlanNav kind={kind} date={date} today={now} />
       {!calendars.error && !calendars.data.calendars.length ? (
         <Notice title="No Google calendar connected">
-          Plans assume you’re free all day and can’t create events. <Link href="/connections/accounts" className="underline">Connect Google</Link>.
+          Plans assume you’re free all day and can’t create events. <Link href="/connections/accounts/new/google" className="underline">Connect Google</Link>.
         </Notice>
       ) : null}
       {past ? null : <Suspense><CapacityBanner from={start} to={kind === 'week' ? addDays(start, 6) : start} {...(kind === 'week' ? { week: start } : { day: start })} /></Suspense>}

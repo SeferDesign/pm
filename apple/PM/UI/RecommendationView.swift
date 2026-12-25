@@ -15,7 +15,7 @@ struct RecommendationLine: View {
             .font(Theme.small).foregroundStyle(Theme.secondary)
         } else if let pick {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Lucide("sparkles", size: 13).foregroundStyle(Theme.info).accessibilityHidden(true)
+                Lucide("wand", size: 13).foregroundStyle(Theme.info).accessibilityHidden(true)
                 Text("\(Text("AI recommends \(pick.choice.replacingOccurrences(of: "…", with: "")).").foregroundStyle(Theme.info).fontWeight(.medium)) \(pick.reason)")
                     .foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
             }

@@ -136,7 +136,7 @@ test('overdue tasks are announced once, and what was already overdue the first t
   assert.equal((await notifier.tick()).recorded, 1);
   assert.equal((await notifier.tick()).recorded, 0);
   const [only] = await store.listNotifications();
-  assert.deepEqual([only.kind, only.title, only.body], ['overdue', 'Overdue: Slipped', 'Acme · Site · was planned for Dec 7']);
+  assert.deepEqual([only.kind, only.title, only.body], ['overdue', 'Overdue: Slipped', 'Acme, Site, was planned for Dec 7']);
   // Planning it for another day, which then also passes, announces it again.
   await store.updateTask(2, { planned_for: '2026-12-08' });
   assert.equal((await notifier.tick()).recorded, 0);
@@ -388,15 +388,15 @@ test('the morning digest has today\'s plan, what is overdue, pull requests waiti
   assert.equal(mail.length, 1);
   const { message } = mail[0];
   assert.equal(message.kind, 'digest');
-  assert.equal(message.title, 'Your day: 1 task for today · 1 overdue · 1 pull request waiting on you · 1 change overnight');
-  for (const line of ['Today (Dec 8)', '- Write the brief (Acme · Site)', 'Overdue', '- Send the invoice', 'Pull requests waiting on you', '- Deploy (acme/site#3, checks failing)', 'Overnight', '- Ship it (Finished · Acme)']) {
+  assert.equal(message.title, 'Your day: 1 task for today, 1 overdue, 1 pull request waiting on you, 1 change overnight');
+  for (const line of ['Today (Dec 8)', '- Write the brief (Acme, Site)', 'Overdue', '- Send the invoice', 'Pull requests waiting on you', '- Deploy (acme/site#3, checks failing)', 'Overnight', '- Ship it (Finished, Acme)']) {
     assert.ok(message.body.includes(line), `${line} is in the digest`);
   }
   // Each task links into the app, with the web page beside it; the text version carries the app link.
   const email = renderEmail(message, 'https://pm.example.com');
-  assert.match(email.html, /<li><a href="seferpm:\/\/task\/1">Write the brief<\/a> <span[^>]*>Acme · Site<\/span> <a [^>]*href="https:\/\/pm\.example\.com\/tasks\/1">web<\/a><\/li>/);
-  assert.match(email.text, /- Write the brief \(Acme · Site\) seferpm:\/\/task\/1/);
-  assert.match(email.html, /<a href="seferpm:\/\/today">Open pm<\/a> · <a href="https:\/\/pm\.example\.com\/">on the web<\/a>/);
+  assert.match(email.html, /<li><a href="seferpm:\/\/task\/1">Write the brief<\/a> <span[^>]*>Acme, Site<\/span> <a [^>]*href="https:\/\/pm\.example\.com\/tasks\/1">web<\/a><\/li>/);
+  assert.match(email.text, /- Write the brief \(Acme, Site\) seferpm:\/\/task\/1/);
+  assert.match(email.html, /<a href="seferpm:\/\/today">Open pm<\/a> or <a href="https:\/\/pm\.example\.com\/">on the web<\/a>/);
   // Once a day.
   clock.now = new Date('2026-12-08T09:00:00Z');
   await notifier.tick();
@@ -469,7 +469,7 @@ test('a build served on the tailnet is pushed at once, to be installed with a ta
   assert.deepEqual((await one('POST', '/notifications/build', body)).json(), { push: 'sent to 1 device' });
   assert.equal(pushes.length, 1, 'quiet hours do not hold it');
   assert.equal(pushes[0].message.url, 'itms-services://?action=download-manifest&url=https://my-mac.my-tailnet.ts.net:38443/manifest.plist');
-  assert.equal(pushes[0].message.body, '2026.12.118 · build 2612141253. Tap to install.');
+  assert.equal(pushes[0].message.body, '2026.12.118 build 2612141253. Tap to install.');
   assert.equal((await store.listNotifications({ userId: 1 })).length, 0, 'it is not kept in the inbox or handed to the Mac');
   for (const url of ['http://my-mac.my-tailnet.ts.net', 'https://example.com/', 'https://evil.ts.net.example.com', 'https://user:pw@a.ts.net', 'nonsense', undefined]) {
     assert.equal((await one('POST', '/notifications/build', { ...body, url })).statusCode, 400, String(url));

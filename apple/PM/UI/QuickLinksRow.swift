@@ -52,13 +52,8 @@ struct ClientLinkChip: View {
     var body: some View {
         if let name = project.clientName, let slug = project.clientSlug {
             Button { open(slug) } label: {
-                HStack(spacing: 6) {
-                    Circle().fill(Color(hex: project.clientColor) ?? Theme.tertiary).frame(width: 8, height: 8)
-                    Text(name).font(Theme.small).foregroundStyle(Theme.primary).lineLimit(1)
-                }
-                .padding(.horizontal, 8).frame(minHeight: 26)
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider, lineWidth: 1))
-                .contentShape(Rectangle())
+                ClientChip(name: name, color: Color(hex: project.clientColor))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.hover).help("Open \(name)").accessibilityLabel("Client: \(name)")
         }

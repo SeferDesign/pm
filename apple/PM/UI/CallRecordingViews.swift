@@ -48,7 +48,7 @@ struct RecordMeetingView: View {
                     if !request.fixed {
                         NotePlacePicker(client: $client, project: $project, clients: clients, projects: projects)
                         if let reason = request.suggestionReason, request.suggestedClient != nil {
-                            Label("Suggested from your calendar: \(reason). Change it if that is wrong.", icon: "sparkles")
+                            Label("Suggested from your calendar: \(reason). Change it if that is wrong.", icon: "wand")
                                 .font(Theme.small).foregroundStyle(Theme.secondary)
                         }
                     }
@@ -137,7 +137,7 @@ struct CallRecordingPanel: View {
                 HStack(spacing: 8) {
                     Circle().fill(model.recorder.isPaused ? Theme.tertiary : Theme.danger).frame(width: 8, height: 8)
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        Text("\(model.recorder.isPaused ? "Paused" : "Recording") · \(CTClock.text(model.recorder.elapsed(at: context.date)))")
+                        Text("\(model.recorder.isPaused ? "Paused" : "Recording"), \(CTClock.text(model.recorder.elapsed(at: context.date)))")
                             .font(Theme.small.weight(.medium)).monospacedDigit()
                     }
                     Spacer()
@@ -224,7 +224,7 @@ struct RenameSpeakersView: View {
                     Section(speaker.label) {
                         TextField("Name", text: Binding(get: { names[speaker.label] ?? "" }, set: { names[speaker.label] = $0 }), prompt: Text(speaker.label))
                         if let reason = reasons[speaker.label] {
-                            Label("AI's guess: \(reason)", icon: "sparkles").font(Theme.small).foregroundStyle(Theme.secondary)
+                            Label("AI's guess: \(reason)", icon: "wand").font(Theme.small).foregroundStyle(Theme.secondary)
                         }
                         ForEach(speaker.samples, id: \.self) { sample in
                             Text("\u{201C}\(sample)\u{201D}").font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(3)
@@ -237,7 +237,7 @@ struct RenameSpeakersView: View {
             HStack(spacing: 8) {
                 if unnamed {
                     Button { Task { await suggest() } } label: {
-                        if asking { Label("Asking AI…", icon: "hourglass") } else { Label("Suggest names with AI", icon: "sparkles") }
+                        if asking { Label("Asking AI…", icon: "hourglass") } else { Label("Suggest names with AI", icon: "wand") }
                     }
                     .buttonStyle(.quiet).disabled(asking)
                     .help("AI guesses. Check names before renaming.")
@@ -302,7 +302,7 @@ struct SpeakerSuggestionsBar: View {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(pending, id: \.label) { guess in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Lucide("sparkles", size: 13).foregroundStyle(Theme.accent)
+                        Lucide("wand", size: 13).foregroundStyle(Theme.accent)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(guess.label) is probably **\(guess.name)**").font(Theme.small)
                             if !guess.reason.isEmpty { Text(guess.reason).font(Theme.tiny).foregroundStyle(Theme.secondary).lineLimit(2) }
@@ -363,7 +363,7 @@ struct MeetingTranscriptPane: View {
             .padding(.horizontal, 14).padding(.vertical, 8)
             if toConfirm > 0 {
                 Button { router.open(.note(noteID)) } label: {
-                    Label("\(toConfirm) speaker \(toConfirm == 1 ? "name" : "names") to confirm", icon: "sparkles").font(Theme.small)
+                    Label("\(toConfirm) speaker \(toConfirm == 1 ? "name" : "names") to confirm", icon: "wand").font(Theme.small)
                 }
                 .buttonStyle(.plain).foregroundStyle(Theme.accent).padding(.horizontal, 14).padding(.bottom, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)

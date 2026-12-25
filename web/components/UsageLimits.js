@@ -33,19 +33,15 @@ function Meter({ label, window }) {
 
 /** Where the account's usage limits stand: Claude's five-hour and weekly windows from the last reading, or why there is none. */
 export default function UsageLimits({ limits }) {
-  if (!limits) return null;
-  const claude = limits.claude;
+  const claude = limits?.claude;
+  if (!claude?.available) return null;
   return (
     <section className="grid gap-3" data-testid="usage-limits">
       <div className="grid gap-3 rounded-lg border border-border bg-card p-4">
         <h2 className="text-sm font-medium">Claude limits</h2>
-        {claude?.available ? (
-          <>
-            <Meter label="5-hour window" window={claude.five_hour} />
-            <Meter label="Weekly window" window={claude.seven_day} />
-            <p className="text-xs text-muted-foreground">Read {timeAgo(new Date(Date.parse(claude.as_of)).toISOString())} from {claude.source || 'the logs on your Mac'}.</p>
-          </>
-        ) : <p className="text-sm text-muted-foreground">{claude?.reason || 'Limit not available'}</p>}
+        <Meter label="5-hour window" window={claude.five_hour} />
+        <Meter label="Weekly window" window={claude.seven_day} />
+        <p className="text-xs text-muted-foreground">Read {timeAgo(new Date(Date.parse(claude.as_of)).toISOString())} from {claude.source || 'the logs on your Mac'}.</p>
       </div>
     </section>
   );

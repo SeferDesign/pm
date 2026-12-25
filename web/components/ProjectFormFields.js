@@ -49,7 +49,7 @@ export function TargetsField({ provider, label, placeholder, help, targets, onCh
         itemKey={(item) => `${item.kind}:${item.id}`}
         toOption={(item) => (followed.has(`${item.kind}:${item.id}`) ? null : {
           label: item.name,
-          description: [kindLabels[item.kind], item.tied ? `In ${item.tied}` : null, item.path].filter(Boolean).join(' · ')
+          description: [kindLabels[item.kind], item.tied ? `In ${item.tied}` : null, item.path].filter(Boolean).join(', ')
         })}
         onSelect={choose}
         onCreate={(typed) => onChange([...targets, typed])}

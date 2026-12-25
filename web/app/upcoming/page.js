@@ -52,17 +52,17 @@ export default async function UpcomingPage({ searchParams }) {
   const nothing = { all: 'Nothing scheduled. Plan a task or set a due date.', tasks: 'No tasks scheduled. Plan a task or set a due date.', events: `No events in the next ${EVENT_DAYS_AHEAD} days on the calendars you use.` }[show];
   return (
     <>
-      <PageHeading title="Upcoming" description="Planned and due tasks, project targets and calendar events." />
+      <PageHeading title="Upcoming" />
       <UpcomingNav view={view} month={month} today={now} show={show} />
       {show === 'events' ? null : <Suspense><CapacityBanner from={now} to={addDays(now, 27)} /></Suspense>}
       {problems.map((problem) => <p key={problem} className="text-sm text-danger">{problem}</p>)}
       {view === 'calendar' ? <UpcomingCalendar key={`${month}-${show}`} month={month} today={now} tasks={tasks} events={events} targets={targets} completed={completed} links={links} show={show} /> : null}
       {view === 'list' && empty ? <p className="text-sm text-muted-foreground">{nothing}</p> : null}
       {view === 'list' ? Object.keys(buckets).filter((name) => buckets[name].length || eventBuckets[name].length || targetBuckets[name].length).map((name) => (
-        <CollapsibleSection key={name} id={`upcoming.${name}`} title={bucketLabels[name]} titleClassName={name === 'overdue' ? 'text-danger' : undefined} note={buckets[name].length + eventBuckets[name].length + targetBuckets[name].length}>
+        <CollapsibleSection key={name} id={`upcoming.${name}`} title={bucketLabels[name]} titleClassName={name === 'overdue' ? 'text-danger' : undefined}>
           <ProjectTargets projects={targetBuckets[name]} today={now} />
           <EventList events={eventBuckets[name]} today={now} />
-          {buckets[name].length ? <TaskList tasks={buckets[name]} links={links} /> : null}
+          {buckets[name].length ? <TaskList tasks={buckets[name]} links={links} limit={name === 'overdue' ? 5 : 0} day={name === 'today' ? now : name === 'tomorrow' ? addDays(now, 1) : null} /> : null}
         </CollapsibleSection>
       )) : null}
     </>

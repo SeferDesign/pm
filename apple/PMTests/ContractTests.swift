@@ -165,7 +165,7 @@ extension ContractTests {
         let runs: [AgentRun] = try contract("runs")
         #expect(runs.map(\.outcome) == ["failed", "merged"])
         let merged = try #require(runs.first { $0.outcome == "merged" })
-        #expect(merged.who == "T3 Code · gpt-5.5" && merged.thread?.prUrl == "https://github.com/acme/site/pull/9")
+        #expect(merged.who == "T3 Code, gpt-5.5" && merged.thread?.prUrl == "https://github.com/acme/site/pull/9")
         #expect(runs[0].outcomeText == "Did not start" && runs[0].who == "Claude Code")
         let stats: AgentRunStats = try contract("agent-runs")
         #expect(stats.runs == 2 && stats.merged == 1 && stats.recent.count == 2)
@@ -197,7 +197,7 @@ extension ContractTests {
         let report: CapacityReport = try contract("capacity")
         let warning = try #require(report.warnings.first)
         #expect(report.warnings.count == 1 && warning.kind == "day" && warning.day == "2030-06-13")
-        #expect(warning.message == "Jun 13 has 7h planned in a 6h day, and 2 tasks are due that week.")
+        #expect(warning.message == "Jun 13 is 1h over")
         #expect(warning.canMove && warning.overMinutes == 60 && warning.moves.first?.title == "Review the footer")
         #expect(warning.action == "Push 1 task (1h) to Jun 14")
     }

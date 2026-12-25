@@ -43,17 +43,17 @@ export async function buildDigest(store, { now = new Date(), zone = 'UTC', revie
   const section = (key, title, all, item) => ({ key, title, count: all.length, items: all.slice(0, limit).map(item), more: Math.max(0, all.length - limit) });
   const sections = [
     section('plan', `Today (${dayLabel(today)})`, planned, (task) => ({ title: task.title, detail: whereOf(task), url: taskUrl(task.id) })),
-    section('overdue', 'Overdue', overdue, ({ task, late }) => ({ title: task.title, detail: [whereOf(task), `${late.why === 'due' ? 'due' : 'planned'} ${dayLabel(late.day)}`].filter(Boolean).join(' · '), url: taskUrl(task.id) })),
-    section('follow_ups', 'Follow up', followUps, (task) => ({ title: task.title, detail: [whereOf(task), task.hold_note ? `waiting on ${task.hold_note}` : null].filter(Boolean).join(' · '), url: taskUrl(task.id) })),
+    section('overdue', 'Overdue', overdue, ({ task, late }) => ({ title: task.title, detail: [whereOf(task), `${late.why === 'due' ? 'due' : 'planned'} ${dayLabel(late.day)}`].filter(Boolean).join(', '), url: taskUrl(task.id) })),
+    section('follow_ups', 'Follow up', followUps, (task) => ({ title: task.title, detail: [whereOf(task), task.hold_note ? `waiting on ${task.hold_note}` : null].filter(Boolean).join(', '), url: taskUrl(task.id) })),
     section('prs', 'Pull requests waiting on you', waiting, (item) => item),
-    section('changes', 'Overnight', events, (event) => ({ title: event.title, detail: [eventWords[event.kind] || event.kind, event.client_name].filter(Boolean).join(' · '), url: taskUrl(event.task_id) }))
+    section('changes', 'Overnight', events, (event) => ({ title: event.title, detail: [eventWords[event.kind] || event.kind, event.client_name].filter(Boolean).join(', '), url: taskUrl(event.task_id) }))
   ].filter((entry) => entry.count);
   const counts = Object.fromEntries(sections.map((entry) => [entry.key, entry.count]));
   const parts = [
     counts.plan && `${plural(counts.plan, 'task')} for today`, counts.overdue && `${counts.overdue} overdue`, counts.follow_ups && `${plural(counts.follow_ups, 'follow-up')} due`,
     counts.prs && `${plural(counts.prs, 'pull request')} waiting on you`, counts.changes && `${plural(counts.changes, 'change')} overnight`
   ].filter(Boolean);
-  const summary = parts.join(' · ');
+  const summary = parts.join(', ');
   return {
     empty: !sections.length, day: today, title: parts.length ? `Your day: ${summary}` : 'Your day', summary, counts, sections,
     body: sections.length ? digestText(sections, summary) : 'Nothing planned, overdue or waiting on you.'

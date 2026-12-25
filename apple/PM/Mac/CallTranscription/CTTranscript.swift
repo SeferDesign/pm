@@ -161,12 +161,12 @@ nonisolated enum CTTranscript {
         let clock = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone)
         let day = Date.FormatStyle(locale: locale, timeZone: timeZone).day().month(.abbreviated).year()
         let speakers = Set(lines.map(\.speaker)).count
-        var text = "# \(title), \(started.formatted(day))\(label.map { " · \($0)" } ?? "")\n\n"
+        var text = "# \(title), \(started.formatted(day))\(label.map { ", \($0)" } ?? "")\n\n"
         if let ended {
-            text += "*Recorded \(started.formatted(clock))–\(ended.formatted(clock)) · \(speakers) \(speakers == 1 ? "speaker" : "speakers")*\n\n"
+            text += "*Recorded \(started.formatted(clock))–\(ended.formatted(clock)), \(speakers) \(speakers == 1 ? "speaker" : "speakers")*\n\n"
             if lines.isEmpty { text += "*No speech was recognised in this recording.*\n" }
         } else {
-            text += "*Recording since \(started.formatted(clock)) · the transcript so far, added every minute or two*\n\n"
+            text += "*Recording since \(started.formatted(clock)), the transcript so far, added every minute or two*\n\n"
         }
         for line in lines {
             let at = started.addingTimeInterval(wallOffset(line.start, pauses: pauses))

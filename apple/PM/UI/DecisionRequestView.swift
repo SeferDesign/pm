@@ -51,7 +51,7 @@ struct DecisionRequestView: View {
                     Text("Answer sent. The agent is working on it.")
                 case .queued:
                     Lucide("clock", size: 15).foregroundStyle(Theme.secondary).accessibilityHidden(true)
-                    Text("Answer queued. It goes when pm agent on your Mac picks it up.")
+                    Text("Answer queued. It goes when the Mac helper on your Mac picks it up.")
                 }
             }
             .font(Theme.rowTitle).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
@@ -100,10 +100,10 @@ struct DecisionRequestView: View {
                         let button = Button { answer("\(index + 1). \(option.label)", question) } label: {
                             HStack(alignment: .top, spacing: 8) {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(option.label + (option.recommended == true ? " · Recommended" : ai ? " · AI recommends" : "")).font(Theme.rowTitle).foregroundStyle(Theme.primary)
+                                    Text(option.label + (option.recommended == true ? " (recommended)" : ai ? " (AI recommends)" : "")).font(Theme.rowTitle).foregroundStyle(Theme.primary)
                                     if let detail = option.detail, !detail.isEmpty { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary) }
                                     if ai, let reason = pick?.reason, !reason.isEmpty {
-                                        Label(reason, icon: "sparkles").font(Theme.small).foregroundStyle(Theme.info)
+                                        Label(reason, icon: "wand").font(Theme.small).foregroundStyle(Theme.info)
                                     }
                                 }
                                 .multilineTextAlignment(.leading)

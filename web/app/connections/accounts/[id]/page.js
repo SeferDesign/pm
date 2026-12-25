@@ -28,8 +28,8 @@ export default async function AccountPage({ params, searchParams }) {
 
   return (
     <>
-      <BackLink href="/connections/accounts">Accounts</BackLink>
-      <PageHeading title={<span className="flex items-center gap-3"><AccountMark account={account} />{account.login}</span>} description={info.reads}>
+      <BackLink href="/connections/sources">Sources</BackLink>
+      <PageHeading title={<span className="flex items-center gap-3"><AccountMark account={account} />{account.login}</span>}>
         <AccountStatus account={account} />
       </PageHeading>
       <ConnectedNotice connected={connected} error={signInError} />

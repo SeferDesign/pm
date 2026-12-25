@@ -20,9 +20,10 @@
 - `npm run lint` enforces it: the `brandLiterals` ESLint block (no color value in web code) and `brand literals web|apple` (counts color values and non-Lucide icons; there is no baseline, so any is an error). A color that is data (a client's color) says so on its line: `// eslint-disable-next-line brand/no-color-literals -- why` on the web, `brand-allow` in a comment on Apple.
 - A value the package lacks (a role, a size, a motion) is added to the tokens in the brand repo and released, not to pm. Raise it in the PR.
 - Where this file and the guidelines disagree, this file wins for pm; say so in the PR so the guideline can change.
+- Less UI: follow the brand's `guidelines/ux.md` (https://github.com/SeferDesign/brand/blob/main/guidelines/ux.md) before adding text, counts, boxes or icons.
 
 ## Wording
-- In anything the user reads (web, CLI, Mac app, docs, API messages), say "AI", not "Claude". Name Claude only where the specific system matters: connecting or setting it up (the Claude subscription, `claude -p`, Claude Code on PATH), model names, and T3 provider names. Code identifiers and API fields (`use_claude`, `source: 'claude'`) keep their names.
+- In anything the user reads (web, CLI, Mac app, docs, API messages), say "AI", not "Claude". Call `pm agent` the "Mac helper"; commands stay as commands. Name Claude only where the specific system matters: connecting or setting it up (the Claude subscription, `claude -p`, Claude Code on PATH), model names, and T3 provider names. Code identifiers and API fields (`use_claude`, `source: 'claude'`) keep their names.
 
 ## Descriptions from other systems
 - Show a task's description (the `body` pulled from GitHub, ClickUp, Linear or a note) as Markdown: web `components/Markdown.js`, Mac `MarkdownView`. Never render raw HTML from it. The CLI prints the source text, which reads fine in a terminal.

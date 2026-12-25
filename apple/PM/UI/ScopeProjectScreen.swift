@@ -2,7 +2,7 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
-/// Scope a Project, the same page as the web app's: paste a brief, an email or a call transcript (or choose a note), and AI (through pm agent)
+/// Scope a Project, the same page as the web app's: paste a brief, an email or a call transcript (or choose a note), and AI (through the Mac helper)
 /// proposes a project with its milestones and tasks. You edit the proposal, and only when you confirm does pm make the project (or add to one
 /// that exists), its milestones, and the tasks, where the project keeps its work (pm itself, by default, or GitHub, or the same place as another
 /// project of the client).
@@ -78,11 +78,11 @@ struct ScopeProjectScreen: View {
     private var briefForm: some View {
         Form {
             Section {
-                Picker("What do you have?", selection: $fromNote) {
-                    Text("Text to paste").tag(false)
-                    Text("A note").tag(true)
+                Picker("Source", selection: $fromNote) {
+                    Text("Paste").tag(false)
+                    Text("Note").tag(true)
                 }
-                .pickerStyle(.segmented).disabled(phase == .asking)
+                .pickerStyle(.segmented).labelsHidden().disabled(phase == .asking)
                 if fromNote {
                     LabeledContent("Note") {
                         RichMenuPicker(selection: $note, options: notes.map { .init($0.id, $0.title, detail: $0.client?.name, mark: .symbol("notebook-pen")) },
@@ -96,9 +96,10 @@ struct ScopeProjectScreen: View {
                             if text.isEmpty { Text("Paste a brief, an email or a call transcript…").font(Theme.body).foregroundStyle(Theme.tertiary).padding(.top, 8).padding(.leading, 5).allowsHitTesting(false) }
                         }
                         .disabled(phase == .asking)
+                        .accessibilityLabel("Text to scope")
                 }
             } footer: {
-                Text(fromNote ? "One of your pm notes, such as a recorded call." : "Up to 100,000 characters.")
+                if tooLong { Text("Over 100,000 characters").foregroundStyle(Theme.danger) }
             }
             Section {
                 LabeledContent("Client") {
@@ -111,20 +112,22 @@ struct ScopeProjectScreen: View {
                         .disabled(client.isEmpty || phase == .asking)
                 }
             } footer: {
-                Text("Nothing is created until you review it.")
-            }
-            Section {
-                if phase == .asking { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Asking AI through pm agent on your Mac…").font(Theme.small).foregroundStyle(Theme.secondary) } }
-                if let notice { Text(notice).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
-                Button { asking = Task { await ask() } } label: { Label(phase == .asking ? "Asking…" : "Propose a project", icon: "sparkles") }
-                    .buttonStyle(.prominent).disabled(!canAsk).keyboardShortcut(.defaultAction)
+                VStack(alignment: .leading, spacing: 8) {
+                    if phase == .asking { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Asking AI…").font(Theme.small).foregroundStyle(Theme.secondary) } }
+                    if let notice { Text(notice).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
+                    Button { asking = Task { await ask() } } label: { Label(phase == .asking ? "Asking…" : "Propose a project", icon: "wand") }
+                        .buttonStyle(.prominent).disabled(!canAsk).keyboardShortcut(.defaultAction)
+                }
+                .padding(.top, 8)
             }
         }
         .pageForm()
     }
 
+    private var tooLong: Bool { !fromNote && text.count > 100_000 }
+
     private var canAsk: Bool {
-        phase == .brief && !client.isEmpty && (fromNote ? note != 0 : !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        phase == .brief && !tooLong && !client.isEmpty && (fromNote ? note != 0 : !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     // MARK: The proposal
@@ -132,11 +135,6 @@ struct ScopeProjectScreen: View {
     private var review: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Label("AI proposal for \(chosenClient?.name ?? "the client"). Edit or untick, then create at the bottom.", icon: "ruler")
-                    .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
-                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(Theme.divider, lineWidth: 1))
                 projectCard
                 milestonesCard
                 tasksSection
@@ -191,9 +189,6 @@ struct ScopeProjectScreen: View {
                     }
                     field("Where its tasks live") {
                         RichMenuPicker(selection: $place, options: placeOptions).disabled(busy)
-                        if place == "pm" {
-                            Text("Tasks are kept in pm.").font(Theme.small).foregroundStyle(Theme.secondary)
-                        }
                         if place == "github" { Form { NewRepoFields(draft: repo, project: drafts.name.trimmingCharacters(in: .whitespaces)) }.pageForm().frame(minHeight: 180).scrollDisabled(true) }
                         if place.hasPrefix("same:") { placeFields }
                     }
@@ -221,7 +216,7 @@ struct ScopeProjectScreen: View {
     }
 
     private var milestonesCard: some View {
-        card("Milestones · \(drafts.keptMilestones.count)") {
+        card("Milestones") {
             if drafts.milestones.isEmpty {
                 Text("No milestones proposed.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
@@ -234,7 +229,6 @@ struct ScopeProjectScreen: View {
                 }
                 .opacity(mark.include ? 1 : 0.6)
             }
-            Text("Milestones are kept in pm.").font(Theme.small).foregroundStyle(Theme.secondary)
         }
     }
 
@@ -245,11 +239,11 @@ struct ScopeProjectScreen: View {
 
     private var tasksSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Tasks · \(drafts.summary)").font(BrandFont.sized(13, .footnote, weight: .semibold)).foregroundStyle(Theme.primary)
+            Text("Tasks").font(BrandFont.sized(13, .footnote, weight: .semibold)).foregroundStyle(Theme.primary)
             if !dueAllowed { Text("GitHub issues ignore due dates.").font(Theme.small).foregroundStyle(Theme.secondary) }
             ForEach(drafts.groups, id: \.milestone?.id) { group in
                 VStack(alignment: .leading, spacing: 8) {
-                    Label(group.milestone.map { "\($0.name) · \(Day.string($0.date))" } ?? "No milestone", icon: "flag").font(Theme.small).foregroundStyle(Theme.secondary).padding(.top, 4)
+                    Label(group.milestone.map { "\($0.name), \(Day.short(Day.string($0.date)))" } ?? "No milestone", icon: "flag").font(Theme.small).foregroundStyle(Theme.secondary).padding(.top, 4)
                     ForEach(group.tasks, id: \.self) { id in taskCard(taskBinding(id)) }
                 }
             }
@@ -424,7 +418,7 @@ struct ScopeProjectScreen: View {
                 phase = .review
                 return
             }
-            notice = "No answer from AI. Is pm agent running?"
+            notice = "No answer from AI. Is the Mac helper running?"
             phase = .brief
         } catch is CancellationError {
             phase = .brief

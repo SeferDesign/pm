@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, Gauge, KeyRound, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, UserRound, Users, Lock } from 'lucide-react';
+import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, UserRound, Users, Lock } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { isDevelopmentBuild, releaseCheckResult } from '../lib/release.js';
 import {
@@ -17,6 +17,8 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
@@ -27,7 +29,6 @@ import {
   SidebarMenuSubItem,
   SidebarProvider,
   SidebarRail,
-  SidebarSection,
   SidebarTrigger,
   useSidebar
 } from '@seferdesign/ui';
@@ -39,15 +40,15 @@ import SyncButton from './SyncButton.js';
 // Needs Me follows Today and is always there: greyed (and still a link) while nothing needs you (agents, pull requests, reviews, overdue tasks and the like).
 const attentionItem = { href: '/attention', label: 'Needs Me', icon: Bell, iconColor: 'text-danger' };
 
-// Focus: what you do now, the day or week being planned, and what is coming. Week is reached from Plan, and In Progress is a choice of the
-// Tasks filters (⌘K still opens both). The sections keep their saved ids, so what you folded stays folded.
+// What you do now, the day or week being planned, and what is coming. Week is reached from Plan, and In Progress is a choice of the
+// Tasks filters (⌘K still opens both).
 const work = [
   { href: '/', label: 'Today', icon: CalendarCheck, iconColor: 'text-muted-foreground' },
   { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-muted-foreground', also: ['/week'] },
   { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-muted-foreground' }
 ];
 
-// Browse: every task, project, client and note, whatever its day.
+// Every task, project, client and note, whatever its day.
 const library = [
   { href: '/tasks', label: 'Tasks', icon: ListTodo, iconColor: 'text-muted-foreground', also: ['/in-progress'] },
   { href: '/projects', label: 'Projects', icon: FolderKanban, iconColor: 'text-muted-foreground' },
@@ -55,10 +56,9 @@ const library = [
   { href: '/notes', label: 'Notes', icon: NotebookPen, iconColor: 'text-muted-foreground' }
 ];
 
-// Settings pages, in the account menu: where tasks come from (Sources), who pm reads them as (Accounts), and what the agents did and cost.
+// Settings pages, in the account menu: where tasks come from and who pm reads them as (Sources), and what the agents did and cost.
 const settingsPages = [
-  { href: '/connections/sources', label: 'Sources', icon: Plug },
-  { href: '/connections/accounts', label: 'Accounts', icon: KeyRound },
+  { href: '/connections/sources', label: 'Sources', icon: Plug, also: ['/connections/accounts'] },
   { href: '/agents', label: 'Agent Runs', icon: Bot },
   { href: '/usage', label: 'Usage', icon: Gauge }
 ];
@@ -120,13 +120,19 @@ function AccountMenu({ user, version, readOnly, demo }) {
   const router = useRouter();
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
-  const onSettingsPage = settingsPages.some(({ href }) => pathname === href || pathname.startsWith(`${href}/`));
+  const onSettingsPage = settingsPages.some(({ href, also = [] }) => [href, ...also].some((path) => pathname === path || pathname.startsWith(`${path}/`)));
   async function signOut() {
     try { await apiFetch('/auth/logout', { method: 'POST' }); } catch { /* the cookie is cleared by the redirect below anyway */ }
     router.replace('/login');
     router.refresh();
   }
   const [checking, setChecking] = useState(false);
+  // The release is named only when a newer one is out (a development build always says what it is).
+  const [newer, setNewer] = useState(null);
+  useEffect(() => {
+    if (isDevelopmentBuild(version)) return;
+    apiFetch('/pulse').then((found) => { if (releaseCheckResult(version, found?.latest_release) === 'behind') setNewer(found.latest_release.version); }, () => {});
+  }, [version, pathname]);
   // Clicking the release number looks for a newer release now (the server reads GitHub, not waiting for its own timed read). A newer one
   // means a deploy has replaced what this tab loaded, so the page reloads to get it.
   async function checkForUpdate(event) {
@@ -167,17 +173,17 @@ function AccountMenu({ user, version, readOnly, demo }) {
         <DropdownMenuGroups groups={[
           settingsPages.map((page) => <DropdownMenuItem key={page.href} asChild><Link href={page.href} onClick={() => setOpenMobile(false)}><page.icon aria-hidden="true" /> {page.label}</Link></DropdownMenuItem>),
           [
-            <DropdownMenuItem key="account" asChild><Link href="/settings/account"><UserRound aria-hidden="true" /> Account Settings</Link></DropdownMenuItem>,
+            <DropdownMenuItem key="account" asChild><Link href="/settings/account"><UserRound aria-hidden="true" /> Settings</Link></DropdownMenuItem>,
             <DropdownMenuItem key="out" onSelect={signOut}><LogOut aria-hidden="true" /> Sign Out</DropdownMenuItem>
           ],
           [
             isDevelopmentBuild(version)
               ? <div key="release" className="px-2 py-1.5 text-xs text-muted-foreground">{`Dev build ${version.replace(/^dev-?/, '')}`.trim()}</div>
-              : <DropdownMenuItem key="release" onSelect={checkForUpdate} className="text-xs text-muted-foreground" title="Check for a newer release"><RefreshCw aria-hidden="true" className={checking ? 'animate-spin' : undefined} /> {checking ? 'Checking for updates…' : `Release ${version}`}</DropdownMenuItem>,
+              : newer ? <DropdownMenuItem key="release" onSelect={checkForUpdate} className="text-xs text-muted-foreground" title={`Running ${version}`}><RefreshCw aria-hidden="true" className={checking ? 'animate-spin' : undefined} /> {checking ? 'Updating…' : `Update to ${newer}`}</DropdownMenuItem> : null,
             readOnly ? (
-              <div key="readonly" className="flex items-start gap-1.5 px-2 pb-1.5 text-xs text-muted-foreground">
-                <Lock className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-                <span>{demo ? 'Demo data: made-up work, not connected to GitHub, ClickUp, Linear or Google.' : 'Read-only: pm reads from GitHub, ClickUp, Linear and Google but changes nothing there.'}</span>
+              <div key="readonly" className="flex items-center gap-1.5 px-2 py-1.5 text-xs text-muted-foreground" title={demo ? 'Made-up work, not connected to any source' : 'pm reads from your sources but changes nothing there'}>
+                <Lock className="size-3 shrink-0" aria-hidden="true" />
+                <span>{demo ? 'Demo data' : 'Read-only'}</span>
               </div>
             ) : null
           ]
@@ -187,27 +193,14 @@ function AccountMenu({ user, version, readOnly, demo }) {
   );
 }
 
-export default function AppShell({ children, version, readOnly = false, demo = false, user, brand, foldedSections = [], savedViews = [], attentionCount = 0 }) {
+export default function AppShell({ children, version, readOnly = false, demo = false, user, brand, savedViews = [], attentionCount = 0 }) {
   const pathname = usePathname();
-  // Which sections are folded away: saved with the person, so every browser and app of theirs shows the same.
-  const [folded, setFolded] = useState(foldedSections);
   // The page rises in once, when the site first opens (SDC-253); moving between pages afterwards is not staged, so it never feels slow.
   const [arriving, setArriving] = useState(true);
   useEffect(() => {
     const timer = setTimeout(() => setArriving(false), 1000);
     return () => clearTimeout(timer);
   }, []);
-  async function toggleSection(id) {
-    const before = folded;
-    const next = before.includes(id) ? before.filter((name) => name !== id) : [...before, id];
-    setFolded(next);
-    try {
-      await apiFetch('/preferences', { method: 'PATCH', body: { collapsed_sections: next } });
-    } catch (error) {
-      setFolded(before);
-      toast.error('Could not save the sidebar', { description: error.message });
-    }
-  }
   // After Today. Greyed while nothing needs you.
   const workItems = [work[0], { ...attentionItem, count: attentionCount, quiet: !attentionCount }, ...work.slice(1)];
   if (barePaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)) || !user) return <BrandProvider value={brand}>{children}</BrandProvider>;
@@ -224,12 +217,13 @@ export default function AppShell({ children, version, readOnly = false, demo = f
         </SidebarHeader>
         <SidebarContent>
           <nav aria-label="Main navigation">
-            <SidebarSection id="work" label="Focus" folded={folded.includes('work')} onToggle={toggleSection}>
-              {workItems.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}
-            </SidebarSection>
-            <SidebarSection id="library" label="Browse" folded={folded.includes('library')} onToggle={toggleSection}>
-              {library.map((item) => <NavItem key={item.href} pathname={pathname} item={item} views={item.href === '/tasks' ? savedViews : undefined} />)}
-            </SidebarSection>
+            {/* Two groups with a gap between them, and no headings. */}
+            <SidebarGroup>
+              <SidebarGroupContent><SidebarMenu>{workItems.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}</SidebarMenu></SidebarGroupContent>
+            </SidebarGroup>
+            <SidebarGroup>
+              <SidebarGroupContent><SidebarMenu>{library.map((item) => <NavItem key={item.href} pathname={pathname} item={item} views={item.href === '/tasks' ? savedViews : undefined} />)}</SidebarMenu></SidebarGroupContent>
+            </SidebarGroup>
           </nav>
         </SidebarContent>
         <SidebarFooter>

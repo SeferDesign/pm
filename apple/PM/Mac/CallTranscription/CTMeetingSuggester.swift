@@ -94,7 +94,7 @@ final class MeetingSuggester: NSObject, UNUserNotificationCenterDelegate {
         if chosen == nil { chosen = await MeetingPlaceModel.place(for: meeting, clients: clients, projects: projects) }
         guard let found = chosen else { return nil }
         let names = [clients.first { $0.slug == found.client }?.name, projects.first { $0.id == found.project }?.name]
-        return (found, names.compactMap { $0 }.joined(separator: " · "))
+        return (found, names.compactMap { $0 }.joined(separator: ", "))
     }
 
     // MARK: The notification
@@ -103,7 +103,7 @@ final class MeetingSuggester: NSObject, UNUserNotificationCenterDelegate {
         guard notifications == .authorized || notifications == .provisional else { return }
         let content = UNMutableNotificationContent()
         content.title = meeting.title
-        content.subtitle = "\(MeetingTiming.phrase(meeting, now: now)) · \(meeting.provider)"
+        content.subtitle = "\(MeetingTiming.phrase(meeting, now: now)), \(meeting.provider)"
         content.body = place.map { "Record it? \($0.place.reason). Suggested place for the note: \($0.name)." } ?? "Record it, with a note and transcript?"
         content.sound = .default
         content.categoryIdentifier = Self.category

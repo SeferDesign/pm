@@ -30,7 +30,7 @@ export function useNewRepo(projectName, wanted) {
     apiFetch('/accounts/github/owners').then((found) => {
       if (!live) return;
       setOwners(found.owners);
-      if (!found.owners.length) setProblem(found.problems?.[0] || 'Connect GitHub under Accounts first.');
+      if (!found.owners.length) setProblem(found.problems?.[0] || 'Connect GitHub under Sources first.');
     }).catch((failure) => live && setProblem(failure.message));
     return () => { live = false; };
   }, [wanted, owners]);
@@ -79,7 +79,7 @@ export function NewRepoFields({ repo }) {
   );
 }
 
-/** "Also make a GitHub repository" with its fields, for onboarding. Off by default. */
+/** "Also make a GitHub repository" with its fields, for Add client. Off by default. */
 export function NewRepoSection({ repo, on, onChange, connected }) {
   return (
     <fieldset className="form-field form-field-wide">
@@ -89,8 +89,7 @@ export function NewRepoSection({ repo, on, onChange, connected }) {
         <BrandIcon source="github" className="size-3.5" />
         Make a GitHub repository for it
       </label>
-      <span className="form-help">The repository is added to the project.</span>
-      {on && !connected ? <span className="form-error text-sm text-danger">Connect GitHub under Accounts first.</span> : null}
+      {on && !connected ? <span className="form-error text-sm text-danger">Connect GitHub under Sources first.</span> : null}
       {on && connected ? <div className="mt-2 rounded-md border border-border p-3"><NewRepoFields repo={repo} /></div> : null}
     </fieldset>
   );

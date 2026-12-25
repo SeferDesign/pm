@@ -40,13 +40,13 @@ struct ThreadMessageView: View {
                 .accessibilityLabel("Message")
             if !suggestions.isEmpty { suggestionList }
             if let skills, skills.isEmpty {
-                Text("No skills yet (pm agent lists them after starting). You can type /name.")
+                Text("No skills yet (the Mac helper lists them after starting). You can type /name.")
                     .font(Theme.small).foregroundStyle(Theme.secondary)
             }
             Toggle(isOn: $waitForReply) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Wait for the reply")
-                    Text("Replies show when the agent’s turn ends, if pm agent is running.")
+                    Text("Replies show when the agent’s turn ends, if the Mac helper is running.")
                         .font(Theme.small).foregroundStyle(Theme.secondary)
                 }
             }

@@ -146,12 +146,12 @@ nonisolated struct WebhookHelp: Sendable {
         ], note: "One webhook per repository, or one for the organisation.")
         case "linear": .init(who: "A Linear workspace admin.", steps: [
             "Press “Create in Linear” here.",
-            "pm adds the webhooks itself. Accounts connected earlier need reconnecting under Accounts.",
+            "pm adds the webhooks itself. Accounts connected earlier need reconnecting under Sources.",
             "If Linear refuses, reconnect as an admin, or add it by hand: in Linear, Settings → API → Webhooks → New webhook, paste the webhook URL, tick Issues and Comments and save.",
             "Paste Linear’s signing secret here and press “Save secret”."
         ], note: "Safe to press again.")
         case "clickup": .init(who: "Anyone who can reach the workspace with a connected ClickUp account.", steps: [
-            "Connect ClickUp under Accounts.", "Press “Create in ClickUp” here.", "pm adds the webhooks itself."
+            "Connect ClickUp under Sources.", "Press “Create in ClickUp” here.", "pm adds the webhooks itself."
         ], note: "Press it once: each press adds another webhook.")
         case "jira": .init(who: "A Jira administrator.", steps: [
             "Press “Set up live updates” here. The secret is shown once.",

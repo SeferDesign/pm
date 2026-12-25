@@ -57,7 +57,6 @@ rocket
 rotate-cw
 search
 settings
-sparkles
 square-kanban
 target
 sun
@@ -153,3 +152,5 @@ armchair
 message-circle-question
 package
 paperclip
+wand
+lightbulb

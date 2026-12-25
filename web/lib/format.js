@@ -143,12 +143,14 @@ export function taskDates(task) {
   const waiting = task.hold === 'waiting';
   if (task.due_date) {
     const overdue = task.state !== 'done' && !waiting && task.due_date < now;
-    dates.push({ kind: overdue ? 'overdue' : 'due', text: `${overdue ? 'Overdue' : 'Due'} ${shortDay(task.due_date)}` });
+    // Late is said by the red date alone.
+    dates.push({ kind: overdue ? 'overdue' : 'due', day: task.due_date, text: overdue ? shortDay(task.due_date) : `Due ${shortDay(task.due_date)}` });
   }
   // The day you planned it for (pm's own); one that has passed without the task being done is flagged.
   if (task.planned_for) {
     const missed = task.state !== 'done' && !waiting && task.planned_for < now;
-    dates.push({ kind: missed ? 'missed' : 'planned', text: `Planned ${shortDay(task.planned_for)}` });
+    // A missed plan is a red date too; when the task is already late, its due date says so.
+    if (!(missed && dates.some((date) => date.kind === 'overdue'))) dates.push({ kind: missed ? 'missed' : 'planned', day: task.planned_for, text: missed ? shortDay(task.planned_for) : `Planned ${shortDay(task.planned_for)}` });
   }
   // Listed as stale: how long since anything happened to it.
   if (task.idle_days != null) dates.push({ kind: 'idle', text: `No activity for ${plural(task.idle_days, 'day')}` });

@@ -17,8 +17,8 @@ export function ClientPill({ slug, name, color, task }) {
  */
 export function ProjectPill({ id, name, client, color }) {
   return (
-    <Link href={`/projects/${id}`} className={pill} title={client ? `${client} · ${name}` : undefined}>
-      <FolderKanban style={color ? { color } : undefined} aria-hidden="true" />{client ? <span className="sr-only">{client} · </span> : null}{name}
+    <Link href={`/projects/${id}`} className={pill} title={client ? `${client}, ${name}` : undefined}>
+      <FolderKanban style={color ? { color } : undefined} aria-hidden="true" />{client ? <span className="sr-only">{client}, </span> : null}{name}
     </Link>
   );
 }

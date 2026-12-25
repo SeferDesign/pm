@@ -30,7 +30,7 @@ export function messagesFor(items) {
   if (rest.length === 1) messages.push({ id: rest[0].id, kind: rest[0].kind, title: rest[0].title, body: rest[0].body, url: rest[0].url, items: rest });
   else if (rest.length) {
     const titles = rest.map((item) => item.title);
-    messages.push({ id: rest.at(-1).id, kind: 'group', title: `pm: ${rest.length} updates`, body: `${titles.slice(0, 3).join(' · ')}${titles.length > 3 ? ` · and ${titles.length - 3} more` : ''}`, url: '/', items: rest });
+    messages.push({ id: rest.at(-1).id, kind: 'group', title: `pm: ${rest.length} updates`, body: `${titles.slice(0, 3).join(', ')}${titles.length > 3 ? `, and ${titles.length - 3} more` : ''}`, url: '/', items: rest });
   }
   return messages;
 }
@@ -39,7 +39,7 @@ export function messagesFor(items) {
 export function pushBody(message) {
   if (message.kind !== 'digest') return message.body ? String(message.body).slice(0, 200) : null;
   const lines = String(message.body || '').split('\n').filter((line) => line.startsWith('- ')).slice(0, 3).map((line) => line.slice(2));
-  return lines.join(' · ').slice(0, 200) || null;
+  return lines.join(', ').slice(0, 200) || null;
 }
 
 /** The address that makes iOS offer to install the app whose manifest is served at `origin` (an https address, which the caller has checked). */
@@ -88,7 +88,7 @@ export function renderEmail(message, appUrl) {
       html.push('</ul>');
     }
     const { app, web } = linksFor(message.url, appUrl);
-    if (app || web) html.push(`<p style="margin:12px 0 16px">${app ? anchor(app, 'Open pm') : ''}${app && web ? ' · ' : ''}${web ? anchor(web, app ? 'on the web' : 'Open pm') : ''}</p>`);
+    if (app || web) html.push(`<p style="margin:12px 0 16px">${app ? anchor(app, 'Open pm') : ''}${app && web ? ' or ' : ''}${web ? anchor(web, app ? 'on the web' : 'Open pm') : ''}</p>`);
     if (app) text.push(`Open pm: ${app}`);
   } else {
     for (const item of entries) {
@@ -97,7 +97,7 @@ export function renderEmail(message, appUrl) {
       const lines = String(item.body || '').split('\n');
       const body = lines.map((line) => (line.startsWith('- ') ? `<li>${escapeHtml(line.slice(2))}</li>` : line ? `<p style="margin:0 0 8px">${escapeHtml(line)}</p>` : '')).join('')
         .replace(/(<li>.*?<\/li>)+/g, (list) => `<ul style="margin:0 0 12px;padding-left:20px">${list}</ul>`);
-      const links = [app && anchor(app, 'Open in pm'), web && anchor(web, app ? 'on the web' : 'Open in pm')].filter(Boolean).join(' · ');
+      const links = [app && anchor(app, 'Open in pm'), web && anchor(web, app ? 'on the web' : 'Open in pm')].filter(Boolean).join(' or ');
       html.push(`<h3 style="margin:0 0 6px;font-size:15px">${escapeHtml(item.title)}</h3>${body}${links ? `<p style="margin:0 0 16px">${links}</p>` : ''}`);
     }
   }
@@ -195,7 +195,7 @@ export function createDelivery({ store, sender, mailer = sendEmail, appUrl = pro
       if (!row || !wantsPush(row.settings)) return { push: 'off' };
       const devices = (await store.listPushDevices(userId)).filter((device) => device.platform === 'ios');
       if (!devices.length) return { push: 'No iPhone or iPad is registered' };
-      const label = [version, build && `build ${build}`].filter(Boolean).join(' · ');
+      const label = [version, build && `build ${build}`].filter(Boolean).join(' ');
       const message = { id: null, kind: 'build', title: 'A new pm build is ready', body: `${label ? `${label}. ` : ''}Tap to install.`, url: installLink(origin), items: [] };
       try { await pushTo(userId, [message]); return { push: `sent to ${devices.length} ${devices.length === 1 ? 'device' : 'devices'}` }; } catch (error) { return { push: error.message }; }
     },

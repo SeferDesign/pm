@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Circle, CircleCheck, Flag, NotebookPen, Plus, Ruler, Sparkles, Trash2 } from 'lucide-react';
+import { Circle, CircleCheck, Flag, NotebookPen, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { today } from '../lib/format.js';
+import { shortDay, today } from '../lib/format.js';
 import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../lib/destinations.js';
 import { draftsFrom, groupTasks, keptMilestones, keptTasks, summaryText, taskBody } from '../lib/scope.js';
 import { cn } from '../lib/utils.js';
@@ -88,7 +88,7 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
           setProblem(answer.message || 'AI could not answer');
           setPhase('brief');
         } else if (Date.now() - started.current > giveUpAfter) {
-          setProblem('No answer from AI yet. Is pm agent running?');
+          setProblem('No answer from AI yet. Is the Mac helper running?');
           setPhase('brief');
         } else {
           timer = setTimeout(poll, pollEvery);
@@ -211,23 +211,17 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
     const ready = clientSlug && (from === 'note' ? note : text.trim());
     return (
       <form className="grid max-w-3xl gap-5" onSubmit={ask}>
-        <fieldset className="grid gap-2" aria-label="What to scope from">
-          <legend className="form-label mb-1">What do you have?</legend>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {[['paste', 'Text to paste', 'A brief, an email, or a call transcript.'], ['note', 'A note', 'One of your pm notes, such as a recorded call.']].map(([value, title, help]) => (
-              <label key={value} className={cn('flex cursor-pointer flex-col gap-0.5 rounded-md border p-3 text-sm', from === value ? 'border-primary bg-accent' : 'border-border')}>
-                <span className="flex items-center gap-2 font-medium"><input type="radio" name="from" value={value} checked={from === value} onChange={() => setFrom(value)} disabled={phase === 'asking'} />{title}</span>
-                <span className="text-xs text-muted-foreground">{help}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <div className="flex gap-2" role="radiogroup" aria-label="Source">
+          {[['paste', 'Paste'], ['note', 'Note']].map(([value, label]) => (
+            <button key={value} type="button" role="radio" aria-checked={from === value} disabled={phase === 'asking'} onClick={() => setFrom(value)}
+              className={cn('rounded-md border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50', from === value ? 'border-primary/45 bg-primary/10 font-medium' : 'border-border text-muted-foreground hover:text-foreground')}>{label}</button>
+          ))}
+        </div>
         {from === 'paste' ? (
-          <label className="grid gap-1 text-sm">
-            <span className="form-label">Brief, email or transcript</span>
-            <Textarea value={text} onChange={(event) => setText(event.target.value)} maxLength={textLimit} rows={12} disabled={phase === 'asking'} placeholder="Paste it here…" />
-            <span className="form-help">{text.length ? `${text.length.toLocaleString()} of ${textLimit.toLocaleString()} characters` : 'Up to 100,000 characters, about an hour of a call.'}</span>
-          </label>
+          <div className="grid gap-1 text-sm">
+            <Textarea aria-label="Brief, email or transcript" value={text} onChange={(event) => setText(event.target.value)} maxLength={textLimit} rows={12} disabled={phase === 'asking'} />
+            {text.length >= textLimit ? <span className="form-help" role="status">{textLimit.toLocaleString()} character limit</span> : null}
+          </div>
         ) : (
           <div className="grid gap-1 text-sm">
             <span className="form-label">Note</span>
@@ -253,11 +247,10 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
               options={[{ value: newProject, label: 'A new project', icon: <Plus /> }, ...clientProjects.map((item) => ({ value: String(item.id), label: item.name, icon: <ColorDot color={client?.color} /> }))]} />
           </div>
         </div>
-        <p className="text-sm text-muted-foreground">Nothing is created until you review it.</p>
-        {phase === 'asking' ? <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Spinner /> Asking AI through pm agent on your Mac…</p> : null}
+        {phase === 'asking' ? <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Spinner /> Asking AI…</p> : null}
         {phase === 'none' ? <p className="text-sm text-muted-foreground" role="status">No tasks or milestones found. Add more detail.</p> : null}
         {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
-        <div><Button type="submit" disabled={!ready || phase === 'asking'}><Sparkles aria-hidden="true" /> {phase === 'asking' ? 'Asking…' : 'Propose a project'}</Button></div>
+        <div><Button type="submit" disabled={!ready || phase === 'asking'}>{phase === 'asking' ? 'Asking…' : 'Propose a project'}</Button></div>
       </form>
     );
   }
@@ -265,11 +258,6 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
   const busy = phase === 'creating';
   return (
     <div className="grid max-w-3xl gap-5">
-      <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-        <Ruler className="mr-1.5 inline size-4 align-text-bottom" aria-hidden="true" />
-        AI proposal for {client?.name}. Edit or untick, then create at the bottom.
-      </p>
-
       {made ? (
         <Card title="Project">
           <p className="text-sm">{made.name} was made. Fix the problem, then add the remaining tasks.</p>
@@ -286,11 +274,11 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
             <Input value={drafts.name} onChange={(event) => edit({ name: event.target.value })} maxLength={120} disabled={busy} />
           </label>
           <label className="grid gap-1 text-sm">
-            <span className="form-label">Description <span className="font-normal text-muted-foreground">(optional)</span></span>
-            <Textarea value={drafts.description} onChange={(event) => edit({ description: event.target.value })} rows={2} maxLength={2000} disabled={busy} placeholder="What the project is for…" />
+            <span className="form-label">Description</span>
+            <Textarea value={drafts.description} onChange={(event) => edit({ description: event.target.value })} rows={2} maxLength={2000} disabled={busy} />
           </label>
           <label className="grid max-w-48 gap-1 text-sm">
-            <span className="form-label">Target date <span className="font-normal text-muted-foreground">(optional)</span></span>
+            <span className="form-label">Target date</span>
             <Input type="date" value={drafts.targetDate} onChange={(event) => edit({ targetDate: event.target.value })} disabled={busy} />
           </label>
           <div className="grid gap-1 text-sm">
@@ -302,7 +290,7 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
         </Card>
       )}
 
-      <Card title={`Milestones · ${marks.length}`}>
+      <Card title="Milestones">
         {drafts.milestones.length ? (
           <ul className="grid gap-2">
             {drafts.milestones.map((mark) => (
@@ -315,17 +303,16 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
             ))}
           </ul>
         ) : <p className="text-sm text-muted-foreground">No milestones proposed.</p>}
-        <p className="text-xs text-muted-foreground">Milestones are kept in pm.</p>
       </Card>
 
       <section className="grid gap-3" aria-label="Tasks">
-        <h2 className="text-sm font-semibold">Tasks · {summaryText(drafts.tasks)}</h2>
+        <h2 className="text-sm font-semibold">{summaryText(drafts.tasks)}</h2>
         {!dueAllowed ? <p className="text-xs text-muted-foreground">GitHub issues ignore due dates.</p> : null}
         {groups.map((group) => (
           <div key={group.milestone?.id ?? 'none'} className="grid gap-2">
             <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <Flag className="size-3.5" aria-hidden="true" />
-              {group.milestone ? `${group.milestone.name} · ${group.milestone.date}` : 'No milestone'}
+              {group.milestone ? `${group.milestone.name}, ${shortDay(group.milestone.date)}` : 'No milestone'}
             </h3>
             <ul className="grid gap-2">
               {group.items.map(({ task }) => (

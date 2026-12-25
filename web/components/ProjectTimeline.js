@@ -33,7 +33,7 @@ function Line({ project, span, today, ticks }) {
               : <span className="block size-3 rotate-45 rounded-[2px] border-2 border-foreground bg-background" />}
           </span>
           <span className="absolute hidden max-w-[40%] truncate whitespace-nowrap text-xs text-muted-foreground sm:block" style={labelStyle(mark, top + 22 + mark.row * ROW)}>
-            <span className={mark.kind === 'target' ? 'font-medium text-foreground' : undefined}>{mark.name}</span> · {formatDate(mark.day).replace(/, \d{4}$/, '')}
+            <span className={mark.kind === 'target' ? 'font-medium text-foreground' : undefined}>{mark.name}</span>, {formatDate(mark.day).replace(/, \d{4}$/, '')}
           </span>
         </div>
       ))}
@@ -43,7 +43,7 @@ function Line({ project, span, today, ticks }) {
       {line.marks.map((mark) => (
         <li key={`${mark.kind}-${mark.day}-${mark.name}`} className="flex items-center gap-1.5">
           {mark.kind === 'target' ? <Flag className="size-3 fill-primary text-primary" /> : <span className="ml-0.5 mr-0.5 block size-2 rotate-45 border border-foreground" />}
-          <span className={mark.kind === 'target' ? 'font-medium text-foreground' : undefined}>{mark.name}</span> · {formatDate(mark.day)}
+          <span className={mark.kind === 'target' ? 'font-medium text-foreground' : undefined}>{mark.name}</span>, {formatDate(mark.day)}
         </li>
       ))}
     </ul>
@@ -74,7 +74,7 @@ export default function ProjectTimeline({ projects, today, showNames = false }) 
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
                 <Link href={`/projects/${project.id}`} className="font-medium hover:underline">{project.name}</Link>
                 <span className="text-xs text-muted-foreground">
-                  {[targetSummary(project, today), targetSourceText(project, sourceLabels), progressText(project.progress)].filter(Boolean).join(' · ')}
+                  {[targetSummary(project, today), targetSourceText(project, sourceLabels), progressText(project.progress)].filter(Boolean).join(', ')}
                 </span>
               </div>
             ) : null}
@@ -83,7 +83,7 @@ export default function ProjectTimeline({ projects, today, showNames = false }) 
         ))}
       </ul>
       <p className="text-xs text-muted-foreground" aria-hidden="true">
-        <Flag className="mr-1 inline size-3 fill-primary text-primary" />target date · <span className="mr-1 inline-block size-2 rotate-45 border border-foreground align-baseline" />milestone · <span className="text-primary">|</span> today
+        <Flag className="mr-1 inline size-3 fill-primary text-primary" />target date <span className="ml-3 mr-1 inline-block size-2 rotate-45 border border-foreground align-baseline" />milestone <span className="ml-3 text-primary">|</span> today
       </p>
     </div>
   );

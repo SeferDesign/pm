@@ -13,7 +13,7 @@ export default async function ClientUsagePanel({ client }) {
       <div className="grid gap-2 rounded-lg border border-border bg-card p-4">
         <p className="text-sm">
           <span className="text-2xl font-semibold tabular-nums">{costText(data.totals)}</span>
-          <span className="text-muted-foreground"> estimated cost in the last 90 days · {tokensText(data.totals.total_tokens)} tokens</span>
+          <span className="text-muted-foreground" title={`${tokensText(data.totals.total_tokens)} tokens`}> estimated cost in the last 90 days</span>
         </p>
         {data.top_tasks?.length ? (
           <ul className="grid gap-1 text-sm">

@@ -172,7 +172,8 @@ struct PhoneRoot: View {
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(moreSections, id: \.title) { section in
-                        sectionHeader(section.title)
+                        // Settings keeps its name; the two groups above it are apart by a gap alone.
+                        if section.title == "Settings" { sectionHeader(section.title) } else { Color.clear.frame(height: 14) }
                         ForEach(section.routes) { route in
                             row(route.title, route.icon) { moreRoute = route; router.show(route) }
                             if route == .tasks {
@@ -186,12 +187,14 @@ struct PhoneRoot: View {
                     SyncStatusButton().padding(.horizontal, 6).padding(.top, 8)
                     UpdateAvailableButton().padding(.horizontal, 6)
                     ReadOnlyLine().padding(.horizontal, 6)
-                    HStack(spacing: 6) {
-                        Circle().fill(session.overviewError != nil ? Theme.danger : session.agentOnline ? Theme.success : Theme.inProgress).frame(width: 7, height: 7)
-                        Text(session.overviewError != nil ? "API not reachable" : session.agentOnline ? "pm agent online" : session.agentOfflineLine).font(Theme.small).foregroundStyle(Theme.secondary)
-                        Spacer()
+                    if session.overviewError != nil || (session.overview != nil && !session.agentOnline) {
+                        HStack(spacing: 6) {
+                            Circle().fill(session.overviewError != nil ? Theme.danger : Theme.inProgress).frame(width: 7, height: 7)
+                            Text(session.overviewError != nil ? "API not reachable" : session.agentOfflineLine).font(Theme.small).foregroundStyle(Theme.secondary)
+                            Spacer()
+                        }
+                        .padding(16)
                     }
-                    .padding(16)
                 }
             }
             .refreshable { await session.loadOverview() }
@@ -241,7 +244,6 @@ struct PhoneRoot: View {
         case .scope: ScopeProjectScreen()
         case .waitingSweep: WaitingSweepScreen()
         case .sources: SourcesScreen()
-        case .accounts: AccountsScreen()
         default: EmptyView()
         }
     }

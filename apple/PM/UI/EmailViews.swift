@@ -21,7 +21,7 @@ struct EmailHeaderView: View {
             row("From", from)
             if let to, !to.isEmpty { row("To", EmailAddress.list(to, full: true)) }
             if let cc, !cc.isEmpty { row("Cc", EmailAddress.list(cc, full: true)) }
-            if let sent = times.sent { row("Sent", [sent, times.received.map { "received \($0)" }].compactMap { $0 }.joined(separator: " · ")) }
+            if let sent = times.sent { row("Sent", [sent, times.received.map { "received \($0)" }].compactMap { $0 }.joined(separator: ", ")) }
         }
         .font(Theme.small)
         .accessibilityElement(children: .combine)
@@ -201,7 +201,7 @@ private struct EmailLinkTaskSheet: View {
                                 StatusIcon(state: task.shownState, size: 14)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(task.title).font(Theme.body).foregroundStyle(Theme.primary).multilineTextAlignment(.leading)
-                                    Text([task.clientName, task.projectName].compactMap { $0 }.joined(separator: " · ")).font(Theme.small).foregroundStyle(Theme.tertiary)
+                                    Text([task.clientName, task.projectName].compactMap { $0 }.joined(separator: ", ")).font(Theme.small).foregroundStyle(Theme.tertiary)
                                 }
                                 Spacer(minLength: 8)
                             }
@@ -262,7 +262,7 @@ struct SnoozedEmailsView: View {
                             Lucide("moon", size: 14).foregroundStyle(Theme.accent).padding(.top, 2)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(email.subject).font(Theme.body).foregroundStyle(Theme.primary)
-                                Text(["Back \(SnoozeChoice.text(day: email.snoozedUntil, moment: email.snoozedAt))", email.fromName, email.account].compactMap { $0 }.joined(separator: " · ")).font(Theme.small).foregroundStyle(Theme.tertiary)
+                                Text(["Back \(SnoozeChoice.text(day: email.snoozedUntil, moment: email.snoozedAt))", email.fromName, email.account].compactMap { $0 }.joined(separator: ", ")).font(Theme.small).foregroundStyle(Theme.tertiary)
                             }
                             Spacer(minLength: 8)
                             EmailSnoozeMenu(email: email)
@@ -302,7 +302,7 @@ struct EmailThreadView: View {
                 Text(failure).font(Theme.small).foregroundStyle(Theme.danger)
             } else if let thread {
                 let people = thread.participants
-                Text("\(thread.thread.count) message\(thread.thread.count == 1 ? "" : "s")\(people.isEmpty ? "" : " with \(EmailAddress.list(Array(people.prefix(4))))\(people.count > 4 ? " and \(people.count - 4) more" : "")")\(thread.account.map { " · in \($0)" } ?? "")")
+                Text("\(thread.thread.count) message\(thread.thread.count == 1 ? "" : "s")\(people.isEmpty ? "" : " with \(EmailAddress.list(Array(people.prefix(4))))\(people.count > 4 ? " and \(people.count - 4) more" : "")")\(thread.account.map { ", in \($0)" } ?? "")")
                     .font(Theme.small).foregroundStyle(Theme.secondary)
                 if let tasks = thread.tasks, !tasks.isEmpty {
                     FlowLayout(spacing: 6) {

@@ -156,7 +156,7 @@ export function noteSnippet(content, q = null, length = 160) {
     }
   }
   const first = /^\s{0,3}#{1,6}\s/.test(body.trimStart()) ? 1 : 0;
-  const text = lines.slice(first).join(' · ');
+  const text = lines[first] || '';
   return text.length > length ? `${text.slice(0, length - 1)}…` : text;
 }
 

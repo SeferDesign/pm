@@ -43,7 +43,7 @@ export default function ThreadSkillMenu({ taskId, threadId }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
           {skills === null ? <DropdownMenuLabel>Loading…</DropdownMenuLabel> : null}
-          {skills && !skills.length ? <DropdownMenuLabel className="whitespace-normal">No skills yet. pm agent lists them after starting.</DropdownMenuLabel> : null}
+          {skills && !skills.length ? <DropdownMenuLabel className="whitespace-normal">No skills yet. The Mac helper lists them after starting.</DropdownMenuLabel> : null}
           {skills?.length ? (
             <DropdownMenuGroups groups={[
               lately.length ? [<DropdownMenuLabel key="recent-label">Recent</DropdownMenuLabel>, ...lately.map((skill) => item(skill, <Clock aria-hidden="true" />))] : [],

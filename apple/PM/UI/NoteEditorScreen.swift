@@ -82,8 +82,15 @@ struct NoteEditorScreen: View {
             guard text == savedText else { return "Editing…" }
             // Saved to pm, and whether the file on the Mac has it yet.
             guard let mark = note?.syncMark, note?.conflictCopy != true else { return "Saved" }
-            return "Saved · \(mark.text)"
+            return "Saved, \(mark.text.lowercased())"
         }
+    }
+
+    /// The line under the title: nothing while saving goes well.
+    private var saveProblem: String? {
+        if theirs != nil { return statusText }
+        if case .failed = state { return statusText }
+        return nil
     }
 
     var body: some View {
@@ -257,37 +264,38 @@ struct NoteEditorScreen: View {
 
     private func editor(_ note: PMNote) -> some View {
         VStack(spacing: 0) {
-            PageTitle(title: note.title, subtitle: "\(note.path) · \(statusText) · \(words) \(words == 1 ? "word" : "words")\(checks.map { " · " + NoteChecklist.progress(done: $0.done, total: $0.total) } ?? "")") {
+            // A note that opens with its own heading is not titled twice; only trouble saving is said.
+            PageTitle(title: text.hasPrefix("# ") ? "" : note.title, subtitle: saveProblem) {
                 HStack(spacing: 8) {
                     PreviewEye(on: $preview, what: "the note")
                     NoteInsertMenu(insert: { insert($0) }, link: { linkingTo = true }).disabled(preview)
-                    if !preview, !taskLines.isEmpty {
-                        Button { itemTasks = ItemTasks(lines: taskLines) } label: {
-                            Label(taskLines.count == 1 ? "Make a task" : "Make \(taskLines.count) tasks", icon: "list-plus")
-                        }
-                        .buttonStyle(.quiet)
-                        .help("Turn the checklist item the cursor is on (or the ones highlighted) into tasks, and link them from the note")
-                    }
-                    Button { Task { await askAI() } } label: {
-                        if asking { Label("Asking AI…", icon: "hourglass") } else { Label("Make tasks with AI", icon: "sparkles") }
-                    }
-                    .buttonStyle(.quiet)
-                    .disabled(asking || preview || (selection.isBlank && paneSelection.isBlank && text.isBlank))
-                    .help("Ask AI to turn the highlighted text into tasks, or the whole note when nothing is highlighted")
-                    Button { router.openScope(note: id) } label: { Label("Scope a project", icon: "ruler") }.buttonStyle(.quiet)
-                        .help("Have AI propose a project, with tasks and milestones, from this note")
                     Button { router.path.append(.followUp(id)) } label: { Label("Follow up", icon: "list-checks") }
                         .buttonStyle(note.followUp == "pending" ? .prominent : .quiet)
                         .help("Go through this meeting's action items and draft a recap")
                     #if os(macOS)
-                    if !CTTranscript.speakers(in: text, samples: 0, you: CallTranscription.shared.accountName).isEmpty {
-                        Button { renaming = true } label: { Label("Rename speakers", icon: "users") }.buttonStyle(.quiet)
-                            .help("Replace Speaker 1, 2… with names throughout the transcript")
-                    }
+                    Lucide("keyboard", size: 16).foregroundStyle(Theme.tertiary)
+                        .help("⌘B bold\n⌘I italic\n⇧⌘K link\n/ blocks\n@ link to a client, project, task or note\n⌘⏎ save and close")
+                        .accessibilityLabel("Shortcuts: Command B bold, Command I italic, Shift Command K link, slash for blocks, at to link, Command Return saves and closes")
                     #endif
-                    Button { renamingFile = true } label: { Label("Rename", icon: "pencil") }.buttonStyle(.quiet)
-                        .help("Rename the note's file")
-                    Button(role: .destructive) { deleting = true } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
+                    MoreMenu {
+                        Section {
+                            if !preview, !taskLines.isEmpty {
+                                Button(taskLines.count == 1 ? "Make a task" : "Make \(taskLines.count) tasks", icon: "list-plus") { itemTasks = ItemTasks(lines: taskLines) }
+                            }
+                            Button(asking ? "Asking AI…" : "Make tasks with AI", icon: "wand") { Task { await askAI() } }
+                                .disabled(asking || preview || (selection.isBlank && paneSelection.isBlank && text.isBlank))
+                            Button("Scope a project", icon: "ruler") { router.openScope(note: id) }
+                        }
+                        Section {
+                            #if os(macOS)
+                            if !CTTranscript.speakers(in: text, samples: 0, you: CallTranscription.shared.accountName).isEmpty {
+                                Button("Rename speakers", icon: "users") { renaming = true }
+                            }
+                            #endif
+                            Button("Rename", icon: "pencil") { renamingFile = true }
+                        }
+                        Section { Button("Delete", icon: "trash-2", role: .destructive) { deleting = true } }
+                    }
                 }
             }
             tieBar(note)
@@ -346,14 +354,6 @@ struct NoteEditorScreen: View {
                 }
                 #endif
             }
-            #if os(macOS)
-            if !preview {
-                Hairline()
-                Text("⌘B bold · ⌘I italic · ⇧⌘K link · / blocks · @ link to a client, project, task or note · ⌘⏎ save and close")
-                    .font(Theme.small).foregroundStyle(Theme.tertiary)
-                    .padding(.horizontal, 20).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            #endif
         }
         // ⌘⏎ saves what is typed and goes back, from the text or anywhere else on the page.
         .background {
@@ -469,7 +469,7 @@ struct NoteEditorScreen: View {
         for client in clients.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
             options.append(.init("c:\(client.slug)", client.name, mark: .color(Color(hex: client.color))))
             for project in projects.filter({ $0.clientSlug == client.slug }).sorted(by: { $0.name < $1.name }) {
-                options.append(.init("p:\(project.id)", "\(client.name) · \(project.name)", mark: .color(Color(hex: client.color))))
+                options.append(.init("p:\(project.id)", "\(client.name), \(project.name)", mark: .color(Color(hex: client.color))))
             }
         }
         // Keep the current tie listed even when it is archived or not loaded yet.
@@ -736,7 +736,7 @@ struct NoteEditorScreen: View {
                 }
                 return
             }
-            aiError = "No answer from AI. Is pm agent running?"
+            aiError = "No answer from AI. Is the Mac helper running?"
         } catch is CancellationError {
         } catch {
             aiError = error.localizedDescription

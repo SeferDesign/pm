@@ -27,17 +27,9 @@
     }
   }
 
-  /* An event is taller than a task and marked by its calendar's color: a faint wash and an edge. Its icon, title and trailing parts sit where a task's do. */
+  /* An event is taller than a task and its icon takes its calendar's color. Its icon, title and trailing parts sit where a task's do. */
   .task-row.event-row {
-    --event-color: var(--muted-foreground);
     @apply min-h-14;
-    background-color: color-mix(in srgb, var(--event-color) 7%, transparent);
-    box-shadow: inset 3px 0 0 color-mix(in srgb, var(--event-color) 50%, transparent);
-  }
-
-  .task-row.event-row[data-ended] {
-    background-color: color-mix(in srgb, var(--event-color) 3%, transparent);
-    box-shadow: inset 3px 0 0 color-mix(in srgb, var(--event-color) 25%, transparent);
   }
 
   /* Decision mode: an agent's choices and then the card's actions are numbered in the order they are listed ("⌘1"), the same order ⌘1 to ⌘9

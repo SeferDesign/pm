@@ -10,6 +10,7 @@ import ThreadLastMessage from './ThreadLastMessage.js';
 import ThreadMessage from './ThreadMessage.js';
 import ThreadSkillMenu from './ThreadSkillMenu.js';
 import TaskBackgroundRuns from './TaskBackgroundRuns.js';
+import { ScheduleProperties } from './ScheduleFields.js';
 import DecisionRequest from './DecisionRequest.js';
 
 /**
@@ -32,6 +33,7 @@ export default function TaskThreads({ task }) {
         <h2>Agents</h2>
         <StartAgentButtons task={task} />
       </div>
+      {task.state !== 'done' && task.kind !== 'pr' ? <ScheduleProperties task={task} only="agent" /> : null}
       {threads.length || runs.length ? (
         <ul className="task-list">
           <TaskBackgroundRuns taskId={task.id} initial={runs} />
@@ -53,8 +55,7 @@ export default function TaskThreads({ task }) {
                       {thread.adopted ? <span className="inline-flex items-center gap-1" title="Found by its branch name. Disconnect if it’s wrong"><GitBranch className="size-3.5" aria-hidden="true" />Found by its branch</span> : null}
                       <Badge variant={status.variant} className="px-1.5 py-0 text-[11px]">{status.text}</Badge>
                       {left ? <WorkLeftBadge left={left} /> : null}
-                      {since && since !== 'now' ? <span>for {since}</span> : null}
-                      <span>checked {timeAgo(thread.checked_at)}</span>
+                      {since && since !== 'now' ? <span title={`Checked ${timeAgo(thread.checked_at)}`}>for {since}</span> : null}
                     </div>
                   </div>
                   <div className="flex max-w-full shrink-0 flex-wrap items-center gap-0.5">

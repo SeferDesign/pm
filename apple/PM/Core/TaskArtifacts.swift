@@ -97,7 +97,7 @@ nonisolated struct CaptionedPicture: Hashable, Sendable {
 
     private var side: (word: String, rest: String)? {
         let text = alt.trimmingCharacters(in: .whitespaces)
-        guard let match = text.firstMatch(of: /^(?i)(before|after)\b[\s:,.·—–-]*(.*)$/) else { return nil }
+        guard let match = text.firstMatch(of: /^(?i)(before|after)\b[\s:,.\u{B7}—–-]*(.*)$/) else { return nil }
         return (match.1.lowercased(), match.2.lowercased())
     }
 

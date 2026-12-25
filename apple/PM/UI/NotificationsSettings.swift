@@ -55,21 +55,17 @@ struct NotificationsSection: View {
                 RichMenuPicker(selection: Binding(get: { settings.channel }, set: { value in edit({ $0.channel = value }, NotificationSettingsChange(channel: value)) }),
                                options: settings.channels.map { .init($0, NotificationSettings.channelTitles[$0] ?? $0, mark: .symbol("bell")) })
             }
-            Text("Nothing is sent until you choose how.").font(Theme.small).foregroundStyle(Theme.secondary)
             if settings.wantsEmail {
                 note(settings.emailAvailable ? "Email goes to \(settings.email ?? "your address")." : "Email is not set up on the server (it needs SMTP), so none can be sent yet.", warn: !settings.emailAvailable)
             }
             if settings.wantsPush {
-                #if os(macOS)
-                note("This Mac needs pm running (menu bar is enough). iPhones and iPads get a push.")
-                #endif
                 if push.allowed == false {
                     #if os(macOS)
                     note("pm is not allowed to notify you. Turn it on under System Settings → Notifications → pm.", warn: true)
                     Button("Open System Settings") { if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") { NSWorkspace.shared.open(url) } }
                     #else
                     note("Notifications are turned off for pm in iOS Settings.", warn: true)
-                    Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
+                    Button("Open settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
                     #endif
                 }
                 if !settings.pushAvailable { note("iPhone and iPad push needs APNS_KEY on the server.", warn: true) }
@@ -77,7 +73,7 @@ struct NotificationsSection: View {
                     LabeledContent("Devices") {
                         VStack(alignment: .trailing, spacing: 2) {
                             ForEach(settings.devices) { device in
-                                Text("\(device.label ?? device.platform) · \(device.environment)").font(Theme.small).foregroundStyle(Theme.secondary)
+                                Text(device.label ?? device.platform).font(Theme.small).foregroundStyle(Theme.secondary)
                             }
                         }
                     }
@@ -95,11 +91,9 @@ struct NotificationsSection: View {
                 Toggle(isOn: Binding(get: { settings.isOn(type.key) }, set: { on in
                     edit({ $0.events[NotificationSettings.camel(type.key)] = nil; $0.events[type.key] = on }, NotificationSettingsChange(events: [type.key: on]))
                 })) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(type.label)
-                        Text(type.description).font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
+                    Text(type.label)
                 }
+                .help(type.description)
             }
         }
     }
@@ -111,7 +105,6 @@ struct NotificationsSection: View {
             let shown = (Set(settings.skippedProjectIds).union(addedProjects)).sorted()
             let projects = session.projects
             SettingsSection("Skip for a project") {
-                Text("Mute kinds of notification per project.").font(Theme.small).foregroundStyle(Theme.secondary)
                 ForEach(shown, id: \.self) { id in
                     let project = projects.first { $0.id == id }
                     VStack(alignment: .leading, spacing: 4) {
@@ -136,7 +129,6 @@ struct NotificationsSection: View {
                     }
                     .padding(.vertical, 2)
                 }
-                if shown.isEmpty { Text("Nothing is skipped for any project.").font(Theme.small).foregroundStyle(Theme.secondary) }
                 let options = projects.filter { !shown.contains($0.id) }
                 if !options.isEmpty {
                     RichMenuPicker(selection: Binding<Int?>(get: { nil }, set: { if let id = $0 { addedProjects.insert(id) } }),
@@ -150,14 +142,13 @@ struct NotificationsSection: View {
     @ViewBuilder private func digestSection(_ settings: NotificationSettings) -> some View {
         SettingsSection("Daily digest") {
             Toggle("Send a digest each morning", isOn: Binding(get: { settings.digest }, set: { on in edit({ $0.digest = on }, NotificationSettingsChange(digest: on)) }))
+                .help("Today’s plan, overdue work, pull requests and overnight changes\(settings.timezone.map { ", \($0) time" } ?? "")")
             if settings.digest {
                 LabeledContent("Send at") {
                     DatePicker("", selection: timeBinding(settings.digestTime) { value in edit({ $0.digestTime = value }, NotificationSettingsChange(digestTime: value)) }, displayedComponents: .hourAndMinute)
                         .labelsHidden().notificationTimeStyle()
                 }
             }
-            Text("Today’s plan, overdue work, pull requests and overnight changes, in your planning time zone\(settings.timezone.map { " (\($0))" } ?? ""). A morning with nothing in it sends nothing.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
             HStack {
                 Button("Preview") { Task { await previewDigest() } }
                 Button("Send now") { Task { await sendDigest() } }.disabled(settings.channel == "neither")
@@ -174,6 +165,7 @@ struct NotificationsSection: View {
     @ViewBuilder private func quietSection(_ settings: NotificationSettings) -> some View {
         SettingsSection("Quiet hours") {
             Toggle("Hold notifications at night", isOn: Binding(get: { settings.quietHours }, set: { on in edit({ $0.quietHours = on }, NotificationSettingsChange(quietHours: on)) }))
+                .help("Held until morning; day-old ones are dropped")
             if settings.quietHours {
                 LabeledContent("From") {
                     DatePicker("", selection: timeBinding(settings.quietStart) { value in edit({ $0.quietStart = value }, NotificationSettingsChange(quietStart: value)) }, displayedComponents: .hourAndMinute)
@@ -184,7 +176,6 @@ struct NotificationsSection: View {
                         .labelsHidden().notificationTimeStyle()
                 }
             }
-            Text("\(settings.quietSummary()). Held until then; day-old ones are dropped.").font(Theme.small).foregroundStyle(Theme.secondary)
         }
     }
 
@@ -337,7 +328,7 @@ struct BadgeSection: View {
             note("iOS badges always show the number.")
             if badged, push.allowed == false {
                 note("Notifications are off for pm, so no badge.", warn: true)
-                Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
+                Button("Open settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
             }
             #endif
         }

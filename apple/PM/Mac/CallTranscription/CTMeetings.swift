@@ -231,7 +231,7 @@ nonisolated enum CTAI {
             guard answer.status == "done" else { throw Failure(errorDescription: answer.message ?? "AI could not answer.") }
             return answer
         }
-        throw Failure(errorDescription: "AI did not answer within \(minutes) minutes. Is pm agent running?")
+        throw Failure(errorDescription: "AI did not answer within \(minutes) minutes. Is the Mac helper running?")
     }
 }
 

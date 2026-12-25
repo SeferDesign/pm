@@ -45,9 +45,8 @@ struct TaskDescription: View {
                     .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
                     .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
             } else if source.isEmpty {
-                Button { edit() } label: { Label("Add a description", icon: "pencil") }
-                    .buttonStyle(.quiet)
-                    .help("Write the description")
+                Button { edit() } label: { Text("Add description").font(Theme.body).foregroundStyle(Theme.tertiary).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
             } else {
                 HStack(alignment: .top, spacing: 6) {
                     MarkdownView(source: source, onToggle: toggle).frame(maxWidth: .infinity, alignment: .leading)

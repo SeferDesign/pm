@@ -24,7 +24,7 @@ export function outcomeTone(outcome) {
 /** "Codex gpt-5.5", "T3 Code": the app and, when it was chosen for this run, the model. */
 export function runWho(run, appLabels) {
   const app = appLabels[run.app] || run.app;
-  return run.model ? `${app} · ${run.model}` : app;
+  return run.model ? `${app}, ${run.model}` : app;
 }
 
 export const kindLabels = { start: 'Started', reopened: 'Reopened a thread', new_thread: 'New thread', fix_ci: 'Fix failing checks', address_review: 'Answer the review' };
@@ -77,7 +77,7 @@ export function workLeftOf({ dirty, unpushed } = {}) {
   const commits = Number(unpushed) || 0;
   if (!files && !commits) return null;
   return {
-    short: [files ? `${files} uncommitted` : null, commits ? `${commits} unpushed` : null].filter(Boolean).join(' · '),
+    short: [files ? `${files} uncommitted` : null, commits ? `${commits} unpushed` : null].filter(Boolean).join(', '),
     text: [files ? `${plural(files, 'file')} not committed` : null, commits ? `${plural(commits, 'commit')} not pushed` : null].filter(Boolean).join(', ')
   };
 }
@@ -89,7 +89,7 @@ export const taskWorkLeft = (task) => workLeftOf({ dirty: task.thread_dirty, unp
 export const backgroundKinds = { research: { label: 'Research' }, design: { label: 'Design' } };
 
 export const backgroundStatuses = {
-  queued: { text: 'Waiting for pm agent', variant: 'outline' },
+  queued: { text: 'Waiting for the Mac helper', variant: 'outline' },
   running: { text: 'Running', variant: 'info' },
   done: { text: 'Done', variant: 'success' },
   failed: { text: 'Failed', variant: 'danger' },
@@ -118,8 +118,8 @@ export function runDuration(run, now = Date.now()) {
 /** What the run says it is doing now (its latest step), or why it ended. */
 export function runNow(run) {
   const last = run.steps?.at(-1)?.text;
-  if (run.status === 'queued') return 'pm agent has not picked it up yet. Is it running on your Mac?';
-  if (run.status === 'expired') return 'pm agent did not pick it up within ten minutes, so it was dropped.';
+  if (run.status === 'queued') return 'Mac helper has not picked it up yet. Is it running on your Mac?';
+  if (run.status === 'expired') return 'Mac helper did not pick it up within ten minutes, so it was dropped.';
   if (run.status === 'failed') return run.message || last || 'It failed.';
   if (run.status === 'done') return run.message || 'Done.';
   return last || 'Starting…';

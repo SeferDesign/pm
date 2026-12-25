@@ -9,7 +9,7 @@ struct UsageScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Usage", subtitle: "Estimated cost: tokens at each model's list price") {
+            PageTitle(title: "Usage") {
                 Picker("Group by", selection: $by) {
                     Text("Day").tag("day")
                     Text("Week").tag("week")
@@ -33,17 +33,20 @@ struct UsageContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if let reading = summary.reading, reading.available { ReadingView(reading: reading) }
-            if let limits = summary.limits { LimitsView(limits: limits) }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(summary.totals.costText).font(BrandFont.sized(26, .title, weight: .semibold)).monospacedDigit()
-                    Text("estimated cost, \(summary.from) to \(summary.to)").font(Theme.small).foregroundStyle(Theme.secondary)
+            if let limits = summary.limits, limits.claude.available { LimitsView(limits: limits) }
+            if summary.totals.totalTokens > 0 {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(summary.totals.costText).font(BrandFont.sized(26, .title, weight: .semibold)).monospacedDigit()
+                        Text("\(Day.short(summary.from)) to \(Day.short(summary.to))").font(Theme.small).foregroundStyle(Theme.secondary)
+                    }
+                    .help("Estimated: tokens at each model's list price")
+                    Text("\(summary.totals.tokensText) tokens: \(Usage.tokens(summary.totals.inputTokens)) in, \(Usage.tokens(summary.totals.outputTokens)) out, \(Usage.tokens(summary.totals.cachedTokens)) cached." + (summary.totals.unpricedTokens > 0 ? " \(Usage.tokens(summary.totals.unpricedTokens)) tokens are for models with no price, so the cost leaves them out." : ""))
+                        .font(Theme.small).foregroundStyle(Theme.secondary)
                 }
-                Text("\(summary.totals.tokensText) tokens: \(Usage.tokens(summary.totals.inputTokens)) in, \(Usage.tokens(summary.totals.outputTokens)) out, \(Usage.tokens(summary.totals.cachedTokens)) cached." + (summary.totals.unpricedTokens > 0 ? " \(Usage.tokens(summary.totals.unpricedTokens)) tokens are for models with no price, so the cost leaves them out." : ""))
-                    .font(Theme.small).foregroundStyle(Theme.secondary)
             }
             if summary.series.isEmpty {
-                Text("No usage yet. pm agent reads the logs every few minutes.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("No usage yet").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             group("By \(summary.by)", summary.series.reversed()) { UsageGroupRow(name: $0.period ?? "", totals: $0.totals) }
             group("By model", summary.byModel) { UsageGroupRow(name: $0.model ?? "", totals: $0.totals) }
@@ -159,7 +162,7 @@ struct ClientUsageSection: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(usage.totals.costText).font(BrandFont.sized(22, .title2, weight: .semibold)).monospacedDigit()
-                            Text("estimated cost in the last 90 days · \(usage.totals.tokensText) tokens").font(Theme.small).foregroundStyle(Theme.secondary)
+                            Text("estimated, last 90 days, \(usage.totals.tokensText) tokens").font(Theme.small).foregroundStyle(Theme.secondary)
                         }
                         ForEach((usage.topTasks ?? []).prefix(5)) { item in
                             if let id = item.taskId {

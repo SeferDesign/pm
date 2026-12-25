@@ -99,9 +99,9 @@ struct NotificationTests {
         #expect(NotificationLink.target("/tasks") == .route(.tasks))
         #expect(NotificationLink.target("/upcoming") == .route(.upcoming))
         #expect(NotificationLink.target("/connections/sources") == .route(.sources))
-        #expect(NotificationLink.target("/connections/accounts") == .route(.accounts))
+        #expect(NotificationLink.target("/connections/accounts") == .route(.sources))
         #expect(NotificationLink.target("/sources") == .route(.sources))
-        #expect(NotificationLink.target("/accounts") == .route(.accounts))
+        #expect(NotificationLink.target("/accounts") == .route(.sources))
         // Pages folded into others (SDC-281).
         #expect(NotificationLink.target("/review") == .route(.week))
         #expect(NotificationLink.target("/workflows/start-of-week") == .route(.week))

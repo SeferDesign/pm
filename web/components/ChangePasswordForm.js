@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input, Spinner } from '@seferdesign/ui';
+import { Alert, AlertDescription, Button, Card, CardContent, CardHeader, CardTitle, Input, Spinner } from '@seferdesign/ui';
 
 export default function ChangePasswordForm() {
   const [error, setError] = useState('');
@@ -39,7 +39,6 @@ export default function ChangePasswordForm() {
       <Card>
         <CardHeader>
           <CardTitle>Change password</CardTitle>
-          <CardDescription>Verify your current password before setting a new one.</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="grid gap-4 sm:grid-cols-2" onSubmit={submit}>

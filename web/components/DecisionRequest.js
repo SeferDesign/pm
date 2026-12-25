@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import { CircleCheck, Clock, MessageCircleQuestion, Send, Sparkles } from 'lucide-react';
+import { CircleCheck, Clock, Lightbulb, MessageCircleQuestion, Send } from 'lucide-react';
 import { Badge, Button, Spinner, Textarea } from '@seferdesign/ui';
 import { sendThreadMessage } from '../lib/launch.js';
 import CaptionedPictures from './CaptionedPictures.js';
@@ -28,7 +28,7 @@ const confirmMs = 1200;
 const states = {
   sending: { Icon: Spinner, text: 'Sending your answer…' },
   sent: { Icon: CircleCheck, text: 'Answer sent. The agent is working on it.', color: 'text-success' },
-  queued: { Icon: Clock, text: 'Answer queued. It goes when pm agent on your Mac picks it up.' }
+  queued: { Icon: Clock, text: 'Answer queued. It goes when the Mac helper picks it up.' }
 };
 
 /** A choice brief enough to sit beside another. */
@@ -83,9 +83,9 @@ export default function DecisionRequest({ taskId, thread, onAnswered, named = fa
               <li key={option.label}>
                 <Button type="button" data-decision-choice="" {...((option.recommended || ai) && { 'data-recommended': '' })} variant="outline" onClick={() => answer(`${index + 1}. ${option.label}`)}
                   className="relative h-full w-full flex-col items-start justify-start gap-0.5 whitespace-normal py-2 pr-10 text-left">
-                  <span className="font-medium">{option.label}{option.recommended ? ' · Recommended' : ai ? ' · AI recommends' : ''}</span>
+                  <span className="font-medium">{option.label}{option.recommended ? ' (recommended)' : ai ? ' (AI recommends)' : ''}</span>
                   {option.detail ? <span className="text-xs font-normal opacity-80">{option.detail}</span> : null}
-                  {ai && pick.reason ? <span className="flex items-start gap-1 text-xs font-normal text-info"><Sparkles className="mt-0.5 size-3 shrink-0" aria-hidden="true" />{pick.reason}</span> : null}
+                  {ai && pick.reason ? <span className="flex items-start gap-1 text-xs font-normal text-info"><Lightbulb className="mt-0.5 size-3 shrink-0" aria-hidden="true" />{pick.reason}</span> : null}
                 </Button>
               </li>
             );

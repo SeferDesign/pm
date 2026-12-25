@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { LoaderCircle, CalendarClock, CalendarPlus, CalendarX, Lock, LockOpen, Plus, Save, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
+import { LoaderCircle, CalendarClock, CalendarPlus, CalendarX, Lock, LockOpen, Plus, Save, Trash2, Undo2, X, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { useClock, useLocalized } from './LocaleProvider.js';
@@ -125,7 +125,7 @@ export default function PlanView({ initial, past = false }) {
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center gap-3">
         <Badge variant={locked ? 'default' : 'outline'}>{drafting ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}{statusText[plan.status]}</Badge>
-        {plan.source === 'claude' || plan.source === 'device' ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Sparkles className="size-3.5" aria-hidden="true" /> By AI ({plan.source === 'device' ? 'Apple FM' : 'Claude'})</span> : plan.source === 'rules' ? <span className="text-xs text-muted-foreground">By rules</span> : null}
+        {plan.source === 'claude' || plan.source === 'device' ? <span className="text-xs text-muted-foreground" title={plan.source === 'device' ? 'Apple FM' : 'Claude'}>By AI</span> : plan.source === 'rules' ? <span className="text-xs text-muted-foreground">By rules</span> : null}
         {plan.origin === 'auto' ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><CalendarClock className="size-3.5" aria-hidden="true" /> Planned automatically</span> : null}
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
           {locked ? (
@@ -160,14 +160,14 @@ export default function PlanView({ initial, past = false }) {
 
       {plan.deferred.length && !drafting ? (
         <div className="grid gap-1 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
-          <div className="font-medium">Did not fit ({plan.deferred.length})</div>
+          <div className="font-medium">Did not fit</div>
           <ul className="grid gap-0.5">
             {plan.deferred.map((item) => <li key={item.task_id}><span className="font-medium">{item.title || 'A task'}</span>: {said(item.reason)}</li>)}
           </ul>
         </div>
       ) : null}
 
-      {drafting ? <p className="text-sm text-muted-foreground">AI is planning: {shown.length ? 'the other blocks' : 'the blocks'} appear when it is done.{plan.device_request ? '' : <> It needs <code>pm agent</code> running.</>}</p> : null}
+      {drafting ? <p className="text-sm text-muted-foreground">AI is planning: {shown.length ? 'the other blocks' : 'the blocks'} appear when it is done.{plan.device_request ? '' : <> It needs the Mac helper running.</>}</p> : null}
       {!locked && ignoredCount ? <p className="text-sm text-muted-foreground">Ignoring {ignoredCount} {ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time.</p> : null}
       {emptyPlan ? <p className="text-sm text-muted-foreground">Nothing fits. Add a task, or free up time and re-run.</p> : null}
 
@@ -197,20 +197,20 @@ export default function PlanView({ initial, past = false }) {
                   <DayTimeline events={day.events} blocks={dayBlocks} lunch={day.lunch} start={plan.settings.work_start} end={plan.settings.work_end} compact={plan.kind === 'week'} onEvent={locked || drafting ? null : toggleEvent}
                     onMoveBlock={locked || drafting || busy ? null : moveBlock(day)} onResizeBlock={locked || drafting || busy ? null : resizeBlock(day)} placement={placeable(day)} />
                 </div>
-                {drafting ? <PlanningOverlay engine={plan.device_request ? 'Apple FM, on a device' : 'Claude, through pm agent'} compact={plan.kind === 'week'} /> : null}
+                {drafting ? <PlanningOverlay engine={plan.device_request ? 'Apple FM, on a device' : 'Claude, through the Mac helper'} compact={plan.kind === 'week'} /> : null}
               </div>
             </section>
           );
         })}
         </div>
         <section className="grid content-start gap-3">
-          <div className="section-heading"><h2>Blocks</h2><span className="section-note">{shown.length}</span></div>
+          <div className="section-heading"><h2>Blocks</h2></div>
           {!locked ? (
             <form className="grid gap-1.5" onSubmit={(event) => { event.preventDefault(); if (instruction.trim()) run('revise', afterSaving(() => apiFetch(`/plans/${plan.id}/revise`, { method: 'POST', body: { instruction } })), 'Asked AI to revise it', { inProgress: true }).then(() => setInstruction('')); }}>
               <label htmlFor="plan-instruction" className="text-xs font-medium text-muted-foreground">Ask AI to change the plan <span className="font-normal">(locked blocks stay)</span></label>
               <div className="flex gap-2">
                 <Input id="plan-instruction" className="min-w-0 flex-1" value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="For example: keep the afternoon clear" />
-                <Button type="submit" variant="outline" size="sm" disabled={!instruction.trim() || busy || drafting || past}><Sparkles aria-hidden="true" /> {busy === 'revise' ? 'Asking…' : 'Revise'}</Button>
+                <Button type="submit" variant="outline" size="sm" disabled={!instruction.trim() || busy || drafting || past}>{busy === 'revise' ? 'Asking…' : 'Revise'}</Button>
               </div>
             </form>
           ) : null}
@@ -220,7 +220,7 @@ export default function PlanView({ initial, past = false }) {
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">{block.title}</div>
                   {block.reason ? <div className="text-xs text-muted-foreground">{said(block.reason)}</div> : null}
-                  {block.tasks?.length ? <div className="mt-1 text-xs text-muted-foreground">{block.tasks.map((task) => task.title).join(' · ')}</div> : null}
+                  {block.tasks?.length ? <div className="mt-1 text-xs text-muted-foreground">{block.tasks.map((task) => task.title).join(', ')}</div> : null}
                 </div>
                 {locked ? null : (
                   <div className="flex shrink-0">
@@ -236,7 +236,7 @@ export default function PlanView({ initial, past = false }) {
               {!locked && placed(block) === 'busy' ? <p className="text-xs text-warning">Overlaps a meeting or is outside working hours.</p> : null}
               <div className="flex flex-wrap items-center gap-2">
                 {plan.kind === 'week' ? <span className="text-xs text-muted-foreground">{dayLabel(dayOfLocal(block.start_local))}</span> : null}
-                {locked ? <span className="text-muted-foreground">{clock12(block.start_local)}–{clock12(block.end_local)} · {durationText(block.minutes)}</span> : (
+                {locked ? <span className="text-muted-foreground">{clock12(block.start_local)}–{clock12(block.end_local)}, {durationText(block.minutes)}</span> : (
                   <>
                     <Input type="time" step={300} className="h-9 w-32 text-sm" aria-label={`Start of ${block.title}`} value={block.start_local.slice(11, 16)} onChange={(event) => event.target.value && edit(block.id, { start: event.target.value })} />
                     <Input type="number" min={5} max={480} step={5} className="h-9 w-20 text-sm" aria-label={`Minutes for ${block.title}`} value={block.minutes} onChange={(event) => Number(event.target.value) > 0 && edit(block.id, { minutes: Number(event.target.value) })} />
