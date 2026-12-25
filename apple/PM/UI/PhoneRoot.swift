@@ -81,6 +81,7 @@ struct PhoneRoot: View {
         }
         // A seferpm:// link, or something the launcher did, moves the router; follow it.
         .onChange(of: router.route) { _, route in follow(route) }
+        .onChange(of: router.taskViewRequests) { follow(.tasks) }
         .onChange(of: tab) { _, tab in report(tab) }
         .onAppear { follow(router.route) }
     }
@@ -174,6 +175,11 @@ struct PhoneRoot: View {
                         sectionHeader(section.title)
                         ForEach(section.routes) { route in
                             row(route.title, route.icon) { moreRoute = route; router.show(route) }
+                            if route == .tasks {
+                                ForEach(session.savedViews) { view in
+                                    row(view.name, "bookmark", indent: 24) { moreRoute = .tasks; router.showView(view.id) }
+                                }
+                            }
                         }
                     }
                     row("App Settings", "settings") { router.showSettings = true }
@@ -199,7 +205,7 @@ struct PhoneRoot: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func row(_ title: String, _ image: String, action: @escaping () -> Void) -> some View {
+    private func row(_ title: String, _ image: String, indent: CGFloat = 0, action: @escaping () -> Void) -> some View {
         VStack(spacing: 0) {
             Button(action: action) {
                 HStack(spacing: 12) {
@@ -208,10 +214,10 @@ struct PhoneRoot: View {
                     Spacer()
                     Lucide("chevron-right", size: 12).foregroundStyle(Theme.tertiary)
                 }
-                .padding(.horizontal, 16).frame(height: 48).contentShape(Rectangle())
+                .padding(.leading, indent).padding(.horizontal, 16).frame(height: 48).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Hairline().padding(.leading, 50)
+            Hairline().padding(.leading, 50 + indent)
         }
     }
 

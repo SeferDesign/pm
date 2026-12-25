@@ -266,6 +266,18 @@ final class AppSession {
         }
     }
 
+    func renameView(_ id: String, to name: String) async -> Bool {
+        await saveViews(savedViews.map { view in
+            var view = view
+            if view.id == id { view.name = name }
+            return view
+        })
+    }
+
+    func deleteView(_ view: SavedTaskView) async {
+        if await saveViews(savedViews.filter { $0.id != view.id }) { show(.success, "Deleted \(view.name)") }
+    }
+
     func loadOverview() async {
         do {
             // The overview, the projects, the preferences and what needs attention are asked for together, not one after another: on a

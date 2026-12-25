@@ -330,7 +330,11 @@ struct TasksScreen: View {
     @State private var naming = false
     /// The filter just picked from the Filter menu: it shows, with its list open, before it has a value.
     @State private var adding: String?
+    /// The name being typed, to save a view or to rename one.
     @State private var viewName = ""
+    @State private var renaming = false
+    /// The view whose filters are on screen, as last read.
+    @State private var shownView: SavedTaskView?
     /// The tasks the list shows now, as the list reports them: what select mode ticks, and whether there is more than one to select.
     @State private var listed: [PMTask] = []
 
@@ -397,43 +401,55 @@ struct TasksScreen: View {
         ]).opening(adding == "sort") { adding = nil }.fixedSize()
     }
 
-    /// The saved views: choose one to apply it, save what is showing, or delete one. Its title is the view the filters are exactly, when they are.
-    private var viewsMenu: some View {
-        let current = session.savedViews.first { filters.matches($0) }
-        return Menu {
-            if !session.savedViews.isEmpty {
+    /// The view whose page this is, if any.
+    private var currentView: SavedTaskView? { session.savedViews.first { $0.id == router.taskViewID } }
+
+    /// A view's page renames and deletes it; Tasks itself, once something is set, saves it as one.
+    @ViewBuilder private var viewActions: some View {
+        if let view = currentView {
+            Menu {
                 Section {
-                    ForEach(session.savedViews) { view in
-                        Button(view.name, icon: view.id == current?.id ? "check" : "bookmark") { filters = TaskFilters(saved: view.filters) }
-                    }
+                    Button("Rename…", icon: "pencil") { viewName = view.name; renaming = true }
                 }
-            }
-            Section {
-                Button("Save view…", icon: "bookmark-plus") { viewName = ""; naming = true }.disabled(!filters.isSet)
-                if !session.savedViews.isEmpty {
-                    Menu {
-                        ForEach(session.savedViews) { view in
-                            Button(view.name, icon: "trash-2", role: .destructive) { Task { _ = await session.saveViews(session.savedViews.filter { $0.id != view.id }) } }
-                        }
-                    } label: { Label("Delete view", menuIcon: "trash-2") }
+                Section {
+                    Button("Delete view", icon: "trash-2", role: .destructive) { Task { await session.deleteView(view) } }
                 }
+            } label: {
+                Lucide("ellipsis", size: 16)
+                    #if !os(macOS)
+                    .frame(width: Theme.touchHeight, height: Theme.touchHeight).contentShape(Rectangle())
+                    #endif
             }
-        } label: {
-            HStack(spacing: 6) {
-                Lucide("bookmark", size: 14).foregroundStyle(Theme.secondary)
-                if let current {
-                    Text(current.name).lineLimit(1)
-                    Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary)
-                }
-            }
-            // Drawn as the pickers beside it are, a hairline box.
-            .font(Theme.body).foregroundStyle(Theme.primary)
-            .padding(.horizontal, 8).frame(minHeight: 24)
-            .background(current != nil ? Theme.accent.opacity(0.12) : Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(current != nil ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 1))
+            .menuIcons()
+            .accessibilityLabel("View actions")
+            .help("Rename or delete this view")
+        } else if filters.isSet {
+            Button { viewName = ""; naming = true } label: { Label("Save view", icon: "bookmark-plus") }
+                .help("Save these filters and sort as a view")
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).menuIcons().fixedSize()
-        .accessibilityLabel("Saved views")
+    }
+
+    /// Puts the page's view on screen: its filters when it is opened or changed elsewhere, and none once it is left or deleted.
+    private func followView() {
+        let view = currentView
+        if let view {
+            if view.id != shownView?.id || view.filters != shownView?.filters { filters = TaskFilters(saved: view.filters) }
+        } else if router.taskViewID != nil {
+            // Not read yet, or deleted while it was open.
+            guard shownView != nil else { return }
+            router.taskViewID = nil
+            filters = TaskFilters()
+        } else if let shownView, filters.matches(shownView) {
+            filters = TaskFilters()
+        }
+        shownView = view
+    }
+
+    /// Changing a filter on a view's page goes back to Tasks with those filters, as on the web.
+    private func leaveViewIfChanged() {
+        guard let shownView, shownView.id == router.taskViewID, !filters.matches(shownView) else { return }
+        self.shownView = nil
+        router.taskViewID = nil
     }
 
     /// Saves what is showing under the name (a name already used is replaced, as on the web).
@@ -447,18 +463,22 @@ struct TasksScreen: View {
         } else {
             views.append(SavedTaskView(id: "", name: name, filters: filters.saved))
         }
-        if await session.saveViews(views) { session.show(.success, "Saved \(name)") }
+        guard await session.saveViews(views) else { return }
+        session.show(.success, "Saved \(name)")
+        if let kept = session.savedViews.first(where: { $0.name == name }) { router.showView(kept.id) }
     }
 
-    /// The launcher's saved views, and "Waiting on Others", open this page on filters.
+    /// "Waiting on Others" opens this page on a state.
     private func takeRequested() {
-        if let request = router.tasksRequest {
-            filters = request
-            router.tasksRequest = nil
-        }
         guard let requested = router.tasksState else { return }
         filters.state = requested
         router.tasksState = nil
+    }
+
+    private func renameView() async {
+        let name = viewName.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !name.isEmpty, let id = router.taskViewID else { return }
+        _ = await session.renameView(id, to: name)
     }
 
     private func loadChoices() async {
@@ -469,7 +489,7 @@ struct TasksScreen: View {
     }
 
     /// The filters, as chips of the `FilterBar`: the search, the state, then only the ones that are set (or being chosen), the Filter menu with
-    /// the rest, and the saved views.
+    /// the rest.
     @ViewBuilder private var chips: some View {
         SearchChip("Filter tasks", text: $filters.query)
         statePicker
@@ -490,7 +510,6 @@ struct TasksScreen: View {
             OptionChip(title: "Unplanned", icon: "calendar-off", on: true, label: "Unplanned tasks only") { filters.unplanned = false }.help("Remove: unplanned tasks only")
         }
         filterMenu
-        viewsMenu
     }
 
     private func shows(_ filter: String, set: Bool) -> Bool { set || adding == filter }
@@ -530,23 +549,40 @@ struct TasksScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             // The title, then one row of filters: the search, state, source and the rest are all in it, on the Mac, the iPad and the iPhone.
-            PageTitle(title: "Tasks") { sweepButton }
+            #if os(macOS)
+            PageTitle(title: currentView?.name ?? "Tasks") { sweepButton }
+            #else
+            PageTitle(title: currentView?.name ?? "Tasks") { sweepButton; viewActions }
+            #endif
             Hairline()
             filterRow
             Hairline()
             TaskQuery(filters: filters, listed: $listed)
         }
+        #if os(macOS)
+        .macTrailingToolbar()
+        .toolbar {
+            if currentView != nil || filters.isSet { ToolbarItem(placement: .principal) { viewActions } }
+        }
+        #endif
         .task(id: session.revision) { await loadChoices() }
-        .onAppear { takeRequested() }
+        .onAppear { followView(); takeRequested() }
+        .onChange(of: router.taskViewID) { followView() }
+        .onChange(of: router.taskViewRequests) { followView() }
+        .onChange(of: session.savedViews) { followView() }
         .onChange(of: router.tasksState) { takeRequested() }
-        .onChange(of: router.tasksRequest) { takeRequested() }
-        .onChange(of: filters) { listed = [] }
+        .onChange(of: filters) { listed = []; leaveViewIfChanged() }
         .alert("Save view", isPresented: $naming) {
             TextField("Name", text: $viewName)
             Button("Save") { Task { await saveView() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Saves these filters and sort. An existing name is replaced.")
+            Text("An existing name is replaced.")
+        }
+        .alert("Rename view", isPresented: $renaming) {
+            TextField("Name", text: $viewName)
+            Button("Save") { Task { await renameView() } }
+            Button("Cancel", role: .cancel) {}
         }
     }
 }

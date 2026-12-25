@@ -233,7 +233,7 @@ final class LauncherModel {
         list.append(line("waiting", "Agenda", "Waiting on Others", "Tasks with the client or someone else, and when to follow up", icon: "hourglass", keywords: "agenda client waiting follow up review blocked", .waitingOnOthers))
         // End of Day is a section at the bottom of Today (SDC-281).
         list.append(line("wrapup", "Agenda", "End of Day", "What got done, and carry the rest to tomorrow (on Today)", icon: "sunset", keywords: "agenda wrap up end evening close carry over tomorrow shutdown", .goTo(.today)))
-        // The Tasks page's saved views (Tasks → Views), each a command that opens it that way.
+        // The saved views, each a command that opens its page under Tasks.
         for view in session.savedViews {
             list.append(line("view-\(view.id)", "Views", view.name, "Saved view of Tasks", icon: "bookmark", keywords: "saved view tasks filter", .openView(view)))
         }
@@ -548,7 +548,7 @@ final class LauncherModel {
             case .decide: router.show(.attention); Shared.session.deciding = true
             case .relieve(let warning): router.openPlan(kind: warning.kind == "week" ? "week" : "day", date: warning.day)
             case .waitingOnOthers: router.tasksState = "waiting"; router.show(.tasks)
-            case .openView(let view): router.tasksRequest = TaskFilters(saved: view.filters); router.show(.tasks)
+            case .openView(let view): router.showView(view.id)
             case .planWeek: router.openPlan(kind: "week", date: Day.today())
             case .planTomorrow: router.openPlan(kind: "day", date: Day.adding(1, to: Day.today()))
             case .wrapUp(let task): router.wrapUp(task.id)
@@ -614,8 +614,7 @@ final class LauncherModel {
             close()
             MainWindow.show()
         case .openView(let view):
-            router.tasksRequest = TaskFilters(saved: view.filters)
-            router.show(.tasks)
+            router.showView(view.id)
             close()
             MainWindow.show()
         case .planDay, .planTomorrow, .planWeek:

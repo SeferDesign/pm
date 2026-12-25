@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, Gauge, KeyRound, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, UserRound, Users, Lock } from 'lucide-react';
+import { Bell, Bookmark, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, Gauge, KeyRound, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, UserRound, Users, Lock } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { isDevelopmentBuild, releaseCheckResult } from '../lib/release.js';
 import {
@@ -22,6 +22,9 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarProvider,
   SidebarRail,
   SidebarSection,
@@ -60,9 +63,11 @@ const settingsPages = [
   { href: '/usage', label: 'Usage', icon: Gauge }
 ];
 
-function NavItem({ pathname, item }) {
-  const { setOpenMobile } = useSidebar();
-  const active = item.href === '/' ? pathname === '/' : [item.href, ...(item.also || [])].some((href) => pathname === href || pathname.startsWith(`${href}/`));
+function NavItem({ pathname, item, views = [] }) {
+  const { setOpenMobile, state, isMobile } = useSidebar();
+  // On a saved view's page its own line is the one selected; shrunk to icons there are no such lines, so the page's icon is.
+  const onView = views.some((view) => pathname === `/tasks/views/${view.id}`) && (isMobile || state !== 'collapsed');
+  const active = !onView && (item.href === '/' ? pathname === '/' : [item.href, ...(item.also || [])].some((href) => pathname === href || pathname.startsWith(`${href}/`)));
   return (
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
@@ -72,6 +77,23 @@ function NavItem({ pathname, item }) {
           {item.count ? <span className="ml-auto rounded-full bg-danger px-1.5 text-[11px] font-medium leading-5 text-background tabular-nums group-data-[collapsible=icon]:hidden" aria-label={`${item.count} need${item.count === 1 ? 's' : ''} you`}>{item.count}</span> : null}
         </Link>
       </SidebarMenuButton>
+      {views.length ? (
+        <SidebarMenuSub aria-label="Saved views">
+          {views.map((view) => {
+            const href = `/tasks/views/${view.id}`;
+            return (
+              <SidebarMenuSubItem key={view.id}>
+                <SidebarMenuSubButton asChild isActive={pathname === href}>
+                  <Link href={href} aria-current={pathname === href ? 'page' : undefined} onClick={() => setOpenMobile(false)}>
+                    <Bookmark className="text-muted-foreground" aria-hidden="true" />
+                    <span>{view.name}</span>
+                  </Link>
+                </SidebarMenuSubButton>
+              </SidebarMenuSubItem>
+            );
+          })}
+        </SidebarMenuSub>
+      ) : null}
     </SidebarMenuItem>
   );
 }
@@ -165,7 +187,7 @@ function AccountMenu({ user, version, readOnly, demo }) {
   );
 }
 
-export default function AppShell({ children, version, readOnly = false, demo = false, user, brand, foldedSections = [], attentionCount = 0 }) {
+export default function AppShell({ children, version, readOnly = false, demo = false, user, brand, foldedSections = [], savedViews = [], attentionCount = 0 }) {
   const pathname = usePathname();
   // Which sections are folded away: saved with the person, so every browser and app of theirs shows the same.
   const [folded, setFolded] = useState(foldedSections);
@@ -206,7 +228,7 @@ export default function AppShell({ children, version, readOnly = false, demo = f
               {workItems.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}
             </SidebarSection>
             <SidebarSection id="library" label="Browse" folded={folded.includes('library')} onToggle={toggleSection}>
-              {library.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}
+              {library.map((item) => <NavItem key={item.href} pathname={pathname} item={item} views={item.href === '/tasks' ? savedViews : undefined} />)}
             </SidebarSection>
           </nav>
         </SidebarContent>

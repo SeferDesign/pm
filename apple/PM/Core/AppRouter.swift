@@ -182,8 +182,10 @@ final class AppRouter {
     var wrapUpTaskID: Int?
     /// A state for the Tasks page to open on ("waiting", from the launcher); the page takes it and clears it.
     var tasksState: String?
-    /// Filters for the Tasks page to open with (a saved view, from the launcher); the page takes them and clears them.
-    var tasksRequest: TaskFilters?
+    /// The saved view whose page Tasks is showing, by id; nil is Tasks itself.
+    var taskViewID: String?
+    /// Bumped each time a view is opened, so the iPhone brings up its page even when it was the last one open.
+    var taskViewRequests = 0
     /// Bumped by ⌘T (Go → Jump to Today): the Plan page and Upcoming's calendar go back to today, whatever day or month they show.
     var todayRequests = 0
     /// The week the Week page opens on (any day of it); the page takes it and clears it.
@@ -237,7 +239,16 @@ final class AppRouter {
     /// Goes to a page. Choosing the page you are already on (Today, while a project, client, note or task page is pushed on it) goes back
     /// to its top level, as tapping an item of any navigation does.
     func show(_ route: Route) {
+        // Choosing Tasks leaves a view's page.
+        if route == .tasks { taskViewID = nil }
         if route == self.route { path = [] } else { self.route = route }
+    }
+
+    /// Opens a saved view's page, under Tasks.
+    func showView(_ id: String) {
+        show(.tasks)
+        taskViewID = id
+        taskViewRequests += 1
     }
 
     /// Pushes a page the sidebar does not list (Onboard Client, New Meeting, Linear) onto the page it was opened from, so Back returns to it.
@@ -341,6 +352,7 @@ final class AppRouter {
         }
         let parts = ([url.host()].compactMap { $0 } + url.pathComponents.filter { $0 != "/" })
         switch (parts.first, parts.dropFirst().first) {
+        case ("view", let id?): showView(id)
         case ("task", let id?), ("tasks", let id?): if let id = Int(id) { openTask(id) }
         case ("plan", let kind?): openPlan(kind: kind == "week" ? "week" : "day", date: Day.today())
         case ("project", _?): open(.project(parts.dropFirst().joined(separator: "/")))

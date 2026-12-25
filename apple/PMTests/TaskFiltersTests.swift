@@ -62,6 +62,17 @@ struct TaskFiltersTests {
         #expect(filters.saved == web)
     }
 
+    @Test @MainActor func aViewHasAPageThatChoosingTasksLeaves() {
+        let router = AppRouter()
+        router.handle(URL(string: "seferpm://view/a1")!)
+        #expect(router.route == .tasks && router.taskViewID == "a1")
+        router.show(.today)
+        #expect(router.taskViewID == "a1", "the iPhone's More tab keeps the page it has")
+        router.show(.tasks)
+        #expect(router.taskViewID == nil)
+        #expect(WebLink.appURL(for: URL(string: "https://pm.example.com/tasks/views/a1")!, webURLs: ["https://pm.example.com"])?.absoluteString == "seferpm://view/a1")
+    }
+
     @Test func preferencesCarryTheSavedViews() throws {
         let none = try decoder.decode(TaskPreviewPreferences.self, from: Data(#"{"collapsed_sections":[]}"#.utf8))
         #expect(none.savedViews == nil)
