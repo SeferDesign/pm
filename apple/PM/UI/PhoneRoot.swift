@@ -20,9 +20,9 @@ struct PhoneRoot: View {
     /// The tab bar always holds the same items, so none comes or goes as the first read of the server lands.
     enum PhoneTab: Hashable { case home, attention, plan, more, newTask }
 
-    /// More lists the sidebar's sections, under the sidebar's own names, leaving out the pages that are tabs (Today, Needs Me and Plan).
+    /// More lists the sidebar's sections, under the sidebar's own names, leaving out the pages that are tabs (Today, Needs Me and Plan), then the pages under Settings.
     private var moreSections: [(title: String, routes: [Route])] {
-        [("Focus", Route.work), ("Plan and Review", Route.routine), ("Browse", Route.library), ("Connect", Route.system)]
+        [("Focus", Route.work), ("Browse", Route.library), ("Settings", Route.settingsPages)]
             .map { ($0.0, $0.1.filter { ![.today, .attention, .plan].contains($0) }) }
     }
 
@@ -176,7 +176,7 @@ struct PhoneRoot: View {
                             row(route.title, route.icon) { moreRoute = route; router.show(route) }
                         }
                     }
-                    row("Settings", "settings") { router.showSettings = true }.padding(.top, 8)
+                    row("App Settings", "settings") { router.showSettings = true }
                     SyncStatusButton().padding(.horizontal, 6).padding(.top, 8)
                     UpdateAvailableButton().padding(.horizontal, 6)
                     ReadOnlyLine().padding(.horizontal, 6)

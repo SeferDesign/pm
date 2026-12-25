@@ -229,9 +229,7 @@ private struct Sidebar: View {
     @Environment(AppRouter.self) private var router
 
     private let work = Route.work
-    private let routine = Route.routine
     private let library = Route.library
-    private let system = Route.system
     /// The sections folded away, saved with the person (at the server, so the web app and every device of theirs agree).
     @State private var folded: Set<String> = []
 
@@ -247,9 +245,7 @@ private struct Sidebar: View {
 
             SidebarList {
                 section("work", "Focus", work)
-                section("routine", "Plan and Review", routine)
                 section("library", "Browse", library)
-                section("system", "Connect", system)
             }
 
             #if os(macOS)

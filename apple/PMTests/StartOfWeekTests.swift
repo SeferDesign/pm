@@ -55,11 +55,13 @@ import Testing
         #expect(StartOfWeekLine.week(now: date("2026-12-23", hour: 9)) == nil)
     }
 
-    @Test func planAndReviewHoldsPlanAndWeek() {
+    @Test func weekSitsUnderPlanAndIsNotListed() {
         // Week is the old Start of Week and Weekly Review together; End of Day is a section of Today (SDC-281).
-        #expect(Route.routine == [.plan, .week])
-        #expect(Route.week.sidebarItem == .week)
-        #expect(Route.system == [.sources, .accounts, .agentRuns, .usage])
+        #expect(Route.week.sidebarItem == .plan)
+        #expect(!Route.sidebarOrder.contains(.week))
+        #expect(Route.settingsPages == [.sources, .accounts, .agentRuns, .usage])
+        // The launcher can still open every page.
+        #expect(Set(Route.pages).isSuperset(of: Route.unlisted + Route.settingsPages))
     }
 
     @Test @MainActor func oldLinksLandOnThePagesThatHoldThemNow() {

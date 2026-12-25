@@ -110,9 +110,8 @@ private struct MacNewTaskToolbar: ViewModifier {
             // On a pushed page the system's Back button comes first: a gap keeps it a button of its own, apart from Settings and Sync.
             if !router.path.isEmpty { ToolbarSpacer(.fixed, placement: .navigation) }
             ToolbarItemGroup(placement: .navigation) {
-                Button { openSettings() } label: { Lucide("settings", size: 16) }
-                    .help("Settings (⌘,)")
-                    .accessibilityLabel("Settings")
+                SettingsMenu(openSettings: { openSettings() }) { Lucide("settings", size: 16) }
+                    .help("Settings")
                 Button { Task { await session.sync() } } label: { SyncIcon(spinning: session.isSyncing, size: 16) }
                     .allowsHitTesting(!session.isSyncing)
                     .help("Refresh every source now (\(ShortcutSettings.shared.shortcut(.syncInApp)?.display ?? "no shortcut"))")
@@ -163,6 +162,28 @@ private enum MacTrailingItems {
     }
 }
 #endif
+
+/// The toolbar's Settings (Mac and iPad): the pages about pm's setup rather than its work, then the app's own settings.
+private struct SettingsMenu<Label: View>: View {
+    var openSettings: () -> Void
+    @ViewBuilder var label: Label
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        Menu {
+            Group {
+                Section {
+                    ForEach(Route.settingsPages) { route in Button(route.title, icon: route.icon) { router.show(route) } }
+                }
+                Section {
+                    Button("App Settings…", icon: "settings", action: openSettings)
+                }
+            }.menuIcons()
+        } label: { label }
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Settings")
+    }
+}
 
 /// The sync icon: the same one the whole time, spinning while a sync runs instead of being swapped for a spinner.
 private struct SyncIcon: View {
@@ -232,8 +253,7 @@ private struct NewTaskToolbar: ViewModifier {
                 .toolbar {
                     // As on the Mac: Settings and Sync side by side at the leading end, New task at the trailing end.
                     ToolbarItemGroup(placement: .topBarLeading) {
-                        Button { router.showSettings = true } label: { Lucide("settings", size: 20).foregroundStyle(Theme.primary) }
-                            .accessibilityLabel("Settings")
+                        SettingsMenu(openSettings: { router.showSettings = true }) { Lucide("settings", size: 20).foregroundStyle(Theme.primary) }
                         Button { Task { await session.sync() } } label: { SyncIcon(spinning: session.isSyncing) }
                             .allowsHitTesting(!session.isSyncing)
                             .accessibilityLabel(session.isSyncing ? "Syncing" : "Sync")

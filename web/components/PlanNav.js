@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Settings } from 'lucide-react';
+import { CalendarRange, ChevronLeft, ChevronRight, Settings } from 'lucide-react';
 import { dayLabel, following, previous } from '../lib/plan.js';
 import { mondayOf } from '../lib/schedule.js';
 import { cn } from '../lib/utils.js';
@@ -7,7 +7,7 @@ import { Button, buttonVariants } from '@seferdesign/ui';
 
 const href = (kind, date) => `/plan?kind=${kind}&date=${date}`;
 
-/** Day | Week, previous / today / next, and the link to planning settings. */
+/** Day | Week, previous / today / next, and the links to the week's overview and to planning settings. */
 export default function PlanNav({ kind, date, today }) {
   const label = kind === 'week' ? `Week of ${dayLabel(mondayOf(date))}` : dayLabel(date);
   return (
@@ -24,7 +24,10 @@ export default function PlanNav({ kind, date, today }) {
       {(kind === 'week' ? mondayOf(date) === mondayOf(today) : date === today)
         ? <Button type="button" variant="outline" size="sm" disabled>Today</Button>
         : <Link href={href(kind, today)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>Today</Link>}
-      <Link href="/plan/settings" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'ml-auto')}><Settings aria-hidden="true" /> Settings</Link>
+      <div className="ml-auto flex items-center gap-1">
+        <Link href={`/week?week=${date}`} className={buttonVariants({ variant: 'ghost', size: 'sm' })}><CalendarRange aria-hidden="true" /> Week overview</Link>
+        <Link href="/plan/settings" className={buttonVariants({ variant: 'ghost', size: 'sm' })}><Settings aria-hidden="true" /> Settings</Link>
+      </div>
     </div>
   );
 }

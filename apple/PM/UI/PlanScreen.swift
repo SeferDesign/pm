@@ -34,6 +34,9 @@ struct PlanScreen: View {
     @State private var plan: Plan?
     @State private var loaded = false
     @State private var failure: String?
+    #if !os(macOS)
+    @State private var showingWeek = false
+    #endif
 
     /// Whether the day (or, in Week, the week) on screen is the one that has today in it: Today has nowhere to go.
     private var onToday: Bool { kind == "week" ? Day.monday(of: date) == Day.monday(of: Day.today()) : date == Day.today() }
@@ -68,6 +71,10 @@ struct PlanScreen: View {
             }
         }
         #endif
+        #if !os(macOS)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { weekButton } }
+        .navigationDestination(isPresented: $showingWeek) { WeekScreen(week: start).background(Theme.canvas) }
+        #endif
         .task(id: "\(kind)-\(start)-\(session.revision)") { await load() }
         .onChange(of: router.todayRequests) { date = Day.today() }
         .task(id: plan?.isDrafting == true) { await pollWhileDrafting() }
@@ -92,6 +99,9 @@ struct PlanScreen: View {
                     Button("Today") { date = Day.today() }.buttonStyle(.quiet).disabled(onToday)
                     Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet)
                 }
+                #endif
+                #if os(macOS)
+                weekButton
                 #endif
                 if let actions { actions }
             }
@@ -124,6 +134,17 @@ struct PlanScreen: View {
             }
             .refreshable { await load() }
         }
+    }
+
+    /// Opens the Week page on the week being planned: in the title row on the Mac, the navigation bar on the iPhone and iPad. The iPhone
+    /// pushes it on the Plan tab, so Back returns here.
+    @ViewBuilder private var weekButton: some View {
+        #if os(macOS)
+        Button { router.openWeek(start) } label: { Label("Week overview", icon: "calendar-range").labelStyle(.titleAndIcon) }.buttonStyle(.quiet)
+        #else
+        Button { if router.compact { showingWeek = true } else { router.openWeek(start) } } label: { Lucide("calendar-range", size: 20).foregroundStyle(Theme.primary) }
+            .accessibilityLabel("Week overview")
+        #endif
     }
 
     private var kindPicker: some View {
