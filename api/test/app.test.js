@@ -300,6 +300,10 @@ test('opening a pull request is off by default, can be turned on for a client, a
   const follow = await inject(app, { method: 'PATCH', url: '/v1/projects/site', headers: auth, payload: { auto_pr: 'client' } });
   assert.equal(follow.json().auto_pr, null);
   assert.match(await prompt(), /open a pull request/);
+  // A repository on GitHub also gets the artifacts instruction, only while a pull request is opened.
+  assert.match(await prompt(), /attach it to the pull request as a GitHub artifact/);
+  await inject(app, { method: 'PATCH', url: '/v1/projects/site', headers: auth, payload: { auto_pr: false } });
+  assert.doesNotMatch(await prompt(), /artifact/);
 });
 
 test('a client has a status like a project, and the list can be narrowed to one', async () => {

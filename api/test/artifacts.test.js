@@ -228,3 +228,45 @@ test('the demo\'s ClickUp task has made-up attachments, kept once', async () => 
   assert.deepEqual([made.length, found.map((item) => item.kind)], [2, ['image', 'image', 'file', 'file', 'link']]);
   assert.deepEqual(await read({ external_id: 'other' }), []);
 });
+
+test('a pull request\'s GitHub artifacts are links to them, with their pictures and links, each picture once', async () => {
+  const upload = (n) => `https://github.com/user-attachments/assets/0000000${n}-aaaa-bbbb-cccc-000000000000`;
+  const signed = (n, jwt) => `https://private-user-images.githubusercontent.com/1/2-0000000${n}-aaaa-bbbb-cccc-000000000000.png?jwt=${jwt}`;
+  let listStatus = 200;
+  const rendered = [];
+  const { app } = await setup({ fetch: async (address, options) => {
+    if (address.endsWith('/markdown')) {
+      rendered.push(JSON.parse(options.body));
+      // The same upload signed again, the description's screenshot uploaded a second time, and one of its own.
+      return new Response(`<img src="${signed(1, 'two')}" alt="x"><img src="${signed(2, 'two')}" alt="Checkout on a phone"><img src="${signed(3, 'two')}" alt="Flow diagram">`);
+    }
+    if (address.includes('/artifacts?')) {
+      return new Response(JSON.stringify(listStatus === 200 ? [
+        { number: 1, name: 'visual report', type: 'generic', body: `![x](${upload(1)}) [Design](https://figma.example.com/f)` },
+        { number: 2, name: 'coverage', type: 'embedded_html', body: '<a href="https://no.example.com/">x</a><img src="https://no.example.com/a.png">' }
+      ] : { message: 'no' }), { status: listStatus });
+    }
+    return new Response(JSON.stringify({ body: 'x', body_html: `<img src="${signed(1, 'one')}" alt="a"><img src="${signed(4, 'one')}" alt="Checkout on a phone">` }));
+  } });
+  await inject(app, { method: 'POST', url: '/v1/threads/report', headers: auth, payload: { threads: [{ task_id: 1, thread_id: 'abc', status: 'idle', pr_url: 'https://github.com/acme/app/pull/9' }] } });
+  const get = async () => (await inject(app, { method: 'GET', url: '/v1/tasks/1/artifacts', headers: auth })).json();
+  const found = await get();
+  assert.equal(found.problem, null);
+  assert.deepEqual(found.artifacts.map((item) => [item.kind, item.url, item.title ?? item.alt]), [
+    ['image', signed(1, 'one'), 'a'],
+    ['image', signed(4, 'one'), 'Checkout on a phone'],
+    ['image', signed(3, 'two'), 'Flow diagram'],
+    ['link', 'https://github.com/acme/app/pull/9/artifacts/1', 'visual report'],
+    ['link', 'https://figma.example.com/f', 'Design'],
+    ['link', 'https://github.com/acme/app/pull/9/artifacts/2', 'coverage']
+  ]);
+  assert.ok(found.artifacts.every((item) => item.from === 'pull_request' && !('document' in item)));
+  assert.deepEqual([rendered.length, rendered[0].context, rendered[0].mode], [1, 'acme/app', 'gfm']);
+  // Without the preview there is nothing to report; a failure is, and the description's pictures stay.
+  listStatus = 404;
+  assert.deepEqual([(await get()).problem, (await get()).artifacts.length], [null, 2]);
+  listStatus = 500;
+  const failed = await get();
+  assert.match(failed.problem, /acme\/app#9 artifacts/);
+  assert.equal(failed.artifacts.length, 2);
+});
