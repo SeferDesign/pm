@@ -550,17 +550,21 @@ A task can live in pm itself, with no source behind it (see [decoupling-linear.m
 
 ## Widgets (iPhone and iPad)
 
-*PM → Today* and *PM → Pull requests* are Home Screen and Lock Screen widgets. A tap on a task opens it in the app.
+*PM → Needs Me*, *PM → Today* and *PM → Pull requests* are Home Screen and Lock Screen widgets. A tap on a task opens it in the app.
 
+- **Needs Me** (small, medium, large, and the circular, rectangular and inline Lock Screen ones): the count of what is waiting on
+  you and the first things on the page; a tap on a review request, mention or email opens Needs Me. **Edit Widget → Show** picks
+  **Items** (the default) or **Reasons** (how many there are of each). With nothing waiting it says *All clear*, with the next
+  block of today's plan (or the next task) under it.
 - **Today** (small, medium and the rectangular Lock Screen one): the next block of today's plan, and the first tasks of what is
   overdue, or planned or due today and tomorrow.
 - **Pull requests** (small, medium, and the circular, rectangular and inline Lock Screen ones): how many pull requests are open and
   how many need something done; the medium one lists the first three.
 
-A widget has no sign-in of its own, so the app writes what they show (today's tasks and plan, the open pull requests) into a
+A widget has no sign-in of its own, so the app writes what they show (Needs Me, today's tasks and plan, the open pull requests) into a
 container the app and the widgets share (the App Group `group.com.seferdesign.pm`) each time it reads the server, and asks the
 widgets to redraw. The widgets are therefore as fresh as the last time the app ran (it reads every minute while open), and say so.
-Until the app has run once they say to open it.
+Until the app has run once they say to open it. Signing out empties them.
 
 - The App Group has to exist on your Apple Developer account. `make install-iphone` and `make beta` build with
   `-allowProvisioningUpdates`, which registers it the first time, for the app and for both extensions. The simulator needs nothing.

@@ -7,7 +7,6 @@ import SeferBrand
 struct AttentionScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
-    private static let icons = ["agents": "bot", "responses": "bot", "work_left": "triangle-alert", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "email": "mail", "replies": "message-square", "assigned": "user-round-plus", "wrap_up": "git-merge", "woke": "moon", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
     /// The filter just picked from the Filter menu: it shows, with its list open, before it has a value.
     @State private var adding: String?
     /// What the filters (SDC-281) narrow the page to: why it is there, its client, its project, its source. Kept while you are on the page.
@@ -58,7 +57,7 @@ struct AttentionScreen: View {
                                 ForEach(sections) { section in
                                     if section.key == "reviews" {
                                         VStack(spacing: 0) {
-                                            GroupHeader(title: section.title, icon: Self.icons[section.key])
+                                            GroupHeader(title: section.title, icon: WidgetSnapshot.icon(forReason: section.key))
                                             ForEach(section.requests) { request in
                                                 ReviewRequestRow(request: request)
                                                 Hairline()
@@ -67,7 +66,7 @@ struct AttentionScreen: View {
                                         .listCard()
                                     } else if section.key == "mentions" {
                                         VStack(spacing: 0) {
-                                            GroupHeader(title: section.title, icon: Self.icons[section.key])
+                                            GroupHeader(title: section.title, icon: WidgetSnapshot.icon(forReason: section.key))
                                             ForEach(section.mentions) { mention in
                                                 MentionRow(mention: mention)
                                                 Hairline()
@@ -76,7 +75,7 @@ struct AttentionScreen: View {
                                         .listCard()
                                     } else if section.key == "email" {
                                         VStack(spacing: 0) {
-                                            GroupHeader(title: section.title, icon: Self.icons[section.key])
+                                            GroupHeader(title: section.title, icon: WidgetSnapshot.icon(forReason: section.key))
                                             ForEach(section.emails) { email in
                                                 EmailRow(email: email)
                                                 Hairline()
@@ -85,12 +84,12 @@ struct AttentionScreen: View {
                                         .listCard()
                                     } else if section.key == "wrap_up" {
                                         VStack(spacing: 0) {
-                                            GroupHeader(title: section.title, icon: Self.icons[section.key])
+                                            GroupHeader(title: section.title, icon: WidgetSnapshot.icon(forReason: section.key))
                                             WrapUpRows(items: section.wrapUps) { router.wrapUp($0) }
                                         }
                                         .listCard()
                                     } else {
-                                        TaskSections(sections: [TaskSection(title: section.title, tasks: section.tasks, icon: Self.icons[section.key])], showAssigned: true, selectButton: false,
+                                        TaskSections(sections: [TaskSection(title: section.title, tasks: section.tasks, icon: WidgetSnapshot.icon(forReason: section.key))], showAssigned: true, selectButton: false,
                                                      below: { task in below(task, in: section) })
                                             .environment(\.saysPullProblems, true)
                                     }
@@ -190,7 +189,7 @@ struct AttentionScreen: View {
                 listFocused = true
             } label: {
                 HStack(alignment: .top, spacing: 9) {
-                    Lucide(Self.icons[item.section] ?? "circle", size: 14).foregroundStyle(isCurrent ? Theme.accent : Theme.secondary).padding(.top, 2)
+                    Lucide(WidgetSnapshot.icon(forReason: item.section), size: 14).foregroundStyle(isCurrent ? Theme.accent : Theme.secondary).padding(.top, 2)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(shown.title).font(isCurrent ? Theme.body.weight(.semibold) : Theme.body).foregroundStyle(Theme.primary).lineLimit(2).multilineTextAlignment(.leading)
                         HStack(spacing: 6) {
@@ -280,7 +279,7 @@ struct AttentionScreen: View {
         } chips: {
             if !filter.reason.isEmpty || adding == "reason" {
                 RichMenuPicker(selection: $filter.reason, label: "Why it needs you",
-                               options: [.init("", "Any reason", mark: .symbol("list-filter"))] + Self.kept(choices.reasons, filter.reason, none: "") { $0 }.map { .init($0.value, $0.label, mark: .symbol(Self.icons[$0.value] ?? "circle")) })
+                               options: [.init("", "Any reason", mark: .symbol("list-filter"))] + Self.kept(choices.reasons, filter.reason, none: "") { $0 }.map { .init($0.value, $0.label, mark: .symbol(WidgetSnapshot.icon(forReason: $0.value))) })
                     .opening(adding == "reason") { adding = nil }.fixedSize()
             }
             if !filter.client.isEmpty || adding == "client" {

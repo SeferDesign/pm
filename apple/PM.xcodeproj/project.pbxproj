@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AA0000000000000000000091 /* NeedsMeWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000090 /* NeedsMeWidgetView.swift */; };
 		AA0000000000000000000036 /* NewTaskLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000035 /* NewTaskLink.swift */; };
 		AA0000000000000000000063 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000055 /* WidgetSnapshot.swift */; };
 		AA0000000000000000000037 /* PMShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000034 /* PMShare.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -65,6 +66,7 @@
 		AA000000000000000000001E /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
 		AA0000000000000000000054 /* PMWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PMWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000055 /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WidgetSnapshot.swift; path = PM/Core/WidgetSnapshot.swift; sourceTree = "<group>"; };
+		AA0000000000000000000090 /* NeedsMeWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = NeedsMeWidgetView.swift; path = PM/UI/NeedsMeWidgetView.swift; sourceTree = "<group>"; };
 		AA0000000000000000000060 /* PM-iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "PM-iOS.entitlements"; sourceTree = "<group>"; };
 		AA0000000000000000000061 /* PMWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PMWidget.entitlements; sourceTree = "<group>"; };
 		AA0000000000000000000062 /* PMShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PMShare.entitlements; sourceTree = "<group>"; };
@@ -173,6 +175,7 @@
 				AA0000000000000000000016 /* PMTests */,
 				AA0000000000000000000035 /* NewTaskLink.swift */,
 				AA0000000000000000000055 /* WidgetSnapshot.swift */,
+				AA0000000000000000000090 /* NeedsMeWidgetView.swift */,
 				AA0000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -409,6 +412,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA0000000000000000000056 /* WidgetSnapshot.swift in Sources */,
+				AA0000000000000000000091 /* NeedsMeWidgetView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

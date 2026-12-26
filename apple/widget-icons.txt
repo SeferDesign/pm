@@ -1,1 +1,16 @@
 calendar
+
+bot
+triangle-alert
+git-pull-request
+eye
+message-square
+mail
+user-round-plus
+git-merge
+moon
+hourglass
+circle-alert
+circle-check
+circle
+bell

@@ -41,12 +41,92 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
         var items: [PullRequestItem]
     }
 
+    /// One thing on Needs Me: a task, or a review request, mention or email.
+    nonisolated struct NeedsMeItem: Codable, Equatable, Identifiable, Sendable {
+        /// The key `GET /attention` gives it ("task:12").
+        var id: String
+        /// The section it is in ("agents", "overdue"…).
+        var reason: String
+        var title: String
+        /// Its project, repository or sender.
+        var context: String?
+        /// The task to open; nil opens Needs Me.
+        var taskID: Int?
+    }
+
+    nonisolated struct NeedsMeReason: Codable, Equatable, Identifiable, Sendable {
+        var id: String { key }
+        var key: String
+        var title: String
+        var count: Int
+    }
+
+    nonisolated struct NeedsMe: Codable, Equatable, Sendable {
+        var count: Int
+        /// The sections with something in them, most pressing first.
+        var reasons: [NeedsMeReason]
+        /// The first few items, in the same order.
+        var items: [NeedsMeItem]
+    }
+
     var updatedAt: Date
     var overdueCount: Int
     var items: [Item]
     /// Today's plan, and the open pull requests; nil in a snapshot an older app wrote.
     var plan: [PlanItem]? = nil
     var pullRequests: PullRequests? = nil
+    /// Nil until Needs Me has been read (and in a snapshot an older app wrote), which is not the same as nothing waiting.
+    var needsMe: NeedsMe? = nil
+
+    /// The icon of a Needs Me section, on the page and in the widget.
+    static func icon(forReason key: String) -> String {
+        switch key {
+        case "agents", "responses": "bot"
+        case "work_left": "triangle-alert"
+        case "pull_requests": "git-pull-request"
+        case "reviews", "in_review": "eye"
+        case "mentions", "replies": "message-square"
+        case "email": "mail"
+        case "assigned": "user-round-plus"
+        case "wrap_up": "git-merge"
+        case "woke": "moon"
+        case "follow_up": "hourglass"
+        case "overdue": "circle-alert"
+        default: "circle"
+        }
+    }
+
+    /// A Needs Me section's name where its title does not fit.
+    static func shortName(_ reason: NeedsMeReason) -> String {
+        switch reason.key {
+        case "agents": "Agents"
+        case "responses": "Responses"
+        case "work_left": "Unsaved work"
+        case "pull_requests": "Pull requests"
+        case "reviews": "Reviews"
+        case "mentions": "Mentions"
+        case "replies": "Replies"
+        case "assigned": "Assigned"
+        case "wrap_up": "To wrap up"
+        default: reason.title
+        }
+    }
+
+    /// The local time in the planning zone's text form, which is how plan blocks are written.
+    static func localText(_ date: Date) -> String { localFormatter().string(from: date) }
+
+    /// "9:30 AM" from "2026-12-12T09:30".
+    static func clock(_ local: String) -> String {
+        localFormatter().date(from: local)?.formatted(date: .omitted, time: .shortened) ?? ""
+    }
+
+    private static func localFormatter() -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        return formatter
+    }
 
     /// The plan blocks that have not finished yet at `now` (local text, "yyyy-MM-dd'T'HH:mm"), earliest first.
     func upcomingPlan(now: String) -> [PlanItem] {
@@ -71,6 +151,19 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     ], pullRequests: PullRequests(waiting: 3, needAttention: 1, items: [
         PullRequestItem(id: 7, title: "Move the DNS", project: "Site", problem: "CI failing"),
         PullRequestItem(id: 8, title: "New quote page", project: "Website", problem: nil)
+    ]), needsMe: NeedsMe(count: 7, reasons: [
+        NeedsMeReason(key: "agents", title: "Agents waiting on you", count: 2),
+        NeedsMeReason(key: "pull_requests", title: "Pull requests to fix", count: 1),
+        NeedsMeReason(key: "reviews", title: "Review requested", count: 1),
+        NeedsMeReason(key: "overdue", title: "Overdue", count: 3)
+    ], items: [
+        NeedsMeItem(id: "task:2", reason: "agents", title: "Send the quote", context: "Website", taskID: 2),
+        NeedsMeItem(id: "task:4", reason: "agents", title: "Add the contact form", context: "Website", taskID: 4),
+        NeedsMeItem(id: "task:7", reason: "pull_requests", title: "Move the DNS", context: "Site", taskID: 7),
+        NeedsMeItem(id: "review:acme/shop#8", reason: "reviews", title: "Faster checkout", context: "acme/shop", taskID: nil),
+        NeedsMeItem(id: "task:1", reason: "overdue", title: "Move the DNS to the new host", context: "Site", taskID: 1),
+        NeedsMeItem(id: "task:5", reason: "overdue", title: "Renew the certificate", context: "Site", taskID: 5),
+        NeedsMeItem(id: "task:6", reason: "overdue", title: "Invoice for November", context: "Brand", taskID: 6)
     ]))
 }
 

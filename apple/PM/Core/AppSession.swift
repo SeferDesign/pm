@@ -166,6 +166,8 @@ final class AppSession {
     var googleAccounts: [GoogleAccountUse] = []
     /// Whether Needs Me includes your Gmail inbox: any account's email is on.
     var includeEmail: Bool { googleAccounts.contains { $0.email } }
+    /// Whether `attention` is the server's answer, not the empty one it starts as.
+    @ObservationIgnored var attentionAnswered = false
     var attentionTasks: [PMTask] { attention.tasks }
     var needsAttention: Bool { attention.count > 0 }
     /// The tasks waiting on someone else, with their follow-up days, kept for the launcher's follow-up line.
@@ -463,6 +465,8 @@ final class AppSession {
         aheadQueue = nil
         aheadAnswered = []
         recommendationAsks = [:]
+        attentionAnswered = false
+        clearWidget()
         HandoffDraft.clearAll()
         RecentTasks.clear()
         UserDefaults.standard.removeObject(forKey: "meetingClient")
