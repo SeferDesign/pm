@@ -13,7 +13,10 @@ had (`since`) and how long the server may hold it (`wait`, 20 seconds), so the s
 asks about 3 times a minute while nothing does, not 15; a server too old to hold the question is asked every 4 seconds, as before. The same question
 tells the server that someone is looking, so for as long as the app is open the sources without webhooks are read every 2 minutes
 (`SYNC_VIEWING_MINUTES`) instead of every 10, and `pm agent` keeps your notes and T3 threads closer in step (see [the CLI](cli.md)).
-In the background the app only refreshes the sidebar's counts every minute. On the Mac that means: a window that is closed,
+Besides that the whole overview (counts, projects, preferences) is read every 5 minutes, for what the pulse does not say (new mail,
+calendars, the Mac helper going offline, a new day). With no window on screen the Mac asks the pulse once a minute, not as someone
+looking, reads only what the menu bar shows when something changed, and everything every 10 minutes. Low Power Mode halves those
+rates, and an iPhone or iPad in the background reads nothing. Off screen on the Mac means: a window that is closed,
 minimized, hidden or wholly covered, on another space, or behind a locked screen or sleeping display stops asking the pulse (so it
 also stops counting as someone looking) until it can be seen again, when it asks at once.
 
@@ -499,7 +502,7 @@ what pm has told you (the new ones marked; tap one to open its task or page, or 
   your APNs key (`APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC`; see [operations.md](operations.md#secrets)). Without it the
   screen says the server has no push key yet.
 - **The Mac** does not use APNs. While the app is running (it stays in the menu bar when its window is closed) it asks the server
-  every 30 seconds (10 while its window can be seen) what is due (`POST /notifications/local/claim`; each notification is handed out once)
+  every 60 seconds (30 while its window can be seen, twice that in Low Power Mode, and at once when the pulse says something changed) what is due (`POST /notifications/local/claim`; each notification is handed out once)
   and shows each as a macOS notification from pm; a click opens what it points at. It needs permission under System Settings →
   Notifications → pm, which the app asks for when push or both is chosen. When pm is not running nothing is shown.
 
@@ -540,7 +543,7 @@ The menu bar item shows a number next to its icon when something needs you: an a
 checks, changes requested, open comments or a merge conflict. Its menu starts with **Now** (the task an agent or you are on) or
 **Next** (the one to start), then how many need you and how many agents are running, then the agents waiting and what is in progress
 or focused (five of each). Below are **Start next task**, **Plan my day**, **Search…** (the launcher), **New task…** and **Open pm**.
-A click on a task opens it in the app. The numbers are read every minute, also while the window is closed.
+A click on a task opens it in the app. The numbers follow changes within about a minute, also while the window is closed.
 
 ## Tasks made in pm (SDC-288)
 
@@ -565,7 +568,7 @@ A task can live in pm itself, with no source behind it (see [decoupling-linear.m
 
 A widget has no sign-in of its own, so the app writes what they show (Needs Me, today's tasks and plan, the open pull requests) into a
 container the app and the widgets share (the App Group `group.com.seferdesign.pm`) each time it reads the server, and asks the
-widgets to redraw. The widgets are therefore as fresh as the last time the app ran (it reads every minute while open), and say so.
+widgets to redraw. The widgets are therefore as fresh as the last time the app ran (it reads after each change while open), and say so.
 Until the app has run once they say to open it. Signing out empties them.
 
 - The App Group has to exist on your Apple Developer account. `make install-iphone` and `make beta` build with

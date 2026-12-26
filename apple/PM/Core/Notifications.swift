@@ -1,4 +1,5 @@
 import Foundation
+import SDCPower
 
 // Notifications (docs/notifications.md): the server decides what is notable and records it; the app shows the list, holds this
 // person's choices, and (on an iPhone or iPad) is where a push arrives. A Mac is told through `pm agent` instead.
@@ -210,6 +211,7 @@ nonisolated struct LocalClaim: Decodable, Sendable {
 
 /// How the Mac app collects its notifications while it runs.
 nonisolated enum LocalPolling {
-    /// Seconds between asking: sooner while a window is on screen, gently while pm only sits in the menu bar or is covered.
-    static func interval(windowVisible: Bool) -> Int { windowVisible ? 10 : 30 }
+    /// How often to ask: sooner while a window is on screen, gently while pm only sits in the menu bar or is covered, and half as
+    /// often in Low Power Mode. A change the pulse reports is collected then as well (`AppSession.checkPulse`).
+    static let pace = Pace(onScreen: .seconds(30), hidden: .seconds(60))
 }

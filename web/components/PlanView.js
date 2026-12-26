@@ -44,6 +44,7 @@ export default function PlanView({ initial, past = false }) {
   useEffect(() => {
     if (!drafting) return undefined;
     const timer = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
       try {
         const next = await apiFetch(`/plans/${plan.id}`);
         if (next.status !== 'drafting') { setPlan(next); toast.success('AI proposed a plan'); }

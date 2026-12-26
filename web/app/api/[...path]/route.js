@@ -26,6 +26,7 @@ async function forward(request, context) {
         ...(address && { 'X-Forwarded-For': address }),
         ...(origin && { Origin: origin }),
         'User-Agent': request.headers.get('user-agent') || '',
+        ...(method === 'GET' && request.headers.get('if-none-match') && { 'If-None-Match': request.headers.get('if-none-match') }),
         ...(request.headers.get('accept-language') && { 'Accept-Language': request.headers.get('accept-language') }),
         ...(hasBody && { 'Content-Type': 'application/json' })
       },
@@ -39,9 +40,15 @@ async function forward(request, context) {
       for (const name of ['content-security-policy', 'content-disposition']) if (response.headers.has(name)) picture.set(name, response.headers.get(name));
       return new Response(await response.arrayBuffer(), { status: 200, headers: picture });
     }
-    const headers = new Headers({ 'Content-Type': type, 'Cache-Control': 'no-store' });
+    // What the API lets you keep and check again (`private, no-cache`, with its ETag) is passed on as that, so an unchanged answer is
+    // a 304 to the browser too. Everything else is not kept.
+    const revalidate = response.headers.get('cache-control') === 'private, no-cache' && response.headers.get('etag');
+    const headers = new Headers({ 'Content-Type': type, 'Cache-Control': revalidate ? 'private, no-cache' : 'no-store' });
+    if (revalidate) headers.set('ETag', revalidate);
     for (const cookie of response.headers.getSetCookie()) headers.append('Set-Cookie', cookie);
-    return new Response(response.status === 204 ? null : await response.text(), { status: response.status, headers });
+    // Signing out drops what the browser kept of yours.
+    if (path.join('/') === 'auth/logout' && response.ok) headers.set('Clear-Site-Data', '"cache"');
+    return new Response([204, 304].includes(response.status) ? null : await response.text(), { status: response.status, headers });
   } catch {
     return Response.json({ error: 'The API is not reachable. Check that the API service is running.' }, { status: 502 });
   }

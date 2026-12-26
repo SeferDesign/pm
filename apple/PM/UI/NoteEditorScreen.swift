@@ -1,3 +1,4 @@
+import SDCPower
 import SwiftUI
 import SeferUI
 import SeferBrand
@@ -117,8 +118,8 @@ struct NoteEditorScreen: View {
         .task { await load() }
         // A saved version reaches the file on the Mac at pm agent's next sync (a few seconds): watch for it.
         .task(id: note?.macSync) {
-            while note?.macSync == "waiting", !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(5))
+            guard note?.macSync == "waiting" else { return }
+            await Power.shared.every(Pace(onScreen: .seconds(5))) {
                 if let fresh = try? await session.get("/notes/pm/\(id)") as PMNote { note?.macSync = fresh.macSync }
             }
         }

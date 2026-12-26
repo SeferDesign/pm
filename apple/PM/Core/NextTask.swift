@@ -105,18 +105,28 @@ extension AppSession {
 
     /// Today's tasks, the open pull requests and today's plan, kept for what shows them without opening a page: the widgets and the menu bar.
     func loadAttention() async {
-        async let tasks: [PMTask]? = try? get("/tasks", query: ["scheduled": "true", "limit": "500"])
-        async let pulls: [PMTask]? = try? get("/tasks", query: ["kind": "pr", "limit": "200"])
+        async let lists: Void = loadMenuLists()
         async let waiting: [PMTask]? = try? get("/tasks", query: ["hold": "waiting", "limit": "200"])
-        async let needing: Attention? = try? get("/attention", query: ["today": Day.today()])
         async let plan = todaysPlanBlocks()
         async let capacity = capacityWarnings(from: Day.today(), to: Day.adding(13, to: Day.today()))
         async let limits: UsageLimits? = try? get("/usage/limits")
-        let (found, foundPulls, foundWaiting, foundNeeding, blocks, warnings, foundLimits) = await (tasks, pulls, waiting, needing, plan, capacity, limits)
+        let (foundWaiting, blocks, warnings, foundLimits) = await (waiting, plan, capacity, limits)
+        await lists
         // Started alongside the overview, and given up with it when that fails: what was shown stays as it was.
         guard !Task.isCancelled else { return }
         overbooked = warnings
         usageLimits = foundLimits
+        if let foundWaiting { waitingTasks = foundWaiting.filter { $0.isWaiting && !$0.isSnoozed } }
+        todayPlan = blocks
+    }
+
+    /// Of what `loadAttention` reads, the lists the menu bar is made of.
+    func loadMenuLists() async {
+        async let tasks: [PMTask]? = try? get("/tasks", query: ["scheduled": "true", "limit": "500"])
+        async let pulls: [PMTask]? = try? get("/tasks", query: ["kind": "pr", "limit": "200"])
+        async let needing: Attention? = try? get("/attention", query: ["today": Day.today()])
+        let (found, foundPulls, foundNeeding) = await (tasks, pulls, needing)
+        guard !Task.isCancelled else { return }
         if let found { todayTasks = found }
         if let foundNeeding {
             attention = foundNeeding
@@ -124,9 +134,7 @@ extension AppSession {
             // Not under test, where each test says what the server is asked.
             if !AppEnvironment.isTest { recommendAhead(foundNeeding) }
         }
-        if let foundWaiting { waitingTasks = foundWaiting.filter { $0.isWaiting && !$0.isSnoozed } }
         if let foundPulls { pullRequests = PullRequestList.open(foundPulls) }
-        todayPlan = blocks
     }
 
     /// The blocks of today's plan, when there is one that is not still being thought up or thrown away.

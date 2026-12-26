@@ -19,15 +19,20 @@ export default function SyncButton({ source, label = 'Sync', variant = 'outline'
   const pathname = usePathname();
   const [busy, setBusy] = useState(false);
   // How the last sync went, for the sidebar's button: when it finished, and which sources are failing. Read again on each page
-  // and every minute, so it is never long out of date. The button works without it.
+  // and every minute while the tab is in view (and on coming back to it), so it is never long out of date. The button works without it.
   const [runs, setRuns] = useState(null);
   const watching = variant === 'sidebar';
   const load = useCallback(() => apiFetch('/sync').then(setRuns, () => {}), []);
   useEffect(() => {
     if (!watching) return undefined;
     load();
-    const timer = setInterval(load, 60_000);
-    return () => clearInterval(timer);
+    const look = () => { if (document.visibilityState === 'visible') load(); };
+    const timer = setInterval(look, 60_000);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', look);
+    };
   }, [watching, load, pathname]);
   const lastSync = runs?.map((run) => run.finished_at).filter(Boolean).sort().at(-1);
   const failing = runs?.filter((run) => run.finished_at && !run.ok) ?? [];

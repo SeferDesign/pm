@@ -1,3 +1,4 @@
+import SDCPower
 import SwiftUI
 import SeferUI
 import SeferBrand
@@ -136,11 +137,11 @@ struct NotesSyncBar: View {
         Group {
             if let status { NotesSyncLine(status: status, syncing: syncing) { Task { await syncNow() } } }
         }
-        .task(id: session.revision) {
-            while !Task.isCancelled {
-                await refresh()
-                try? await Task.sleep(for: .seconds(10))
-            }
+        .task(id: session.revision) { await refresh() }
+        // Watched only while the Mac still has something to pick up.
+        .task(id: (status?.waiting ?? 0) > 0) {
+            guard (status?.waiting ?? 0) > 0 else { return }
+            await Power.shared.every(Pace(onScreen: .seconds(10))) { await refresh() }
         }
     }
 

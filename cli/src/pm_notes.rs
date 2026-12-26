@@ -530,6 +530,9 @@ fn tell_pm(api: &Api, result: &Result<Report>, state: &State, force: bool) {
 /// Syncs `~/.pm/notes/` with the pm `api` talks to, keeping what it agreed on in `~/.pm/pm-notes-sync.json`, and tells pm how it
 /// went (`force`: even if that is what it was last told).
 pub fn sync_folder(api: &Api, day: &str, force: bool) -> Result<Report> {
+    // The agent's notes thread and a "Sync now" launch never sync at once.
+    static SYNCING: Mutex<()> = Mutex::new(());
+    let _syncing = SYNCING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     crate::config::ensure_home()?;
     let root = folder()?;
     let file = state_path()?;

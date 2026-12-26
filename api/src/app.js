@@ -52,6 +52,9 @@ import { HttpError, defaultClickupLinks, defaultLinearLinks, fail, newRepoInput,
 
 export { clickupLinkTargets } from './routes/inputs.js';
 
+// Paths under /v1 whose answers no cache may keep.
+const secretPaths = /^\/(auth|oauth|mcp|webhooks)(\/|$)/i;
+
 export function createApp({
   store = new MySqlStore(),
   apiAccessToken = process.env.API_ACCESS_TOKEN,
@@ -183,6 +186,13 @@ export function createApp({
     const resourceMetadata = relaysToApi ? appOAuth.resourceMetadataUrl(req) : undefined;
     res.set('WWW-Authenticate', resourceMetadata ? `Bearer resource_metadata="${resourceMetadata}"` : 'Bearer');
     return res.status(401).json({ error: 'Unauthorized' });
+  });
+  // What a signed-in caller reads may be kept by that caller alone and checked again on every use: Express gives each answer an
+  // ETag, so an unchanged one is a 304 with no body. Anything that signs in, carries a credential or a secret stays `no-store`
+  // (set above, as for every answer to someone not signed in).
+  app.use('/v1', (req, res, next) => {
+    if (req.authSource && ['GET', 'HEAD'].includes(req.method) && !secretPaths.test(req.path)) res.set('Cache-Control', 'private, no-cache');
+    return next();
   });
   // Remote MCP endpoint (stateless Streamable HTTP): reuses the authentication and rate limiting above.
   app.use('/v1/mcp', createMcpHttpHandler({ apiUrl: mcpApiUrl, resourceMetadataUrl: appOAuth.resourceMetadataUrl, scopesOf: (req) => req.authScopes }));

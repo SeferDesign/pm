@@ -23,6 +23,7 @@ pub fn update_notice() -> Option<String> {
     (server > CLIENT_LEVEL).then(|| "A newer pm is available for this server. Update it: `npm run cli:install` in the pm repository, then `pm agent install`.".to_string())
 }
 
+#[derive(Clone)]
 pub struct Api {
     agent: ureq::Agent,
     base: String,
@@ -30,6 +31,7 @@ pub struct Api {
 }
 
 /// Where the credential for each request comes from.
+#[derive(Clone)]
 enum Token {
     /// One token, used as is (`pm login`, tests).
     Fixed(String),

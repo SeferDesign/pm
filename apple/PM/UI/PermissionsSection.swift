@@ -1,3 +1,4 @@
+import SDCPower
 import SwiftUI
 
 /// Settings → Permissions: each permission pm uses on this device, one per row, with whether it is allowed and the button that gets it
@@ -12,12 +13,7 @@ struct PermissionsSection: View {
             }
         }
         // People change these in System Settings and come back, so they are read again while this is on screen.
-        .task {
-            while !Task.isCancelled {
-                await model.refresh()
-                try? await Task.sleep(for: .seconds(1.5))
-            }
-        }
+        .task { await Power.shared.every(Pace(onScreen: .seconds(1.5))) { await model.refresh() } }
     }
 
     private func row(_ permission: AppPermission) -> some View {

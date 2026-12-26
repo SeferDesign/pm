@@ -180,6 +180,7 @@ export default function NoteEditor({ note: initial }) {
   useEffect(() => {
     if (note.mac_sync !== 'waiting') return undefined;
     const timer = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return;
       try {
         const fresh = await apiFetch(`/notes/pm/${initial.id}`);
         setNote((current) => ({ ...current, mac_sync: fresh.mac_sync }));
