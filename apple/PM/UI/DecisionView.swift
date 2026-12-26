@@ -79,8 +79,17 @@ struct DecisionView: View {
         .frame(maxWidth: .infinity)
     }
 
-    @ViewBuilder private func card(_ item: DecisionItem) -> some View {
-        let decided = { queue.decide(item.key) }
+    private func card(_ item: DecisionItem) -> some View {
+        DecisionCard(item: item) { queue.decide(item.key) }
+    }
+}
+
+/// One item of Needs Me with what you can decide about it: Decide's card, and the right side of the Needs Me page.
+struct DecisionCard: View {
+    var item: DecisionItem
+    var decided: () -> Void
+
+    var body: some View {
         switch item.kind {
         case .task(let task): TaskDecisionCard(task: task, item: item, decided: decided)
         case .review(let request): ReviewDecisionCard(request: request, item: item, decided: decided)
@@ -372,6 +381,20 @@ private struct TaskDecisionCard: View {
 
     private var cardActions: [DecisionAction] {
         var list: [DecisionAction] = []
+        if let wrapUp = item.wrapUp {
+            list.append(DecisionAction(title: "Wrap up", icon: "package-check", help: "Mark done and wrap up, with no update") { Task { await session.wrapUp(wrapUp); decided() } })
+            list.append(DecisionAction(title: "Skip wrap-up", icon: "skip-forward", help: "Take it off this list, with nothing said") { Task { await session.wrapUp(wrapUp, skip: true); decided() } })
+            list.append(DecisionAction(title: "Details", icon: "file-text", help: "Write what shipped and the client update") {
+                router.wrapUp(task.id)
+                if let host { host.openInPM() } else { session.deciding = false }
+            })
+        }
+        if let status = task.prStatus, status.checksFailing || status.changesRequested, task.projectRepoPath != nil {
+            list.append(DecisionAction(title: "Fix with agent", icon: "bot") { Task { await session.launch(task: task, followup: status.checksFailing ? "fix_ci" : "address_review") }; decided() })
+        }
+        if let url = task.prUrl.flatMap(URL.init(string:)) {
+            list.append(DecisionAction(title: "Open pull request", icon: "git-pull-request") { Platform.open(url); host?.leftForAnotherApp() })
+        }
         if response != nil { list.append(DecisionAction(title: "Reply", icon: "reply") { replying.toggle() }) }
         if statusChangeable { list.append(DecisionAction(title: "Mark done", icon: "check") { decide { await session.complete(task) } }) }
         if task.isNewlyAssigned { list.append(DecisionAction(title: "Got it", icon: "check") { decide { await session.markAssignmentSeen(task) } }) }

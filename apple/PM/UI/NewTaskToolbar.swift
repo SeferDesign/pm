@@ -28,9 +28,10 @@ extension View {
     /// New task from here instead of `newTaskToolbar`, which then draws only Settings and Sync. The toolbar lays items out in the order they
     /// are declared, the page's last, so Search and New task would otherwise end up to the left of those controls; declared here, inside the
     /// page and before its own `.toolbar`, they come after them, at the trailing end. Attach it to the page's content, before `.toolbar`.
-    @ViewBuilder func macTrailingToolbar() -> some View {
+    /// `actions` are the page's own that belong at that end too, before Search.
+    @ViewBuilder func macTrailingToolbar(actions: AnyView? = nil) -> some View {
         #if os(macOS)
-        modifier(MacTrailingToolbar())
+        modifier(MacTrailingToolbar(actions: actions))
         #else
         self
         #endif
@@ -137,17 +138,22 @@ private struct MacNewTaskToolbar: ViewModifier {
 
 /// Search and New task at the trailing end of the window's toolbar (see `macTrailingToolbar`).
 private struct MacTrailingToolbar: ViewModifier {
+    var actions: AnyView?
     @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
-        content.toolbar { MacTrailingItems.content(router: router) }
+        content.toolbar { MacTrailingItems.content(router: router, actions: actions) }
     }
 }
 
 private enum MacTrailingItems {
-    @ToolbarContentBuilder static func content(router: AppRouter) -> some ToolbarContent {
-        // The spacer pushes Search and New task to the trailing end.
+    @ToolbarContentBuilder static func content(router: AppRouter, actions: AnyView? = nil) -> some ToolbarContent {
+        // The spacer pushes the page's own actions, Search and New task to the trailing end.
         ToolbarSpacer(.flexible, placement: .automatic)
+        if let actions {
+            ToolbarItem(placement: .automatic) { actions }
+            ToolbarSpacer(.fixed, placement: .automatic)
+        }
         ToolbarItem(placement: .automatic) {
             Button { LauncherPanel.shared.toggle() } label: { Lucide("search", size: 16) }
                 .help("Search, plan and run commands (\(ShortcutSettings.shared.shortcut(.launcherInApp)?.display ?? "no shortcut"))")

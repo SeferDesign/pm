@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Archive, Check, CheckCheck, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, GitPullRequest, Hourglass, Layers, Mail, MessageSquare, Reply, Rocket, Trash2, UserRoundPlus } from 'lucide-react';
+import { Archive, Check, CheckCheck, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, FileText, PackageCheck, SkipForward, Bot, GitPullRequest, Hourglass, Layers, Mail, MessageSquare, Reply, Rocket, Trash2, UserRoundPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { decided, decisionQueue, skipped, wentBack } from '../lib/decision.js';
@@ -33,6 +33,8 @@ import { HoldBadge, SourceBadge, useTaskChange } from './TaskList.js';
 import WorkLeftBadge from './WorkLeftBadge.js';
 import { taskWorkLeft } from '../lib/agent-runs.js';
 import WaitingDialog from './WaitingDialog.js';
+import { prFixes } from './NeedsDetail.js';
+import { undoWrapUp } from '../lib/undo-wrap-up.js';
 import { Badge, Button, Kbd, Dialog, DialogContent, DialogDescription, DialogTitle, ProgressBar } from '@seferdesign/ui';
 
 // The actions as a grid of equal buttons, two to a row: the label on the left, its ⌘ number on the right.
@@ -118,6 +120,28 @@ function TaskCard({ item, onDecided }) {
     if (await change({ wait_again: true, follow_up_on: day })) { toast.success(`Still waiting. Follow up ${formatDate(day)}`); onDecided(); }
   };
   const statusChangeable = current.kind !== 'pr' && canChangeStatus(current) && !closed;
+  const wrapping = item.section === 'wrap_up';
+  const [busy, setBusy] = useState(false);
+  // Merged, to wrap up: as its row does (done where pm can, nothing said), or off the list; either can be undone.
+  async function wrapUp(skip) {
+    setBusy(true);
+    try {
+      const body = skip ? { skip: true } : { mark_done: item.can_finish && !closed };
+      const answer = await apiFetch(`/tasks/${current.id}/wrap-up`, { method: 'POST', body: { ...body, today: today() } });
+      const action = { label: 'Undo', onClick: () => undoWrapUp(current, answer, () => router.refresh()) };
+      if (skip) toast(`Skipped “${current.title}”`, { action });
+      else if (answer.steps?.done && !answer.steps.done.ok) toast.warning(`Wrapped up “${current.title}”, but it is not done`, { action, description: answer.steps.done.error });
+      else toast.success(`Wrapped up “${current.title}”`, { action });
+      router.refresh();
+      onDecided();
+    } catch (error) {
+      toast.error(skip ? 'Could not skip that' : 'Could not wrap that up', { description: error.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const wrong = closed ? [] : prFixes(current);
+  const pullUrl = item.result?.action === 'open_pr' ? item.result.url : null;
   const answered = Boolean(detail?.response);
 
   // What the AI is asked to choose between: an agent's choices when it marked none of them itself, else the card's actions. A question with
@@ -127,6 +151,9 @@ function TaskCard({ item, onDecided }) {
   const choices = questions.length
     ? (questions.some(({ question }) => question.options?.some((option) => option.recommended)) ? [] : open?.question.options.map((option) => option.label) || [])
     : [
+      wrapping && 'Wrap up',
+      wrapping && 'Skip wrap-up',
+      wrong.length && 'Fix with agent',
       answered && 'Reply',
       statusChangeable && 'Mark done',
       item.section === 'assigned' && 'Got it',
@@ -169,6 +196,20 @@ function TaskCard({ item, onDecided }) {
       <Pinned slot="actions">
       <Recommendation pick={questions.length ? null : pick} pending={pending} />
       <div className={actions} role="group" aria-label="Decide">
+        {wrapping ? (
+          <>
+            <Button {...marked('Wrap up')} type="button" variant="outline" disabled={busy} onClick={() => wrapUp(false)}><PackageCheck aria-hidden="true" /> Wrap up</Button>
+            <Button {...marked('Skip wrap-up')} type="button" variant="outline" disabled={busy} onClick={() => wrapUp(true)}><SkipForward aria-hidden="true" /> Skip wrap-up</Button>
+            <Button asChild variant="outline"><Link href={`/workflows/wrap-up?task=${current.id}`}><FileText aria-hidden="true" /> Details</Link></Button>
+          </>
+        ) : null}
+        {wrong.map(({ followup, text }) => (
+          <Button key={followup} {...marked('Fix with agent')} type="button" variant="outline" disabled={!canLaunch} title={canLaunch ? text : 'Set the project\'s repository folder first'}
+            onClick={() => { launch({ taskId: current.id, followup, repos: current.project_repos }); onDecided(); }}>
+            <Bot aria-hidden="true" /> {wrong.length === 1 ? 'Fix with agent' : followup === 'fix_ci' ? 'Fix checks with agent' : 'Fix review with agent'}
+          </Button>
+        ))}
+        {pullUrl ? <Button asChild variant="outline"><a href={pullUrl} target="_blank" rel="noopener noreferrer"><GitPullRequest aria-hidden="true" /> Open pull request</a></Button> : null}
         {answered ? <Button {...marked('Reply')} type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button> : null}
         {statusChangeable ? (
           <Button {...marked('Mark done')} type="button" variant="outline" className="border-success/60 text-success hover:bg-success hover:text-background" onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
@@ -311,12 +352,18 @@ function EmailCard({ item, onDecided }) {
 
 const cards = { task: TaskCard, review_request: ReviewCard, mention: MentionCard, email: EmailCard };
 
+/** The card of one item of Needs Me (see `decisionQueue`): in Decide, and beside the list on a wide screen. */
+export function DecisionCard({ item, onDecided }) {
+  const Card = cards[item.kind];
+  return <Card item={item} onDecided={onDecided} />;
+}
+
 /**
  * Needs Me's "Decide" button (SDC-241): a modal that goes through what is waiting on you one item at a time, with the few things you can do about
  * it (mark done, snooze, chat with agent, got it…). The arrows (and ← →) skip: a skipped item goes to the back of the loop, and ‹ brings it
  * forward again. It loops until every item has been decided; closing is always allowed. `autoStart` opens it at once (the palette's command).
  */
-export default function DecisionMode({ sections, autoStart = false }) {
+export default function DecisionMode({ sections, autoStart = false, buttonClassName }) {
   const router = useRouter();
   const [queue, setQueue] = useState(null);
   const [choicesSlot, setChoicesSlot] = useState(null);
@@ -340,7 +387,6 @@ export default function DecisionMode({ sections, autoStart = false }) {
   }, [autoStart]);
 
   const front = queue?.[0];
-  const Card = front ? cards[front.kind] : null;
   const left = queue?.length || 0;
   const done = total.current - left;
 
@@ -365,7 +411,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
   if (!items.length && !open) return null;
   return (
     <>
-      <Button type="button" size="sm" onClick={start}><Layers aria-hidden="true" /> Decide</Button>
+      <Button type="button" size="sm" onClick={start} className={buttonClassName}><Layers aria-hidden="true" /> Decide</Button>
       <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
         <DialogContent className="flex max-h-[96dvh] max-w-4xl flex-col max-sm:gap-3 max-sm:p-4" onKeyDown={keys}>
           <div className="grid shrink-0 gap-1 pr-6">
@@ -380,7 +426,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
               {/* What the card is about scrolls; what you can decide stays on screen under it (SDC-335). */}
               <DecisionSlots.Provider value={slots}>
                 <div className="decision-card flex min-h-0 min-w-0 flex-col gap-4" aria-live="polite">
-                  <div key={front.key} className="-m-1 min-h-44 shrink-[100] overflow-y-auto p-1" data-testid="decision-content"><Card item={front} onDecided={() => setQueue((now) => decided(now, front.key))} /></div>
+                  <div key={front.key} className="-m-1 min-h-44 shrink-[100] overflow-y-auto p-1" data-testid="decision-content"><DecisionCard item={front} onDecided={() => setQueue((now) => decided(now, front.key))} /></div>
                   <div className="-m-1 grid max-h-[45dvh] min-h-0 grid-cols-[minmax(0,1fr)] gap-3 overflow-y-auto p-1 empty:hidden">
                     <div ref={setChoicesSlot} className="grid gap-3 empty:hidden" />
                     <div ref={setActionsSlot} className="grid gap-3 empty:hidden" />

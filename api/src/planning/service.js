@@ -2,7 +2,7 @@
 // the calendar. Everything that talks to Google goes through `deps.google` (the real one in the app, a stand-in in tests).
 import * as realGoogle from '../google.js';
 import { freeSlotsByDay, isLunch } from './availability.js';
-import { groupByProject, projectLabel, projectUnits, rankCandidates } from './candidates.js';
+import { blockClient, groupByProject, projectLabel, projectUnits, rankCandidates } from './candidates.js';
 import { parsePlanOutput, planningRequest } from './claude.js';
 import { proposeBlocks } from './rules.js';
 import { googleUse } from '../preferences.js';
@@ -760,7 +760,7 @@ export async function describePlan(deps, plan, { now = Date.now() } = {}) {
     note: localizeTimes(plan.note, deps.locale), device_request: plan.status === 'drafting' && plan.request?.via === 'device' ? { system: plan.request.system, prompt: plan.request.prompt } : null, instruction: plan.instruction, revision: plan.revision, locked_at: plan.locked_at, zone: context.zone,
     settings: { work_start: context.settings.work_start, work_end: context.settings.work_end },
     rules: describeRules(context.settings, deps.locale),
-    blocks: live.map((block) => ({ id: block.id, task_id: block.task_id, title: block.title, tasks: (block.tasks || []).map(({ id, title }) => ({ id, title })), ...when(block.start, context.zone, 'start'), ...when(block.end, context.zone, 'end'), minutes: Math.round((block.end - block.start) / MINUTE), reason: localizeTimes(block.reason, deps.locale), on_calendar: Boolean(block.event), pinned: Boolean(block.pinned) })),
+    blocks: live.map((block) => ({ id: block.id, task_id: block.task_id, title: block.title, ...blockClient(context.tasks, block.task_id), tasks: (block.tasks || []).map(({ id, title }) => ({ id, title })), ...when(block.start, context.zone, 'start'), ...when(block.end, context.zone, 'end'), minutes: Math.round((block.end - block.start) / MINUTE), reason: localizeTimes(block.reason, deps.locale), on_calendar: Boolean(block.event), pinned: Boolean(block.pinned) })),
     deferred: plan.deferred.map((item) => ({ ...item, reason: localizeTimes(item.reason, deps.locale), title: item.title || context.candidates.find((task) => task.id === item.task_id)?.title || null })),
     days: context.days.map((day) => ({
       day: day.day,

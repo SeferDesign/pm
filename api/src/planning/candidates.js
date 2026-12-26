@@ -143,3 +143,9 @@ export function projectUnits(tasks, { defaultMinutes, maxMinutes }) {
     .map((tasks) => ({ ...groupByProject(tasks, { defaultMinutes, maxMinutes })[0], task_ids: tasks.map((task) => task.id) }))
     .sort((a, b) => projectLabel(a).localeCompare(projectLabel(b)) || a.id - b.id);
 }
+
+/** Whose work a plan's block is, for its name and color: its task's client, or none once the task is no longer one to plan. */
+export function blockClient(tasks, taskId) {
+  const task = tasks.find((item) => item.id === taskId);
+  return { client: task?.client_name ?? null, client_color: task?.client_color ?? null };
+}

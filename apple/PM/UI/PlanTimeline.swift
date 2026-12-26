@@ -25,6 +25,8 @@ struct DayTimeline: View {
     var placement: ((PlanBlock, Int) -> PlanDrag.Placement)? = nil
     /// The block being dragged and where it would land now.
     @State private var dragged: Dragged?
+    /// The block under the pointer (the Mac): only it shows the handles on its edges.
+    @State private var hovered: String?
 
     private struct Dragged: Equatable { var id: String; var start: Int; var minutes: Int; var edge: PlanDrag.Edge?; var how: PlanDrag.Placement }
 
@@ -189,10 +191,16 @@ struct DayTimeline: View {
         let thickness: CGFloat = 16
         #endif
         // A small pill on the edge, so it is plain that the edge can be pulled.
-        return Capsule().fill(Theme.secondary).frame(width: 32, height: 4)
+        #if os(macOS)
+        let shown = hovered == block.id || dragged?.id == block.id
+        #else
+        let shown = true
+        #endif
+        return Capsule().fill(Theme.secondary).frame(width: 32, height: 4).opacity(shown ? 1 : 0)
             .frame(maxWidth: .infinity, minHeight: thickness, maxHeight: thickness, alignment: edge == .top ? .top : .bottom)
             .padding(.vertical, 1)
             .contentShape(Rectangle())
+            .onHover { inside in if inside { hovered = block.id } }
             #if os(macOS)
             .pointerStyle(.rowResize)
             #endif
@@ -206,8 +214,8 @@ struct DayTimeline: View {
         Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((height - 4) / 15), 1))
             .padding(.horizontal, 6).padding(.vertical, 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Theme.selected, in: RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.secondary.opacity(0.3), lineWidth: 1))
+            .background(Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider, lineWidth: 1))
             .contentShape(Rectangle())
             .onTapGesture { onEvent?(event) }
             .help("\(event.title) (\(Clock.label(event.startLocal))–\(Clock.label(event.endLocal)))" + (onEvent == nil ? "" : ". Click to ignore it (your calendar is not changed)"))
@@ -215,24 +223,32 @@ struct DayTimeline: View {
 
     private func blockView(_ block: PlanBlock, height: CGFloat, alone: Bool, from: Int, to: Int) -> some View {
         let held = dragged?.id == block.id ? dragged : nil
-        let tint = held?.how == .blocked ? Theme.danger : (held?.how == .busy || held?.how == .overlap) ? Theme.inProgress : block.onCalendar ? Theme.success : Theme.accent
-        return VStack(alignment: .leading, spacing: 0) {
+        // Red or amber while it is held over a bad place; else its client's color, and the accent when it has none.
+        let warning: Color? = held?.how == .blocked ? Theme.danger : (held?.how == .busy || held?.how == .overlap) ? Theme.inProgress : nil
+        let tint = warning ?? Color(hex: block.clientColor) ?? Theme.accent
+        let note: String? = held.map { "\(Clock.label(Clock.text($0.start)))–\(Clock.label(Clock.text($0.start + $0.minutes)))" + ($0.how == .overlap ? ", overlaps another block" : $0.how == .busy ? ", not free time" : $0.how == .blocked ? ", past midnight" : "") }
+        // Under the title: whose it is where the title does not already say, else its times where there is room.
+        let client = block.client.flatMap { block.title.localizedCaseInsensitiveContains($0) ? nil : $0 }
+        return VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .top, spacing: 4) {
-                Text(block.title).font(.system(size: 12, weight: .medium)).lineLimit(max(Int((height - 4) / 15), 1))
-                if block.pinned == true {
+                Text(block.title).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.primary).lineLimit(max(Int((height - (client == nil ? 4 : 20)) / 15), 1))
+                if block.pinned == true || block.onCalendar {
                     Spacer(minLength: 0)
-                    Lucide("lock", size: 11).padding(.top, 1).accessibilityLabel("Locked")
+                    if block.onCalendar { Lucide("calendar-check", size: 11).padding(.top, 1).accessibilityLabel("On your calendar") }
+                    if block.pinned == true { Lucide("lock", size: 11).padding(.top, 1).accessibilityLabel("Locked") }
                 }
             }
-            if let held { Text("\(Clock.label(Clock.text(held.start)))–\(Clock.label(Clock.text(held.start + held.minutes)))" + (held.how == .overlap ? ", overlaps another block" : held.how == .busy ? ", not free time" : held.how == .blocked ? ", past midnight" : "")).font(.system(size: 11)).opacity(0.8) }
-            else if height > 36 && !compact && alone { Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(.system(size: 11)).opacity(0.8) }
+            if let note { Text(note).font(.system(size: 11)) }
+            else if let client, height > 36 { Text(client).font(.system(size: 11)).lineLimit(1) }
+            else if height > 36 && !compact && alone { Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(.system(size: 11)) }
         }
-        .foregroundStyle(tint)
-        .padding(.horizontal, 6).padding(.top, onResizeBlock == nil || height < 32 ? 2 : 8).padding(.bottom, 2)
+        .foregroundStyle(warning ?? Theme.secondary)
+        .padding(.horizontal, 8).padding(.top, onResizeBlock == nil || height < 32 ? 3 : 8).padding(.bottom, 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 4))
-        .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
-        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(tint.opacity(0.5), lineWidth: 1))
+        .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(warning ?? .clear, lineWidth: 1))
+        .onHover { inside in if inside { hovered = block.id } else if hovered == block.id { hovered = nil } }
         .overlay(alignment: .top) { if onResizeBlock != nil { edgeHandle(block, .top, from: from, to: to) } }
         .overlay(alignment: .bottom) { if onResizeBlock != nil { edgeHandle(block, .bottom, from: from, to: to) } }
         .help((block.reason.map { "\(block.title): \(Clock.localize($0))" } ?? block.title) + (block.pinned == true ? ". Locked: a re-run keeps it here" : "") + (onMoveBlock == nil ? "" : ". Drag to move it") + (onResizeBlock == nil ? "" : ", or its top or bottom edge to change when it starts or ends"))

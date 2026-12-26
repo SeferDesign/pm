@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { CalendarDays, Clock, Video } from 'lucide-react';
+import { Badge, ColorDot } from '@seferdesign/ui';
 import { eventPlace, formatDate, linkTarget, nowLocal } from '../lib/format.js';
 import { eventEnded, listedDay } from '../lib/schedule.js';
 import { isBirthday } from '../lib/birthday.js';
@@ -48,13 +49,13 @@ export function EventRow({ event, day }) {
               {ended ? <span className="sr-only">Ended: </span> : null}{event.title}
             </button>
             <div className="task-meta">
-              {event.calendar ? <span>{event.calendar}</span> : null}
               {eventPlace(event.location) ? <span>{eventPlace(event.location)}</span> : null}
               {event.free ? <span>Free</span> : null}
             </div>
           </div>
         </div>
         <div className="task-actions">
+          {event.calendar ? <Badge variant="outline" className="gap-1.5 px-1.5 py-0 text-[11px] font-normal text-muted-foreground">{event.color ? <ColorDot color={event.color} className="size-2" /> : null}{event.calendar}</Badge> : null}
           <span className={`inline-flex items-center gap-1 text-xs font-medium ${ended ? 'text-muted-foreground' : 'text-foreground'}`}><Clock className="size-3" aria-hidden="true" />{eventTime(event, day, clock)}</span>
           {event.video_url ? (
             <a href={event.video_url} {...linkTarget(event.video_url)} className="relative z-10 inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"><Video className="size-3.5" aria-hidden="true" />Join</a>

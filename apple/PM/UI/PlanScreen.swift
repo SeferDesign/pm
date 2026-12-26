@@ -283,7 +283,7 @@ private struct PlanningOverlay: View {
 }
 
 /// Changes to a block you have not saved yet: a new start time and length, or removal (a lock is saved at once, not kept here).
-private struct BlockChange { var start: Int?; var minutes: Int?; var removed = false }
+struct BlockChange { var start: Int?; var minutes: Int?; var removed = false }
 
 struct PlanBody: View {
     @Environment(AppSession.self) private var session
@@ -298,6 +298,8 @@ struct PlanBody: View {
     @State private var instruction = ""
     /// What the add menu has chosen: a task's id, or a project's key ("p12", "c3").
     @State private var addKey: String?
+    /// The plan's width, which the week's columns share.
+    @State private var width: CGFloat = 0
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var phone: Bool { sizeClass == .compact }
@@ -354,7 +356,7 @@ struct PlanBody: View {
                     .font(Theme.small).foregroundStyle(Theme.secondary)
             }
             // What could not be planned, where it is seen: not at the bottom of a long list.
-            if !plan.deferred.isEmpty && !plan.isDrafting {
+            if !plan.deferred.isEmpty && !plan.isDrafting && !trayHasDeferred(current) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Did not fit").font(Theme.small.weight(.semibold))
                     ForEach(plan.deferred, id: \.taskId) { item in
@@ -393,11 +395,15 @@ struct PlanBody: View {
                 ForEach(plan.days) { day in dayColumn(day, shown) }
                 blockList(shown, current)
             } else if plan.kind == "week" {
+                // Equal columns across the page; they scroll only where each would get too narrow to read.
+                let column = max((width - 40 - 12 * CGFloat(plan.days.count - 1)) / CGFloat(max(plan.days.count, 1)), 140)
                 ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 10) {
-                        ForEach(plan.days) { day in dayColumn(day, shown).frame(width: 190) }
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(plan.days) { day in dayColumn(day, shown).frame(width: column) }
                     }
                 }
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                if !plan.isLocked && !plan.isDrafting { unplannedTray(current) }
                 blockList(shown, current)
             } else {
                 HStack(alignment: .top, spacing: 20) {
@@ -408,6 +414,46 @@ struct PlanBody: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    // MARK: Unplanned
+
+    /// What has work and no time in the week yet: a click plans it. The rest of a long list is in "Add" under Blocks.
+    @ViewBuilder private func unplannedTray(_ current: [PlanBlock]) -> some View {
+        let waiting = unplanned(current)
+        if !waiting.isEmpty {
+            FlowLayout(spacing: 8) {
+                Text("Unplanned").font(Theme.small).foregroundStyle(Theme.secondary).padding(.vertical, 6)
+                ForEach(waiting.prefix(Self.trayLimit), id: \.key) { item in
+                    Button { Task { await add(item.key) } } label: {
+                        HStack(spacing: 7) {
+                            if let color = item.color { Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true) }
+                            Text(item.title).font(Theme.small).foregroundStyle(Theme.primary).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                        .overlay(Capsule().strokeBorder(Theme.divider))
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.hover).disabled(busy != nil)
+                    .help(plan.deferred.first { String($0.taskId) == item.key }?.reason.map { "Add to the plan. \(Clock.localize($0))" } ?? "Add to the plan").accessibilityLabel("Add \(item.title) to the plan")
+                }
+            }
+        }
+    }
+
+    private static let trayLimit = 6
+
+    /// Whether the tray already shows everything that did not fit, so the box above the days need not say it again.
+    private func trayHasDeferred(_ current: [PlanBlock]) -> Bool {
+        guard plan.kind == "week", !phone, !plan.isLocked else { return false }
+        let shown = Set(unplanned(current).prefix(Self.trayLimit).map(\.key))
+        return plan.by != "project" && plan.deferred.allSatisfy { shown.contains(String($0.taskId)) }
+    }
+
+    private func unplanned(_ current: [PlanBlock]) -> [(key: String, title: String, color: Color?)] {
+        if plan.by == "project" { return (plan.projects ?? []).map { ($0.key, $0.title, Color(hex: $0.clientColor)) } }
+        return plan.candidates.filter { candidate in !current.contains { $0.taskId == candidate.id } }.map { (String($0.id), $0.title, Color(hex: $0.clientColor)) }
     }
 
     // MARK: Header
@@ -469,11 +515,17 @@ struct PlanBody: View {
 
     private func dayColumn(_ day: PlanDay, _ current: [PlanBlock]) -> some View {
         let dayBlocks = current.filter { Clock.day($0.startLocal) == day.day }
+        // A week's columns stand open on the page, each headed by how full it is; a day keeps its panel.
+        let inWeek = plan.kind == "week" && !phone
         return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(Day.label(day.day)).font(Theme.heading)
-                Spacer()
-                if !plan.isDrafting { Text("\(Clock.duration(dayBlocks.reduce(0) { $0 + $1.minutes })) planned").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if inWeek {
+                weekHeader(day, current)
+            } else {
+                HStack {
+                    Text(Day.label(day.day)).font(Theme.heading)
+                    Spacer()
+                    if !plan.isDrafting { Text("\(Clock.duration(dayBlocks.reduce(0) { $0 + $1.minutes })) planned").font(Theme.small).foregroundStyle(Theme.secondary) }
+                }
             }
             let ignored = day.events.filter { $0.ignored == true }
             if !ignored.isEmpty {
@@ -500,9 +552,27 @@ struct PlanBody: View {
                 .opacity(plan.isDrafting ? 0.45 : 1)
                 .overlay(alignment: .center) { if plan.isDrafting { PlanningOverlay(engine: plan.deviceRequest == nil ? "AI, through the Mac helper" : "Apple FM, on this device", compact: plan.kind == "week" && !phone) } }
         }
-        .padding(phone ? 10 : 12)
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
-        .frame(maxWidth: plan.kind == "week" && !phone ? nil : .infinity)
+        .padding(inWeek ? 0 : phone ? 10 : 12)
+        .background(inWeek ? .clear : Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
+        .frame(maxWidth: inWeek ? nil : .infinity)
+    }
+
+    /// "Mon 14" (today's number filled), a bar of how full the day is, and what is left of it.
+    private func weekHeader(_ day: PlanDay, _ current: [PlanBlock]) -> some View {
+        let load = PlanLoad.of(day, blocks: current, workStart: plan.settings.workStart, workEnd: plan.settings.workEnd)
+        let today = day.day == Day.today()
+        let left = load.over ? "\(Clock.duration(load.planned - load.available)) over" : "\(Clock.duration(load.free)) free"
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(Day.weekday(day.day).prefix(3)).font(Theme.body).foregroundStyle(Theme.secondary)
+                Text("\(Int(day.day.suffix(2)) ?? 0)").font(Theme.body.weight(.semibold)).foregroundStyle(today ? Theme.onAccent : Theme.primary)
+                    .frame(minWidth: 24, minHeight: 24).background(today ? Theme.accent : .clear, in: Circle())
+                Spacer(minLength: 4)
+                if !plan.isDrafting { Text(left).font(Theme.small).foregroundStyle(load.over ? Theme.danger : Theme.secondary).lineLimit(1) }
+            }
+            .accessibilityElement(children: .combine)
+            ProgressBar(value: load.share, tint: load.over ? Theme.danger : Theme.tertiary, height: 3, label: "Planned", valueText: left)
+        }
     }
 
     /// `shown` is what is listed (nothing while the AI plans); `current` is every block, which what can still be added is measured against.
@@ -529,11 +599,13 @@ struct PlanBody: View {
                 }
             }
             let addable = addOptions(current)
-            if !plan.isLocked, !plan.isDrafting, !addable.isEmpty {
+            // In a week the tray under the days offers the first of these; the picker is for when there are more.
+            let inTray = plan.kind == "week" && !phone && addable.count <= Self.trayLimit
+            if !plan.isLocked, !plan.isDrafting, !addable.isEmpty, !inTray {
                 HStack {
                     RichMenuPicker(selection: $addKey, options: addable, placeholder: plan.by == "project" ? "Add a project…" : "Add a task…")
                         .accessibilityLabel(plan.by == "project" ? "Add a project" : "Add a task")
-                    Button("Add") { Task { await add() } }.buttonStyle(.quiet).disabled(addKey == nil || busy != nil)
+                    Button("Add") { if let key = addKey { addKey = nil; Task { await add(key) } } }.buttonStyle(.quiet).disabled(addKey == nil || busy != nil)
                 }
             }
         }
@@ -644,9 +716,7 @@ struct PlanBody: View {
         await run("lock-block", success: pinned ? "Locked \(block.title): a re-run keeps it here" : "Unlocked \(block.title)") { try await save(blocks) }
     }
 
-    private func add() async {
-        guard let key = addKey else { return }
-        addKey = nil
+    private func add(_ key: String) async {
         let current = blocks
         let number = Int(key.dropFirst(plan.by == "project" ? 1 : 0))
         let body = plan.by != "project" ? TaskBody(taskId: number) : key.hasPrefix("p") ? TaskBody(projectId: number) : TaskBody(clientId: number)
@@ -693,91 +763,6 @@ private struct GroupHeaderPlain: View {
             Text(title).font(Theme.heading)
             Spacer()
         }
-    }
-}
-
-private struct BlockRow: View {
-    var block: PlanBlock
-    var locked: Bool
-    var showDay: Bool
-    /// The block is over a meeting, outside working hours or on another block: allowed, with a quiet note.
-    var note: String? = nil
-    /// Setting or clearing the lock saves at once; it is off while another change is under way.
-    var lockEnabled = true
-    var toggleLock: () -> Void = {}
-    var edit: ((inout BlockChange) -> Void) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(block.title).font(Theme.body.weight(.medium)).lineLimit(2)
-                    if let reason = block.reason, !reason.isEmpty { Text(Clock.localize(reason)).font(Theme.small).foregroundStyle(Theme.secondary) }
-                    if let tasks = block.tasks, !tasks.isEmpty {
-                        Text(tasks.map(\.title).joined(separator: ", ")).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(2)
-                    }
-                }
-                Spacer()
-                if !locked {
-                    HStack(spacing: 0) {
-                        Button { toggleLock() } label: {
-                            Label(block.pinned == true ? "Locked" : "Lock", icon: block.pinned == true ? "lock" : "lock-open").font(Theme.small.weight(block.pinned == true ? .semibold : .regular))
-                                .padding(.horizontal, 8).frame(height: 28).contentShape(Rectangle())
-                        }
-                            .buttonStyle(.hover).foregroundStyle(block.pinned == true ? Theme.accent : Theme.secondary).disabled(!lockEnabled)
-                            .help(block.pinned == true ? "Locked in place. Click to unlock" : "Lock it so Re-run and Ask AI leave it where it is")
-                            .accessibilityLabel(block.pinned == true ? "Unlock \(block.title)" : "Lock \(block.title)")
-                            .accessibilityAddTraits(block.pinned == true ? .isSelected : [])
-                        Button { edit { $0.removed = true } } label: { Lucide("x").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.hover).foregroundStyle(Theme.secondary).help("Remove from the plan")
-                            .accessibilityLabel("Remove \(block.title)")
-                    }
-                }
-            }
-            if let note {
-                Text(note).font(Theme.tiny).foregroundStyle(Theme.inProgress)
-            }
-            HStack(spacing: 8) {
-                if showDay { Text(Day.label(Clock.day(block.startLocal))).font(Theme.small).foregroundStyle(Theme.secondary) }
-                if locked {
-                    Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal)), \(Clock.duration(block.minutes))").font(Theme.small).foregroundStyle(Theme.secondary)
-                } else {
-                    DatePicker("", selection: startBinding, displayedComponents: .hourAndMinute).labelsHidden().plannerPickerStyle().frame(width: 100)
-                    // The length sits at the right, right-aligned in a space of its own, so "1h" becoming "1h 15m" does not move anything.
-                    Spacer(minLength: 0)
-                    Stepper(value: minutesBinding, in: 5...480, step: 5) {
-                        Text(Clock.duration(block.minutes)).font(Theme.small).monospacedDigit().frame(width: 64 * Theme.scale, alignment: .trailing)
-                    }
-                    .fixedSize()
-                }
-            }
-        }
-        .padding(10)
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
-    }
-
-    /// The start time as a `Date` on an arbitrary day, so the time picker can edit it; only the hour and minute are used.
-    private var startBinding: Binding<Date> {
-        Binding {
-            Calendar.current.date(bySettingHour: Clock.minutes(block.startLocal) / 60, minute: Clock.minutes(block.startLocal) % 60, second: 0, of: .now) ?? .now
-        } set: { date in
-            let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-            edit { $0.start = (parts.hour ?? 0) * 60 + (parts.minute ?? 0) }
-        }
-    }
-
-    private var minutesBinding: Binding<Int> {
-        Binding { block.minutes } set: { value in edit { $0.minutes = value } }
-    }
-}
-
-private extension View {
-    /// A typed-in time field on the Mac; the compact picker on iPhone and iPad.
-    @ViewBuilder func plannerPickerStyle() -> some View {
-        #if os(macOS)
-        datePickerStyle(.field)
-        #else
-        datePickerStyle(.compact)
-        #endif
     }
 }
 

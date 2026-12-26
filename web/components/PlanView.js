@@ -6,13 +6,14 @@ import { LoaderCircle, CalendarClock, CalendarPlus, CalendarX, Lock, LockOpen, P
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { useClock, useLocalized } from './LocaleProvider.js';
-import { durationText } from '../lib/format.js';
-import { applyEdits, placement, dayLabel, dayOfLocal, minutesOfLocal } from '../lib/plan.js';
+import { durationText, today } from '../lib/format.js';
+import { applyEdits, placement, dayCapacity, dayLabel, dayOfLocal, minutesOfLocal, unplanned } from '../lib/plan.js';
 import DayTimeline from './DayTimeline.js';
 import PlanRules from './PlanRules.js';
 import BrandIcon from './BrandIcon.js';
 import { progressToast } from '../lib/progress.js';
-import { ColorDot, RichSelect, Badge, Button, Input } from '@seferdesign/ui';
+import { ColorDot, RichSelect, Badge, Button, Input, ProgressBar } from '@seferdesign/ui';
+import { useShowMore } from './ShowMore.js';
 import PlanningOverlay from './PlanningOverlay.js';
 
 const statusText = { drafting: 'AI is planning', proposed: 'Proposed', locked: 'Booked', discarded: 'Discarded' };
@@ -121,8 +122,62 @@ export default function PlanView({ initial, past = false }) {
     }));
   const addBody = (value) => (byProject ? (value.startsWith('p') ? { project_id: Number(value.slice(1)) } : { client_id: Number(value.slice(1)) }) : { task_id: Number(value) });
 
+  const week = plan.kind === 'week';
+  const add = (body) => run('add', afterSaving(() => apiFetch(`/plans/${plan.id}/tasks`, { method: 'POST', body })), 'Added');
+  const [tray, moreTray] = useShowMore(week && !locked && !drafting ? unplanned(plan, blocks) : [], 12);
+
+  // What a day of the plan draws: its ignored events (to count again) and its hours.
+  const ignoredOf = (day) => (day.events.some((event) => event.ignored) ? (
+    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      <span>Ignored</span>
+      {day.events.filter((event) => event.ignored).map((event) => (
+        <button key={event.id} type="button" disabled={locked || drafting || Boolean(busy)} onClick={() => toggleEvent(event)}
+          className="max-w-full truncate rounded-full border border-dashed border-border px-2.5 py-1 hover:border-foreground/40 hover:text-foreground disabled:opacity-60"
+          title="Ignored by the planner only. Click to count it again">
+          {clock12(event.start_local)} {event.title}
+        </button>
+      ))}
+    </div>
+  ) : null);
+  const timelineOf = (day, dayBlocks) => (
+    <div className="relative">
+      <div className={drafting ? 'pointer-events-none opacity-45' : undefined} aria-busy={drafting}>
+        <DayTimeline events={day.events} blocks={dayBlocks} lunch={day.lunch} start={plan.settings.work_start} end={plan.settings.work_end} compact={week} tinted={week} onEvent={locked || drafting ? null : toggleEvent}
+          onMoveBlock={locked || drafting || busy ? null : moveBlock(day)} onResizeBlock={locked || drafting || busy ? null : resizeBlock(day)} placement={placeable(day)} />
+      </div>
+      {drafting ? <PlanningOverlay engine={plan.device_request ? 'Apple FM, on a device' : 'Claude, through the Mac helper'} compact={week} /> : null}
+    </div>
+  );
+
+  // A week's day: its name and date, how full it is, and its hours, with no box around it.
+  const weekColumn = (day) => {
+    const dayBlocks = byDay(shown, day.day);
+    const { planned, capacity, free } = dayCapacity(day, dayBlocks, plan.settings);
+    const [weekday] = dayLabel(day.day).split(',');
+    const isToday = day.day === today();
+    const room = free < 0 ? `${durationText(-free)} over` : `${durationText(free)} free`;
+    return (
+      <section key={day.day} aria-label={dayLabel(day.day)} className="row-span-3 grid min-w-0 grid-rows-subgrid content-start gap-y-2">
+        <div className="grid content-start gap-2">
+          <h2 className="flex h-8 items-center gap-1.5 text-sm">
+            <span className="text-muted-foreground">{weekday}</span>
+            <span aria-current={isToday ? 'date' : undefined} className={`text-base font-semibold tabular-nums ${isToday ? 'flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground' : ''}`}>{Number(day.day.slice(8))}</span>
+          </h2>
+          {drafting ? null : (
+            <div className="grid gap-1" title={`${durationText(planned)} planned of ${durationText(capacity)}`}>
+              <ProgressBar size="sm" tone={free < 0 ? 'danger' : 'primary'} value={capacity ? planned / capacity : planned ? 1 : 0} label={`Planned, ${dayLabel(day.day)}`} valueText={room} />
+              <span className={`text-xs ${free < 0 ? 'text-danger' : 'text-muted-foreground'}`}>{room}</span>
+            </div>
+          )}
+        </div>
+        <div>{ignoredOf(day)}</div>
+        {timelineOf(day, dayBlocks)}
+      </section>
+    );
+  };
+
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
       <div className="flex flex-wrap items-center gap-3">
         <Badge variant={locked ? 'default' : 'outline'}>{drafting ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}{statusText[plan.status]}</Badge>
         {plan.source === 'claude' || plan.source === 'device' ? <span className="text-xs text-muted-foreground" title={plan.source === 'device' ? 'Apple FM' : 'Claude'}>By AI</span> : plan.source === 'rules' ? <span className="text-xs text-muted-foreground">By rules</span> : null}
@@ -158,7 +213,8 @@ export default function PlanView({ initial, past = false }) {
         </ul>
       ) : null}
 
-      {plan.deferred.length && !drafting ? (
+      {/* A week that can still change lists these in the Unplanned tray under its days. */}
+      {plan.deferred.length && !drafting && !(week && !locked) ? (
         <div className="grid gap-1 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
           <div className="font-medium">Did not fit</div>
           <ul className="grid gap-0.5">
@@ -173,36 +229,46 @@ export default function PlanView({ initial, past = false }) {
 
       <PlanRules rules={plan.rules} />
 
-      <div className={plan.kind === 'week' ? 'grid gap-6' : 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]'}>
-        <div className={plan.kind === 'week' ? 'grid gap-3 md:grid-cols-3 xl:grid-cols-5' : 'grid gap-3'}>
-        {planDays.map((day) => {
-          const dayBlocks = byDay(shown, day.day);
-          return (
-            <section key={day.day} className="grid content-start gap-3 rounded-lg border border-border bg-card p-3">
-              <div className="section-heading"><h2>{dayLabel(day.day)}</h2>{drafting ? null : <span className="section-note">{durationText(dayBlocks.reduce((sum, block) => sum + block.minutes, 0))} planned</span>}</div>
-              {day.events.some((event) => event.ignored) ? (
-                <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                  <span>Ignored</span>
-                  {day.events.filter((event) => event.ignored).map((event) => (
-                    <button key={event.id} type="button" disabled={locked || drafting || Boolean(busy)} onClick={() => toggleEvent(event)}
-                      className="max-w-full truncate rounded-full border border-dashed border-border px-2.5 py-1 hover:border-foreground/40 hover:text-foreground disabled:opacity-60"
-                      title="Ignored by the planner only. Click to count it again">
-                      {clock12(event.start_local)} {event.title}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <div className="relative">
-                <div className={drafting ? 'pointer-events-none opacity-45' : undefined} aria-busy={drafting}>
-                  <DayTimeline events={day.events} blocks={dayBlocks} lunch={day.lunch} start={plan.settings.work_start} end={plan.settings.work_end} compact={plan.kind === 'week'} onEvent={locked || drafting ? null : toggleEvent}
-                    onMoveBlock={locked || drafting || busy ? null : moveBlock(day)} onResizeBlock={locked || drafting || busy ? null : resizeBlock(day)} placement={placeable(day)} />
-                </div>
-                {drafting ? <PlanningOverlay engine={plan.device_request ? 'Apple FM, on a device' : 'Claude, through the Mac helper'} compact={plan.kind === 'week'} /> : null}
+      <div className={week ? 'grid grid-cols-[minmax(0,1fr)] gap-6' : 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]'}>
+        {week ? (
+          <div className="grid min-w-0 gap-4">
+            <div className="grid auto-cols-[minmax(9rem,1fr)] grid-flow-col grid-rows-[auto_auto_auto] gap-x-3 overflow-x-auto pb-1">{planDays.map(weekColumn)}</div>
+            {tray.length ? (
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Unplanned">
+                <span className="mr-1 text-sm text-muted-foreground" aria-hidden="true">Unplanned</span>
+                {tray.map((item) => {
+                  const body = (
+                    <>
+                      <ColorDot color={item.color} />
+                      <span className="max-w-60 truncate">{item.title}</span>
+                      {item.minutes ? <span className="text-muted-foreground">{durationText(item.minutes)}</span> : null}
+                      {item.reason ? <span className="sr-only">Did not fit: {said(item.reason)}</span> : null}
+                    </>
+                  );
+                  const look = `rounded-full font-normal ${item.reason ? 'border-warning/50' : ''}`;
+                  const why = item.reason ? `Did not fit: ${said(item.reason)}` : undefined;
+                  return item.body
+                    ? <Button key={item.key} type="button" variant="outline" size="sm" className={look} title={why || `Add ${item.title}`} disabled={Boolean(busy)} onClick={() => add(item.body)}>{body}</Button>
+                    : <span key={item.key} className={`inline-flex h-8 items-center gap-2 border px-3 text-sm ${look}`} title={why}>{body}</span>;
+                })}
+                {moreTray}
               </div>
-            </section>
-          );
-        })}
-        </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="grid gap-3">
+            {planDays.map((day) => {
+              const dayBlocks = byDay(shown, day.day);
+              return (
+                <section key={day.day} className="grid content-start gap-3 rounded-lg border border-border bg-card p-3">
+                  <div className="section-heading"><h2>{dayLabel(day.day)}</h2>{drafting ? null : <span className="section-note">{durationText(dayBlocks.reduce((sum, block) => sum + block.minutes, 0))} planned</span>}</div>
+                  {ignoredOf(day)}
+                  {timelineOf(day, dayBlocks)}
+                </section>
+              );
+            })}
+          </div>
+        )}
         <section className="grid content-start gap-3">
           <div className="section-heading"><h2>Blocks</h2></div>
           {!locked ? (
@@ -247,7 +313,7 @@ export default function PlanView({ initial, past = false }) {
             </div>
           ))}
 
-          {!locked && !drafting && addable.length ? (
+          {!week && !locked && !drafting && addable.length ? (
             <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (addId) run('add', afterSaving(() => apiFetch(`/plans/${plan.id}/tasks`, { method: 'POST', body: addBody(addId) })), 'Added'); setAddId(''); }}>
               <RichSelect className="min-w-0 flex-1" aria-label={byProject ? 'Add a project' : 'Add a task'} value={addId} onValueChange={setAddId}
                 placeholder={byProject ? 'Add a project…' : 'Add a task…'} options={addable} />

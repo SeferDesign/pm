@@ -142,22 +142,26 @@ struct TodayScreen: View {
         let unplanned = !phone && planned && content.plan == nil
         // Separate (chosen): the events are in the sidebar, not among the tasks.
         let eventsInSidebar = hasSidebar && layout == TodayLayout.separate.rawValue
-        let sections = Self.agendaSections(content, withEvents: !eventsInSidebar) + Self.waitingSections(content.waiting)
+        // The next task is a card over the list, so the list leaves it out (the combined view keeps it: its row sits beside its block).
+        let next = content.day == Day.today() ? NextTask.pick(content.scheduled) : nil
+        let canCombine = !phone && planned && CombinedDay.isPlanned(content.plan, day: content.day)
+        let combined = canCombine && layout == TodayLayout.combined.rawValue
+        let sections = Self.agendaSections(Self.without(combined ? nil : next, in: content), withEvents: !eventsInSidebar) + Self.waitingSections(content.waiting)
         let list = TaskSections(sections: sections, empty: content.day == Day.today()
             ? "Nothing overdue or due by tomorrow. See Upcoming."
             : "Nothing is planned, due or on your calendar for \(Day.label(content.day)).")
         let sidebar = TodaySidebar(day: content.day, agenda: TodayAgenda(events: content.events, plan: content.plan, problem: content.problem), showEvents: eventsInSidebar, inline: phone)
         // Combined: the tasks and the plan's blocks in two columns, for a day that has a plan (never on the iPhone, which has one column).
-        let canCombine = !phone && planned && CombinedDay.isPlanned(content.plan, day: content.day)
-        let combined = canCombine && layout == TodayLayout.combined.rawValue
         // What follows the combined columns: tomorrow (folded), and the tasks waiting on someone else.
         let later = Self.agendaSections(content, combined: true) + Self.waitingSections(content.waiting)
         VStack(spacing: 0) {
             CapacityBannerLoader(from: content.day, to: content.day == Day.today() ? Day.adding(1, to: content.day) : content.day)
-            if content.day == Day.today() { NextUpLine(events: content.events, tasks: content.scheduled) }
+            // The card says the next task; this line is left the meetings.
+            if content.day == Day.today() { NextUpLine(events: content.events, tasks: next == nil ? content.scheduled : []) }
             if combined {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
+                        if let next { NextTaskCard(task: next) }
                         CombinedDayView(rows: Self.combinedRows(content, showFreeTime: content.showFreeTime)).listCard()
                         if later.contains(where: { $0.count > 0 }) { TaskSections(sections: later) }
                         if content.day == Day.today() { EndOfDaySection() }
@@ -166,10 +170,10 @@ struct TodayScreen: View {
                 .taskKeys()
             } else if phone {
                 // One column: the day's plan, then the tasks and events.
-                ScrollView { VStack(alignment: .leading, spacing: 0) { if planned { sidebar; Hairline() }; list; if content.day == Day.today() { EndOfDaySection() } } }.taskKeys()
+                ScrollView { VStack(alignment: .leading, spacing: 0) { if let next { NextTaskCard(task: next) }; if planned { sidebar; Hairline() }; list; if content.day == Day.today() { EndOfDaySection() } } }.taskKeys()
             } else {
                 HStack(spacing: 0) {
-                    ScrollView { VStack(spacing: 0) { list; if content.day == Day.today() { EndOfDaySection() } } }.taskKeys()
+                    ScrollView { VStack(spacing: 0) { if let next { NextTaskCard(task: next) }; list; if content.day == Day.today() { EndOfDaySection() } } }.taskKeys()
                     if hasSidebar {
                         Hairline()
                         sidebar.frame(width: 320)
@@ -181,6 +185,13 @@ struct TodayScreen: View {
         .onChange(of: combined || unplanned, initial: true) { showsPlanInTitle = combined || unplanned }
         .onChange(of: content.plan, initial: true) { plan = content.plan; planKnown = true }
         .onChange(of: content.capacity, initial: true) { capacity = content.capacity }
+    }
+
+    /// The page's content less the task that has its own card.
+    static func without(_ task: PMTask?, in content: Content) -> Content {
+        var content = content
+        content.scheduled.removeAll { $0.id == task?.id }
+        return content
     }
 
     /// The tasks and plan of the day in the combined view: what is late and what is for the day (today also has what is late), beside their blocks.
@@ -612,10 +623,7 @@ struct TasksScreen: View {
             TaskQuery(filters: filters, listed: $listed)
         }
         #if os(macOS)
-        .macTrailingToolbar()
-        .toolbar {
-            if currentView != nil || filters.isSet { ToolbarItem(placement: .principal) { viewActions } }
-        }
+        .macTrailingToolbar(actions: currentView != nil || filters.isSet ? AnyView(viewActions) : nil)
         #endif
         .task(id: session.revision) { await loadChoices() }
         .onAppear { followView(); takeRequested() }

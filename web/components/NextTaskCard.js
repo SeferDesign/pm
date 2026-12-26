@@ -1,0 +1,53 @@
+'use client';
+
+import Link from 'next/link';
+import { Check, Moon, Play, Rocket } from 'lucide-react';
+import { Button } from '@seferdesign/ui';
+import { canChangeStatus, sourceLabels } from '../lib/format.js';
+import { launch } from '../lib/launch.js';
+import { dueText } from '../lib/next-task.js';
+import { estimateText } from '../lib/task-facts.js';
+import { ClientPill, ProjectPill } from './EntityPills.js';
+import { SnoozeDropdown } from './SnoozeMenu.js';
+import { useTaskChange } from './TaskList.js';
+
+/** Today's next task, as a card above the list: what it is, one line about it, and the few things to do with it. */
+export default function NextTaskCard({ task, context }) {
+  const { current, change, started } = useTaskChange(task);
+  if (current.state === 'done' || current.hold === 'waiting') return null;
+  const changeable = canChangeStatus(current);
+  const active = current.state === 'active';
+  const repos = current.project_repos;
+  const hasThread = Boolean(current.thread_status);
+  const due = dueText(current);
+  const estimate = estimateText(current);
+  return (
+    <section aria-label="Next task" className="grid gap-3 rounded-lg border border-border bg-card p-4 sm:p-6">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
+          {current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
+        </span>
+        {due ? <span className={`ml-auto shrink-0 ${due.late ? 'text-danger' : ''}`}>{due.text}</span> : null}
+      </div>
+      <h2 className="text-xl font-semibold leading-snug tracking-tight [overflow-wrap:anywhere]">
+        <Link href={`/tasks/${current.id}`} className="hover:underline">{current.title}</Link>
+      </h2>
+      {context ? <p className="truncate text-muted-foreground">{context}</p> : null}
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        {changeable && !active ? <Button type="button" onClick={() => change({ status: 'in_progress' })}><Play aria-hidden="true" /> Start</Button> : null}
+        {changeable ? <Button type="button" variant={active ? 'default' : 'secondary'} onClick={() => change({ status: 'done' })}><Check aria-hidden="true" /> Done</Button> : null}
+        <SnoozeDropdown hint={`Snooze until… Only in pm: nothing changes in ${sourceLabels[current.source] || current.source}.`} current={current.snoozed_until}
+          onSnooze={(day, at) => change({ snooze: day, ...(at && { snooze_at: at }) })}>
+          <Button type="button" variant="ghost"><Moon aria-hidden="true" /> Later</Button>
+        </SnoozeDropdown>
+        {repos?.length ? (
+          <Button type="button" variant="ghost" onClick={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}>
+            <Rocket aria-hidden="true" /> {hasThread ? 'Open agent' : 'Start agent'}
+          </Button>
+        ) : null}
+        {estimate ? <span title="Estimate" className="ml-auto text-sm text-muted-foreground"><span className="sr-only">Estimate </span>{estimate}</span> : null}
+      </div>
+    </section>
+  );
+}

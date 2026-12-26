@@ -126,54 +126,18 @@ struct TaskPullRequestsSection: View {
     }
 }
 
-/// The agents working on a task, the second section of its page. pm follows threads in T3 Code only, so that is the app of every row. Each row says which app, what
-/// the thread is doing, when pm last looked, and opens the thread; the screenshots the agent sent in its thread are small thumbnails under it.
-/// (Its pull requests are the section above.) The section holds the button that starts an agent, so an open task always has it.
-struct TaskThreadsSection: View {
+/// One split button, as the new task form has: its main action is the type of agent last started on this task (else its project, else coding
+/// where there is a folder), with the other type, another coding agent and connecting a thread in the arrow's menu. With an agent already on
+/// the task (each has its own Open button below) Code starts another, and the button is quiet, since the page's one filled button is for
+/// when there is no agent to look at.
+struct AgentStartButton: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
     var threads: [TaskThread]
-    /// The AI's research and design runs, in the background (see BackgroundRunsList).
-    var runs: [BackgroundRun] = []
-    /// Where the screenshots come from; a row shows its own.
-    /// The thread being written to (see ThreadMessageView).
-    @State private var messaging: TaskThread?
-    /// The skills on the Mac, for the Skill menu of each row; read when the section appears.
-    @State private var skills: AgentSkills?
-    /// The thread a skill is being searched for (see SkillPickerView).
-    @State private var pickingSkill: TaskThread?
     /// Connecting a thread that already exists (see ConnectThreadView).
     @State private var connecting = false
 
-    private func tone(_ status: String?) -> Color {
-        switch status {
-        case "working": Theme.inProgress
-        case "needs_you": Theme.accent
-        case "settled": Theme.success
-        default: Theme.secondary
-        }
-    }
-
     var body: some View {
-        // A closed task with no agents has nothing to show, and nothing to start.
-        if !(task.isDone && threads.isEmpty && runs.isEmpty) {
-            content
-                .sheet(item: $messaging) { thread in ThreadMessageView(task: task, thread: thread).environment(session) }
-                .sheet(isPresented: $connecting) { ConnectThreadView(task: task).environment(session) }
-                .sheet(item: $pickingSkill) { thread in
-                    SkillPickerView(skills: skills?.skills ?? []) { skill in runSkill(skill, in: thread) }
-                }
-                .task(id: threads.contains { $0.status != "settled" }) {
-                    if threads.contains(where: { $0.status != "settled" }) { skills = try? await session.get("/agent/skills") }
-                }
-        }
-    }
-
-    /// One split button, as the new task form has: its main action is the type of agent last started on this task (else its project, else coding
-    /// where there is a folder), with the other type, another coding agent and connecting a thread in the arrow's menu. With an agent already on
-    /// the task (each has its own Open button below) Code starts another, and the button is quiet, since the page's one filled button is for
-    /// when there is no agent to look at.
-    @ViewBuilder private var agentButton: some View {
         let canCode = task.projectRepoPath != nil
         let type = AgentType.suggested(last: task.lastAgentType, canCode: canCode, canResearch: task.canResearch, canDesign: task.canDesign) ?? .coding
         let code = SplitMenuItem(id: "code", title: "Code", icon: "rocket", enabled: canCode) { Task { await session.launch(task: task, newThread: !threads.isEmpty) } }
@@ -199,6 +163,50 @@ struct TaskThreadsSection: View {
             }
         }
         .disabled(type == .coding && !canCode)
+        .sheet(isPresented: $connecting) { ConnectThreadView(task: task).environment(session) }
+    }
+}
+
+/// The agents working on a task, the second section of its page. pm follows threads in T3 Code only, so that is the app of every row. Each row says which app, what
+/// the thread is doing, when pm last looked, and opens the thread; the screenshots the agent sent in its thread are small thumbnails under it.
+/// (Its pull requests are the section above.) The section holds the button that starts an agent, so an open task always has it.
+struct TaskThreadsSection: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
+    var threads: [TaskThread]
+    /// The AI's research and design runs, in the background (see BackgroundRunsList).
+    var runs: [BackgroundRun] = []
+    /// Off where the page has the button elsewhere (the wide task page's column of actions).
+    var showsStart = true
+    /// Where the screenshots come from; a row shows its own.
+    /// The thread being written to (see ThreadMessageView).
+    @State private var messaging: TaskThread?
+    /// The skills on the Mac, for the Skill menu of each row; read when the section appears.
+    @State private var skills: AgentSkills?
+    /// The thread a skill is being searched for (see SkillPickerView).
+    @State private var pickingSkill: TaskThread?
+
+    private func tone(_ status: String?) -> Color {
+        switch status {
+        case "working": Theme.inProgress
+        case "needs_you": Theme.accent
+        case "settled": Theme.success
+        default: Theme.secondary
+        }
+    }
+
+    var body: some View {
+        // A closed task with no agents has nothing to show, and nothing to start.
+        if !(task.isDone && threads.isEmpty && runs.isEmpty) {
+            content
+                .sheet(item: $messaging) { thread in ThreadMessageView(task: task, thread: thread).environment(session) }
+                .sheet(item: $pickingSkill) { thread in
+                    SkillPickerView(skills: skills?.skills ?? []) { skill in runSkill(skill, in: thread) }
+                }
+                .task(id: threads.contains { $0.status != "settled" }) {
+                    if threads.contains(where: { $0.status != "settled" }) { skills = try? await session.get("/agent/skills") }
+                }
+        }
     }
 
     private var content: some View {
@@ -207,7 +215,7 @@ struct TaskThreadsSection: View {
                 Text("Agents").font(Theme.heading)
                 Spacer(minLength: 8)
                 // A closed task (done, or not planned) has no work to start.
-                if !task.isDone { agentButton }
+                if !task.isDone && showsStart { AgentStartButton(task: task, threads: threads) }
             }
             if !task.isDone && task.kind != "pr" { ScheduleRows(task: task, agentOnly: true) }
             // The AI's runs have no thread: where each is, and what it is doing as it goes.

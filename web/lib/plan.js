@@ -170,3 +170,44 @@ export function layoutLanes(items) {
   if (group.length) finish();
   return placed;
 }
+
+/**
+ * A day of a plan against its room: `{ planned, capacity, free }` in minutes. Capacity is the working day less what is booked in it (busy
+ * events you have not ignored, and the lunch the plan keeps), and `free` what the planned blocks leave of that (negative when over).
+ */
+export function dayCapacity(day, blocks, { work_start: start = '09:00', work_end: end = '17:00' } = {}) {
+  const minutes = (clockText) => Number(clockText.slice(0, 2)) * 60 + Number(clockText.slice(3, 5));
+  const from = minutes(start);
+  const to = minutes(end);
+  const edge = (local) => (dayOfLocal(local) > day.day ? to : dayOfLocal(local) < day.day ? from : Math.min(Math.max(minutesOfLocal(local), from), to));
+  const busy = [...(day.events || []).filter((event) => event.busy && !event.free && !event.ignored && !event.all_day), ...(day.lunch ? [day.lunch] : [])]
+    .map((event) => [edge(event.start_local), edge(event.end_local)]).sort((left, right) => left[0] - right[0]);
+  let booked = 0;
+  let reached = from;
+  for (const [a, b] of busy) {
+    if (b > reached) { booked += b - Math.max(a, reached); reached = b; }
+  }
+  const capacity = Math.max(to - from - booked, 0);
+  const planned = blocks.filter((block) => dayOfLocal(block.start_local) === day.day).reduce((sum, block) => sum + block.minutes, 0);
+  return { planned, capacity, free: capacity - planned };
+}
+
+/**
+ * What a week's Unplanned tray offers: what did not fit first (`deferred`, with why), then what else can be added. Each is
+ * `{ key, title, color, minutes, reason, body }`; `body` is what the add endpoint takes, or null when that cannot be added again.
+ */
+export function unplanned(plan, blocks) {
+  const byProject = plan.by === 'project';
+  const planned = new Set(blocks.flatMap((block) => [block.task_id, ...(block.tasks || []).map((task) => task.id)]));
+  const offered = byProject
+    ? (plan.projects || []).map((project) => ({ key: project.key, title: project.title, client: project.client, project: project.project, color: project.client_color, minutes: null, reason: null, body: project.key.startsWith('p') ? { project_id: Number(project.key.slice(1)) } : { client_id: Number(project.key.slice(1)) } }))
+    : plan.candidates.filter((task) => !planned.has(task.id)).map((task) => ({ key: `t${task.id}`, taskId: task.id, title: task.title, color: task.client_color, minutes: task.estimate ?? null, reason: null, body: { task_id: task.id } }));
+  const late = [];
+  for (const item of plan.deferred) {
+    const task = plan.candidates.find((candidate) => candidate.id === item.task_id);
+    const at = offered.findIndex((entry) => (byProject ? task && entry.client === task.client && entry.project === task.project : entry.taskId === item.task_id));
+    const entry = at >= 0 ? offered.splice(at, 1)[0] : { key: `d${item.task_id}`, title: item.title || task?.title || 'A task', color: task?.client_color ?? null, minutes: task?.estimate ?? null, body: null };
+    late.push({ ...entry, reason: item.reason });
+  }
+  return [...late, ...offered];
+}

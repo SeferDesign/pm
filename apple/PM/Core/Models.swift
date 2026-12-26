@@ -147,6 +147,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     }
     /// Who has it, on the task's page: named when one person both opened it and has it, or when it is not just you.
     var showsAssignee: Bool { showsAssigneesInRow || (assignees?.count == 1 && assignees?.first == author) }
+    /// Only you have it: the one assignee, on a project that reads only your work.
+    var isAssignedToMeAlone: Bool { assignees?.count == 1 && projectAssignedOnly != false }
     /// Minutes it is expected to take: yours, else its source's.
     var shownEstimate: Int? { estimateMinutes ?? sourceEstimateMinutes }
     /// The first names of who it is assigned to, "Dana, Sam" or "Dana, Sam +2"; nil when nobody is.

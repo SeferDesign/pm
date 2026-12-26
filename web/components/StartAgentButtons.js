@@ -19,7 +19,7 @@ export const taskHasThread = (task) => Boolean(task.threads?.length) && task.age
  * design tools connected in Settings (Doop, Figma…) and comment what it made (only while one is connected). The arrow at its end has the
  * other types, another coding agent, and connecting a thread that was started in T3 Code, not from here.
  */
-export default function StartAgentButtons({ task }) {
+export default function StartAgentButtons({ task, variant, className }) {
   const [connecting, setConnecting] = useState(false);
   const router = useRouter();
   // A closed task (done, or not planned) has no work to start.
@@ -38,7 +38,7 @@ export default function StartAgentButtons({ task }) {
   const icon = type === 'research' ? <Search aria-hidden="true" /> : type === 'design' ? <Palette aria-hidden="true" /> : <Rocket aria-hidden="true" />;
   return (
     <>
-      <AgentSplitButton label={main.label} icon={icon} title={main.title} onClick={main.run} disabled={type === 'research' ? !canResearchHere : type === 'design' ? !canDesignHere : !canCode} menuDisabled={false} menuLabel="More about agents"
+      <AgentSplitButton variant={variant} className={className} label={main.label} icon={icon} title={main.title} onClick={main.run} disabled={type === 'research' ? !canResearchHere : type === 'design' ? !canDesignHere : !canCode} menuDisabled={false} menuLabel="More about agents"
         groups={[
           [type !== 'coding' ? <DropdownMenuItem key="code" disabled={!canCode} onSelect={code.run}><Rocket /> {code.label}</DropdownMenuItem> : null,
           type !== 'research' && canResearchHere ? <DropdownMenuItem key="research" onSelect={look.run}><Search /> {look.label}</DropdownMenuItem> : null,

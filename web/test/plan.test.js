@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdits, placement, resizedBlock, draggedStart, clock, localizeTimes, parseClock, dayLabel, following, layoutLanes, minutesOfLocal, planningDay, previous, toClock } from '../lib/plan.js';
+import { applyEdits, dayCapacity, unplanned, placement, resizedBlock, draggedStart, clock, localizeTimes, parseClock, dayLabel, following, layoutLanes, minutesOfLocal, planningDay, previous, toClock } from '../lib/plan.js';
 import { durationText } from '../lib/format.js';
 import { mondayOf } from '../lib/schedule.js';
 
@@ -85,4 +85,26 @@ test('the planner opens on tomorrow from 2pm local time', () => {
   // 2pm in Sydney (UTC+11 in December) is 03:00 UTC.
   assert.equal(at('2026-12-11T02:59:00Z', 'Australia/Sydney'), '2026-12-11');
   assert.equal(at('2026-12-11T03:00:00Z', 'Australia/Sydney'), '2026-12-12');
+});
+
+test("a day's capacity is the working day less meetings and lunch, counted once where they overlap", () => {
+  const event = (start, end, extra = {}) => ({ busy: true, start_local: `2026-12-14T${start}`, end_local: `2026-12-14T${end}`, ...extra });
+  const day = { day: '2026-12-14', lunch: event('12:00', '13:00'), events: [event('08:00', '10:00'), event('09:30', '10:30'), event('14:00', '15:00', { ignored: true }), event('15:00', '16:00', { free: true })] };
+  assert.deepEqual(dayCapacity(day, [{ start_local: '2026-12-14T10:30', minutes: 90 }, { start_local: '2026-12-15T09:00', minutes: 60 }], { work_start: '09:00', work_end: '17:00' }), { planned: 90, capacity: 330, free: 240 });
+  assert.equal(dayCapacity({ day: '2026-12-14', events: [] }, [{ start_local: '2026-12-14T09:00', minutes: 600 }], {}).free, -120);
+});
+
+test('the unplanned tray lists what did not fit first, then what else can be added', () => {
+  const plan = {
+    by: 'task',
+    candidates: [{ id: 1, title: 'Planned', estimate: 60 }, { id: 2, title: 'Left', estimate: 30 }, { id: 3, title: 'Too long', estimate: 600 }],
+    deferred: [{ task_id: 3, reason: 'no room' }]
+  };
+  const list = unplanned(plan, [{ task_id: 1 }]);
+  assert.deepEqual(list.map((item) => [item.title, item.reason, item.body]), [['Too long', 'no room', { task_id: 3 }], ['Left', null, { task_id: 2 }]]);
+});
+
+test("a plan by project offers projects, and keeps a deferred task whose project is already in", () => {
+  const plan = { by: 'project', projects: [{ key: 'p4', title: 'Shop', client: 'Acme', project: 'Shop' }, { key: 'c2', title: 'Other', client: 'Other', project: null }], candidates: [{ id: 9, title: 'Done elsewhere', client: 'Zed', project: 'Site' }], deferred: [{ task_id: 9, reason: 'no room' }] };
+  assert.deepEqual(unplanned(plan, []).map((item) => item.body), [null, { project_id: 4 }, { client_id: 2 }]);
 });

@@ -456,12 +456,12 @@ struct TaskDetailBody: View {
         toolButton("Copy as prompt", icon: "clipboard", keys: "⇧⌘C") { await session.copyPrompt(task) }
     }
 
-    private func toolButton(_ title: String, icon: String, keys: String, action: @escaping () async -> Void) -> some View {
+    private func toolButton(_ title: String, icon: String, keys: String?, action: @escaping () async -> Void) -> some View {
         Button { Task { await action() } } label: { Lucide(icon) }
             .buttonStyle(.quiet)
             .accessibilityLabel(title)
             #if os(macOS)
-            .help("\(title) (\(keys))")
+            .help(keys.map { "\(title) (\($0))" } ?? title)
             #else
             .help(title)
             #endif
@@ -515,6 +515,34 @@ struct TaskDetailBody: View {
         .animation(BrandMotion.reveal, value: task.isDone)
     }
 
+    /// Beside the text: the agent, then finishing the task, then the rest as a row of small buttons.
+    private var sideActions: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if task.isDone {
+                HStack(spacing: 6) { primaryButtons }
+            } else {
+                HStack(spacing: 8) {
+                    AgentStartButton(task: task, threads: detail.threadStates).fixedSize()
+                    if task.canChangeStatus {
+                        Button { Task { await session.markDone(task, leaving: router) } } label: { Label("Mark done", icon: "check") }.buttonStyle(.tinted(Theme.success)).fixedSize()
+                    }
+                }
+            }
+            // Icons past Start, so they stay on one line in the column.
+            HStack(spacing: 4) {
+                if !task.isDone {
+                    if task.canChangeStatus && !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } }.buttonStyle(.quiet).fixedSize() }
+                    toolButton(task.focus ? "Focused" : "Focus", icon: "target", keys: nil) { _ = await session.update(task, focus: !task.focus) }
+                        .foregroundStyle(task.focus ? Theme.accent : Theme.primary)
+                }
+                toolButtons
+                Menu { TaskMenu(task: task, onPage: true, toolButtons: true, branch: detail.branch) } label: { Lucide("ellipsis") }
+                    .menuStyle(.button).buttonStyle(.quiet).menuIndicator(.hidden).fixedSize().help("More").accessibilityLabel("More")
+            }
+        }
+        .animation(BrandMotion.reveal, value: task.isDone)
+    }
+
     /// Where it stands and who it is for, as one line under the title (without the sidebar).
     private var summary: some View {
         FlowLayout(spacing: 8) {
@@ -553,10 +581,10 @@ struct TaskDetailBody: View {
             assignedBanner
             VStack(alignment: .leading, spacing: 12) {
                 ParentLink(task: task)
-                Text(task.title).font(BrandFont.sized(20, .title3, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
+                // With the column of actions beside it, the text is a page to read: the title is a page's title.
+                Text(task.title).font(sidebar ? Theme.title : BrandFont.sized(20, .title3, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if !sidebar { summary }
-                actionBar
+                if !sidebar { summary; actionBar }
                 ReplyOutcomes(task: task)
             }
 
@@ -572,7 +600,7 @@ struct TaskDetailBody: View {
 
             // Its pull requests first, then its agents, then what they left (artifacts).
             if !detail.pulls.isEmpty { TaskPullRequestsSection(task: task, pulls: detail.pulls) }
-            if !(task.isDone && detail.threadStates.isEmpty && detail.backgroundRuns.isEmpty) { TaskThreadsSection(task: task, threads: detail.threadStates, runs: detail.backgroundRuns) }
+            if !(task.isDone && detail.threadStates.isEmpty && detail.backgroundRuns.isEmpty) { TaskThreadsSection(task: task, threads: detail.threadStates, runs: detail.backgroundRuns, showsStart: !sidebar) }
             // What the work left to look at (screenshots, links to other sites), all in one place.
             TaskArtifactsSection(loader: artifacts)
             TaskArtifactsNote(loader: artifacts)
@@ -595,17 +623,21 @@ struct TaskDetailBody: View {
         ScrollView {
             Group {
                 if sidebar {
-                    HStack(alignment: .top, spacing: 22) {
-                        column(sidebar: true).frame(maxWidth: .infinity, alignment: .leading)
-                        Hairline()
-                        TaskProperties(task: task, summaryShown: false).frame(width: 236, alignment: .leading)
+                    HStack(alignment: .top, spacing: 40) {
+                        column(sidebar: true).frame(maxWidth: 660, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 20) {
+                            sideActions
+                            TaskProperties(task: task, summaryShown: false)
+                        }
+                        .frame(width: 236, alignment: .leading)
                     }
+                    .frame(maxWidth: .infinity)
                 } else {
                     column(sidebar: false)
                 }
             }
             .padding(18)
-            .frame(maxWidth: asPage ? (sidebar ? 1080 : 760) : .infinity, alignment: .leading)
+            .frame(maxWidth: asPage ? (sidebar ? 1000 : 760) : .infinity, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
