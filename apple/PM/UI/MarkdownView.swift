@@ -429,7 +429,7 @@ extension EnvironmentValues {
     }
 }
 
-/// The whole picture over everything else; pinch to zoom, tap outside it or Close to go back. With more than one picture, the arrows, the
+/// The whole picture over everything else; pinch to zoom, drag a zoomed one to move around it, tap outside it or Close to go back. With more than one picture, the arrows, the
 /// left and right keys or a swipe go to the one before or after. A picture's caption is written under it.
 struct ImageLightbox: View {
     var pictures: [GalleryPicture]
@@ -438,7 +438,17 @@ struct ImageLightbox: View {
     @State private var index: Int
     @Environment(\.dismiss) private var dismiss
     @State private var scale: CGFloat = 1
-    @GestureState private var pinch: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @GestureState private var touch = Touch()
+    /// The picture's size before zooming, and the room it has.
+    @State private var fitted: CGSize = .zero
+    @State private var room: CGSize = .zero
+
+    /// What the fingers are doing now: a pinch, or else a drag.
+    private struct Touch {
+        var pinch: CGFloat = 1
+        var drag: CGSize = .zero
+    }
 
     init(pictures: [GalleryPicture], start: Int = 0, close: (() -> Void)? = nil) {
         self.pictures = pictures
@@ -455,6 +465,47 @@ struct ImageLightbox: View {
         guard next != index else { return }
         index = next
         scale = 1
+        offset = .zero
+    }
+
+    /// How far a zoomed picture can be moved: until its edge meets the edge of its room, and not at all along a side that still fits.
+    static func pan(_ offset: CGSize, scale: CGFloat, picture: CGSize, room: CGSize) -> CGSize {
+        let x = max(0, (picture.width * scale - room.width) / 2), y = max(0, (picture.height * scale - room.height) / 2)
+        return CGSize(width: min(max(offset.width, -x), x), height: min(max(offset.height, -y), y))
+    }
+
+    private var zoom: CGFloat { max(1, scale * touch.pinch) }
+
+    /// Where the picture is at `zoom` after `drag`; what was in the middle stays there while zooming.
+    private func position(zoom: CGFloat, drag: CGSize) -> CGSize {
+        let grown = zoom / scale
+        return Self.pan(CGSize(width: offset.width * grown + drag.width, height: offset.height * grown + drag.height), scale: zoom, picture: fitted, room: room)
+    }
+
+    /// Pinch zooms. A drag moves around a zoomed picture, and otherwise goes to the next or previous one. A pinch's own movement
+    /// is not a drag.
+    private var zoomAndPan: some Gesture {
+        MagnifyGesture().simultaneously(with: DragGesture())
+            .updating($touch) { value, touch, _ in
+                if let pinch = value.first {
+                    touch = Touch(pinch: pinch.magnification)
+                } else if scale > 1, let drag = value.second {
+                    touch = Touch(drag: drag.translation)
+                }
+            }
+            .onEnded { value in
+                if let pinch = value.first {
+                    let next = max(1, scale * pinch.magnification)
+                    offset = position(zoom: next, drag: .zero)
+                    scale = next
+                } else if let drag = value.second?.translation {
+                    if scale > 1 {
+                        offset = position(zoom: scale, drag: drag)
+                    } else if abs(drag.width) >= 30, abs(drag.width) > abs(drag.height) {
+                        step(drag.width < 0 ? 1 : -1)
+                    }
+                }
+            }
     }
 
     var body: some View {
@@ -464,19 +515,18 @@ struct ImageLightbox: View {
                 RemotePicture(address: current.url) { phase in
                     switch phase {
                     case .loaded(let image, _):
-                        image.resizable().scaledToFit().scaleEffect(max(1, scale * pinch))
-                            .gesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }.onEnded { scale = max(1, scale * $0.magnification) })
+                        image.resizable().scaledToFit()
+                            .onGeometryChange(for: CGSize.self, of: \.size) { fitted = $0 }
+                            .scaleEffect(zoom)
+                            .offset(position(zoom: zoom, drag: touch.drag))
                             .padding(16)
                     case .failed: Text("This picture could not be loaded").foregroundStyle(.white)
                     case .loading: ProgressView().tint(.white)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // Zoomed in, a drag moves around the picture instead of changing it.
-                .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { drag in
-                    guard pictures.count > 1, scale <= 1, abs(drag.translation.width) > abs(drag.translation.height) else { return }
-                    step(drag.translation.width < 0 ? 1 : -1)
-                })
+                .onGeometryChange(for: CGSize.self, of: \.size) { room = $0 }
+                .simultaneousGesture(zoomAndPan)
                 if !current.caption.isEmpty {
                     Text(current.caption).font(Theme.body).foregroundStyle(.white).multilineTextAlignment(.center).lineLimit(4)
                         .padding(.horizontal, 10).padding(.vertical, 6)
