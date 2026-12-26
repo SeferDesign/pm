@@ -315,6 +315,30 @@ struct SnapshotTests {
         #endif
     }
 
+    /// A card with no answer from the AI shows the start of the description (SDC-351).
+    @Test @MainActor func descriptionExcerpt() async throws {
+        let card = VStack(alignment: .leading, spacing: 16) {
+            CardHeading(reason: "Snooze ended", title: "Compare e-signature tools for the consent step", priority: nil, openHelp: "Open the task", open: {}) { Chip("Lumen Health"); Chip("Intake forms") }
+            DescriptionExcerpt(text: "The consent step needs a signature a patient can give on a phone.\n\n- Compare a few tools on **price**\n- Say what each keeps\n- Check the wording with the clinic\n- List what a patient has to type\n- Note where the records are held")
+            ActionGrid(actions: [DecisionAction(title: "Mark done", icon: "check") {}, DecisionAction(title: "Snooze", icon: "moon") {}])
+        }.padding(18).frame(maxHeight: .infinity, alignment: .top)
+        #if os(macOS)
+        for dark in [false, true] { await renderInWindow(card, name: "decision-excerpt", dark: dark, size: CGSize(width: 640, height: 380)) }
+        #else
+        for dark in [false, true] { render(card, name: "decision-excerpt-phone", dark: dark, size: CGSize(width: 390, height: 420)) }
+        #endif
+    }
+
+    /// A finished task keeps the answer but takes no reply.
+    @Test func finishedTaskAnswerTakesNoReply() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let finished = try decoder.decode(AgentResponse.self, from: Data(#"{"action":"research","text":"Done.","can_reply":false}"#.utf8))
+        let older = try decoder.decode(AgentResponse.self, from: Data(#"{"action":"research","text":"Done."}"#.utf8))
+        #expect(!finished.replyable)
+        #expect(older.replyable)
+    }
+
     @Test @MainActor func appearanceSettings() async {
         let form = Form { AppearanceSection(); TaskPreviewSection() }.formStyle(.grouped)
         #if os(macOS)

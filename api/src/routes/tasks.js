@@ -248,7 +248,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
   v1.get('/tasks/:id', async (req, res) => {
     const task = await findTask(req.params.id);
     // Also the pull requests that name this task, what the agent last saw of its threads, and how it was wrapped up once its pull request merged.
-    // `agent_response` is there only while the AI's answer to a research or design waits to be read: Decide shows it in full.
+    // `agent_response` is the AI's latest answer to a research or design (or a reply to it), if it has one: Decide shows it in full.
     const response = agentResponse(task, await store.latestAgentRun(task.id));
     res.json({ ...await taskForLaunch(task), schedule: presentSchedule(await store.getSchedule(task.id), task), ...(response && { agent_response: response }), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), background_runs: await store.listBackgroundRuns(task.id), wrap_up: await store.getWrapUp(task.id), emails: may(req, 'email') ? await emailsOf(task, req.authUserId ?? null) : [] });
   });

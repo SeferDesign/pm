@@ -12,6 +12,10 @@ nonisolated struct AgentResponse: Decodable, Hashable, Sendable {
     /// Its comment at the source (none for a task in pm).
     var url: String?
     var finishedAt: String?
+    /// Whether a reply would be answered (not on a finished task or a pull request). A server that leaves it out only sends answers that take one.
+    var canReply: Bool?
+
+    var replyable: Bool { canReply != false }
 
     var headline: String {
         if reply == true { return "The AI replied" }

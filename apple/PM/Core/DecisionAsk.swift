@@ -67,7 +67,7 @@ nonisolated struct DecisionAsk: Sendable {
         let open = openThread(asking)
         let choices: [String]
         if asking.isEmpty {
-            choices = CardAction.list(task, wrappingUp: item.wrapUp != nil, hasResponse: response != nil).filter { $0.isEnabled(task) }.map(\.title)
+            choices = CardAction.list(task, wrappingUp: item.wrapUp != nil, hasResponse: response?.replyable == true).filter { $0.isEnabled(task) }.map(\.title)
         } else if asking.contains(where: { $0.openQuestion?.options?.contains { $0.recommended == true } == true }) {
             choices = []
         } else {
@@ -116,13 +116,9 @@ extension AppSession {
             case .task(let task):
                 stamp = [Day.today(), item.key, item.section, String(task.hashValue), questions[item.key] ?? ""].joined(separator: "\n")
                 if aheadAnswered.contains(stamp) { continue }
-                var detail: TaskDetail?
-                if task.threadStatus != nil || task.hold == "in_review" {
-                    // Could not be read: looked at again next time.
-                    guard let found: TaskDetail = try? await get("/tasks/\(task.id)") else { continue }
-                    detail = found
-                }
-                ask = .task(task, item: item, asking: detail?.threadStates.filter { $0.openQuestion != nil } ?? [], response: detail?.agentResponse)
+                // Could not be read: looked at again next time.
+                guard let detail: TaskDetail = try? await get("/tasks/\(task.id)") else { continue }
+                ask = .task(task, item: item, asking: detail.threadStates.filter { $0.openQuestion != nil }, response: detail.agentResponse)
             case .email(let email):
                 stamp = [Day.today(), item.key, String(email.hashValue)].joined(separator: "\n")
                 if aheadAnswered.contains(stamp) { continue }

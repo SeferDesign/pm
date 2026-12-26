@@ -47,7 +47,7 @@ export function taskMaterial({ task, comments = [], threads = [], pulls = [], re
     block('Latest comments, oldest first', comments.slice(-5).map((comment) => `${comment.author || 'Someone'} on ${day(comment.created_at)}: ${clean(comment.body, 600)}`).join('\n\n')),
     ...threads.slice(0, 5).map((thread) => block(`Agent thread "${clean(thread.title, 200)}" (${thread.status}${thread.pr_state ? `, its pull request is ${thread.pr_state}` : ''})`,
       thread.question ? [thread.question.title, clean(thread.question.body, 1500), ...(thread.question.options || []).map((option) => `- ${option.label}: ${option.detail || ''}`)].filter(Boolean).join('\n') : 'No open question.')),
-    block('The AI\'s answer waiting to be read', clean(response?.text, 2000))
+    block('The AI\'s latest answer', clean(response?.text, 2000))
   ].filter(Boolean).join('\n');
 }
 

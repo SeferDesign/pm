@@ -36,7 +36,7 @@ function ReplyBox({ taskId, source, onSent }) {
 }
 
 /**
- * The AI's answer to a research or design that waits to be read, in Decide (SDC-312): what it was asked about (the task's description,
+ * The AI's latest answer to a research or design, in Decide (SDC-312): what it was asked about (the task's description,
  * and your question when it answers a reply), then everything it said.
  */
 export default function AgentResponse({ response, body, source, taskId, replying, onSent }) {

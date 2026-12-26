@@ -17,7 +17,7 @@ function actionNames(item, task, detail) {
     wrapping && 'Wrap up',
     wrapping && 'Skip wrap-up',
     !closed && prFixes(task).length && 'Fix with agent',
-    detail?.response && 'Reply',
+    detail?.response?.can_reply && 'Reply',
     statusChangeable && 'Mark done',
     item.section === 'assigned' && 'Got it',
     task.new_reply && statusChangeable && 'Handled',

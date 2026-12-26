@@ -276,6 +276,7 @@ private struct TaskDecisionCard: View {
                 request(thread, at: index, part: pinsChoices ? .question : .whole)
             }
             if let response { AgentResponseView(response: response, task: task, context: context, opened: { host?.leftForAnotherApp() }) }
+            else if asking.isEmpty, !context.isEmpty { DescriptionExcerpt(text: context) }
             DecisionArtifactsView(items: artifacts.found?.deciding(asking) ?? [])
             if replying { AgentReplyView(task: task, sent: decided) }
         } decisions: {
@@ -289,7 +290,7 @@ private struct TaskDecisionCard: View {
             ask.request
         }
         .task(id: task.id) {
-            if task.threadStatus != nil || task.hold == "in_review", let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail {
+            if let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail {
                 asking = detail.threadStates.filter { $0.openQuestion != nil }
                 response = detail.agentResponse
                 context = (detail.task.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -368,7 +369,7 @@ private struct TaskDecisionCard: View {
     }
 
     private var cardActions: [DecisionAction] {
-        CardAction.list(task, wrappingUp: item.wrapUp != nil, hasResponse: response != nil).map(button)
+        CardAction.list(task, wrappingUp: item.wrapUp != nil, hasResponse: response?.replyable == true).map(button)
     }
 
     private func button(_ action: CardAction) -> DecisionAction {
@@ -427,6 +428,25 @@ private struct TaskDecisionCard: View {
     private func open() {
         router.openTask(task.id)
         if let host { host.openInPM() } else { session.deciding = false }
+    }
+}
+
+/// The task's own description, a few lines of it, fading out where there is more. The web app's `Excerpt`.
+struct DescriptionExcerpt: View {
+    var text: String
+    @State private var full: CGFloat = 0
+    private let limit: CGFloat = 112
+
+    var body: some View {
+        MarkdownView(source: String(text.prefix(600)), taskChips: false)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { full = $0 }
+            .frame(height: full > limit ? limit : nil, alignment: .top)
+            .clipped()
+            .mask { LinearGradient(stops: [.init(color: .black, location: full > limit ? 0.7 : 1), .init(color: full > limit ? .clear : .black, location: 1)], startPoint: .top, endPoint: .bottom) }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(Theme.divider))
     }
 }
 
