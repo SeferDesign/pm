@@ -134,7 +134,7 @@ is the only secret (a 128-bit token), as with other trackers' attachments, so th
 ## Backups, alarms and the data volume
 
 All as for Biz: a nightly gzipped `mysqldump` to the backup bucket (08:00 UTC, kept 30 days), daily EBS snapshots of the data
-volume (09:30 UTC, kept seven), alarms for the host, the disks, a stale backup and the two health checks, and a weekly
+volume (09:30 UTC, kept seven), alarms for the host, the disks and a stale backup (nothing checks the addresses from outside AWS), and a weekly
 **Verify backup** workflow that restores the newest dump into a throwaway MySQL and checks that the key tables exist and
 `users`, `clients` and `tasks` hold rows, and that the app's schema migrations run on the restored data. Commands:
 
@@ -151,11 +151,11 @@ A restore refuses a dump that is cut short, stops the API, saves the current dat
 
 ## Staying up
 
-**Memory on the host.** The host is a `t4g.micro` (1 GiB). A rollout starts the new container beside the old one, and
+**Memory on the host.** The host is a `t4g.small` (2 GiB), shared with other apps (below). A rollout starts the new container beside the old one, and
 `cdk/host/deploy.sh` refuses to start one unless available memory plus free swap is at least 768 MB (two container caps), leaving the running
 containers as they are. The stack's user data makes a 1 GiB swapfile and is never changed (that would replace the host), so the deploy script adds a
 second 1 GiB `/swapfile2` once, when the root volume (8 GiB) has 2.5 GiB free. When "Not enough available memory and swap" still appears, look at `free -m`
-and `ps aux --sort=-rss` on the host (`npm run cloud -- sh`) before changing the guard; the next size up is `t4g.small` (set `INSTANCE_TYPE`, back up first).
+and `ps aux --sort=-rss` on the host (`npm run cloud -- sh`) before changing the guard; the next size up is `t4g.medium` (set `INSTANCE_TYPE`, back up first).
 
 The API is built to survive a bad moment rather than drop work (`api/src/server-lifecycle.js`):
 
@@ -168,9 +168,20 @@ The API is built to survive a bad moment rather than drop work (`api/src/server-
   sporadic 502s), and the database pool gives up on a connection after 10 s and sends keep-alives.
 - **Database down.** A request that fails because MySQL cannot be reached answers **503** with `Retry-After: 5` (not a 500), which the
   apps and `pm agent` treat as try-again. `GET /v1/health` stays 200 but adds `"database": "ok"` or `"unreachable"`, so a monitor can
-  tell, without a blip holding up a deploy. The API's Route 53 health check reads the body and fails when it does not say `"database":"ok"`.
+  tell, without a blip holding up a deploy.
 - **Saves that were already applied.** Saving a note against an old `base_version` with exactly the text it already has is a 200,
   not a 409: when the answer to a save is lost and the app sends it again, the note does not conflict with itself.
+
+## Sharing the host
+
+Another app (Dispatch) runs its containers on this host. pm's stack and `cdk/host/deploy.sh` give it:
+
+- SSM parameters `/pm-prod/host/{instance-id,role-name,role-arn,public-ip}`, which its stack reads. It adds its own permissions to the host's role, so either app's containers may be able to use them. Redeploy it after anything that replaces the host.
+- A Docker network, `edge`, that `pm-caddy` is on, and `/opt/shared/caddy/*.caddy`, which the Caddyfile imports. Its web and API containers join `edge` (its database does not). Ports `:8080` to `:8083` inside the network are pm's.
+- The data volume (`/opt/pm/data`), where it keeps its database in its own directory, so pm's snapshots and disk alarm cover it.
+- One lock, `/var/lock/host-deploy.lock`, held by each deploy script.
+
+The stack makes an 8 GiB root volume, too small for both apps' images. It was grown to 16 GiB by hand (changing it in CDK would replace the host), so a replaced host needs the same: modify the volume in EC2, then on the host `sudo growpart /dev/nvme0n1 1 && sudo xfs_growfs /`.
 
 ## Releases
 

@@ -51,3 +51,6 @@ __API_DOMAIN__ {
 		health_timeout 2s
 	}
 }
+
+# Other apps on this host (docs/operations.md, "Sharing the host").
+import /etc/caddy/sites/*.caddy
