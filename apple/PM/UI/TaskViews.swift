@@ -584,6 +584,7 @@ struct TaskDetailBody: View {
                 // With the column of actions beside it, the text is a page to read: the title is a page's title.
                 Text(task.title).font(sidebar ? Theme.title : BrandFont.sized(20, .title3, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if task.isWaiting && !task.isSnoozed { WaitingBanner(task: task) }
                 if !sidebar { summary; actionBar }
                 ReplyOutcomes(task: task)
             }

@@ -53,3 +53,37 @@ struct ReplyMenuItems: View {
         WaitAgainItems(task: task)
     }
 }
+
+/// Under a waiting task's title, hard to miss: who it waits on, for how long and when to follow up (red once the day has come).
+struct WaitingBanner: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
+
+    var body: some View {
+        let due = task.followUpDue()
+        let tint = due ? Theme.danger : Theme.inProgress
+        let facts = [task.waitingDays(), due ? "follow up now" : task.followUpOn.map { "follow up \(Day.short($0))" }].compactMap(\.self)
+        let title = HStack(spacing: 12) {
+            Lucide("hourglass", size: 20).foregroundStyle(tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(task.waitingTitle).font(Theme.heading).foregroundStyle(Theme.primary)
+                if !facts.isEmpty { Text(facts.joined(separator: ", ")).font(Theme.small).foregroundStyle(due ? Theme.danger : Theme.secondary) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        let buttons = HStack(spacing: 8) {
+            if task.canChangeStatus {
+                Button { session.waitingTask = task } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
+                Button { Task { await session.update(task, status: "in_progress") } } label: { Label("Back to work", icon: "play") }.buttonStyle(.quiet)
+            }
+        }
+        // One line with room; the buttons under the words without.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { title.fixedSize(); Spacer(minLength: 0); buttons }
+            VStack(alignment: .leading, spacing: 10) { title; buttons }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(12)
+        .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.radius))
+        .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(tint.opacity(0.55)))
+    }
+}
