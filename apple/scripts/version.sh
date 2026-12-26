@@ -18,32 +18,13 @@ branch_settings() {
 
 release_version_settings() {
   VERSION_SETTINGS=()
-  local repo pattern='^[0-9]{4}\.(0[1-9]|1[0-2])\.[0-9]{3}$'
+  local repo
   repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-  local refs latest="" tag_commit="" head="" pm_version="${PM_VERSION:-}" dirty=""
-  refs="$(git -C "$repo" ls-remote --tags origin '[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)"
-  if [[ -z "$refs" ]]; then
-    # Offline: fall back to the tags this clone already has.
-    refs="$(git -C "$repo" show-ref --tags -d 2>/dev/null | awk '{ print $1 "\t" $2 }' || true)"
-  fi
-  latest="$(printf '%s\n' "$refs" | awk -F'\t' '{ print $2 }' | sed -e 's|refs/tags/||' -e 's|\^{}$||' | { grep -E "$pattern" || true; } | sort -u | tail -n 1)"
-  if [[ -n "$latest" ]]; then
-    tag_commit="$(printf '%s\n' "$refs" | awk -F'\t' -v ref="refs/tags/$latest^{}" '$2 == ref { print $1 }')"
-    [[ -n "$tag_commit" ]] || tag_commit="$(printf '%s\n' "$refs" | awk -F'\t' -v ref="refs/tags/$latest" '$2 == ref { print $1 }')"
-  fi
-
-  if [[ -z "$pm_version" ]]; then
-    head="$(git -C "$repo" rev-parse HEAD 2>/dev/null || true)"
-    [[ -z "$(git -C "$repo" status --porcelain --untracked-files=no 2>/dev/null)" ]] || dirty="yes"
-    if [[ -n "$latest" && -n "$head" && "$head" == "$tag_commit" && -z "$dirty" ]]; then
-      pm_version="$latest"
-    elif [[ -n "$head" ]]; then
-      pm_version="dev-$(git -C "$repo" rev-parse --short HEAD)"
-    else
-      pm_version="dev"
-    fi
-  fi
+  local helper="$HOME/.sdc-update/bin/sdc-update" latest pm_version="${PM_VERSION:-}"
+  # The version and the newest release are sdc-update's (SeferDesign/app-utils), the same for every app. Without it, a dev build.
+  [[ -n "$pm_version" ]] || pm_version="$("$helper" version "$repo" 2>/dev/null)" || pm_version="dev"
+  latest="$("$helper" version "$repo" --latest 2>/dev/null)" || latest=""
 
   VERSION_SETTINGS=("PM_VERSION=$pm_version")
   # A development build also names its branch (a worktree's, say), so the sidebar says which build is running. Added after PM_VERSION,
