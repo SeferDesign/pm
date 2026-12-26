@@ -73,11 +73,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # The API's tests are most of the time, so they are split over two runners. The first also runs every other suite.
+    # The API's tests are most of the time, so they are split over four runners. The first also runs every other suite.
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
 

@@ -72,7 +72,7 @@ with every client; run the workflow by hand if you want a deploy anyway.
 
 How the pipeline stays fast:
 
-- **Jobs run side by side.** `lint`, `test` (two shards of the API's tests; the first also runs every other suite) and `e2e`
+- **Jobs run side by side.** `lint`, `test` (four shards of the API's tests; the first also runs every other suite) and `e2e`
   run for every change without waiting to be told whether they are needed. The Rust jobs, `cli` (tests) and `clippy`, run only
   for `cli/` and `contracts/`: the `changes` job (`.github/workflows/changes.yml`, which reads the pull request's file list from
   the GitHub API, with no checkout) decides. `check` is still the one status to require: it passes when every job passed or was
