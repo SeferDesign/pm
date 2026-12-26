@@ -957,6 +957,10 @@ struct SnapshotTests {
                     ForEach(items) { WrapUpRow(item: $0, open: {}); Hairline() }
                 }, name: "wrap-up-rows-\(width)", dark: dark, size: CGSize(width: CGFloat(width), height: width < 500 ? 300 : 220))
             }
+            // The bar over several, as narrow as Needs Me's list beside the item (SDC-350).
+            render(VStack(alignment: .leading, spacing: 0) {
+                WrapUpRows(items: items, open: { _ in }, compactRow: { item in AnyView(Text(item.task.title).padding(10)) })
+            }, name: "wrap-up-bar-narrow", dark: dark, size: CGSize(width: 244, height: 260))
         }
     }
 

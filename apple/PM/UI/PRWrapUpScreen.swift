@@ -133,16 +133,27 @@ struct WrapUpRows: View {
         }
     }
 
+    /// On one line where there is room. Needs Me's narrow list puts the buttons under the box, or the bar would widen the whole column.
     private var bar: some View {
-        HStack(spacing: 8) {
-            Button(allPicked ? "Select none" : "Select all", icon: allPicked ? "square-check" : "square") { picked = allPicked ? [] : Set(items.map(\.id)) }
-                .buttonStyle(.quiet)
-            Text(progress.map { "\($0.skip ? "Skipping" : "Wrapping up") \(min($0.done + 1, $0.total)) of \($0.total)…" } ?? (chosen.isEmpty ? "\(items.count) to wrap up" : "\(chosen.count) selected")).font(Theme.small).foregroundStyle(Theme.secondary)
-            Spacer(minLength: 8)
-            Button(everyone ? "Wrap up all" : "Wrap up \(chosen.count)", icon: "package-check") { confirming = true }
-                .buttonStyle(.prominent).help("Mark done and wrap up, with no update")
-            Button(everyone ? "Skip all" : "Skip \(chosen.count)", icon: "skip-forward") { run(skip: true) }
-                .buttonStyle(.quiet).help("Take them off this list, with nothing said")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                selectAll
+                count.lineLimit(1)
+                Spacer(minLength: 8)
+                wrapAll
+                skipAll
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    selectAll
+                    count
+                }
+                HStack(spacing: 8) {
+                    wrapAll
+                    skipAll
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .disabled(working)
         .padding(.horizontal, 14).padding(.vertical, 8)
@@ -154,6 +165,25 @@ struct WrapUpRows: View {
         } message: {
             Text("Each one that is not done is marked done at its source (pm itself, GitHub, ClickUp, Linear or Jira), where others will see it. No update is written.")
         }
+    }
+
+    private var selectAll: some View {
+        Button(allPicked ? "Select none" : "Select all", icon: allPicked ? "square-check" : "square") { picked = allPicked ? [] : Set(items.map(\.id)) }
+            .buttonStyle(.quiet)
+    }
+
+    private var count: some View {
+        Text(progress.map { "\($0.skip ? "Skipping" : "Wrapping up") \(min($0.done + 1, $0.total)) of \($0.total)…" } ?? (chosen.isEmpty ? "\(items.count) to wrap up" : "\(chosen.count) selected")).font(Theme.small).foregroundStyle(Theme.secondary)
+    }
+
+    private var wrapAll: some View {
+        Button(everyone ? "Wrap up all" : "Wrap up \(chosen.count)", icon: "package-check") { confirming = true }
+            .buttonStyle(.prominent).help("Mark done and wrap up, with no update")
+    }
+
+    private var skipAll: some View {
+        Button(everyone ? "Skip all" : "Skip \(chosen.count)", icon: "skip-forward") { run(skip: true) }
+            .buttonStyle(.quiet).help("Take them off this list, with nothing said")
     }
 
     var body: some View {
