@@ -1,3 +1,4 @@
+import SDCPower
 import SwiftUI
 import SeferUI
 import SeferBrand
@@ -170,14 +171,11 @@ struct PlanScreen: View {
 
     private func pollWhileDrafting() async {
         guard let current = plan, current.isDrafting else { return }
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(3))
-            guard let next: Plan = try? await session.get("/plans/\(current.id)") else { continue }
-            if !next.isDrafting {
-                plan = next
-                session.show(.success, "AI proposed a plan")
-                return
-            }
+        // Ends when the plan arrives: it becomes what is shown, which cancels this view's task.
+        await Power.shared.every(Pace(onScreen: .seconds(3))) {
+            guard plan?.isDrafting == true, let next: Plan = try? await session.get("/plans/\(current.id)"), !next.isDrafting else { return }
+            plan = next
+            session.show(.success, "AI proposed a plan")
         }
     }
 }

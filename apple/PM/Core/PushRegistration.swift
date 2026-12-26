@@ -1,4 +1,5 @@
 import Foundation
+import SDCPower
 import Observation
 import UserNotifications
 #if os(macOS)
@@ -205,14 +206,7 @@ enum MacNotifications {
     static func start() {
         guard !started else { return }
         started = true
-        Task { @MainActor in
-            while !Task.isCancelled {
-                await collect()
-                let seconds = LocalPolling.interval(windowVisible: PMAppDelegate.hasWindowOnScreen)
-                // Some slack lets macOS wake the processor once for several things.
-                try? await Task.sleep(for: .seconds(seconds), tolerance: .seconds(seconds / 5))
-            }
-        }
+        Task { @MainActor in await Power.shared.every(LocalPolling.pace) { await collect() } }
     }
 
     /// Shows what is due. Nothing is collected while pm is not allowed to notify (it would be lost), or while signed out.

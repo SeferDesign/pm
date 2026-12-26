@@ -16,6 +16,7 @@
 		AA0000000000000000000070 /* SeferBrand in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000071 /* SeferBrand */; };
 		AA0000000000000000000073 /* SeferUI in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000074 /* SeferUI */; };
 		AA0000000000000000000083 /* SDCUpdate in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000082 /* SDCUpdate */; };
+		AA0000000000000000000085 /* SDCPower in Frameworks */ = {isa = PBXBuildFile; productRef = AA0000000000000000000084 /* SDCPower */; };
 		88E0415A5C35EE7D432EA1A7 /* SeferBrand in Frameworks */ = {isa = PBXBuildFile; productRef = 390337EC334903D7589E3C9E /* SeferBrand */; };
 /* End PBXBuildFile section */
 
@@ -137,6 +138,7 @@
 				AA0000000000000000000070 /* SeferBrand in Frameworks */,
 				AA0000000000000000000073 /* SeferUI in Frameworks */,
 				AA0000000000000000000083 /* SDCUpdate in Frameworks */,
+				AA0000000000000000000085 /* SDCPower in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -228,6 +230,7 @@
 				AA0000000000000000000071 /* SeferBrand */,
 				AA0000000000000000000074 /* SeferUI */,
 				AA0000000000000000000082 /* SDCUpdate */,
+				AA0000000000000000000084 /* SDCPower */,
 			);
 			productName = PM;
 			productReference = AA000000000000000000000B /* PM.app */;
@@ -923,7 +926,7 @@
 			repositoryURL = "https://github.com/SeferDesign/app-utils.git";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 2026.12.5;
+				minimumVersion = 2026.12.8;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -942,6 +945,11 @@
 		AA0000000000000000000082 /* SDCUpdate */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SDCUpdate;
+		};
+		AA0000000000000000000084 /* SDCPower */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000081 /* XCRemoteSwiftPackageReference "app-utils" */;
+			productName = SDCPower;
 		};
 		390337EC334903D7589E3C9E /* SeferBrand */ = {
 			isa = XCSwiftPackageProductDependency;

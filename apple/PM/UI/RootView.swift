@@ -1,3 +1,4 @@
+import SDCPower
 import SDCUpdate
 import SwiftUI
 import SeferUI
@@ -23,17 +24,12 @@ struct RootView: View {
             if session.needsSignIn { SignInView() } else { content(router: router) }
         }
         // Runs when the window opens and again each time something changed.
-        .task(id: session.revision) { await session.loadOverview() }
+        .task(id: session.revision) { await session.loadOverviewIfChanged() }
         #if os(macOS)
         .onWindowVisibilityChange { onScreen = $0 }
         #else
-        .task {
-            // Keep the sidebar's counts and the agent light fresh (on the Mac, `PMAppDelegate` does, window or not).
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(60))
-                await session.loadOverview()
-            }
-        }
+        // Keep the sidebar's counts and the agent light fresh (on the Mac, `PMAppDelegate` does, window or not). Not in the background.
+        .task { await Power.shared.every(Pace(onScreen: .seconds(60), lowPower: .seconds(120))) { await session.keepUp() } }
         #endif
         // On screen, ask the server often whether anything changed (and coming back to the app asks straight away).
         .task(id: scenePhase == .active && onScreen) { await session.watchChanges(active: scenePhase == .active && onScreen) }

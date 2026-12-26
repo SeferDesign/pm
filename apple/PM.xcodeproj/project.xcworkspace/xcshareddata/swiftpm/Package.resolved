@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/SeferDesign/app-utils.git",
       "state" : {
-        "revision" : "daba231d5d8e88e6644506001f256c5292f43a8d",
-        "version" : "2026.12.7"
+        "revision" : "d6b3e2adeeaa7c20eaa773ace711f5f1bc5c8b93",
+        "version" : "2026.12.8"
       }
     },
     {

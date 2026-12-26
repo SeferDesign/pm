@@ -272,9 +272,10 @@ pub enum Snapshot {
     Unavailable,
 }
 
+/// With the latest 12 messages, so one launch of T3 says all a report needs.
 pub fn thread_snapshot(thread_id: &str) -> Snapshot {
     let Some(t3) = which("t3") else { return Snapshot::Unavailable };
-    let Ok(ran) = run_command(&t3, &["thread", "show", thread_id, "--json", "--messages", "0"], None, None) else { return Snapshot::Unavailable };
+    let Ok(ran) = run_command(&t3, &["thread", "show", thread_id, "--json", "--messages", "12"], None, None) else { return Snapshot::Unavailable };
     match serde_json::from_str::<Value>(ran.stdout.trim()) {
         Ok(value) if value.get("thread").is_some_and(|thread| !thread.is_null()) => Snapshot::Found(value),
         Ok(_) => Snapshot::Missing,
@@ -519,7 +520,9 @@ pub fn thread_pulls(thread_id: &str, shown: &Value, primary: Option<(&str, &str)
     let count = thread.get("pullRequestCount").and_then(Value::as_i64).unwrap_or(0);
     let Some((primary_url, primary_state)) = primary.filter(|_| count > 1) else { return Vec::new() };
     // What the agent said only changes when T3 touches the thread, so it is read again then and not on every look. 200 messages go back far enough.
-    let key = format!("{thread_id}|{count}|{}", thread.get("updatedAt").and_then(Value::as_str).unwrap_or_default());
+    // A running thread is touched all the time: it is read once as it runs, and again when it stops.
+    let touched = if thread.get("status").and_then(Value::as_str) == Some("running") { "running" } else { thread.get("updatedAt").and_then(Value::as_str).unwrap_or_default() };
+    let key = format!("{thread_id}|{count}|{touched}");
     let known = MENTIONED_PULLS.lock().ok().and_then(|known| known.iter().find(|(known, _)| *known == key).map(|(_, urls)| urls.clone()));
     let mentioned = match known {
         Some(urls) => urls,

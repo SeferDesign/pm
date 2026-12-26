@@ -22,6 +22,14 @@ nonisolated struct APIClient: Sendable {
     /// Hands out the bearer token for each request and renews a sign-in that is about to expire.
     let credentials: Credentials
 
+    /// Answers the server marks for checking again (`private, no-cache` with an ETag) are kept, so an unchanged one comes back as a
+    /// 304 with no body. In memory only: nothing anyone was sent is left on disk.
+    static let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.urlCache = URLCache(memoryCapacity: 16 * 1024 * 1024, diskCapacity: 0)
+        return URLSession(configuration: configuration)
+    }()
+
     private static let decoder: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -128,7 +136,7 @@ nonisolated struct APIClient: Sendable {
             let data: Data
             let response: URLResponse
             do {
-                (data, response) = try await URLSession.shared.data(for: request)
+                (data, response) = try await Self.session.data(for: request)
             } catch {
                 // The screen that asked has gone: that is not the server being unreachable.
                 if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }

@@ -1,3 +1,4 @@
+import SDCPower
 import SwiftUI
 import SeferUI
 import SeferBrand
@@ -27,12 +28,10 @@ struct BackgroundRunsList: View {
         .onChange(of: initial) { _, next in runs = next }
         .task(id: anyOpen) {
             guard anyOpen else { return }
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
-                guard !Task.isCancelled, let next: [BackgroundRun] = try? await session.get("/tasks/\(taskId)/background-runs") else { continue }
-                let stillOpen = next.contains { $0.isOpen }
+            await Power.shared.every(Pace(onScreen: .seconds(3))) {
+                guard runs.contains(where: \.isOpen), let next: [BackgroundRun] = try? await session.get("/tasks/\(taskId)/background-runs") else { return }
                 runs = next
-                if !stillOpen { session.didChangeData(); return }
+                if !next.contains(where: \.isOpen) { session.didChangeData() }
             }
         }
     }

@@ -1,5 +1,6 @@
 import SDCUpdate
 import Foundation
+import SDCPower
 import Observation
 
 /// A value for a JSON body, for the few calls that need an explicit null (clearing a planned day).
@@ -246,6 +247,15 @@ final class AppSession {
     private(set) var isSyncing = false
     /// The last version the server's pulse gave, to tell when something changed that this app did not do itself.
     private var pulseVersion: String?
+    /// The overview read under way, shared by everyone who asks for one (`loadOverview`).
+    @ObservationIgnored private let overviewRead = Coalescer()
+    @ObservationIgnored private var overviewRevision = -1
+    /// When the whole overview was last asked for, for the slow fallback (`keepUp`).
+    @ObservationIgnored private(set) var overviewReadAt: ContinuousClock.Instant?
+    /// The windows now asking the server for changes (`watchChanges`).
+    @ObservationIgnored private var watchers = 0
+    /// Something changed, or was read again, while no window was watching: screens reload when one is.
+    @ObservationIgnored private var screensStale = false
 
     init(connection: Connection = .initial()) {
         self.connection = connection
@@ -272,62 +282,32 @@ final class AppSession {
         try await client().get(path, query: query)
     }
 
-    /// Keeps the Tasks page's views (the whole list, as the server replaces it) and shows what it saved; a failure says so and keeps the old list.
-    func saveViews(_ views: [SavedTaskView]) async -> Bool {
-        do {
-            let saved: TaskPreviewPreferences = try await client().send("PATCH", "/preferences", body: ["saved_views": views])
-            if let kept = saved.savedViews { savedViews = kept }
-            await loadViewCounts()
-            return true
-        } catch {
-            show(.failure, error.localizedDescription)
-            return false
-        }
-    }
-
-    func togglePin(_ id: Int) async {
-        let was = pinnedProjectIDs
-        pinnedProjectIDs = was.contains(id) ? was.filter { $0 != id } : was + [id]
-        do {
-            let saved: TaskPreviewPreferences = try await client().send("PATCH", "/preferences", body: ["pinned_projects": pinnedProjectIDs])
-            pinnedProjectIDs = saved.pinnedProjects ?? pinnedProjectIDs
-        } catch {
-            pinnedProjectIDs = was
-            show(.failure, error.localizedDescription)
-        }
-    }
-
-    /// Reads how many tasks each view lists; a failure keeps what was last read.
-    func loadViewCounts() async {
-        guard let found: [SavedViewCount] = try? await get("/tasks/views", query: ["today": Day.today()]) else { return }
-        keep(found)
-    }
-
-    private func keep(_ counts: [SavedViewCount]) {
-        viewCounts = Dictionary(counts.compactMap { item in item.count.map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
-    }
-
-    func setHiddenWhenEmpty(_ id: String, _ hidden: Bool) async {
-        _ = await saveViews(savedViews.map { view in
-            var view = view
-            if view.id == id { view.hideWhenEmpty = hidden }
-            return view
-        })
-    }
-
-    func renameView(_ id: String, to name: String) async -> Bool {
-        await saveViews(savedViews.map { view in
-            var view = view
-            if view.id == id { view.name = name }
-            return view
-        })
-    }
-
-    func deleteView(_ view: SavedTaskView) async {
-        if await saveViews(savedViews.filter { $0.id != view.id }) { show(.success, "Deleted \(view.name)") }
-    }
-
+    /// Reads the overview and what goes with it, one read at a time however many ask (`Coalescer`).
     func loadOverview() async {
+        overviewRevision = revision
+        overviewReadAt = .now
+        await overviewRead.run { await self.readOverview() }
+    }
+
+    /// The window's read after a change, or as it opens: nothing when one was already asked for since the data last changed (as
+    /// after a write, whose own `loadOverview` covers it).
+    func loadOverviewIfChanged() async {
+        if overviewRevision == revision { await overviewRead.wait() } else { await loadOverview() }
+    }
+
+    /// What the menu bar shows (and the app's badge counts), and no more: read while no window is on screen.
+    private func loadMenu() async {
+        async let found: Overview? = try? get("/overview")
+        async let lists: Void = loadMenuLists()
+        if let found = await found {
+            overview = found
+            overviewError = nil
+        }
+        await lists
+        refreshWidget()
+    }
+
+    private func readOverview() async {
         do {
             // The overview, the projects, the preferences and what needs attention are asked for together, not one after another: on a
             // phone each round trip is most of what a refresh costs, and one happens at launch and on every change.
@@ -380,10 +360,37 @@ final class AppSession {
     /// check after coming back reads again if anything changed meanwhile.
     func watchChanges(active: Bool) async {
         guard active else { return }
+        watchers += 1
+        defer { watchers -= 1 }
+        if screensStale {
+            screensStale = false
+            didChangeData()
+        }
         while !Task.isCancelled {
             if await checkPulse() != .held {
-                try? await Task.sleep(for: .seconds(Self.pulseSeconds))
+                try? await Task.sleep(for: .seconds(Self.pulseSeconds * (Power.shared.isLowPower ? 4 : 1)))
             }
+        }
+    }
+
+    /// How old the overview may get, on screen and off, before it is read again though nothing said it changed (mail, calendars,
+    /// the Mac helper going offline and a new day do not move the pulse).
+    static let staleOnScreen = Duration.seconds(5 * 60)
+    static let staleHidden = Duration.seconds(10 * 60)
+
+    /// Run every minute by the one loop that keeps the app up to date (`PMAppDelegate` on the Mac, `RootView` elsewhere). With a
+    /// window watching, the pulse says when to read, so this is only the slow fallback. With none, it asks the pulse itself (not as
+    /// someone looking) and reads only what the menu bar shows.
+    func keepUp(now: ContinuousClock.Instant = .now) async {
+        // A little early rather than a whole turn late.
+        let age = overviewReadAt.map { $0.duration(to: now) + .seconds(10) }
+        let stale = overviewError != nil || age.map { $0 >= (watchers > 0 ? Self.staleOnScreen : Self.staleHidden) } ?? true
+        if stale {
+            // Screens that read before this are read again when a window next watches.
+            if watchers == 0 && age != nil { screensStale = true }
+            await loadOverview()
+        } else if watchers == 0 {
+            await checkPulse(viewing: false)
         }
     }
 
@@ -391,10 +398,10 @@ final class AppSession {
     enum PulseCheck { case held, immediate }
 
     @discardableResult
-    func checkPulse() async -> PulseCheck {
-        // With a version to compare to, the server may hold the answer until it moves.
-        var query = ["viewing": "1"]
-        if let pulseVersion {
+    func checkPulse(viewing: Bool = true) async -> PulseCheck {
+        // With a version to compare to, the server may hold the answer until it moves. Off screen it is asked once, at once.
+        var query = viewing ? ["viewing": "1"] : [:]
+        if viewing, let pulseVersion {
             query["since"] = pulseVersion
             query["wait"] = String(Self.pulseWaitSeconds)
         }
@@ -410,7 +417,18 @@ final class AppSession {
         demoData = pulse.demoData ?? false
         // The test build is never offered an update: installing one would replace the live app, not this one.
         apply(latestRelease: pulse.latestRelease)
-        if moved { didChangeData() }
+        if moved {
+            if viewing {
+                didChangeData()
+            } else {
+                screensStale = true
+                await loadMenu()
+            }
+            // What changed may have a notification with it: collected now rather than at the next turn.
+            #if os(macOS)
+            if !AppEnvironment.isTest { Task { await MacNotifications.collect(session: self) } }
+            #endif
+        }
         return pulse.longPoll == true && query["since"] != nil ? .held : .immediate
     }
 
@@ -456,6 +474,7 @@ final class AppSession {
         // This device stops being pushed to (needs the sign-in that is about to end).
         await PushRegistration.shared.forget(session: self)
         if let tokens = connection.oauth { await OAuth.revoke(tokens) }
+        APIClient.session.configuration.urlCache?.removeAllCachedResponses()
         Keychain.deleteTokens()
         UserDefaults.standard.removeObject(forKey: "signedInEmail")
         email = nil
@@ -824,8 +843,8 @@ final class AppSession {
         show(.progress, "Syncing…")
         do {
             let _: APIClient.Empty = try await client().send("POST", "/sync")
-            await loadOverview()
             didChangeData()
+            await loadOverview()
             show(.success, "Synced")
         } catch {
             show(.failure, error.localizedDescription)

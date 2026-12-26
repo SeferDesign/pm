@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import SDCPower
 import UserNotifications
 
 /// Keeps a recording from being lost to a quit: asking to quit while a meeting records asks first, then stops it (what was recorded is
@@ -20,10 +21,7 @@ final class PMAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCe
         MacNotifications.start()
         // The menu bar item, the sidebar's counts and the agent light, window or not. An open window hears of changes sooner (`RootView`).
         Task { @MainActor in
-            while !Task.isCancelled {
-                await Shared.session.loadOverview()
-                try? await Task.sleep(for: .seconds(60), tolerance: .seconds(10))
-            }
+            await Power.shared.every(Pace(onScreen: .seconds(60), hidden: .seconds(60), lowPower: .seconds(120))) { await Shared.session.keepUp() }
         }
     }
 

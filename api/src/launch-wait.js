@@ -13,11 +13,12 @@ export const seenWriteMs = 20_000;
 export function createLaunchWaiter({ setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
   const waiting = new Set();
   const release = (reason) => { for (const wake of [...waiting]) wake(reason); };
+  let stopping = false;
   return {
     /** A launch was queued: every held claim answers now. */
     wake() { release('queued'); },
-    /** The API is stopping: held claims answer now, so the stop is not held up by them. */
-    releaseAll() { release('stopping'); },
+    /** The API is stopping: held claims answer now, and later ones are not held, so the stop is not held up by them. */
+    releaseAll() { stopping = true; release('stopping'); },
     /**
      * Resolves after `seconds` at most, earlier when a launch is queued, the API stops, `signal` aborts (the caller left), or
      * `ready()` says so (looked at every `every` ms). Returns why it stopped: 'queued', 'stopping', 'gone', 'ready' or 'timeout'.
@@ -33,6 +34,7 @@ export function createLaunchWaiter({ setTimer = setTimeout, clearTimer = clearTi
         };
         const gone = () => done('gone');
         if (signal?.aborted) return resolve('gone');
+        if (stopping) return resolve('stopping');
         signal?.addEventListener('abort', gone);
         waiting.add(done);
         timers.push(setTimer(() => done('timeout'), Math.max(0, seconds) * 1000));
