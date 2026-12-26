@@ -249,7 +249,7 @@ or being transcribed is never cleaned up. Nothing is ever sent anywhere: the AI 
   is closed); at the next launch pm sets the header from the file's size, so at most the last fraction of a second is lost, then finishes
   the meeting. A toast says *pm closed while recording…*. **Quit** while recording asks first (**Keep Recording** / **Stop and Quit**) and
   stops cleanly; a shutdown or logout stops it without asking. A restart is a quit: `kill` and `pkill` (SIGTERM, SIGHUP) ask the same
-  question, and `make install-mac` and `make run` ask pm to quit (`apple/scripts/quit_mac.sh`) and, if you keep the recording,
+  question, and `make install-mac` (through `sdc-update`) and `make run` (`apple/scripts/quit_mac.sh`) ask pm to quit and, if you keep the recording,
   leave the running copy alone instead of replacing it.
 - *Two tracks, in step.* The mic and the call move to their next chunk together: if the files for the next chunk cannot both be made, neither
   moves and the current chunk keeps going.
@@ -349,6 +349,8 @@ make install-iphone                 # build, install and launch on your iPhone o
 make beta                           # archive and upload the iPhone and iPad build to TestFlight (needs apple/.env.beta)
 make send-iphone                    # build the iPhone app and serve it on your tailnet, to install from anywhere (below)
 ```
+
+`make install-mac` needs `sdc-update`, the helper from [app-utils](https://github.com/SeferDesign/app-utils) (`make install TEAM=<team id>` there).
 
 Xcode 27 is required. The app is signed ad hoc unless `apple/PM/LocalSigning.xcconfig` (git-ignored) sets
 `DEVELOPMENT_TEAM = ABCDE12345` (your Apple Developer Team ID, needed for a physical iPhone, an iPad and TestFlight). The Mac app

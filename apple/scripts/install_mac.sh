@@ -26,6 +26,13 @@ if [[ ! -d "$DESTINATION_DIR" ]]; then
   exit 1
 fi
 
+# sdc-update (SeferDesign/app-utils) does the install itself, so the apps share one way of doing it.
+HELPER="$HOME/.sdc-update/bin/sdc-update"
+if ! grep -q ' replace ' <<<"$("$HELPER" 2>/dev/null || true)"; then
+  echo "Installing needs a current sdc-update: run 'make install TEAM=<team id>' in app-utils." >&2
+  exit 1
+fi
+
 release_version_settings
 
 # sdc-update builds what "Update available" asks for from the checkout registered here. A worktree is left out, and so is the test build.
@@ -76,18 +83,8 @@ if [[ ! -d "$SOURCE_APP" ]]; then
   exit 1
 fi
 
-# A running copy keeps the old binary open; quit it first so the new one launches. It is asked to quit, not killed, so a recording
-# in progress asks first; if it stays running, the install stops here and the old copy is left alone.
-"$SCRIPT_DIR/quit_mac.sh"
-if [[ -w "$DESTINATION_DIR" ]]; then
-  rm -rf "$DEST_APP"
-  ditto "$SOURCE_APP" "$DEST_APP"
-else
-  sudo rm -rf "$DEST_APP"
-  sudo ditto "$SOURCE_APP" "$DEST_APP"
-fi
-echo "Installed: $DEST_APP"
-
-if [[ "${OPEN:-1}" == "1" ]]; then
-  open "$DEST_APP"
-fi
+# Asks the installed copy to quit, replaces it and opens it. It is asked, not killed, so a recording in progress asks first (hence
+# the long wait); if it stays running, the old copy is left alone.
+OPENING=()
+[[ "${OPEN:-1}" == "1" ]] || OPENING=(--no-open)
+"$HELPER" replace "$SOURCE_APP" "$DEST_APP" --wait 120 ${OPENING[@]+"${OPENING[@]}"}
