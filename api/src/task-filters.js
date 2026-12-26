@@ -81,8 +81,9 @@ export function cleanViewFilters(filters) {
 }
 
 /**
- * The saved views a person sent (a list of `{ id?, name, filters }`), checked and cleaned: each has a name, an id (made here when it has
- * none) and its filters; names are unique, ignoring case. Returns the list, or a message saying what is wrong.
+ * The saved views a person sent (a list of `{ id?, name, filters, hide_when_empty? }`), checked and cleaned: each has a name, an id (made
+ * here when it has none) and its filters; names are unique, ignoring case. `hide_when_empty` leaves a view out of the sidebar while it lists
+ * no task, and is kept only when true. Returns the list, or a message saying what is wrong.
  */
 export function cleanSavedViews(list, makeId) {
   if (!Array.isArray(list)) return { error: 'saved_views must be a list of views, each with a name and filters' };
@@ -97,7 +98,8 @@ export function cleanSavedViews(list, makeId) {
     if (filters.sort && !taskSorts.includes(filters.sort)) return { error: `sort must be one of ${taskSorts.join(', ')}` };
     if (views.some((view) => view.name.toLowerCase() === name.toLowerCase())) return { error: `There is already a view called ${name}` };
     const id = typeof item.id === 'string' && /^[a-z0-9-]{1,40}$/i.test(item.id) && !views.some((view) => view.id === item.id) ? item.id : makeId();
-    views.push({ id, name, filters });
+    if (item.hide_when_empty !== undefined && typeof item.hide_when_empty !== 'boolean') return { error: 'hide_when_empty must be true or false' };
+    views.push({ id, name, filters, ...(item.hide_when_empty && { hide_when_empty: true }) });
   }
   return { views };
 }

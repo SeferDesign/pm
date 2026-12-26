@@ -19,7 +19,7 @@ export const taskPreviewItems = ['agent', 'pull_request', 'client', 'project', '
 export const taskPreviewOf = (saved) => Object.fromEntries(taskPreviewItems.map((item) => [item, saved?.[item] !== false]));
 
 /** The saved views as kept: only well-formed ones (a stored list can be from an older build, or damaged). */
-const savedViewsOf = (saved) => (Array.isArray(saved) ? saved.filter((view) => view && typeof view.id === 'string' && typeof view.name === 'string' && view.filters && typeof view.filters === 'object').map(({ id, name, filters }) => ({ id, name, filters })) : []);
+const savedViewsOf = (saved) => (Array.isArray(saved) ? saved.filter((view) => view && typeof view.id === 'string' && typeof view.name === 'string' && view.filters && typeof view.filters === 'object').map(({ id, name, filters, hide_when_empty: hide }) => ({ id, name, filters, ...(hide === true && { hide_when_empty: true }) })) : []);
 
 /**
  * The origin of a build served on a tailnet (`https://my-mac.my-tailnet.ts.net:38443`) from what a client sent, or null for anything
@@ -86,7 +86,7 @@ export async function readPreferences(store, userId) {
     // Where this person's Mac serves iPhone builds on the tailnet (`make send-iphone` tells pm), or null.
     build_url: tailnetOrigin(saved.build_url),
     task_preview: taskPreviewOf(saved.task_preview),
-    // The Tasks page's filters and sort, kept under a name: [{ id, name, filters }] (task-filters.js).
+    // The Tasks page's filters and sort, kept under a name: [{ id, name, filters, hide_when_empty? }] (task-filters.js).
     saved_views: savedViewsOf(saved.saved_views),
     // Projects pinned in the sidebar, by id, in the order they were pinned.
     pinned_projects: (Array.isArray(saved.pinned_projects) ? saved.pinned_projects : []).filter((id) => Number.isInteger(id) && id > 0),

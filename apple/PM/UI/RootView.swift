@@ -177,6 +177,7 @@ private struct Detail: View {
         case .prWrapUp: PRWrapUpScreen()
         case .scope: ScopeProjectScreen()
         case .waitingSweep: WaitingSweepScreen()
+        case .taskViews: TaskViewsScreen()
         case .sources: SourcesScreen()
         case .projects, .clients: EmptyView()
         }
@@ -277,7 +278,7 @@ private struct Sidebar: View {
     /// The saved views, under Tasks: a guide line where an icon would be, so each name starts where the pages' names do, and quieter
     /// than the pages.
     private var viewItems: some View {
-        ForEach(session.savedViews) { view in
+        ForEach(session.listedViews(open: router.route == .tasks ? router.taskViewID : nil)) { view in
             SidebarRow(view.name, isSelected: router.route == .tasks && router.taskViewID == view.id, isQuiet: true) { router.showView(view.id) } icon: {
                 // A row's height and the gap to the next, so the lines of neighboring views join.
                 Theme.divider.frame(width: 1, height: BrandLayout.touchHeight + 2)
@@ -512,6 +513,7 @@ struct RoutePage: View {
         case .prWrapUp: PRWrapUpScreen()
         case .scope: ScopeProjectScreen()
         case .waitingSweep: WaitingSweepScreen()
+        case .taskViews: TaskViewsScreen()
         default: EmptyView()
         }
     }

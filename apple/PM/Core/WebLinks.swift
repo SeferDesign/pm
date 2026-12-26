@@ -5,7 +5,7 @@ import Foundation
 nonisolated enum WebLink {
     /// The pages with a name of their own, by the web path that shows them, as the app's link names them (`seferpm://<name>`).
     private static let pages: [String: String] = [
-        "attention": "attention", "in-progress": "inprogress", "upcoming": "upcoming", "plan": "plan", "week": "week", "tasks": "tasks",
+        "attention": "attention", "tasks/views": "taskViews", "in-progress": "inprogress", "upcoming": "upcoming", "plan": "plan", "week": "week", "tasks": "tasks",
         "projects": "projects", "clients": "clients", "notes": "notes", "agents": "agentruns", "usage": "usage",
         "workflows/meeting": "meeting", "workflows/onboarding": "onboarding", "workflows/scope": "scope", "workflows/client-pause": "clientpause",
         "workflows/wrap-up": "prwrapup", "workflows/waiting-sweep": "waitingsweep",

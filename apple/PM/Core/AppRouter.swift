@@ -8,7 +8,7 @@ nonisolated enum AppLink {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, attention, inProgress, week, clientPause, plan, upcoming, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, prWrapUp, scope, waitingSweep, sources
+    case today, attention, inProgress, week, clientPause, plan, upcoming, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, prWrapUp, scope, waitingSweep, taskViews, sources
 
     var id: String { rawValue }
 
@@ -17,9 +17,9 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
     static let work: [Route] = [.today, .attention, .plan, .upcoming]
     static let library: [Route] = [.tasks, .projects, .clients, .notes]
     static let sidebarOrder: [Route] = work + library
-    /// Pages the sidebar does not list: In Progress is a choice of the Tasks filters, and Week (the old Start of Week and Weekly Review,
+    /// Pages the sidebar does not list: In Progress is a choice of the Tasks filters, Views (every saved view) is reached from Tasks, and Week (the old Start of Week and Weekly Review,
     /// SDC-281) is reached from Plan. The Go menu and the launcher still open them.
-    static let unlisted: [Route] = [.inProgress, .week]
+    static let unlisted: [Route] = [.inProgress, .week, .taskViews]
     /// The pages under Settings (the toolbar's Settings on the Mac and iPad, More on the iPhone).
     static let settingsPages: [Route] = [.sources, .agentRuns, .usage]
     static let pages: [Route] = sidebarOrder + unlisted + settingsPages
@@ -44,6 +44,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .prWrapUp: "Wrap Up"
         case .scope: "Scope a Project"
         case .waitingSweep: "Follow-ups"
+        case .taskViews: "Views"
         case .sources: "Sources"
         }
     }
@@ -68,6 +69,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .prWrapUp: "package-check"
         case .scope: "ruler"
         case .waitingSweep: "hourglass"
+        case .taskViews: "bookmark"
         case .sources: "plug"
         }
     }
@@ -77,6 +79,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
     var sidebarItem: Route {
         switch self {
         case .onboarding, .clientPause: .clients
+        case .taskViews: .tasks
         case .meeting: .notes
         case .week: .plan
         case .inProgress: .tasks

@@ -461,16 +461,14 @@ struct TasksScreen: View {
     /// The view whose page this is, if any.
     private var currentView: SavedTaskView? { session.savedViews.first { $0.id == router.taskViewID } }
 
-    /// A view's page renames and deletes it; Tasks itself, once something is set, saves it as one.
+    /// A view's page hides, renames and deletes it; Tasks itself lists the views, and once something is set, saves it as one.
     @ViewBuilder private var viewActions: some View {
         if let view = currentView {
             Menu {
                 Section {
-                    Button("Rename…", icon: "pencil") { viewName = view.name; renaming = true }
+                    Button("All views", icon: "bookmark") { router.push(.taskViews) }
                 }
-                Section {
-                    Button("Delete view", icon: "trash-2", role: .destructive) { Task { await session.deleteView(view) } }
-                }
+                TaskViewMenuItems(view: view) { viewName = view.name; renaming = true }
             } label: {
                 Lucide("ellipsis", size: 16)
                     #if !os(macOS)
@@ -479,10 +477,16 @@ struct TasksScreen: View {
             }
             .menuIcons()
             .accessibilityLabel("View actions")
-            .help("Rename or delete this view")
-        } else if filters.isSet {
-            Button { viewName = ""; naming = true } label: { Label("Save view", icon: "bookmark-plus") }
-                .help("Save these filters and sort as a view")
+            .help("Hide, rename or delete this view")
+        } else {
+            if filters.isSet {
+                Button { viewName = ""; naming = true } label: { Label("Save view", icon: "bookmark-plus") }
+                    .help("Save these filters and sort as a view")
+            }
+            if !session.savedViews.isEmpty {
+                Button { router.push(.taskViews) } label: { Label("Views", icon: "bookmark") }
+                    .help("All saved views")
+            }
         }
     }
 
@@ -623,7 +627,7 @@ struct TasksScreen: View {
             TaskQuery(filters: filters, listed: $listed)
         }
         #if os(macOS)
-        .macTrailingToolbar(actions: currentView != nil || filters.isSet ? AnyView(viewActions) : nil)
+        .macTrailingToolbar(actions: currentView != nil || filters.isSet || !session.savedViews.isEmpty ? AnyView(viewActions) : nil)
         #endif
         .task(id: session.revision) { await loadChoices() }
         .onAppear { followView(); takeRequested() }

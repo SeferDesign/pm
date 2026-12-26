@@ -7,6 +7,14 @@ nonisolated struct SavedTaskView: Codable, Hashable, Identifiable, Sendable {
     var id: String
     var name: String
     var filters: [String: String]
+    /// Left out of the sidebar while it lists no task.
+    var hideWhenEmpty: Bool?
+}
+
+/// How many tasks a saved view lists (`GET /tasks/views`); nil when the view can't be read, so it is never taken for empty.
+nonisolated struct SavedViewCount: Decodable, Sendable {
+    var id: String
+    var count: Int?
 }
 
 /// Who has open tasks (`GET /tasks/assignees`), for the assignee filter.
