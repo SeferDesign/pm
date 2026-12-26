@@ -6,8 +6,6 @@ import SeferBrand
 /// AI" turns it into tasks you review before they are made.
 struct NoteEditorScreen: View {
     var id: Int
-    /// Beside the list (a wide window) there is no page to go back from: this closes the pane instead.
-    var closed: (() -> Void)?
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
@@ -260,7 +258,7 @@ struct NoteEditorScreen: View {
         if deleted.contains(id) {
             note = nil
             session.show(.success, deleted.count == 2 ? "Deleted the notes and the transcript" : "Deleted the \(choice == .transcript ? "transcript" : "notes")")
-            if let open = plan.open, !deleted.contains(open) { router.open(.note(open)) } else { close() }
+            if let open = plan.open, !deleted.contains(open) { router.open(.note(open)) } else { dismiss() }
         } else if failure == nil {
             session.show(.success, "Deleted the \(choice == .transcript ? "transcript" : "notes")")
         }
@@ -387,10 +385,9 @@ struct NoteEditorScreen: View {
             session.show(.failure, "Not saved yet, so the note stays open")
             return
         }
-        close()
+        dismiss()
     }
 
-    private func close() { if let closed { closed() } else { dismiss() } }
 
     #if os(macOS)
     /// The menu bar's Format menu.
@@ -743,7 +740,7 @@ struct NoteEditorScreen: View {
             note = nil
             session.didChangeData()
             session.show(.success, "Deleted the note")
-            close()
+            dismiss()
         } catch {
             session.show(.failure, error.localizedDescription)
         }

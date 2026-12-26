@@ -92,7 +92,7 @@ export default function CombinedDay({ rows: all, day, links }) {
   return (
     <section aria-label="Tasks and plan" className={birthdays.length ? 'grid gap-2' : undefined}>
       <BirthdayStrip events={birthdays} />
-      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+      <div className="divide-y divide-border overflow-hidden rounded-sm border border-border bg-card">
         {/* Which column is which: quiet, as a group's header is. */}
         <div className="hidden bg-muted/70 text-xs font-medium text-muted-foreground md:grid md:grid-cols-2" aria-hidden="true">
           <span className="px-5 py-1.5">Tasks</span>

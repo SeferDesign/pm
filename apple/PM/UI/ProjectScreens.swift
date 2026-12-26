@@ -50,6 +50,8 @@ struct ProjectsScreen: View {
     @State private var cursor: Int?
     @State private var addingFor: ClientID?
     @State private var editing: Project?
+    /// The clients whose projects are folded away, by name; kept between visits.
+    @State private var folded = Set(UserDefaults.standard.stringArray(forKey: "folded.projects") ?? [])
 
     private struct ClientID: Identifiable { let id: Int }
 
@@ -87,7 +89,7 @@ struct ProjectsScreen: View {
                                 searching = false
                                 // From nil, so the list takes the keyboard even when the cursor was already there.
                                 cursor = nil
-                                Task { cursor = groups.first?.value.first?.id }
+                                Task { cursor = groups.first { !folded.contains($0.key) }?.value.first?.id }
                                 return .handled
                             }
                         RichMenuPicker(selection: $clientSlug, collapsedAt: "", label: "Client", options: clientOptions(of: all)).fixedSize()
@@ -105,20 +107,14 @@ struct ProjectsScreen: View {
                     ScrollView {
                         LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                             ForEach(groups, id: \.key) { client, list in
-                                Section {
-                                    ForEach(list) { project in
-                                        NavigationLink(value: AppRouter.Destination.project(project.ref)) { ProjectRow(project: project, showClient: false, marksStatus: status != "active") }
-                                            .buttonStyle(.plain)
-                                            .listSelected(cursor == project.id)
-                                            .contextMenu { ProjectMenu(project: project) { editing = project } }
-                                            .id(project.id)
-                                        Hairline()
-                                    }
-                                } header: { clientHeader(client, list.first) }
+                                ProjectGroup(projects: list, folded: folded.contains(client), marksStatus: status != "active", cursor: cursor, edit: { editing = $0 }) {
+                                    clientHeader(client, list.first)
+                                }
                             }
                         }
+                        .padding(.horizontal, Theme.listInset)
                     }
-                    .listKeys(groups.flatMap { $0.value.map(\.id) }, selection: $cursor) { id in
+                    .listKeys(groups.filter { !folded.contains($0.key) }.flatMap { $0.value.map(\.id) }, selection: $cursor) { id in
                         if let project = projects.first(where: { $0.id == id }) { router.open(.project(project.ref)) }
                     }
                 }
@@ -136,18 +132,59 @@ struct ProjectsScreen: View {
         .sheet(item: $editing) { project in ProjectFormView(editing: project).environment(Shared.session) }
     }
 
-    /// A client's header opens it; the plus adds a project for it.
+    /// A client's header folds its projects away; the plus adds one, and its menu opens the client.
     @ViewBuilder private func clientHeader(_ name: String, _ project: Project?) -> some View {
+        let collapsed = Binding(get: { folded.contains(name) }, set: { value in
+            if value { folded.insert(name) } else { folded.remove(name) }
+            UserDefaults.standard.set(folded.sorted(), forKey: "folded.projects")
+        })
         if let slug = project?.clientSlug, let id = project?.clientId {
-            GroupHeader(title: name, onHover: true) {
+            GroupHeader(title: name, collapsed: collapsed, onHover: true) {
                 Button { addingFor = ClientID(id: id) } label: { Lucide("plus") }
                     .buttonStyle(.quiet).help("Add project for \(name)").accessibilityLabel("Add project for \(name)")
             }
-            .contentShape(Rectangle())
-            .onTapGesture { router.open(.client(slug)) }
-            .accessibilityAddTraits(.isLink)
+            .contextMenu {
+                Group {
+                    Button("Add project", icon: "plus") { addingFor = ClientID(id: id) }
+                    Button("Open client", icon: "users") { router.open(.client(slug)) }
+                }
+                .menuIcons()
+            }
         } else {
-            GroupHeader(title: name)
+            GroupHeader(title: name, collapsed: collapsed)
+        }
+    }
+}
+
+/// One client's projects as a card under its heading, as a group of tasks is.
+struct ProjectGroup<Header: View>: View {
+    var projects: [Project]
+    var folded: Bool
+    var marksStatus = false
+    var cursor: Int?
+    var edit: (Project) -> Void = { _ in }
+    @ViewBuilder var header: Header
+
+    var body: some View {
+        Section {
+            if !folded {
+                ForEach(projects) { project in
+                    VStack(spacing: 0) {
+                        NavigationLink(value: AppRouter.Destination.project(project.ref)) { ProjectRow(project: project, showClient: false, marksStatus: marksStatus) }
+                            .buttonStyle(.plain)
+                            .listSelected(cursor == project.id)
+                            .contextMenu { ProjectMenu(project: project) { edit(project) } }
+                        if project.id != projects.last?.id { Hairline() }
+                    }
+                    .groupCardBody()
+                    .id(project.id)
+                }
+            }
+        } header: {
+            header.groupCardHeader(folded: folded).padding(.top, Theme.listGap / 2).background(Theme.canvas)
+        } footer: {
+            if !folded { GroupCardEnd() }
+            Color.clear.frame(height: Theme.listGap / 2)
         }
     }
 }
@@ -354,7 +391,7 @@ struct ClientsList: View {
     var body: some View {
         LazyVStack(spacing: 0) {
             ForEach(clients) { client in
-                HStack(spacing: 0) {
+                HoverRow {
                     NavigationLink(value: AppRouter.Destination.client(client.slug)) {
                         ClientRow(client: client, retainer: retainers.first(where: { $0.client == client.slug })?.retainer)
                     }
@@ -395,10 +432,21 @@ struct ClientsList: View {
     }
 }
 
+/// A row whose parts are separate links (the client, and its count): the pointer lights the whole of it.
+private struct HoverRow<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 0) { content }
+            .background(hovering ? Theme.hover : .clear)
+            .onHover { hovering = $0 }
+    }
+}
+
 private struct ClientRow: View {
     var client: Client
     var retainer: Retainer?
-    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 10) {
@@ -414,9 +462,7 @@ private struct ClientRow: View {
             if client.retainerHours != nil, let retainer, retainer.available { RetainerPaceChip(retainer: retainer).fixedSize() }
         }
         .padding(.leading, 24).padding(.trailing, 12).frame(minHeight: 38).padding(.vertical, Theme.scale > 1 ? 6 : 0)
-        .background(hovering ? Theme.hover : .clear)
         .contentShape(Rectangle())
-        .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
     }
 }

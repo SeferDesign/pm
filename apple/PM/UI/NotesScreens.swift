@@ -194,9 +194,6 @@ struct NotesScreen: View {
     @State private var clients: [Client] = []
     /// The row the keyboard is on.
     @State private var cursor: Int?
-    /// The note open beside the list, on a window wide enough for both.
-    @State private var opened: Int?
-    @State private var wide = false
     @State private var renaming: PMNote?
     @State private var making = false
     /// The first note listed, which Return in the search field opens.
@@ -235,18 +232,7 @@ struct NotesScreen: View {
 
     var body: some View {
         PageStack(stacked: stacked) {
-            HStack(spacing: 0) {
-                list.frame(width: wide ? 340 : nil)
-                if wide {
-                    Hairline()
-                    if let opened {
-                        NoteEditorScreen(id: opened, closed: { self.opened = nil }).id(opened).frame(maxWidth: .infinity)
-                    } else {
-                        Color.clear.frame(maxWidth: .infinity)
-                    }
-                }
-            }
-            .onGeometryChange(for: Bool.self) { $0.size.width >= 940 } action: { wide = $0 }
+            list
             .newTaskToolbar()
             .launcherToolbar()
         }
@@ -256,77 +242,77 @@ struct NotesScreen: View {
     }
 
     private var list: some View {
-            VStack(spacing: 0) {
-                PageTitle(title: "Notes") { newButton }
-                Hairline()
-                if !showDeleted { NotesSyncBar() }
-                FilterBar(isActive: filtered || showDeleted, onClear: { search = ""; searched = ""; client = ""; project = 0; showDeleted = false }) {
-                    SearchField("Search", text: $search, focus: $searching).frame(maxWidth: 360)
-                        .findShortcut($searching)
-                        .onKeyPress(.escape) { search = ""; searching = false; return .handled }
-                        // ↓ moves into the results (Return opens the top one).
-                        .onKeyPress(.downArrow) {
-                            searching = false
-                            // From nil, so the list takes the keyboard even when the cursor was already there.
-                            cursor = nil
-                            Task { cursor = topNote }
-                            return .handled
-                        }
-                } chips: {
-                    if showDeleted {
-                        RichMenuPicker(selection: $showDeleted, label: "Show",
-                                       options: [.init(false, "Notes", mark: .symbol("notebook-pen")), .init(true, "Recently deleted", mark: .symbol("trash-2"))])
+        VStack(spacing: 0) {
+            PageTitle(title: "Notes") { newButton }
+            Hairline()
+            if !showDeleted { NotesSyncBar() }
+            FilterBar(isActive: filtered || showDeleted, onClear: { search = ""; searched = ""; client = ""; project = 0; showDeleted = false }) {
+                SearchField("Search", text: $search, focus: $searching).frame(maxWidth: 360)
+                    .findShortcut($searching)
+                    .onKeyPress(.escape) { search = ""; searching = false; return .handled }
+                    // ↓ moves into the results (Return opens the top one).
+                    .onKeyPress(.downArrow) {
+                        searching = false
+                        // From nil, so the list takes the keyboard even when the cursor was already there.
+                        cursor = nil
+                        Task { cursor = topNote }
+                        return .handled
                     }
-                    if !client.isEmpty || adding == "client" {
-                        RichMenuPicker(selection: $client, label: "Client", options: clientOptions).opening(adding == "client") { adding = nil }
-                    }
-                    if project != 0 || adding == "project" {
-                        RichMenuPicker(selection: $project, label: "Project", options: projectOptions).opening(adding == "project") { adding = nil }
-                    }
-                    SeferUI.FilterMenu(filters: (client.isEmpty ? [.init("Client", icon: "users") { adding = "client" }] : [])
-                                       + (project == 0 ? [.init("Project", icon: "folder-kanban") { adding = "project" }] : []),
-                                       toggles: [.init("Recently deleted", icon: "trash-2", isOn: showDeleted) { showDeleted.toggle() }])
-                }
-                Hairline()
+            } chips: {
                 if showDeleted {
-                    Text("Deleted in the last 30 days.")
-                        .font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 14).padding(.vertical, 8)
+                    RichMenuPicker(selection: $showDeleted, label: "Show",
+                                   options: [.init(false, "Notes", mark: .symbol("notebook-pen")), .init(true, "Recently deleted", mark: .symbol("trash-2"))])
                 }
-                Loaded(load: { [query] session in try await session.get("/notes/pm", query: query) as [PMNote] }) { notes, reload in
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            if notes.isEmpty {
-                                VStack(alignment: .leading, spacing: 0) {
-                                    EmptyNote(text: showDeleted ? "Nothing deleted in the last 30 days." : filtered ? "No notes match." : "No notes yet.")
-                                    if !showDeleted && !filtered { newButton.padding(.horizontal, 20) }
-                                }
-                            }
-                            ForEach(notes) { note in
-                                row(note, reload: reload)
-                                Hairline()
+                if !client.isEmpty || adding == "client" {
+                    RichMenuPicker(selection: $client, label: "Client", options: clientOptions).opening(adding == "client") { adding = nil }
+                }
+                if project != 0 || adding == "project" {
+                    RichMenuPicker(selection: $project, label: "Project", options: projectOptions).opening(adding == "project") { adding = nil }
+                }
+                SeferUI.FilterMenu(filters: (client.isEmpty ? [.init("Client", icon: "users") { adding = "client" }] : [])
+                                   + (project == 0 ? [.init("Project", icon: "folder-kanban") { adding = "project" }] : []),
+                                   toggles: [.init("Recently deleted", icon: "trash-2", isOn: showDeleted) { showDeleted.toggle() }])
+            }
+            Hairline()
+            if showDeleted {
+                Text("Deleted in the last 30 days.")
+                    .font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 14).padding(.vertical, 8)
+            }
+            Loaded(load: { [query] session in try await session.get("/notes/pm", query: query) as [PMNote] }) { notes, reload in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        if notes.isEmpty {
+                            VStack(alignment: .leading, spacing: 0) {
+                                EmptyNote(text: showDeleted ? "Nothing deleted in the last 30 days." : filtered ? "No notes match." : "No notes yet.")
+                                if !showDeleted && !filtered { newButton.padding(.horizontal, 20) }
                             }
                         }
+                        ForEach(notes) { note in
+                            row(note, reload: reload)
+                            Hairline()
+                        }
                     }
-                    .refreshable { await reload() }
-                    .listKeys(notes.map(\.id), selection: $cursor, keys: showDeleted ? [:] : [
-                        .delete: { id in Task { await remove(notes.first { $0.id == id }, reload: reload) } },
-                        // The Mac's ⌫ sends this.
-                        KeyEquivalent("\u{7F}"): { id in Task { await remove(notes.first { $0.id == id }, reload: reload) } }
-                    ]) { id in if !showDeleted { show(id) } }
-                    .onChange(of: notes.map(\.id), initial: true) { topNote = notes.first?.id }
                 }
-                .id("\(searched)|\(client)|\(project)|\(showDeleted)")
+                .refreshable { await reload() }
+                .listKeys(notes.map(\.id), selection: $cursor, keys: showDeleted ? [:] : [
+                    .delete: { id in Task { await remove(notes.first { $0.id == id }, reload: reload) } },
+                    // The Mac's ⌫ sends this.
+                    KeyEquivalent("\u{7F}"): { id in Task { await remove(notes.first { $0.id == id }, reload: reload) } }
+                ]) { id in if !showDeleted { show(id) } }
+                .onChange(of: notes.map(\.id), initial: true) { topNote = notes.first?.id }
             }
-            .onSubmit { if searching, !showDeleted, let topNote { show(topNote) } }
-            .task(id: search) {
-                let wanted = search.trimmingCharacters(in: .whitespaces)
-                if wanted == searched { return }
-                try? await Task.sleep(for: .milliseconds(300))
-                if !Task.isCancelled { searched = wanted }
-            }
-            .task { clients = (try? await session.get("/clients") as [Client]) ?? [] }
-            // Another client: its projects start again from none.
-            .onChange(of: client) { project = 0 }
+            .id("\(searched)|\(client)|\(project)|\(showDeleted)")
+        }
+        .onSubmit { if searching, !showDeleted, let topNote { show(topNote) } }
+        .task(id: search) {
+            let wanted = search.trimmingCharacters(in: .whitespaces)
+            if wanted == searched { return }
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { searched = wanted }
+        }
+        .task { clients = (try? await session.get("/clients") as [Client]) ?? [] }
+        // Another client: its projects start again from none.
+        .onChange(of: client) { project = 0 }
     }
 
     private var newButton: some View {
@@ -342,7 +328,7 @@ struct NotesScreen: View {
             }
         } else {
             NoteRow(note: note, openFollowUp: { router.path.append(.followUp(note.id)) })
-                .listSelected(cursor == note.id || (wide && opened == note.id))
+                .listSelected(cursor == note.id)
                 .onTapGesture { cursor = note.id; show(note.id) }
                 .accessibilityAddTraits(.isButton)
                 .id(note.id)
@@ -360,9 +346,8 @@ struct NotesScreen: View {
         }
     }
 
-    /// Beside the list where there is room, else a page of its own.
     private func show(_ id: Int) {
-        if wide { opened = id } else { router.path.append(.note(id)) }
+        router.path.append(.note(id))
     }
 
     /// A blank note where you are looking (the client or project filtered to), open with the cursor in its heading.
@@ -406,7 +391,6 @@ struct NotesScreen: View {
         guard let note else { return }
         do {
             try await session.client().delete("/notes/pm/\(note.id)")
-            if opened == note.id { opened = nil }
             session.didChangeData()
             session.show(.success, "Deleted “\(note.title)”", action: BannerAction(label: "Undo") { Task { await restore(note, reload: reload) } })
             await reload()
