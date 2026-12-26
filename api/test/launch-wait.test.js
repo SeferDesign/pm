@@ -29,10 +29,6 @@ test('a waiting claim answers when told, when its time is up, when asked to look
   waiter.wake();
   assert.equal(await queued, 'queued');
 
-  const stopping = waiter.wait({ seconds: 5 });
-  waiter.releaseAll();
-  assert.equal(await stopping, 'stopping');
-
   let looks = 0;
   assert.equal(await waiter.wait({ seconds: 5, every: 5, ready: async () => (looks += 1) >= 3 }), 'ready');
   assert.equal(looks, 3);
@@ -116,4 +112,12 @@ test('the claim says which version pm\'s notes are at, and a held one answers wh
   await store.deletePmNote(note.id);
   const removed = (await claim({ host: 'mac' })).json().notes;
   assert.equal(new Set([saved, edited, removed]).size, 3);
+});
+
+test('once stopping, a later wait is not held', async () => {
+  const waiter = createLaunchWaiter();
+  const held = waiter.wait({ seconds: 5 });
+  waiter.releaseAll();
+  assert.equal(await held, 'stopping');
+  assert.equal(await waiter.wait({ seconds: 25 }), 'stopping');
 });

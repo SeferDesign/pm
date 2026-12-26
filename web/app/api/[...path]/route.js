@@ -26,7 +26,8 @@ async function forward(request, context) {
         ...(address && { 'X-Forwarded-For': address }),
         ...(origin && { Origin: origin }),
         'User-Agent': request.headers.get('user-agent') || '',
-        ...(method === 'GET' && request.headers.get('if-none-match') && { 'If-None-Match': request.headers.get('if-none-match') }),
+        // With `cache: 'no-store'`, Node's fetch would add `Cache-Control: no-cache` beside this, and the API would always answer in full.
+        ...(method === 'GET' && request.headers.get('if-none-match') && { 'If-None-Match': request.headers.get('if-none-match'), 'Cache-Control': 'max-age=0' }),
         ...(request.headers.get('accept-language') && { 'Accept-Language': request.headers.get('accept-language') }),
         ...(hasBody && { 'Content-Type': 'application/json' })
       },

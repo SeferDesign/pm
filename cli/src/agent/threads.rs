@@ -158,7 +158,7 @@ impl T3 for Cli {
 
 /// How old a project's listing may be for its finished threads, and how often a finished thread's worktree and pull requests are
 /// looked at again when T3 says nothing changed.
-const SETTLED_EVERY: Duration = Duration::from_secs(15 * 60);
+const SETTLED_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// How many finished threads one pass may `show` (each launches T3, about a quarter of a second of CPU). The agent's one loop also
 /// holds the claim that tells pm it is online, so hundreds at once (after a start) would keep it silent. The rest wait for the next pass.
@@ -175,10 +175,10 @@ struct Shown {
 }
 
 /// The part of a listing's line that says a thread changed. A running thread is touched all the time, and nothing that is read of it
-/// changes with that (its messages are read once it stops).
+/// changes with that (its messages are read once it stops). One waiting for your input is not: what it asks may have changed.
 fn signature(listed: &Value) -> Value {
     let mut signature = listed.clone();
-    if signature["status"] == "running" && let Some(fields) = signature.as_object_mut() {
+    if signature["status"] == "running" && signature["waitingForInput"] != true && let Some(fields) = signature.as_object_mut() {
         fields.remove("updatedAt");
         fields.remove("itemCount");
     }
@@ -257,6 +257,7 @@ impl Threads {
             }
             *shows += 1;
         }
+        let shown_at = Instant::now();
         let value = match t3.show(thread) {
             launch::Snapshot::Found(value) => Some(value),
             launch::Snapshot::Missing => None,
@@ -264,7 +265,10 @@ impl Threads {
         };
         let project = value.as_ref().and_then(|value| value["thread"]["projectId"].as_str()).map(String::from).or(project);
         let listing = project.as_deref().and_then(|project| self.listing(t3, project, fresh));
-        let signature = listing.as_ref().and_then(|listing| listed(listing, thread)).map(signature);
+        // A listing made after the show may already say more than the show does (a turn that ended in between): it is not kept, so
+        // the thread is shown once more.
+        let later = project.as_deref().and_then(|project| self.listings.get(project)).is_some_and(|(at, _)| *at >= shown_at);
+        let signature = listing.as_ref().filter(|_| !later).and_then(|listing| listed(listing, thread)).map(signature);
         self.shown.insert(thread.to_string(), Shown { at: Instant::now(), signature, project, value: value.clone() });
         (snapshot(value, None), true)
     }
@@ -439,7 +443,11 @@ mod tests {
         let t3 = Fake { lines: RefCell::new(vec![line("a", "completed", "1"), line("b", "running", "1")]), shows: RefCell::default(), lists: RefCell::default() };
         let mut threads = Threads::default();
         pass(&mut threads, &t3, &["a", "b"], false);
-        assert_eq!(t3.shows.borrow().len(), 2);
+        assert_eq!(*t3.shows.borrow(), ["a", "b"]);
+        // The project was first listed after "a" was shown, so that listing does not vouch for what was shown.
+        t3.shows.borrow_mut().clear();
+        pass(&mut threads, &t3, &["a", "b"], false);
+        assert_eq!(*t3.shows.borrow(), ["a"]);
         t3.shows.borrow_mut().clear();
         *t3.lists.borrow_mut() = 0;
         // Nothing changed: one listing for the project, no show.
@@ -456,6 +464,16 @@ mod tests {
     }
 
     #[test]
+    fn a_running_thread_waiting_for_input_is_shown_again_when_touched() {
+        let mut waiting = line("a", "running", "1");
+        assert_eq!(signature(&waiting), signature(&line("a", "running", "2")));
+        waiting["waitingForInput"] = json!(true);
+        let mut later = waiting.clone();
+        later["updatedAt"] = json!("2");
+        assert_ne!(signature(&waiting), signature(&later));
+    }
+
+    #[test]
     fn finished_threads_cost_nothing_between_listings_and_are_shown_a_few_at_a_time() {
         let ids: Vec<String> = (0..SETTLED_PER_PASS + 5).map(|n| format!("t{n}")).collect();
         let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
@@ -464,10 +482,11 @@ mod tests {
         pass(&mut threads, &t3, &ids, true);
         assert_eq!(t3.shows.borrow().len(), SETTLED_PER_PASS);
         pass(&mut threads, &t3, &ids, true);
-        assert_eq!(t3.shows.borrow().len(), ids.len());
+        // The rest, and the first once more (its project was listed after it).
+        assert_eq!(t3.shows.borrow().len(), ids.len() + 1);
         let lists = *t3.lists.borrow();
         pass(&mut threads, &t3, &ids, true);
-        assert_eq!((t3.shows.borrow().len(), *t3.lists.borrow()), (ids.len(), lists));
+        assert_eq!((t3.shows.borrow().len(), *t3.lists.borrow()), (ids.len() + 1, lists));
     }
 
     #[test]
@@ -475,13 +494,15 @@ mod tests {
         let t3 = Fake { lines: RefCell::new(vec![line("a", "completed", "1")]), shows: RefCell::default(), lists: RefCell::default() };
         let mut threads = Threads::default();
         pass(&mut threads, &t3, &["a"], false);
+        pass(&mut threads, &t3, &["a"], false);
+        t3.shows.borrow_mut().clear();
         t3.lines.borrow_mut().clear();
         pass(&mut threads, &t3, &["a"], false);
-        assert_eq!(t3.shows.borrow().len(), 2);
+        assert_eq!(t3.shows.borrow().len(), 1);
         pass(&mut threads, &t3, &["a"], false);
-        assert_eq!(t3.shows.borrow().len(), 2);
+        assert_eq!(t3.shows.borrow().len(), 1);
         threads.forget("a");
         pass(&mut threads, &t3, &["a"], false);
-        assert_eq!(t3.shows.borrow().len(), 3);
+        assert_eq!(t3.shows.borrow().len(), 2);
     }
 }
