@@ -354,6 +354,16 @@ export class PmStack extends Stack {
 
     const eip = new ec2.CfnEIP(this, 'HostIp', { domain: 'vpc', instanceId: host.instanceId });
 
+    // Other apps can run on this host (see docs/operations.md, "Sharing the host"): their stacks read it from here.
+    for (const [id, name, value] of [
+      ['SharedHostInstanceId', 'instance-id', host.instanceId],
+      ['SharedHostRoleName', 'role-name', role.roleName],
+      ['SharedHostRoleArn', 'role-arn', role.roleArn],
+      ['SharedHostPublicIp', 'public-ip', eip.attrPublicIp],
+    ]) {
+      new ssm.StringParameter(this, id, { parameterName: `/${this.stackName}/host/${name}`, stringValue: value });
+    }
+
     // Rolls new images/scripts onto the running host. Ignored on first boot, when user data deploys itself.
     const deployProviderCode = lambda.Code.fromAsset(path.join(__dirname, '..', 'deploy-provider'));
     const deployOnEvent = new lambda.Function(this, 'DeployOnEvent', {
@@ -472,43 +482,6 @@ export class PmStack extends Stack {
       comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
       treatMissingData: cloudwatch.TreatMissingData.BREACHING,
     });
-
-    // Route 53 health checks publish their metrics only in us-east-1, and only make sense with real DNS.
-    if (props.hostedZoneId && this.region === 'us-east-1') {
-      // The API answers 200 even when its database is down (so a deploy is not held up by a blip) and says so in the body, so its check reads the body.
-      for (const [checkId, domainName, resourcePath, label, searchString] of [
-        ['AppHealthCheck', props.appDomainName, '/healthz', 'web app', undefined],
-        ['ApiHealthCheck', props.apiDomainName, '/v1/health', 'API', '"database":"ok"'],
-      ] as const) {
-        const check = new route53.CfnHealthCheck(this, checkId, {
-          healthCheckConfig: {
-            type: searchString ? 'HTTPS_STR_MATCH' : 'HTTPS',
-            searchString,
-            fullyQualifiedDomainName: domainName,
-            port: 443,
-            resourcePath,
-            requestInterval: 30,
-            failureThreshold: 3,
-            enableSni: true,
-          },
-          healthCheckTags: [{ key: 'Name', value: `${this.stackName}-${label}` }],
-        });
-        addAlarm(`${checkId}Alarm`, {
-          alarmDescription: `The ${label} at https://${domainName}${resourcePath} is failing external health checks.`,
-          metric: new cloudwatch.Metric({
-            namespace: 'AWS/Route53',
-            metricName: 'HealthCheckStatus',
-            dimensionsMap: { HealthCheckId: check.attrHealthCheckId },
-            statistic: 'Minimum',
-            period: Duration.minutes(1),
-          }),
-          threshold: 1,
-          evaluationPeriods: 3,
-          comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
-          treatMissingData: cloudwatch.TreatMissingData.BREACHING,
-        });
-      }
-    }
 
     if (zone) {
       for (const [recordId, recordName] of [

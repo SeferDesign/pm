@@ -2,7 +2,8 @@
 # Invoked by /opt/pm/update.sh with PM_CONFIG (the stack's deploy parameter). Safe to rerun.
 set -euo pipefail
 
-exec 9>/var/lock/pm-deploy.lock
+# Shared with the other apps on this host, so two rollouts never compete for memory or prune each other's images.
+exec 9>/var/lock/host-deploy.lock
 flock 9
 
 host_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -191,6 +192,10 @@ for pull_pid in "${pull_pids[@]}"; do
 done
 
 docker network inspect pm >/dev/null 2>&1 || docker network create pm >/dev/null
+# Other apps on this host join "edge" to be reached by Caddy, and leave their sites in this directory.
+docker network inspect edge >/dev/null 2>&1 || docker network create edge >/dev/null
+mkdir -p /opt/shared/caddy
+chmod 755 /opt/shared /opt/shared/caddy
 
 # Recreates a container only when its image, arguments, or referenced files change.
 ensure_container() {
@@ -414,16 +419,26 @@ rollout_service() {
 
 ensure_caddy() {
 	if docker container inspect pm-caddy >/dev/null 2>&1; then
-		docker start pm-caddy >/dev/null
-		return
+		# A container made before the shared sites directory existed is replaced; certificates are in named volumes.
+		if [[ "$(docker container inspect --format '{{range .Mounts}}{{println .Destination}}{{end}}' pm-caddy)" != *"/etc/caddy/sites"* ]]; then
+			docker rm -f pm-caddy >/dev/null
+		fi
 	fi
-	docker run -d --name pm-caddy --network pm --restart unless-stopped \
-		--log-driver awslogs --log-opt awslogs-region="$region" \
-		--log-opt awslogs-group="$log_group" --log-opt awslogs-stream=pm-caddy \
-		-p 80:80 -p 443:443 -p 443:443/udp \
-		-v /opt/pm/Caddyfile:/etc/caddy/Caddyfile:ro -v caddy_data:/data -v caddy_config:/config \
-		caddy:2-alpine >/dev/null
-	echo "Started pm-caddy"
+	if docker container inspect pm-caddy >/dev/null 2>&1; then
+		docker start pm-caddy >/dev/null
+	else
+		docker run -d --name pm-caddy --network pm --restart unless-stopped \
+			--log-driver awslogs --log-opt awslogs-region="$region" \
+			--log-opt awslogs-group="$log_group" --log-opt awslogs-stream=pm-caddy \
+			-p 80:80 -p 443:443 -p 443:443/udp \
+			-v /opt/pm/Caddyfile:/etc/caddy/Caddyfile:ro -v /opt/shared/caddy:/etc/caddy/sites:ro \
+			-v caddy_data:/data -v caddy_config:/config \
+			caddy:2-alpine >/dev/null
+		echo "Started pm-caddy"
+	fi
+	if [[ "$(docker container inspect --format '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' pm-caddy)" != *edge* ]]; then
+		docker network connect edge pm-caddy
+	fi
 }
 
 # The database lives on its own EBS volume (created by the stack, snapshotted daily by Data Lifecycle Manager),
