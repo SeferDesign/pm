@@ -11,7 +11,8 @@ struct TaskProperties: View {
     @Environment(AppRouter.self) private var router
     var task: PMTask
     var summaryShown: Bool
-    /// The rows seldom needed (the folders, where it moved from, an assignee who is only you) are behind "More".
+    /// The rows seldom needed are behind "More": an unset priority, estimate or repeat, an assignee who is only you, the source, where it
+    /// moved from and the folders.
     @State private var showsMore = false
 
     private func go(_ destination: AppRouter.Destination) {
@@ -21,7 +22,8 @@ struct TaskProperties: View {
 
     private var statusName: String { task.status.map { $0.capitalized } ?? StatusIcon.name(task.shownState) }
 
-    private var showsHold: Bool { task.isWaiting || (task.isInReview && !statusSaysInReview(task)) }
+    /// A waiting task says so in the banner under its title (`WaitingBanner`), not here.
+    private var showsHold: Bool { task.isSnoozed || (task.isInReview && !statusSaysInReview(task)) }
     private var showsDue: Bool { task.canChangeDueDate || DueField.value(task) != nil }
 
     /// Two groups: the ones you look at (status, due day, client, project, when it changed), then the rest, quieter, after a gap and a
@@ -78,7 +80,7 @@ struct TaskProperties: View {
             if !summaryShown { Hairline() }
             VStack(alignment: .leading, spacing: 8) {
                 if task.canChangePriority && !task.isDone {
-                    PropertyRow("Priority", quiet: true) { PriorityField(task: task) }
+                    if !priorityUnset { priorityRow }
                 } else if PriorityIcon(priority: task.priority).level > 0 {
                     PropertyRow("Priority", quiet: true) { HStack(spacing: 6) { PriorityIcon(priority: task.priority); Text((task.priority ?? "").capitalized) } }
                 }
@@ -86,33 +88,38 @@ struct TaskProperties: View {
                 if let plan = task.plannedFor, !task.isWaiting { PropertyRow("Planned", quiet: true) { Text(Day.relative(plan)) } }
                 // One person who also opened it is said once; otherwise who opened it, and who has it where that is not just you.
                 if !task.isAssignedToMeAlone { assigneeRow }
-                if !task.isDone { PropertyRow("Estimate", quiet: true) { EstimateField(task: task) } } else if let minutes = task.shownEstimate { PropertyRow("Estimate", quiet: true) { Text(Clock.duration(minutes)) } }
+                if !task.isDone { if !estimateUnset { estimateRow } } else if let minutes = task.shownEstimate { PropertyRow("Estimate", quiet: true) { Text(Clock.duration(minutes)) } }
                 if let progress = task.progress { PropertyRow("Progress", quiet: true) { Text(progress.title) } }
                 if let blockers = task.blockedBy, !blockers.isEmpty { PropertyRow("Blocked by", quiet: true) { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
                 // A task made in pm can repeat, and any open task can start an agent when it is due; a source's own repeat is only said.
                 if task.isDone || task.kind == "pr" || task.source != "pm" {
                     if task.recurring == true { PropertyRow("Repeats", quiet: true) { Text(task.recurringLabel ?? "On a schedule") } }
                 }
-                if !task.isDone && task.kind != "pr" { ScheduleRows(task: task) }
+                if !task.isDone && task.kind != "pr" && !repeatUnset { ScheduleRows(task: task) }
                 if !task.isDone, let show = task.showOn, show > Day.today() { PropertyRow("Shows from", quiet: true) { Text(Day.short(show)) } }
                 if let parent = task.parentTitle { PropertyRow("Part of", quiet: true) { ParentButton(task: task, title: parent) } }
                 if let start = task.startDate, start <= Day.today() { PropertyRow("Started", quiet: true) { Text(Day.short(start)) } }
                 if let author = task.author, task.assignees != [author] { PropertyRow("Opened by", quiet: true) { Text(author) } }
-                PropertyRow("Source", quiet: true) { SourceLine(task: task) }
-                if hasMore {
-                    if showsMore { moreRows }
-                    Button { withAnimation(BrandMotion.reveal) { showsMore.toggle() } } label: {
-                        HStack(spacing: 4) {
-                            Text(showsMore ? "Less" : "More")
-                            Lucide(showsMore ? "chevron-up" : "chevron-down", size: 10)
-                        }
-                        .font(Theme.small).foregroundStyle(Theme.secondary).contentShape(Rectangle())
+                if showsMore { moreRows }
+                Button { withAnimation(BrandMotion.reveal) { showsMore.toggle() } } label: {
+                    HStack(spacing: 4) {
+                        Text(showsMore ? "Less" : "More")
+                        Lucide(showsMore ? "chevron-up" : "chevron-down", size: 10)
                     }
-                    .buttonStyle(.plain)
+                    .font(Theme.small).foregroundStyle(Theme.secondary).contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
         }
     }
+
+    private var priorityUnset: Bool { task.canChangePriority && !task.isDone && PriorityIcon(priority: task.priority).level == 0 }
+    private var estimateUnset: Bool { !task.isDone && task.shownEstimate == nil }
+    /// Only a task made in pm has a repeat to set.
+    private var repeatUnset: Bool { !task.isDone && task.kind != "pr" && task.source == "pm" && task.schedule?.repeat == nil }
+
+    private var priorityRow: some View { PropertyRow("Priority", quiet: true) { PriorityField(task: task) } }
+    private var estimateRow: some View { PropertyRow("Estimate", quiet: true) { EstimateField(task: task) } }
 
     @ViewBuilder private var assigneeRow: some View {
         if task.showsAssignee, let names = task.assigneeText { PropertyRow("Assignee", quiet: true) { Text(names).help((task.assignees ?? []).joined(separator: ", ")) } }
@@ -128,10 +135,12 @@ struct TaskProperties: View {
 
     private var movedFrom: URL? { task.legacyUrl.flatMap(URL.init(string:)) }
 
-    private var hasMore: Bool { (task.isAssignedToMeAlone && task.showsAssignee) || movedFrom != nil || !folders.isEmpty }
-
     @ViewBuilder private var moreRows: some View {
+        if priorityUnset { priorityRow }
+        if estimateUnset { estimateRow }
+        if repeatUnset { ScheduleRows(task: task) }
         if task.isAssignedToMeAlone { assigneeRow }
+        PropertyRow("Source", quiet: true) { SourceLine(task: task) }
         if let moved = movedFrom { PropertyRow("Moved from", quiet: true) { Link(destination: moved) { Label("Linear", source: "linear") } } }
         #if os(macOS)
         if !folders.isEmpty { PropertyRow("Folders", quiet: true) { RepoFolders(paths: folders, wraps: true) } }

@@ -209,13 +209,17 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     /// "Waiting on Dana · 3 days · follow up Dec 18": who it waits on, for how long and when to follow up, as far as pm knows.
     func waitingText(today: String = Day.today()) -> String {
         if isSnoozed { return asleep(on: today) ? "Snoozed until \(SnoozeChoice.text(day: followUpOn, moment: snoozedUntil))" : "Snooze ended" }
-        var parts = [holdNote.map { "Waiting on \($0)" } ?? "Waiting"]
-        if let since = holdSince.flatMap(ISO8601DateFormatter.moment) {
-            let days = max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: since), to: Day.date(today) ?? .now).day ?? 0)
-            parts.append(days == 0 ? "today" : days == 1 ? "1 day" : "\(days) days")
-        }
+        var parts = [waitingTitle]
+        if let days = waitingDays(today: today) { parts.append(days) }
         if let followUpOn { parts.append("follow up \(Day.short(followUpOn))") }
         return parts.joined(separator: ", ")
+    }
+    var waitingTitle: String { holdNote.map { "Waiting on \($0)" } ?? "Waiting" }
+    /// How long it has waited ("today", "3 days"), when pm marked it.
+    func waitingDays(today: String = Day.today()) -> String? {
+        guard let since = holdSince.flatMap(ISO8601DateFormatter.moment) else { return nil }
+        let days = max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: since), to: Day.date(today) ?? .now).day ?? 0)
+        return days == 0 ? "today" : days == 1 ? "1 day" : "\(days) days"
     }
     /// The day this task is for: the one planned for it, else its due date. A waiting task's is its follow-up day (none when it has none).
     var scheduledDay: String? { isWaiting ? followUpOn : plannedFor ?? dueDate }

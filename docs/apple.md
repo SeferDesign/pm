@@ -79,7 +79,7 @@ copies a task as a prompt, **↑/↓** move, **esc** closes. The cursor is in th
 
 **Needs Me on a wide window** (Mac and iPad) is a list at the left (Select and the filters above it; ↑ and ↓ move) and, beside it, the selected item on the card **Decide** uses, with no Decide button; deciding an item selects the next. A merged task's card has **Wrap up**, **Skip wrap-up** and **Details**, and a pull request with failing checks or requested changes has **Fix with agent**. Narrower windows and the iPhone keep the one list.
 
-**A task's page** wide enough for two columns has the agent button, **Mark done**, the other tools and then the properties in the right one, and only the title, description and what follows in the left. An empty priority, estimate or repeat reads *None*. The folders, *Moved from* and an assignee who is only you are behind **More**.
+**A task's page** wide enough for two columns has the agent button, **Mark done**, the other tools and then the properties in the right one, and only the title, description and what follows in the left. An unset priority, estimate or repeat (each reading *None*), the source, the folders, *Moved from* and an assignee who is only you are behind **More**. A waiting task has a banner under its title, with who it waits on, **Edit** and **Back to work**.
 
 **The week's plan** (Mac and iPad) is a column a day: the day and date (today's circled), a bar of planned time against the working day less meetings and lunch (red when over) with the time free, and blocks tinted with their client's color (on the Mac, the handles for resizing show under the pointer). Under the days, **Unplanned** lists what did not fit and what else can be added; click one to add it.
 

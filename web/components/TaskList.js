@@ -37,6 +37,7 @@ import ReplyOutcomes from './ReplyOutcomes.js';
 import SnoozeMenu, { snoozedUntilBrief, SnoozeItems, SnoozePicker } from './SnoozeMenu.js';
 import StartAgentButtons from './StartAgentButtons.js';
 import WaitingDialog from './WaitingDialog.js';
+import WaitingBanner from './WaitingBanner.js';
 import EditTitleDialog from './EditTitleDialog.js';
 import TaskDetailsDialog from './TaskDetailsDialog.js';
 import { agentMarkOf } from './agentMark.js';
@@ -314,8 +315,8 @@ const repoName = (path) => String(path).replace(/\/+$/, '').split('/').pop() || 
 /**
  * A task's properties as labelled rows, the way Linear lists them beside an issue (a column at the right with room, two or three columns
  * after the text without): its status, priority, due day and plan, client and project, who it is for, how long it is expected to take,
- * when it changed, where it lives and which folders it is worked on in. A row with nothing to say is left out, and the folders, where it
- * moved from and an assignee who is only you are behind "More".
+ * when it changed, where it lives and which folders it is worked on in. A row with nothing to say is left out. Behind "More": an unset
+ * priority, estimate or repeat, an assignee who is only you, the source, where it moved from and the folders.
  */
 function TaskProperties({ task, links, change, className = '' }) {
   const now = today();
@@ -325,7 +326,8 @@ function TaskProperties({ task, links, change, className = '' }) {
   const status = task.status && task.status.toLowerCase().replace(/[ _]/g, '') !== state.toLowerCase().replace(/[ _]/g, '') ? task.status : null;
   // A task in review says so in its status: the badge is left out rather than say it twice.
   const saysInReview = task.hold === 'in_review' && String(task.status || '').toLowerCase().replace(/[^a-z]/g, '') === 'inreview';
-  const held = Boolean(task.hold) && task.state !== 'done' && !saysInReview;
+  // A waiting task says so in the banner under its title (`WaitingBanner`), not here.
+  const held = Boolean(task.hold) && task.state !== 'done' && !saysInReview && (task.hold !== 'waiting' || task.snoozed);
   const estimate = estimateText(task);
   // One person who both has it and opened it is named once, as who has it. Only you (the one assignee, on a project that reads only
   // your work) is behind "More", with the folders and where it moved from.
@@ -336,6 +338,13 @@ function TaskProperties({ task, links, change, className = '' }) {
   const assignees = assigneesText(task, { always: true });
   const assigneeRow = assignees ? <Property label="Assignee"><span title={`Assigned to ${names.join(', ')}`}>{assignees}</span></Property> : null;
   const href = sourceUrl(task, links);
+  // Set, these sit in the list; unset, behind "More".
+  const open = task.state !== 'done';
+  const priorityUnset = open && canChangePriority(task) && !priorityLevel(task.priority);
+  const estimateUnset = open && !estimate;
+  const repeatUnset = open && task.kind !== 'pr' && task.source === 'pm' && !task.schedule?.repeat;
+  const priorityRow = <Property label="Priority"><PriorityMenu task={task} onChange={(priority) => change({ priority })} /></Property>;
+  const estimateRow = <Property label="Estimate"><EstimateField bare task={task} onChange={(minutes) => change({ estimate_minutes: minutes })} /></Property>;
   const history = task.start_date ? [`${task.start_date > now ? 'Starts' : 'Started'}`, formatDate(task.start_date)] : task.source_created_at ? ['Created', formatDate(task.source_created_at)] : null;
   return (
     <aside aria-label="Properties" className={className}>
@@ -353,31 +362,34 @@ function TaskProperties({ task, links, change, className = '' }) {
       {/* The rest, quieter: grey values after a hairline. */}
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-4 sm:grid-cols-3 lg:grid-cols-1 lg:gap-y-2.5 [&_dd]:text-muted-foreground">
         {canChangePriority(task) && task.state !== 'done'
-          ? <Property label="Priority"><PriorityMenu task={task} onChange={(priority) => change({ priority })} /></Property>
+          ? (priorityUnset ? null : priorityRow)
           : priorityLevel(task.priority) ? <Property label="Priority"><PriorityMark priority={task.priority} />{priorityLabel(task.priority)}</Property> : null}
         {task.state === 'done' ? null : <Property label="Planned"><PlanMenu task={task} withDate bare onPlan={(day) => change({ planned_for: day })} /></Property>}
         {onlyMine ? null : assigneeRow}
-        {task.state !== 'done' ? <Property label="Estimate"><EstimateField bare task={task} onChange={(minutes) => change({ estimate_minutes: minutes })} /></Property> : estimate ? <Property label="Estimate">{estimate}</Property> : null}
+        {open ? (estimateUnset ? null : estimateRow) : estimate ? <Property label="Estimate">{estimate}</Property> : null}
         {progressChip(task) ? <Property label="Progress">{progressChip(task).title}</Property> : null}
-        {held ? <Property label={task.hold === 'in_review' ? 'In review' : task.snoozed ? 'Snoozed' : 'Waiting'}><HoldBadge task={task} /></Property> : null}
+        {held ? <Property label={task.hold === 'in_review' ? 'In review' : 'Snoozed'}><HoldBadge task={task} /></Property> : null}
         {task.blocked_by?.length ? <Property label="Blocked by"><span className="text-warning" title={`Waiting on ${task.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}`}>{task.blocked_by.map((blocker) => blocker.id).join(', ')}</span></Property> : null}
         {/* A task made in pm can repeat, and any open task can start an agent when it is due; a source's own repeat is only said. */}
         {task.state === 'done' || task.kind === 'pr' || task.source !== 'pm' ? (task.recurring ? <Property label="Repeats">{task.recurring_label || 'On a schedule'}</Property> : null) : null}
-        {task.state !== 'done' && task.kind !== 'pr' ? <ScheduleProperties task={task} Property={Property} /> : null}
+        {open && task.kind !== 'pr' && !repeatUnset ? <ScheduleProperties task={task} Property={Property} /> : null}
         {task.state !== 'done' && task.show_on > now ? <Property label="Shows from">{dayWord(task.show_on)}</Property> : null}
         {task.parent_title ? <Property label="Part of">{task.parent_id ? <Link href={`/tasks/${task.parent_id}`} className="hover:underline">{task.parent_title}</Link> : task.parent_title}</Property> : null}
         {task.section ? <Property label="Section">{task.section}</Property> : null}
         {(task.labels || []).length ? <Property label="Labels">{task.labels.slice(0, 6).map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}</Property> : null}
         {history ? <Property label={history[0]}>{history[1]}</Property> : null}
         {opener ? <Property label="Opened by">{opener}</Property> : null}
-        <Property label="Source">
-          <span className="inline-flex min-w-0 items-center gap-1.5" title={`${sourceLabels[task.source] || task.source}${task.kind === 'pr' ? ' pull request' : ''}`}>
-            <SourceLink task={task} href={href} />
-          </span>
-        </Property>
         {showsMore ? (
           <>
+            {priorityUnset ? priorityRow : null}
+            {estimateUnset ? estimateRow : null}
+            {repeatUnset ? <ScheduleProperties task={task} Property={Property} /> : null}
             {onlyMine ? assigneeRow : null}
+            <Property label="Source">
+              <span className="inline-flex min-w-0 items-center gap-1.5" title={`${sourceLabels[task.source] || task.source}${task.kind === 'pr' ? ' pull request' : ''}`}>
+                <SourceLink task={task} href={href} />
+              </span>
+            </Property>
             {task.legacy_url ? <Property label="Moved from"><span className="inline-flex min-w-0 items-center gap-1.5"><BrandIcon source="linear" className="size-3.5 shrink-0" /><a href={task.legacy_url} {...linkTarget(task.legacy_url)} className="text-sm hover:underline">Linear</a></span></Property> : null}
             <div className="col-span-full grid min-w-0 gap-0.5 lg:grid-cols-[5rem_minmax(0,1fr)] lg:gap-2" data-testid="task-repos">
               <dt className="text-sm text-muted-foreground">Folders</dt>
@@ -414,6 +426,7 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
           </p>
         ) : null}
         <h1 className="min-w-0 text-xl font-semibold leading-tight sm:text-2xl lg:text-[1.75rem] lg:tracking-tight" style={{ overflowWrap: 'anywhere' }}>{task.title}</h1>
+        {task.hold === 'waiting' && !task.snoozed && task.state !== 'done' ? <WaitingBanner task={task} change={change} /> : null}
       </header>
       {/* Wide, a column at the right: what to do (start an agent, mark done, the tools) and then the properties. Narrow, the actions stay under the title and the properties go last. */}
       <div className="contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:grid lg:content-start lg:gap-6">
