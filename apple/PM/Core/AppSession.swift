@@ -158,6 +158,10 @@ final class AppSession {
     var sentAnswers: [Int: SentAnswer] = [:]
     /// Decide's recommendations asked for here, by card and its state (SDC-335).
     @ObservationIgnored var recommendationAsks: [String: Task<Recommendation?, Never>] = [:]
+    /// The pass that asks ahead of the cards (SDC-346): what it is to look at next, and the items it has had an answer for.
+    @ObservationIgnored var aheadRun: Task<Void, Never>?
+    @ObservationIgnored var aheadQueue: Attention?
+    @ObservationIgnored var aheadAnswered: Set<String> = []
     /// What each connected Google account is used for, by you: its calendars and its email (`google_accounts` in the preferences).
     var googleAccounts: [GoogleAccountUse] = []
     /// Whether Needs Me includes your Gmail inbox: any account's email is on.
@@ -454,6 +458,11 @@ final class AppSession {
         UserDefaults.standard.removeObject(forKey: "signedInEmail")
         email = nil
         attention = .empty
+        aheadRun?.cancel()
+        aheadRun = nil
+        aheadQueue = nil
+        aheadAnswered = []
+        recommendationAsks = [:]
         HandoffDraft.clearAll()
         RecentTasks.clear()
         UserDefaults.standard.removeObject(forKey: "meetingClient")

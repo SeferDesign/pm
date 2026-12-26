@@ -4,18 +4,9 @@ import { Bot, Check, ExternalLink, TriangleAlert } from 'lucide-react';
 import { Button } from '@seferdesign/ui';
 import DecisionRequest from './DecisionRequest.js';
 import { launch } from '../lib/launch.js';
-import { followUps, standing } from '../lib/pullrequest.js';
+import { prFixes } from '../lib/pullrequest.js';
 
-const fixes = [['fixCi', 'fix_ci', /check/i], ['review', 'address_review', /review|comment|change/i]];
-
-/** What is wrong with a task's pull request that an agent can be sent to fix: `[{ followup, text }]`. */
-export function prFixes(task) {
-  // Following checks and review comments is GitHub's: a Bitbucket pull request is only shown.
-  if (task.source !== 'github') return [];
-  const can = followUps(task.pr_status);
-  const { problems } = standing(task.pr_status);
-  return fixes.filter(([key]) => can[key]).map(([, followup, words]) => ({ followup, text: problems.find((problem) => words.test(problem.text))?.text })).filter((entry) => entry.text);
-}
+export { prFixes };
 
 /**
  * Under a row on Needs Me, so it can be handled there: the agent's question with its choices, what it said it did with the next

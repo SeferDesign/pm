@@ -453,7 +453,8 @@ struct EmailDecisionCard: View {
     @State private var read = false
     @State private var recommendation = RecommendationState()
 
-    private var recommendationKey: String? { read ? "\(item.key)\n\(latest)" : nil }
+    private var ask: DecisionAsk { DecisionAsk.email(email, item: item, latest: read ? latest : nil) }
+    private var recommendationKey: String? { ask.key }
     @State private var newest: EmailMessage?
 
     private var actions: [DecisionAction] {
@@ -509,10 +510,7 @@ struct EmailDecisionCard: View {
             read = true
         }
         .recommending(recommendationKey, into: $recommendation, session: session) {
-            // Delete is left out: it is never recommended.
-            RecommendationRequest(choices: ["Reply", "Archive", "Task", "Snooze"],
-                                  context: ["Email: \(email.subject)", "From: \(email.fromName)", email.whenText, latest.isEmpty ? email.snippet : latest].compactMap(\.self).joined(separator: "\n"),
-                                  why: item.reason)
+            ask.request
         }
         .emailTaskSheets(for: email, draft: $draft, linking: $linking, changed: {})
         .sheet(isPresented: $pickingTime) {

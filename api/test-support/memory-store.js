@@ -398,6 +398,9 @@ export class MemoryStore {
     launchWaiter.wake();
     return launch;
   }
+  async findRecommendation(key) {
+    return this.launches.findLast((launch) => launch.action === 'ai' && ['queued', 'running', 'done'].includes(launch.status) && launch.options?.key === key) ?? null;
+  }
   async getLaunch(id) {
     return this.launches.find((launch) => launch.id === Number(id)) ?? null;
   }

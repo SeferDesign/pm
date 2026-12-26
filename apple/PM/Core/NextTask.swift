@@ -118,7 +118,11 @@ extension AppSession {
         overbooked = warnings
         usageLimits = foundLimits
         if let found { todayTasks = found }
-        if let foundNeeding { attention = foundNeeding }
+        if let foundNeeding {
+            attention = foundNeeding
+            // Not under test, where each test says what the server is asked.
+            if !AppEnvironment.isTest { recommendAhead(foundNeeding) }
+        }
         if let foundWaiting { waitingTasks = foundWaiting.filter { $0.isWaiting && !$0.isSnoozed } }
         if let foundPulls { pullRequests = PullRequestList.open(foundPulls) }
         todayPlan = blocks

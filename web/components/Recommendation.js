@@ -5,7 +5,7 @@ import { Lightbulb } from 'lucide-react';
 import { Spinner } from '@seferdesign/ui';
 import { apiFetch } from '../lib/client-api.js';
 import { today } from '../lib/format.js';
-import { asked, recommendation } from '../lib/recommend.js';
+import { asked, recommendation, recommendationKey } from '../lib/recommend.js';
 
 /** How long a card is in front before the AI is asked, so skipping through the loop asks nothing. */
 const settleMs = 800;
@@ -15,7 +15,7 @@ const settleMs = 800;
  * to ask. `about` is what the answer depends on besides the choices: when it changes, it is asked again.
  */
 export function useRecommendation(about, request) {
-  const key = request && request.choices.length > 1 ? JSON.stringify([about, request.choices]) : null;
+  const key = recommendationKey(about, request);
   const [found, setFound] = useState({ key: null, value: null });
   useEffect(() => {
     if (!key) return undefined;

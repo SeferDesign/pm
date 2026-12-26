@@ -7,9 +7,10 @@ import { Archive, Check, CheckCheck, ChevronLeft, ChevronRight, CircleCheck, Ext
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { decided, decisionQueue, skipped, wentBack } from '../lib/decision.js';
+import { emailRecommendation, taskRecommendation } from '../lib/decision-recommendation.js';
 import { appLink, canChangeStatus, formatDate, sourceLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { launch } from '../lib/launch.js';
-import { standing } from '../lib/pullrequest.js';
+import { prFixes, standing } from '../lib/pullrequest.js';
 import { addDays } from '../lib/schedule.js';
 import { PriorityMark } from './PriorityMenu.js';
 import { priorityLevel } from '../lib/task-facts.js';
@@ -33,7 +34,6 @@ import { HoldBadge, SourceBadge, useTaskChange } from './TaskList.js';
 import WorkLeftBadge from './WorkLeftBadge.js';
 import { taskWorkLeft } from '../lib/agent-runs.js';
 import WaitingDialog from './WaitingDialog.js';
-import { prFixes } from './NeedsDetail.js';
 import { undoWrapUp } from '../lib/undo-wrap-up.js';
 import { Badge, Button, Kbd, Dialog, DialogContent, DialogDescription, DialogTitle, ProgressBar } from '@seferdesign/ui';
 
@@ -144,27 +144,9 @@ function TaskCard({ item, onDecided }) {
   const pullUrl = item.result?.action === 'open_pr' ? item.result.url : null;
   const answered = Boolean(detail?.response);
 
-  // What the AI is asked to choose between: an agent's choices when it marked none of them itself, else the card's actions. A question with
-  // no choices, or one the agent already recommends an answer to, asks nothing.
-  const questions = (detail?.asking || []).map((thread) => ({ id: thread.id, question: openQuestion(thread) }));
-  const open = questions.find(({ question }) => question.options?.length);
-  const choices = questions.length
-    ? (questions.some(({ question }) => question.options?.some((option) => option.recommended)) ? [] : open?.question.options.map((option) => option.label) || [])
-    : [
-      wrapping && 'Wrap up',
-      wrapping && 'Skip wrap-up',
-      wrong.length && 'Fix with agent',
-      answered && 'Reply',
-      statusChangeable && 'Mark done',
-      item.section === 'assigned' && 'Got it',
-      current.new_reply && statusChangeable && 'Handled',
-      current.new_reply && statusChangeable && 'Wait 3 days',
-      !closed && 'Snooze',
-      hasThread && current.thread_link ? 'Chat with Agent' : !closed && canLaunch && 'Start an agent',
-      statusChangeable && current.hold !== 'waiting' && 'Waiting…'
-    ].filter(Boolean);
-  const { pick, pending } = useRecommendation([item.key, current.source_updated_at, current.last_comment_at, open?.question.title, detail?.response?.finished_at],
-    detail ? { task_id: current.id, why: item.reason, choices } : null);
+  const ask = taskRecommendation(item, current, detail);
+  const { questions, open } = ask;
+  const { pick, pending } = useRecommendation(ask.about, ask.request);
   const marked = (label) => (!questions.length && pick?.choice === label ? { 'data-recommended': '' } : {});
 
   return (
@@ -317,11 +299,8 @@ function EmailCard({ item, onDecided }) {
       .finally(() => { if (alive) setRead(true); });
     return () => { alive = false; };
   }, [email.account_id, email.id]);
-  // Delete is left out: it is never recommended.
-  const { pick, pending } = useRecommendation([item.key, latest], read ? {
-    why: item.reason, choices: ['Reply', 'Archive', 'Task', 'Snooze'],
-    context: [`Email: ${email.subject}`, ...emailMeta(email), latest || email.snippet].filter(Boolean).join('\n')
-  } : null);
+  const ask = emailRecommendation(item, read ? latest : null);
+  const { pick, pending } = useRecommendation(ask.about, ask.request);
   const marked = (label) => (pick?.choice === label ? { 'data-recommended': '' } : {});
   return (
     <div className="grid gap-4">
