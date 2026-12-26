@@ -130,12 +130,27 @@ struct WidgetSnapshotTests {
         #expect(snapshot.upcomingPlan(now: "2026-12-12T11:00").isEmpty)
     }
 
+    @Test func theSnapshotListsNeedsMeByReason() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let json = #"{"count":2,"sections":[{"key":"agents","title":"Agents waiting on you","items":[{"kind":"task","key":"task:1","task":{"id":1,"title":"Fix DNS","source":"linear","state":"open","focus":false,"project_name":"Site"}}]},{"key":"reviews","title":"Review requested","items":[{"kind":"review_request","key":"review:acme/shop#8","request":{"repo":"acme/shop","number":8,"title":"Faster checkout","url":"https://example.com/8"}}]}]}"#
+        let attention = try decoder.decode(Attention.self, from: Data(json.utf8))
+        let needs = try #require(WidgetSnapshot.make(from: [], attention: attention).needsMe)
+        #expect(needs.count == 2)
+        #expect(needs.reasons.map(\.key) == ["agents", "reviews"])
+        #expect(needs.items.map(\.taskID) == [1, nil])
+        #expect(needs.items.map(\.context) == ["Site", "acme/shop"])
+        // Not read yet is not the same as nothing waiting.
+        #expect(WidgetSnapshot.make(from: []).needsMe == nil)
+        #expect(WidgetSnapshot.make(from: [], attention: .empty).needsMe?.count == 0)
+    }
+
     @Test func aSnapshotAnOlderAppWroteStillReads() throws {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let old = #"{"updatedAt":"2026-12-12T08:00:00Z","overdueCount":1,"items":[]}"#
         let snapshot = try decoder.decode(WidgetSnapshot.self, from: Data(old.utf8))
-        #expect(snapshot.plan == nil && snapshot.pullRequests == nil && snapshot.overdueCount == 1)
+        #expect(snapshot.plan == nil && snapshot.pullRequests == nil && snapshot.needsMe == nil && snapshot.overdueCount == 1)
     }
 
     @Test func aSnapshotSurvivesBeingSavedAndRead() throws {

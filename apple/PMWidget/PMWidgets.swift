@@ -8,6 +8,7 @@ struct PMWidgets: WidgetBundle {
     init() { Brand.use(.pm) }
 
     var body: some Widget {
+        NeedsMeWidget()
         TodayWidget()
         PullRequestsWidget()
     }
@@ -36,25 +37,6 @@ private enum Links {
     static let today = URL(string: "seferpm://today")!
     static let tasks = URL(string: "seferpm://tasks")!
     static func task(_ id: Int) -> URL { URL(string: "seferpm://task/\(id)") ?? today }
-}
-
-/// The local time in the planning zone's text form, which is how plan blocks are written.
-private func localNow(_ date: Date) -> String {
-    let formatter = DateFormatter()
-    formatter.calendar = Calendar(identifier: .gregorian)
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
-    return formatter.string(from: date)
-}
-
-/// "9:30 AM" from "2026-12-12T09:30".
-private func clock(_ local: String) -> String {
-    let parser = DateFormatter()
-    parser.calendar = Calendar(identifier: .gregorian)
-    parser.locale = Locale(identifier: "en_US_POSIX")
-    parser.dateFormat = "yyyy-MM-dd'T'HH:mm"
-    guard let date = parser.date(from: local) else { return "" }
-    return date.formatted(date: .omitted, time: .shortened)
 }
 
 private struct NoData: View {
@@ -103,7 +85,7 @@ struct TodayWidgetView: View {
     }
 
     @ViewBuilder private func content(_ snapshot: WidgetSnapshot) -> some View {
-        let next = snapshot.upcomingPlan(now: localNow(entry.date)).first
+        let next = snapshot.upcomingPlan(now: WidgetSnapshot.localText(entry.date)).first
         let shown = Array(snapshot.items.prefix(limit))
         VStack(alignment: .leading, spacing: family == .accessoryRectangular ? 1 : 5) {
             HStack(spacing: 4) {
@@ -116,7 +98,7 @@ struct TodayWidgetView: View {
             if let next {
                 HStack(spacing: 4) {
                     Lucide("calendar", size: 11 * BrandFont.scale).foregroundStyle(Brand.mutedForeground)
-                    Text("\(clock(next.start)) \(next.title)").font(BrandFont.tiny.weight(.medium)).lineLimit(1)
+                    Text("\(WidgetSnapshot.clock(next.start)) \(next.title)").font(BrandFont.tiny.weight(.medium)).lineLimit(1)
                     Spacer(minLength: 0)
                 }
             }

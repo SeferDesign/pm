@@ -1,5 +1,8 @@
 import SDCUpdate
 import SwiftUI
+#if os(iOS)
+import WidgetKit
+#endif
 import SeferUI
 import SeferBrand
 import Testing
@@ -362,6 +365,53 @@ struct SnapshotTests {
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
         try? image.pngData()?.write(to: URL(fileURLWithPath: directory).appending(path: "\(name)-\(dark ? "dark" : "light").png"))
         window.isHidden = true
+    }
+    #endif
+
+    #if os(iOS)
+    /// The Needs Me widget at the sizes of a 402 pt phone, with items, with reasons, with nothing and before the app has been read.
+    @MainActor @Test func drawsTheNeedsMeWidget() {
+        func widget(_ family: WidgetFamily, _ snapshot: WidgetSnapshot?, _ style: NeedsMeStyle = .items) -> some View {
+            let size: CGSize = switch family {
+            case .systemSmall: CGSize(width: 170, height: 170)
+            case .systemMedium: CGSize(width: 364, height: 170)
+            case .systemLarge: CGSize(width: 364, height: 382)
+            case .accessoryCircular: CGSize(width: 76, height: 76)
+            case .accessoryInline: CGSize(width: 240, height: 24)
+            default: CGSize(width: 172, height: 76)
+            }
+            let home = [.systemSmall, .systemMedium, .systemLarge].contains(family)
+            return NeedsMeWidgetView(snapshot: snapshot, family: family, style: style)
+                .padding(home ? 16 : 0)
+                .frame(width: size.width, height: size.height)
+                .background(Theme.canvas, in: RoundedRectangle(cornerRadius: home ? 24 : 10))
+        }
+        var quiet = WidgetSnapshot.sample
+        quiet.needsMe = WidgetSnapshot.NeedsMe(count: 0, reasons: [], items: [])
+        let sheets: [(String, AnyView)] = [
+            ("needs-me-items", AnyView(VStack(spacing: 14) {
+                HStack(spacing: 24) { widget(.systemSmall, .sample); widget(.systemSmall, .sample, .reasons) }
+                widget(.systemMedium, .sample)
+                widget(.systemLarge, .sample)
+            })),
+            ("needs-me-reasons-and-empty", AnyView(VStack(spacing: 14) {
+                widget(.systemMedium, .sample, .reasons)
+                HStack(spacing: 24) { widget(.systemSmall, quiet); widget(.systemSmall, nil) }
+                widget(.systemMedium, quiet)
+                widget(.systemLarge, quiet)
+            })),
+            ("needs-me-lock-screen", AnyView(VStack(spacing: 14) {
+                ForEach(Array([WidgetSnapshot.sample, quiet].enumerated()), id: \.offset) { _, snapshot in
+                    widget(.accessoryInline, snapshot)
+                    HStack(spacing: 14) { widget(.accessoryCircular, snapshot); widget(.accessoryRectangular, snapshot) }
+                }
+            }))
+        ]
+        for (name, sheet) in sheets {
+            let height: CGFloat = name == "needs-me-lock-screen" ? 300 : name == "needs-me-items" ? 860 : 1160
+            let page = sheet.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.gray.opacity(0.35))
+            for dark in [false, true] { render(page.environment(\.colorScheme, dark ? .dark : .light), name: name, dark: dark, size: CGSize(width: 402, height: height)) }
+        }
     }
     #endif
 

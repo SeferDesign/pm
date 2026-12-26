@@ -120,6 +120,7 @@ extension AppSession {
         if let found { todayTasks = found }
         if let foundNeeding {
             attention = foundNeeding
+            attentionAnswered = true
             // Not under test, where each test says what the server is asked.
             if !AppEnvironment.isTest { recommendAhead(foundNeeding) }
         }
