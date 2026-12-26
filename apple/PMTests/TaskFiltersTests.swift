@@ -73,6 +73,18 @@ struct TaskFiltersTests {
         #expect(WebLink.appURL(for: URL(string: "https://pm.example.com/tasks/views/a1")!, webURLs: ["https://pm.example.com"])?.absoluteString == "seferpm://view/a1")
     }
 
+    @Test @MainActor func aViewSetToHideLeavesTheSidebarOnlyWhileEmptyAndNotOpen() {
+        let session = AppSession()
+        session.savedViews = [SavedTaskView(id: "a", name: "Empty", filters: [:], hideWhenEmpty: true),
+                              SavedTaskView(id: "b", name: "Full", filters: [:], hideWhenEmpty: true),
+                              SavedTaskView(id: "c", name: "Kept", filters: [:]),
+                              SavedTaskView(id: "d", name: "Not counted", filters: [:], hideWhenEmpty: true)]
+        session.viewCounts = ["a": 0, "b": 2, "c": 0]
+        #expect(session.listedViews(open: nil).map(\.id) == ["b", "c", "d"])
+        #expect(session.listedViews(open: "a").map(\.id) == ["a", "b", "c", "d"])
+        #expect(WebLink.appURL(for: URL(string: "https://pm.example.com/tasks/views")!, webURLs: ["https://pm.example.com"])?.absoluteString == "seferpm://taskViews")
+    }
+
     @Test func preferencesCarryTheSavedViews() throws {
         let none = try decoder.decode(TaskPreviewPreferences.self, from: Data(#"{"collapsed_sections":[]}"#.utf8))
         #expect(none.savedViews == nil)

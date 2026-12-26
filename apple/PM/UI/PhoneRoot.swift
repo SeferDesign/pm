@@ -177,7 +177,7 @@ struct PhoneRoot: View {
                         ForEach(section.routes) { route in
                             row(route.title, route.icon) { moreRoute = route; router.show(route) }
                             if route == .tasks {
-                                ForEach(session.savedViews) { view in
+                                ForEach(session.listedViews(open: nil)) { view in
                                     row(view.name, nil) { moreRoute = .tasks; router.showView(view.id) }
                                 }
                             }
@@ -243,6 +243,7 @@ struct PhoneRoot: View {
         case .prWrapUp: PRWrapUpScreen()
         case .scope: ScopeProjectScreen()
         case .waitingSweep: WaitingSweepScreen()
+        case .taskViews: TaskViewsScreen()
         case .sources: SourcesScreen()
         default: EmptyView()
         }

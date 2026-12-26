@@ -70,8 +70,10 @@ const settingsPages = [
   { href: '/usage', label: 'Usage', icon: Gauge }
 ];
 
-function NavItem({ pathname, item, views = [] }) {
+function NavItem({ pathname, item, views: all = [] }) {
   const { setOpenMobile, state, isMobile } = useSidebar();
+  // A view hidden while empty is still listed on its own page.
+  const views = all.filter((view) => !view.empty || pathname === `/tasks/views/${view.id}`);
   const router = useRouter();
   // A task dropped on Today is planned for today.
   const drop = useTaskDrop(item.href === '/' ? (task) => planTask(task, today(), () => router.refresh()) : null);

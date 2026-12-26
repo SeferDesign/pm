@@ -3,6 +3,7 @@ import { themeAttribute, themeCookie, themeOf } from '@seferdesign/brand';
 import { getApiData, requestLocale, sessionToken } from '../lib/api.js';
 import { readShellData } from '../lib/shell-data.js';
 import { today } from '../lib/format.js';
+import { sidebarViews } from '../lib/saved-views.js';
 import { LocaleProvider } from '../components/LocaleProvider.js';
 import AppShell from '../components/AppShell.js';
 import { TaskPreviewProvider } from '../components/TaskPreview.js';
@@ -34,13 +35,16 @@ export default async function RootLayout({ children }) {
   const pins = preferences.data?.pinned_projects ?? [];
   const projects = pins.length ? (await getApiData('/projects?status=all')).data ?? [] : [];
   const pinned = pins.map((id) => projects.find((project) => project.id === id)).filter(Boolean).map(({ id, name, client_slug, client_color }) => ({ id, name, client_slug, client_color }));
+  // Counted only when a view asks to be hidden while empty.
+  const views = preferences.data?.saved_views ?? [];
+  const counted = views.some((view) => view.hide_when_empty) ? (await getApiData(`/tasks/views?today=${today()}`)).data : undefined;
   const theme = themeOf((await cookies()).get(themeCookie('pm'))?.value);
   return (
     <html lang="en" data-theme={themeAttribute(theme)}>
       <body>
         <LocaleProvider locale={locale}>
           <TaskPreviewProvider preview={preferences.data?.task_preview}>
-            <AppShell version={process.env.APP_VERSION || 'dev'} readOnly={['1', 'true'].includes(process.env.SOURCES_READ_ONLY || '') || demo} demo={demo} user={session.data?.user ?? null} brand={brand()} savedViews={preferences.data?.saved_views ?? []} attentionCount={attentionCount} pinned={pinned}>{children}</AppShell>
+            <AppShell version={process.env.APP_VERSION || 'dev'} readOnly={['1', 'true'].includes(process.env.SOURCES_READ_ONLY || '') || demo} demo={demo} user={session.data?.user ?? null} brand={brand()} savedViews={sidebarViews(views, counted)} attentionCount={attentionCount} pinned={pinned}>{children}</AppShell>
           </TaskPreviewProvider>
         </LocaleProvider>
         <Toaster />

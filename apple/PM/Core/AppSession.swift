@@ -222,6 +222,12 @@ final class AppSession {
     var taskPreview = TaskPreview()
     /// The Tasks page's saved views, kept for the person at the server (read with the preferences, listed on Tasks and in the launcher).
     var savedViews: [SavedTaskView] = []
+    /// How many tasks each saved view lists, by its id; a view not here has not been counted.
+    var viewCounts: [String: Int] = [:]
+    /// The saved views the sidebar lists: all but the ones set to hide while empty that list nothing, and always the one open.
+    func listedViews(open id: String?) -> [SavedTaskView] {
+        savedViews.filter { $0.hideWhenEmpty != true || viewCounts[$0.id] != 0 || $0.id == id }
+    }
     /// The projects pinned to the sidebar, by id.
     var scope = ScopeStore()
     /// Public holidays and days out of office from today on, each with its name: nothing is offered for planning on one.
@@ -265,6 +271,7 @@ final class AppSession {
         do {
             let saved: TaskPreviewPreferences = try await client().send("PATCH", "/preferences", body: ["saved_views": views])
             if let kept = saved.savedViews { savedViews = kept }
+            await loadViewCounts()
             return true
         } catch {
             show(.failure, error.localizedDescription)
@@ -282,6 +289,24 @@ final class AppSession {
             pinnedProjectIDs = was
             show(.failure, error.localizedDescription)
         }
+    }
+
+    /// Reads how many tasks each view lists; a failure keeps what was last read.
+    func loadViewCounts() async {
+        guard let found: [SavedViewCount] = try? await get("/tasks/views", query: ["today": Day.today()]) else { return }
+        keep(found)
+    }
+
+    private func keep(_ counts: [SavedViewCount]) {
+        viewCounts = Dictionary(counts.compactMap { item in item.count.map { (item.id, $0) } }, uniquingKeysWith: { first, _ in first })
+    }
+
+    func setHiddenWhenEmpty(_ id: String, _ hidden: Bool) async {
+        _ = await saveViews(savedViews.map { view in
+            var view = view
+            if view.id == id { view.hideWhenEmpty = hidden }
+            return view
+        })
     }
 
     func renameView(_ id: String, to name: String) async -> Bool {
@@ -304,6 +329,7 @@ final class AppSession {
             async let foundProjects: [Project]? = try? get("/projects")
             async let saved: TaskPreviewPreferences? = try? get("/preferences")
             async let attention: Void = loadAttention()
+            async let counted: [SavedViewCount]? = try? get("/tasks/views", query: ["today": Day.today()])
             async let off: DaysOff? = try? get("/calendar/days-off", query: ["from": Day.today(), "to": Day.adding(30, to: Day.today())])
             overview = try await found
             overviewError = nil
@@ -316,6 +342,7 @@ final class AppSession {
                 pinnedProjectIDs = saved.pinnedProjects ?? []
             }
             if let off = await off { daysOff = off.days }
+            if let counted = await counted { keep(counted) }
             await attention
             refreshWidget()
         } catch {

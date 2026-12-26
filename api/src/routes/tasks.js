@@ -1,7 +1,7 @@
 import * as realGmail from '../gmail.js';
 import { emailAccounts } from '../email.js';
 import { emailLink, newestMessageId } from '../email-links.js';
-import { googleUse } from '../preferences.js';
+import { googleUse, readPreferences } from '../preferences.js';
 import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, estimateInput, newTaskTitle, scopeFor } from '../create.js';
 import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, priorityChoices, priorityInput, priorityLevels, priorityNames, priorityWriters, stateForStatus, taskStatuses, titleWriters, writers } from '../writes.js';
 import { providerLabels } from '../accounts.js';
@@ -71,35 +71,50 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
   };
   // One of a fixed set of words (`due=overdue`), or nothing; anything else is refused rather than silently ignored.
   const choice = (name, value, allowed) => (value === undefined || value === '' ? undefined : allowed.includes(value) ? value : fail(400, `${name} must be one of ${allowed.join(', ')}`));
-  v1.get('/tasks', async (req, res) => {
-    const client = req.query.client ? await findClient(req.query.client) : null;
-    const project = req.query.project && req.query.project !== 'none' ? await findProject(req.query.project) : null;
+  // What `GET /tasks` lists for a query.
+  const listFor = async (query) => {
+    const client = query.client ? await findClient(query.client) : null;
+    const project = query.project && query.project !== 'none' ? await findProject(query.project) : null;
     const found = await store.listTasks({
       clientId: client?.id,
-      projectId: req.query.project === 'none' ? 'none' : project?.id,
-      source: taskSources.includes(req.query.source) ? req.query.source : undefined,
-      state: req.query.state || 'open',
-      focus: req.query.focus === 'true',
-      scheduled: req.query.scheduled === 'true',
-      assigned: req.query.assigned === 'true',
-      stale: await staleDays(req.query.stale),
-      finishedSince: text(req.query.finished_since),
-      linkedPullRequests: req.query.linked_prs === 'true' || req.query.kind === 'pr',
-      kind: ['pr', 'issue', 'task'].includes(req.query.kind) ? req.query.kind : undefined,
-      q: text(req.query.q),
+      projectId: query.project === 'none' ? 'none' : project?.id,
+      source: taskSources.includes(query.source) ? query.source : undefined,
+      state: query.state || 'open',
+      focus: query.focus === 'true',
+      scheduled: query.scheduled === 'true',
+      assigned: query.assigned === 'true',
+      stale: await staleDays(query.stale),
+      finishedSince: text(query.finished_since),
+      linkedPullRequests: query.linked_prs === 'true' || query.kind === 'pr',
+      kind: ['pr', 'issue', 'task'].includes(query.kind) ? query.kind : undefined,
+      q: text(query.q),
       // The Tasks page's filters: `today` is the day it is for them (YYYY-MM-DD, the server's own when not given).
-      due: choice('due', req.query.due, dueFilters),
-      today: isDay(req.query.today) ? String(req.query.today) : undefined,
-      priority: choice('priority', req.query.priority, priorityFilters),
-      assignee: text(req.query.assignee),
-      unplanned: req.query.unplanned === 'true',
-      sort: choice('sort', req.query.sort, taskSorts),
-      limit: req.query.limit
+      due: choice('due', query.due, dueFilters),
+      today: isDay(query.today) ? String(query.today) : undefined,
+      priority: choice('priority', query.priority, priorityFilters),
+      assignee: text(query.assignee),
+      unplanned: query.unplanned === 'true',
+      sort: choice('sort', query.sort, taskSorts),
+      limit: query.limit
     });
     // `hold=waiting` or `in_review`: tasks that are one (pm's mark, or what their source's status says).
     // `hold=snoozed`: the ones set aside in pm; `waiting` leaves those out, as they wait on nobody.
-    const asked = req.query.hold;
-    res.json(asked === 'snoozed' ? found.filter((task) => task.snoozed) : holdKinds.includes(asked) ? found.filter((task) => task.hold === asked && !task.snoozed) : found);
+    const asked = query.hold;
+    return asked === 'snoozed' ? found.filter((task) => task.snoozed) : holdKinds.includes(asked) ? found.filter((task) => task.hold === asked && !task.snoozed) : found;
+  };
+  v1.get('/tasks', async (req, res) => res.json(await listFor(req.query)));
+  // The person's saved views, each with how many tasks it lists (`today` as above). `count` is null when the view can't be read (its client
+  // or project is gone), so it is never taken for empty.
+  v1.get('/tasks/views', async (req, res) => {
+    const { saved_views: views } = await readPreferences(store, req.authUserId);
+    res.json(await Promise.all(views.map(async (view) => {
+      const { state } = view.filters;
+      // Waiting, Snoozed and In review are marks on open tasks, not states of their own.
+      const held = ['waiting', 'snoozed', 'in_review'].includes(state);
+      const count = await listFor({ ...view.filters, ...(held && { state: 'open', hold: state }), today: req.query.today, limit: 500 })
+        .then((tasks) => tasks.length, (error) => { if (error.status >= 500 || !error.status) throw error; return null; });
+      return { ...view, count };
+    })));
   });
   // Who open tasks are assigned to, with how many each has: what the assignee filter offers.
   v1.get('/tasks/assignees', async (req, res) => res.json(await store.listAssignees()));

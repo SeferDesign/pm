@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { getApiData, getLinks, query } from '../lib/api.js';
-import { ArrowDownAZ, ArrowUpDown, CalendarCheck, CalendarClock, CalendarOff, CalendarRange, CalendarX2, CircleCheck, CircleDot, CircleX, Circle, Clock, Eye, FolderKanban, Hourglass, Layers, Moon, SignalHigh, SignalLow, SignalMedium, Siren, SignalZero, Target, User, UserX, Users } from 'lucide-react';
+import { ArrowDownAZ, ArrowUpDown, Bookmark, CalendarCheck, CalendarClock, CalendarOff, CalendarRange, CalendarX2, CircleCheck, CircleDot, CircleX, Circle, Clock, Eye, FolderKanban, Hourglass, Layers, Moon, SignalHigh, SignalLow, SignalMedium, Siren, SignalZero, Target, User, UserX, Users } from 'lucide-react';
 import { asleep, sourceLabels, today } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
 import { SelectButton, TaskSelection } from './BulkBar.js';
@@ -57,6 +57,7 @@ export default async function TasksView({ params: asked, view }) {
       <PageHeading title={view?.name ?? 'Tasks'}>
         {picked === 'waiting' ? <Button asChild size="sm" variant="outline"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Follow-ups</Link></Button> : null}
         {view ? <ViewMenu views={views} view={view} /> : Object.keys(current).length ? <SaveViewButton views={views} filters={current} /> : null}
+        {!view && views.length ? <Button asChild size="sm" variant="outline"><Link href="/tasks/views"><Bookmark aria-hidden="true" /> Views</Link></Button> : null}
         <NewTaskDialog />
       </PageHeading>
       {/* Select is at the left of the filter bar and everything else at the right (on a phone the filters wrap under it). */}

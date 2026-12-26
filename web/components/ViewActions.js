@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BookmarkPlus, Check, Ellipsis, Pencil, Trash2 } from 'lucide-react';
+import { Bookmark, BookmarkPlus, Check, Ellipsis, Eye, EyeOff, Pencil, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { Button, Input, Dialog, DialogContent, DialogDescription, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger } from '@seferdesign/ui';
@@ -74,8 +75,8 @@ export function SaveViewButton({ views, filters }) {
   );
 }
 
-/** A view's page: rename or delete it. */
-export function ViewMenu({ views, view }) {
+/** A view's menu: hide it while empty, rename or delete it. `onPage` is its own page, which deleting it leaves. */
+export function ViewMenu({ views, view, onPage = true }) {
   const router = useRouter();
   const [renaming, setRenaming] = useState(false);
 
@@ -85,10 +86,15 @@ export function ViewMenu({ views, view }) {
     return true;
   }
 
+  async function toggleHidden() {
+    if (!(await saveViews(views.map((item) => (item.id === view.id ? { ...item, hide_when_empty: !item.hide_when_empty } : item))))) return;
+    router.refresh();
+  }
+
   async function remove() {
     if (!(await saveViews(views.filter((item) => item.id !== view.id)))) return;
     toast.success(`Deleted ${view.name}`);
-    router.push('/tasks');
+    if (onPage) router.push('/tasks');
     router.refresh();
   }
 
@@ -96,10 +102,12 @@ export function ViewMenu({ views, view }) {
     <>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="outline" size="sm" aria-label="View actions"><Ellipsis aria-hidden="true" /></Button>
+          <Button type="button" variant={onPage ? 'outline' : 'ghost'} size="sm" aria-label={onPage ? 'View actions' : `${view.name} actions`}><Ellipsis aria-hidden="true" /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuGroups groups={[
+            onPage ? [<DropdownMenuItem key="all" asChild><Link href="/tasks/views"><Bookmark aria-hidden="true" /> All views</Link></DropdownMenuItem>] : [],
+            [<DropdownMenuItem key="hide" onSelect={toggleHidden}>{view.hide_when_empty ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />} {view.hide_when_empty ? 'Show when empty' : 'Hide when empty'}</DropdownMenuItem>],
             [<DropdownMenuItem key="rename" onSelect={() => setRenaming(true)}><Pencil aria-hidden="true" /> Rename</DropdownMenuItem>],
             [<DropdownMenuItem key="delete" onSelect={remove}><Trash2 aria-hidden="true" /> Delete</DropdownMenuItem>]
           ]} />

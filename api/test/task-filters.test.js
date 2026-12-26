@@ -101,3 +101,18 @@ test('a saved view needs a name, known filters and a name of its own', async () 
   assert.equal(await bad([{ name: 'A', filters: { sort: 'random' } }]), 400);
   assert.equal(await bad([{ name: 'A', filters: {} }, { name: 'a', filters: {} }]), 400);
 });
+
+test('saved views say how many tasks they list, and which to hide when empty', async () => {
+  const { one, two } = await setup();
+  const views = (await one('PATCH', '/preferences', { saved_views: [
+    { name: 'Overdue', filters: { due: 'overdue' } },
+    { name: 'Urgent overdue', filters: { due: 'overdue', priority: 'urgent' }, hide_when_empty: true },
+    { name: 'Waiting', filters: { state: 'waiting' }, hide_when_empty: false },
+    { name: 'Gone', filters: { client: 'nobody' }, hide_when_empty: true }
+  ] })).json().saved_views;
+  assert.deepEqual(views.map((view) => view.hide_when_empty), [undefined, true, undefined, true]);
+  const counted = (await one('GET', '/tasks/views?today=2026-12-17')).json();
+  assert.deepEqual(counted.map((view) => view.count), [1, 0, 0, null]);
+  assert.deepEqual((await two('GET', '/tasks/views')).json(), []);
+  assert.equal((await one('PATCH', '/preferences', { saved_views: [{ name: 'A', filters: {}, hide_when_empty: 'yes' }] })).statusCode, 400);
+});

@@ -115,6 +115,19 @@ struct SnapshotTests {
         #endif
     }
 
+    /// The list of every saved view, with its counts (SDC-345), with made-up views on a session of its own.
+    @Test @MainActor func drawsTheTaskViews() async {
+        let session = AppSession()
+        session.savedViews = [SavedTaskView(id: "a", name: "Overdue", filters: ["due": "overdue"]),
+                              SavedTaskView(id: "b", name: "Urgent this week", filters: [:], hideWhenEmpty: true),
+                              SavedTaskView(id: "c", name: "Waiting on others", filters: ["state": "waiting"], hideWhenEmpty: true)]
+        session.viewCounts = ["a": 3, "b": 0, "c": 2]
+        #if os(macOS)
+        await renderInWindow(TaskViewsScreen(), name: "views", dark: false, size: CGSize(width: 760, height: 320), session: session)
+        await renderInWindow(TaskViewsScreen(), name: "views-phone", dark: false, size: CGSize(width: 390, height: 420), session: session)
+        #endif
+    }
+
     #if os(macOS)
     @Test @MainActor func badgeSettings() async {
         let view = Form { BadgeSection() }.formStyle(.grouped)
