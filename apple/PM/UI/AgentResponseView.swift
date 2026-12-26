@@ -2,7 +2,7 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
-/// The AI's answer on Decide's card (SDC-312): what it was asked about (the task's description, and your question when it answers a
+/// The AI's latest answer on Decide's card (SDC-312): what it was asked about (the task's description, and your question when it answers a
 /// reply), then everything it said. The same as the web app's `AgentResponse.js`.
 struct AgentResponseView: View {
     var response: AgentResponse

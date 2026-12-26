@@ -64,8 +64,8 @@ export function Excerpt({ id }) {
 }
 
 /**
- * What the card shows of the task: every question its agents are waiting on (answering the last one decides it) and the AI's answer that
- * waits to be read, else a little of the description.
+ * What the card shows of the task: every question its agents are waiting on (answering the last one decides it) and the AI's latest answer,
+ * else a little of the description.
  */
 function Asked({ id, onAnswered, onLoaded, pickFor, pick, replying, onReplied }) {
   const [task, setTask] = useState(null);
@@ -142,7 +142,7 @@ function TaskCard({ item, onDecided }) {
   }
   const wrong = closed ? [] : prFixes(current);
   const pullUrl = item.result?.action === 'open_pr' ? item.result.url : null;
-  const answered = Boolean(detail?.response);
+  const replyable = Boolean(detail?.response?.can_reply);
 
   const ask = taskRecommendation(item, current, detail);
   const { questions, open } = ask;
@@ -192,7 +192,7 @@ function TaskCard({ item, onDecided }) {
           </Button>
         ))}
         {pullUrl ? <Button asChild variant="outline"><a href={pullUrl} target="_blank" rel="noopener noreferrer"><GitPullRequest aria-hidden="true" /> Open pull request</a></Button> : null}
-        {answered ? <Button {...marked('Reply')} type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button> : null}
+        {replyable ? <Button {...marked('Reply')} type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button> : null}
         {statusChangeable ? (
           <Button {...marked('Mark done')} type="button" variant="outline" className="border-success/60 text-success hover:bg-success hover:text-background" onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
         ) : null}

@@ -55,7 +55,7 @@ test('research is queued for the agent without a repository, and finishing it co
   assert.equal(finished.json().output.reply, '## Summary\nTry Twenty CRM.');
 });
 
-test('a finished research waits on Needs Me as an answer, shown in full with the task, until the task is changed or asked again', async () => {
+test('a finished research waits on Needs Me as an answer, shown in full with the task; the answer stays after it stops waiting', async () => {
   const { store, post, app } = await setup('pm', { external_id: 'SR-1', kind: 'issue' }, {}, () => { throw new Error('a task in pm must not call out'); });
   const get = async (url) => (await inject(app, { url: `/v1${url}`, headers: auth })).json();
   const needs = async () => (await get('/attention?today=2026-01-05')).sections.map((section) => [section.key, section.title, section.items.map((item) => item.task.id)]);
@@ -76,10 +76,16 @@ test('a finished research waits on Needs Me as an answer, shown in full with the
   await post(`/launches/${store.launches.at(-1).id}/finish`, { ok: true, output: { reply: 'Odoo is heavier.' } });
   const again = (await get('/tasks/1')).agent_response;
   assert.deepEqual([again.reply, again.asked, again.text], [true, 'And Odoo?', 'Odoo is heavier.']);
-  // Dealt with some other way (here, finished): it no longer waits.
+  assert.equal(again.can_reply, true);
+  // Dealt with some other way (here, snoozed until it wakes): it no longer waits, but the answer is still there to reply to.
+  await inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { snooze: '2026-01-05', today: '2026-01-01' } });
+  assert.deepEqual((await needs()).map(([key]) => key), ['woke']);
+  const woke = (await get('/tasks/1')).agent_response;
+  assert.deepEqual([woke.text, woke.can_reply], ['Odoo is heavier.', true]);
+  // Finished, it is off the list, and a reply would not be answered.
   await inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { status: 'done' } });
   assert.deepEqual(await needs(), []);
-  assert.equal((await get('/tasks/1')).agent_response, undefined);
+  assert.equal((await get('/tasks/1')).agent_response.can_reply, false);
 });
 
 test('a research that could not be posted, or found nothing, fails the launch and keeps the answer', async () => {

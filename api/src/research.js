@@ -79,11 +79,16 @@ export function researchComment(report, { reply = false, design = false, source 
 export const awaitsYou = (task, run) => Boolean(run?.status === 'done' && task.state !== 'done' && task.hold === 'in_review' && task.hold_since
   && Date.parse(task.hold_since) >= Date.parse(run.created_at));
 
-/** The AI's answer as a task's page and Decide show it, or null when none waits: what it said, what you asked (a reply), and its comment. */
+/**
+ * The AI's latest answer on a task, as Decide shows it, or null when it has none (or you asked again and the next is on its way): what
+ * it said, what you asked (a reply), its comment, and whether a reply would be answered (research-replies.js takes none on a finished
+ * task or a pull request). `run` is as for `awaitsYou`; the answer stays after it stops waiting.
+ */
 export function agentResponse(task, run) {
-  const text = run?.output?.reply;
-  if (!text || !awaitsYou(task, run)) return null;
-  return { action: run.action, reply: Boolean(run.options?.reply_to), asked: run.options?.question ?? null, text, url: run.result_url ?? null, finished_at: run.finished_at };
+  const text = run?.status === 'done' ? run.output?.reply : null;
+  if (!text) return null;
+  const canReply = task.state !== 'done' && task.kind !== 'pr' && Boolean(commentWriters[task.source]);
+  return { action: run.action, reply: Boolean(run.options?.reply_to), asked: run.options?.question ?? null, text, url: run.result_url ?? null, finished_at: run.finished_at, can_reply: canReply };
 }
 
 /**

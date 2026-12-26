@@ -72,6 +72,9 @@ const tasks = [
   // A repeating task with a scheduled agent (SDC-320).
   { project: 'intake-forms', source: 'pm', id: 'INT-5', title: 'Weekly check of the clinic privacy rules', due: 2, status: 'Open', assignees: ['Demo Person'], hours: 20,
     body: 'Check whether the privacy rules for intake forms changed, and list what to update.', schedule: { repeat: { every: 1, unit: 'week' }, show_days: 3, agent: { type: 'research', time: '09:00' } } },
+  // A research answered, then snoozed until yesterday: Needs Me lists it under Snooze ended, and its card keeps the answer (SDC-351).
+  { project: 'intake-forms', source: 'pm', id: 'INT-6', title: 'Compare e-signature tools for the consent step', due: null, status: 'Open', labels: ['research'], assignees: ['Demo Person'], hours: 30, sleep: -1,
+    body: 'The consent step needs a signature a patient can give on a phone. Compare a few tools on price and on what they keep.' },
   { project: 'shop', source: 'github', scope: 'harborpine/shop', id: 'harborpine/shop#38', title: 'Product reviews on the catalog', state: 'done', due: -9, labels: ['enhancement'], hours: 80 },
   { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#101', title: 'Waiting list for full days', state: 'done', due: -12, hours: 70 }
 ];
@@ -189,6 +192,16 @@ async function seedAgent(store, taskId, apiUrl) {
 // The AI's research and design runs that ended, for a task's Agents section: what each did, line by line (SDC-286).
 const runs = [
   { task: 'cu-86a1b2c', action: 'research', ok: true, minutes: 6, hours: 20, message: 'Posted the research as a comment on the task', steps: ['Searching the web: spring journal post ideas for a garden shop', 'Reading harborandpine.example.com/journal', 'Searching the web: seasonal planting guides 2027', 'Reading example.com/planting-guide', 'Searching the web: SEO length for blog posts'] },
+  { task: 'INT-6', action: 'research', ok: true, minutes: 5, hours: 48, message: 'Posted the research as a comment on the task', steps: ['Searching the web: e-signature tools for clinic consent forms', 'Reading example.com/e-signature-guide'],
+    reply: `**Draw the signature in the form itself.** A separate tool costs more and sends patients to another page.
+
+| Option | Monthly | Keeps a signed copy |
+| --- | --- | --- |
+| Signature box in the form | $0 | In your own records |
+| Hosted signing tool | $25 | At the vendor |
+
+- Save the time and the consent wording with each signature.
+- I assumed one signature per visit; [the signing guidance](https://example.com/e-signature-guide) says what to record.` },
   { task: 'NW-21', action: 'design', ok: false, minutes: 40, hours: 30, message: 'Claude took longer than forty minutes', steps: ['doop: get canvas', 'doop: get guidelines', 'doop: create frame', 'doop: append frame html', 'doop: get frame screenshot'] }
 ];
 
@@ -298,7 +311,8 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
     const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id, action: run.action, title: tasks.find((item) => item.id === run.task).title, options: { prompt: 'Demo' } });
     await store.claimLaunch();
     await store.addLaunchProgress(launch.id, run.steps);
-    await store.finishLaunch(launch.id, { ok: run.ok, message: run.message });
+    await store.finishLaunch(launch.id, { ok: run.ok, message: run.message, ...(run.reply && { output: { status: 'completed', reply: run.reply } }) });
+    if (run.reply) await store.addTaskComment(task.id, { body: researchComment(run.reply, { source: 'pm' }), author: 'Demo Person', at: new Date(Date.now() - run.hours * 3_600_000) });
     // When it ran (a database keeps times; the in-memory store has none).
     const sql = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
     await store.pool?.query('UPDATE launches SET created_at = ?, claimed_at = ?, finished_at = ? WHERE id = ?', [sql(run.hours + 0.1), sql(run.hours + 0.05), sql(run.hours - run.minutes / 60), launch.id]);
