@@ -3,25 +3,14 @@
 // a throwaway database on (CI does; `npm run contracts` starts one). Skipped without it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
-import { createPool } from '../src/db/pool.js';
-import { initializeSchema } from '../src/db/schema.js';
 import { MySqlStore, sqlTime } from '../src/db/store.js';
 import { runSync } from '../src/sync.js';
+import { testDatabase } from '../test-support/database.js';
 
 const serverUrl = process.env.TEST_DATABASE_URL;
 
 async function database(t) {
-  const name = `pm_test_${randomBytes(4).toString('hex')}`;
-  const admin = createPool(`${serverUrl.replace(/\/$/, '')}/`.replace(/\/\/([^/]*)\/$/, '//$1/mysql'));
-  await admin.query(`CREATE DATABASE \`${name}\``);
-  const pool = createPool(`${serverUrl.replace(/\/$/, '')}/${name}`);
-  t.after(async () => {
-    await pool.end();
-    await admin.query(`DROP DATABASE IF EXISTS \`${name}\``);
-    await admin.end();
-  });
-  await initializeSchema(pool);
+  const pool = await testDatabase(t);
   // Every statement that changes a task is noted, so a test can say what a sync wrote.
   const statements = [];
   const query = pool.query.bind(pool);

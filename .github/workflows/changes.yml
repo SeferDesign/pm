@@ -2,8 +2,8 @@ name: Changes
 
 # Says which parts of the repository a change touches, so the workflows that call this one can skip the jobs it does not need
 # before a runner is started for them (a skipped job costs nothing; a job that starts only to find nothing to do still waits for
-# a runner). Called by CI (every pull request and every push to the default branch) and by
-# Deploy (is there anything the cloud runs?). It reads the list of changed files from the GitHub API, so it needs no checkout.
+# a runner). Called by CI (are the Rust jobs needed?) and by Deploy (is there anything
+# the cloud runs?). It reads the list of changed files from the GitHub API, so it needs no checkout.
 #
 # Every output is 'true' unless the changed files are known and none of them is one the output is about, so any doubt (a manual
 # run, a branch that was force-pushed, a list too long to trust) runs everything.
@@ -13,7 +13,7 @@ on:
   workflow_call:
     outputs:
       code:
-        description: "'false' when only the Apple app, the CLI, the docs and Markdown files changed: nothing the lint, the API and web tests, the browser test or the cloud's images read."
+        description: "'false' when only the Apple app, the CLI, the docs and Markdown files changed: nothing the cloud's images read."
         value: ${{ jobs.detect.outputs.code }}
       cli:
         description: "'false' when neither the CLI (cli/) nor the API contracts it is tested against (contracts/) changed."

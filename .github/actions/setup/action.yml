@@ -1,7 +1,7 @@
 name: Set up Node and install dependencies
 description: >-
-  Installs the Node version from build.env, with npm's download cache keyed on the lockfiles, then installs the root
-  workspace dependencies and, if asked, the CDK ones. Run it after actions/checkout.
+  Installs the Node version from build.env, then the root workspace dependencies and, if asked, the CDK ones. The installed
+  node_modules are cached whole, keyed on the lockfile, so most runs install nothing. Run it after actions/checkout.
 
 inputs:
   root:
@@ -18,21 +18,51 @@ runs:
       shell: bash
       run: echo "node=$(sed -n 's/^NODE_VERSION_MAJOR=//p' build.env)" >> "$GITHUB_OUTPUT"
 
-    # Caches ~/.npm, so an install after a lockfile change only downloads what changed (--prefer-offline below uses what
-    # is cached without asking the registry whether it is stale). The lockfiles are listed even when a job installs only
-    # one of them, so every job shares the same cache.
     - uses: actions/setup-node@v7
       with:
         node-version: ${{ steps.versions.outputs.node }}
-        cache: npm
-        cache-dependency-path: |
-          package-lock.json
-          cdk/package-lock.json
+        package-manager-cache: false
 
-    - if: inputs.root == 'true'
-      shell: bash
-      run: npm ci --prefer-offline --no-audit --no-fund
+    # Restoring node_modules is quicker than `npm ci` from npm's download cache, and one entry per lockfile takes far less of
+    # the repository's 10 GB than a download cache per lockfile pair. The default branch saves; pull requests only read.
+    - id: root
+      if: inputs.root == 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          node_modules
+          api/node_modules
+          web/node_modules
+          mcp/node_modules
+        key: modules-${{ runner.os }}-${{ runner.arch }}-node${{ steps.versions.outputs.node }}-${{ hashFiles('package-lock.json') }}
 
-    - if: inputs.cdk == 'true'
+    - if: inputs.root == 'true' && steps.root.outputs.cache-hit != 'true'
       shell: bash
-      run: npm ci --prefix cdk --prefer-offline --no-audit --no-fund
+      run: npm ci --no-audit --no-fund
+
+    - if: inputs.root == 'true' && steps.root.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          node_modules
+          api/node_modules
+          web/node_modules
+          mcp/node_modules
+        key: ${{ steps.root.outputs.cache-primary-key }}
+
+    - id: cdk
+      if: inputs.cdk == 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: cdk/node_modules
+        key: modules-cdk-${{ runner.os }}-${{ runner.arch }}-node${{ steps.versions.outputs.node }}-${{ hashFiles('cdk/package-lock.json') }}
+
+    - if: inputs.cdk == 'true' && steps.cdk.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci --prefix cdk --no-audit --no-fund
+
+    - if: inputs.cdk == 'true' && steps.cdk.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+      uses: actions/cache/save@v6
+      with:
+        path: cdk/node_modules
+        key: ${{ steps.cdk.outputs.cache-primary-key }}

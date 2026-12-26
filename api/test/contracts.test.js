@@ -11,10 +11,8 @@ import { fileURLToPath } from 'node:url';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { runSync } from '../src/sync.js';
-import { randomBytes } from 'node:crypto';
-import { createPool } from '../src/db/pool.js';
-import { initializeSchema } from '../src/db/schema.js';
 import { MySqlStore, sqlTime as nowSql } from '../src/db/store.js';
+import { testDatabase } from '../test-support/database.js';
 
 const folder = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../contracts');
 const token = 'test-token';
@@ -39,16 +37,7 @@ function steady(value, key = '') {
 
 /** A MySQL store on a throwaway database. */
 async function mysqlStore(t) {
-  const name = `pm_contract_${randomBytes(4).toString('hex')}`;
-  const admin = createPool(`${serverUrl.replace(/\/$/, '')}/`.replace(/\/\/([^/]*)\/$/, '//$1/mysql'));
-  await admin.query(`CREATE DATABASE \`${name}\``);
-  const pool = createPool(`${serverUrl.replace(/\/$/, '')}/${name}`);
-  t.after(async () => {
-    await pool.end();
-    await admin.query(`DROP DATABASE IF EXISTS \`${name}\``);
-    await admin.end();
-  });
-  await initializeSchema(pool);
+  const pool = await testDatabase(t);
   return new MySqlStore(pool);
 }
 

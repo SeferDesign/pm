@@ -3,30 +3,20 @@
 // starts one). Skipped without it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { addDays, dayOf } from '../src/planning/time.js';
-import { createPool } from '../src/db/pool.js';
 import { initializeSchema } from '../src/db/schema.js';
 import { MySqlStore } from '../src/db/store.js';
 import { createNativeTask } from '../src/native.js';
 import { addNativeComment, removeNativeComment } from '../src/native-comments.js';
 import { agentResponse, awaitsYou } from '../src/research.js';
+import { testDatabase } from '../test-support/database.js';
 
 const serverUrl = process.env.TEST_DATABASE_URL;
 
 async function database(t) {
-  const name = `pm_test_${randomBytes(4).toString('hex')}`;
-  const admin = createPool(`${serverUrl.replace(/\/$/, '')}/`.replace(/\/\/([^/]*)\/$/, '//$1/mysql'));
-  await admin.query(`CREATE DATABASE \`${name}\``);
-  const pool = createPool(`${serverUrl.replace(/\/$/, '')}/${name}`);
-  t.after(async () => {
-    await pool.end();
-    await admin.query(`DROP DATABASE IF EXISTS \`${name}\``);
-    await admin.end();
-  });
-  await initializeSchema(pool);
+  const pool = await testDatabase(t);
   return new MySqlStore(pool);
 }
 
