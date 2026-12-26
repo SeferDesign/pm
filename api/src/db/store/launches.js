@@ -16,6 +16,12 @@ export const launchesMethods = {
     return presentLaunch(row);
   },
 
+  /** The latest ask for a recommendation with this key (recommend.js) that is waiting, being answered or answered; null when there is none. */
+  async findRecommendation(key) {
+    const [row] = await this.query("SELECT * FROM launches WHERE action = 'ai' AND status IN ('queued', 'running', 'done') AND JSON_UNQUOTE(JSON_EXTRACT(options, '$.key')) = ? ORDER BY id DESC LIMIT 1", [key]);
+    return row ? presentLaunch(row) : null;
+  },
+
   /**
    * Launches are a queue, not a history: finished ones go after 30 days. The exceptions are the agents' (T3 Code, Claude Code,
    * Codex, research and design), which are the history of what was tried on a task and how it went, and a T3 thread's link is how pm finds the

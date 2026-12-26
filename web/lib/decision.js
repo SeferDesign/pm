@@ -19,3 +19,6 @@ export const wentBack = (queue) => (queue.length > 1 ? [queue[queue.length - 1],
 
 /** Decided: that item leaves the loop, wherever it is by now (an answer takes a moment to send, and you may have skipped on). */
 export const decided = (queue, key) => queue && queue.filter((item) => item.key !== key);
+
+/** The question a thread is waiting on, if it is: one that is working or done asks nothing. */
+export const openQuestion = (thread) => (thread.question && thread.thread_id && !['working', 'settled'].includes(thread.status) ? thread.question : null);

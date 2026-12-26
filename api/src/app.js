@@ -33,6 +33,7 @@ import { notesRoutes } from './routes/notes.js';
 import { clientPauseRoutes } from './routes/client-pause.js';
 import { workflowsRoutes } from './routes/workflows.js';
 import { scopeRoutes } from './routes/scope.js';
+import { recommendationRoutes } from './routes/recommendations.js';
 import { attentionRoutes } from './routes/attention.js';
 import { emailRoutes } from './routes/email.js';
 import { notificationsRoutes } from './routes/notifications.js';
@@ -356,6 +357,7 @@ export function createApp({
   workflowsRoutes({ store, v1 });
   scopeRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, makeRepo, prepareRepo, repoLabel, store, sync, v1 });
   usageRoutes({ findClient, findTask, store, v1 });
+  recommendationRoutes({ agentStatus, fetch, findTask, store, v1, writeAtSource });
   // Recurring tasks and timed agents; made once the routes that start an agent are.
   let scheduler = null;
   const afterFinish = async (taskId) => scheduler.advance(taskId);

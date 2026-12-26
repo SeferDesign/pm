@@ -41,6 +41,15 @@ test('a recommendation is asked of pm agent and read back, and there is none wit
   await call('POST', `/v1/launches/${claim.launch.id}/finish`, { ok: true, output: { choice: 2, reason: 'Not due yet.' } });
   assert.deepEqual((await call('GET', `/v1/recommendations/${asked.json().id}`)).json(), { id: asked.json().id, status: 'done', choice: 'Snooze', reason: 'Not due yet.' });
 
+  // Asked again, with the choices in any order, it is answered from the first ask; other material is asked anew.
+  const again = await call('POST', '/v1/recommendations', { task_id: task.id, choices: [...choices].reverse(), why: 'Overdue' });
+  assert.equal(again.statusCode, 200, again.body);
+  assert.deepEqual(again.json(), { id: asked.json().id, status: 'done', choice: 'Snooze', reason: 'Not due yet.' });
+  const changed = await call('POST', '/v1/recommendations', { task_id: task.id, choices, why: 'New replies' });
+  assert.equal(changed.statusCode, 202);
+  assert.notEqual(changed.json().id, asked.json().id);
+  assert.equal((await call('POST', '/v1/recommendations', { task_id: task.id, choices, why: 'New replies' })).json().id, changed.json().id);
+
   assert.equal((await call('POST', '/v1/recommendations', { context: 'An email', choices: ['Reply', 'Archive'] })).statusCode, 202);
   assert.equal((await call('POST', '/v1/recommendations', { task_id: task.id, choices: ['Only one'] })).statusCode, 400);
   assert.equal((await call('POST', '/v1/recommendations', { choices })).statusCode, 400);

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 // Decide's recommendation (SDC-335): the AI (run by `pm agent`, like a chaser) reads what is known about an item and picks one of the choices
 // its card offers, with a few words of why. It only says which: nothing is done until you press it. What it reads was written by other people,
 // so it can only ever answer with one of the choices the app sent.
@@ -58,6 +60,14 @@ export function recommendRequest({ choices, material, why, today, model = null }
     '', 'What is known:', material
   ].filter((line) => line !== null).join('\n');
   return { system, prompt, schema: recommendSchema, model };
+}
+
+/**
+ * What one ask is about: the same choices (in any order: the answer is the choice's words) about the same material on the same day. The apps
+ * ask ahead of the card being opened (SDC-346), after every reload and from every device, so an ask already made is answered from that one.
+ */
+export function recommendKey({ choices, material, why, today, model = null }) {
+  return createHash('sha256').update(JSON.stringify([[...choices].sort(), material, why, today, model])).digest('hex');
 }
 
 /** The recommendation in an AI answer: one of `choices` and why, or null when it picked none (or something that was not offered). */

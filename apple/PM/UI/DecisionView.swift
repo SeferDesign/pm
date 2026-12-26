@@ -286,7 +286,7 @@ private struct TaskDecisionCard: View {
                        recommended: asking.isEmpty && choosing == nil ? recommendation.pick(for: recommendationKey)?.choice : nil)
         }
         .recommending(recommendationKey, into: $recommendation, session: session) {
-            RecommendationRequest(choices: recommendationChoices, taskId: task.id, why: item.reason)
+            ask.request
         }
         .task(id: task.id) {
             if task.threadStatus != nil || task.hold == "in_review", let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail {
@@ -335,22 +335,10 @@ private struct TaskDecisionCard: View {
     @State private var loaded = false
     @State private var recommendation = RecommendationState()
 
-    /// The thread whose choices the AI is asked about: the first that offers some.
-    private var openThread: TaskThread? { asking.first { !($0.openQuestion?.options ?? []).isEmpty } }
-
-    /// What the AI is asked to choose between: an agent's choices when it marked none of them itself, else the card's actions. A question with
-    /// no choices, or one the agent already recommends an answer to, asks nothing.
-    private var recommendationChoices: [String] {
-        guard !asking.isEmpty else { return cardActions.filter(\.enabled).map(\.title) }
-        if asking.contains(where: { $0.openQuestion?.options?.contains { $0.recommended == true } == true }) { return [] }
-        return openThread?.openQuestion?.options?.map(\.label) ?? []
-    }
-
-    private var recommendationKey: String? {
-        let choices = recommendationChoices
-        guard loaded, choices.count > 1 else { return nil }
-        return ([item.key, task.sourceUpdatedAt ?? "", task.lastCommentAt ?? "", openThread?.openQuestion?.title ?? "", response?.finishedAt ?? ""] + choices).joined(separator: "\n")
-    }
+    /// What the AI is asked (nothing until the task is read).
+    private var ask: DecisionAsk { DecisionAsk.task(task, item: item, asking: asking, response: response) }
+    private var recommendationKey: String? { loaded ? ask.key : nil }
+    private var openThread: TaskThread? { DecisionAsk.openThread(asking) }
     @State private var answered: Set<Int> = []
 
     /// How many numbered choices the questions before this one offer (an answered question's are gone).
@@ -380,40 +368,54 @@ private struct TaskDecisionCard: View {
     }
 
     private var cardActions: [DecisionAction] {
-        var list: [DecisionAction] = []
-        if let wrapUp = item.wrapUp {
-            list.append(DecisionAction(title: "Wrap up", icon: "package-check", help: "Mark done and wrap up, with no update") { Task { await session.wrapUp(wrapUp); decided() } })
-            list.append(DecisionAction(title: "Skip wrap-up", icon: "skip-forward", help: "Take it off this list, with nothing said") { Task { await session.wrapUp(wrapUp, skip: true); decided() } })
-            list.append(DecisionAction(title: "Details", icon: "file-text", help: "Write what shipped and the client update") {
+        CardAction.list(task, wrappingUp: item.wrapUp != nil, hasResponse: response != nil).map(button)
+    }
+
+    private func button(_ action: CardAction) -> DecisionAction {
+        let title = action.title
+        switch action {
+        case .wrapUp:
+            return DecisionAction(title: title, icon: "package-check", help: "Mark done and wrap up, with no update") { wrapUp() }
+        case .skipWrapUp:
+            return DecisionAction(title: title, icon: "skip-forward", help: "Take it off this list, with nothing said") { wrapUp(skip: true) }
+        case .details:
+            return DecisionAction(title: title, icon: "file-text", help: "Write what shipped and the client update") {
                 router.wrapUp(task.id)
                 if let host { host.openInPM() } else { session.deciding = false }
-            })
-        }
-        if let status = task.prStatus, status.checksFailing || status.changesRequested, task.projectRepoPath != nil {
-            list.append(DecisionAction(title: "Fix with agent", icon: "bot") { Task { await session.launch(task: task, followup: status.checksFailing ? "fix_ci" : "address_review") }; decided() })
-        }
-        if let url = task.prUrl.flatMap(URL.init(string:)) {
-            list.append(DecisionAction(title: "Open pull request", icon: "git-pull-request") { Platform.open(url); host?.leftForAnotherApp() })
-        }
-        if response != nil { list.append(DecisionAction(title: "Reply", icon: "reply") { replying.toggle() }) }
-        if statusChangeable { list.append(DecisionAction(title: "Mark done", icon: "check") { decide { await session.complete(task) } }) }
-        if task.isNewlyAssigned { list.append(DecisionAction(title: "Got it", icon: "check") { decide { await session.markAssignmentSeen(task) } }) }
-        if ReplyOutcomes.applies(to: task), task.canChangeStatus {
-            list.append(DecisionAction(title: "Handled", icon: "check-check") { decide { await session.handled(task) } })
-            list.append(DecisionAction(title: "Wait 3 days", icon: "hourglass") { decide { await session.waitAgain(task, days: 3) } })
-        }
-        if !task.isDone { list.append(DecisionAction(title: "Snooze", icon: "moon", help: "Snooze: set aside until a time or a day. Only in pm") { choosing = .snooze }) }
-        if task.threadStatus != nil, let link = task.threadLink {
-            list.append(DecisionAction(title: "Chat with Agent", icon: "message-square") { AgentLinks.open(link); host?.leftForAnotherApp(); decided() })
-        } else if !task.isDone {
-            list.append(DecisionAction(title: "Start an agent", icon: "rocket", enabled: task.projectRepoPath != nil,
-                                       help: task.projectRepoPath == nil ? "Set the project's repository folder to launch work" : "Start an agent for this task in a new worktree") {
+            }
+        case .fix:
+            let followup = task.prStatus?.checksFailing == true ? "fix_ci" : "address_review"
+            return DecisionAction(title: title, icon: "bot") { Task { await session.launch(task: task, followup: followup) }; decided() }
+        case .openPullRequest:
+            return DecisionAction(title: title, icon: "git-pull-request") { if let url = task.prUrl.flatMap(URL.init(string:)) { Platform.open(url) }; host?.leftForAnotherApp() }
+        case .reply:
+            return DecisionAction(title: title, icon: "reply") { replying.toggle() }
+        case .markDone:
+            return DecisionAction(title: title, icon: "check") { decide { await session.complete(task) } }
+        case .gotIt:
+            return DecisionAction(title: title, icon: "check") { decide { await session.markAssignmentSeen(task) } }
+        case .handled:
+            return DecisionAction(title: title, icon: "check-check") { decide { await session.handled(task) } }
+        case .waitThreeDays:
+            return DecisionAction(title: title, icon: "hourglass") { decide { await session.waitAgain(task, days: 3) } }
+        case .snooze:
+            return DecisionAction(title: title, icon: "moon", help: "Snooze: set aside until a time or a day. Only in pm") { choosing = .snooze }
+        case .chat:
+            return DecisionAction(title: title, icon: "message-square") { if let link = task.threadLink { AgentLinks.open(link) }; host?.leftForAnotherApp(); decided() }
+        case .startAgent:
+            return DecisionAction(title: title, icon: "rocket", enabled: action.isEnabled(task),
+                                  help: action.isEnabled(task) ? "Start an agent for this task in a new worktree" : "Set the project's repository folder to launch work") {
                 Task { await session.launch(task: task) }
                 decided()
-            })
+            }
+        case .waiting:
+            return DecisionAction(title: title, icon: "hourglass", help: "Mark it as waiting on someone else") { choosing = .waiting }
         }
-        if statusChangeable && task.hold != "waiting" { list.append(DecisionAction(title: "Waiting…", icon: "hourglass", help: "Mark it as waiting on someone else") { choosing = .waiting }) }
-        return list
+    }
+
+    private func wrapUp(skip: Bool = false) {
+        guard let wrapUp = item.wrapUp else { return }
+        Task { await session.wrapUp(wrapUp, skip: skip); decided() }
     }
 
     private func waiting(days: Int) {

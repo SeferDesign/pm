@@ -36,6 +36,7 @@ import {
 } from '@seferdesign/ui';
 import { BrandLockup, BrandProvider } from './Brand.js';
 import SearchPalette from './SearchPalette.js';
+import DecisionsAhead from './DecisionsAhead.js';
 import BrowserNotifications from './BrowserNotifications.js';
 import ScopeWatcher from './ScopeWatcher.js';
 import SyncButton from './SyncButton.js';
@@ -284,6 +285,7 @@ export default function AppShell({ children, version, readOnly = false, demo = f
         </header>
         <div id="content" ref={listRef} tabIndex={-1} className={`flex min-w-0 flex-1 flex-col gap-6 p-4 pt-0 outline-none md:p-6 md:pt-0${arriving ? ' motion-arrive' : ''}`}>{children}</div>
         <BrowserNotifications />
+        <DecisionsAhead count={attentionCount} />
         <ScopeWatcher />
       </SidebarInset>
       </SearchPalette>

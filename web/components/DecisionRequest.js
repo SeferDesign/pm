@@ -3,13 +3,13 @@
 import { useState, useSyncExternalStore } from 'react';
 import { CircleCheck, Clock, Lightbulb, MessageCircleQuestion, Send } from 'lucide-react';
 import { Badge, Button, Spinner, Textarea } from '@seferdesign/ui';
+import { openQuestion } from '../lib/decision.js';
 import { sendThreadMessage } from '../lib/launch.js';
 import CaptionedPictures from './CaptionedPictures.js';
 import LazyMarkdown from './LazyMarkdown.js';
 import Pinned from './DecisionSlots.js';
 
-/** The question a thread is waiting on, if it is: one that is working or done asks nothing. */
-export const openQuestion = (thread) => (thread.question && thread.thread_id && !['working', 'settled'].includes(thread.status) ? thread.question : null);
+export { openQuestion };
 
 // The answers sent from here, by thread: { asked, text, state: 'sending' | 'sent' | 'queued' }. Kept outside the cards so one that is
 // closed or skipped while its answer is on the way does not come back asking again (SDC-306).

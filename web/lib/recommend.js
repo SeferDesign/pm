@@ -9,6 +9,8 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function ask(fetcher, body) {
   let answer = await fetcher('/recommendations', { method: 'POST', body });
+  // No id: the AI was not asked (the Mac helper is offline, or AI is switched off).
+  if (answer.status === 'done' && !answer.id) throw new Error('Not asked');
   for (let waited = 0; answer.status !== 'done'; waited += pollEvery) {
     if (waited >= giveUpAfter) throw new Error('No answer yet');
     await pause(pollEvery);
@@ -17,10 +19,16 @@ async function ask(fetcher, body) {
   return answer.choice ? { choice: answer.choice, reason: answer.reason || '' } : null;
 }
 
-/** The recommendation for `key` ({ choice, reason } or null). One that failed or never came is asked for again next time. */
+/**
+ * The recommendation for `key` ({ choice, reason } or null). One that failed, never came or could not be asked (no AI just now) is asked
+ * for again next time.
+ */
 export function recommendation(fetcher, key, body) {
   if (!answers.has(key)) answers.set(key, ask(fetcher, body).catch(() => { answers.delete(key); return null; }));
   return answers.get(key);
 }
+
+/** The key of one ask: what its answer depends on (`about`) and the choices. Null when there is nothing to ask. */
+export const recommendationKey = (about, request) => (request && request.choices.length > 1 ? JSON.stringify([about, request.choices]) : null);
 
 export const asked = (key) => answers.has(key);

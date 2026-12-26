@@ -62,3 +62,14 @@ export function pullRequestsOf(task) {
   if (task.kind !== 'pr' && task.pr_url && items.has(task.pr_url) && !items.get(task.pr_url).status) items.get(task.pr_url).status = task.pr_status;
   return [...items.values()];
 }
+
+const fixes = [['fixCi', 'fix_ci', /check/i], ['review', 'address_review', /review|comment|change/i]];
+
+/** What is wrong with a task's pull request that an agent can be sent to fix: `[{ followup, text }]`. */
+export function prFixes(task) {
+  // Following checks and review comments is GitHub's: a Bitbucket pull request is only shown.
+  if (task.source !== 'github') return [];
+  const can = followUps(task.pr_status);
+  const { problems } = standing(task.pr_status);
+  return fixes.filter(([key]) => can[key]).map(([, followup, words]) => ({ followup, text: problems.find((problem) => words.test(problem.text))?.text })).filter((entry) => entry.text);
+}

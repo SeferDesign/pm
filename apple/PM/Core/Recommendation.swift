@@ -25,7 +25,7 @@ nonisolated struct RecommendationAnswer: Decodable, Sendable {
 
 extension AppSession {
     /// The recommendation for `key`: asked once per card and state of it (skipping round the loop does not ask again), nil when there is none.
-    /// One that failed or never came is asked for again next time. The web app's `lib/recommend.js`.
+    /// One that failed, never came or could not be asked (no AI just now) is asked for again next time. The web app's `lib/recommend.js`.
     func recommendation(_ key: String, _ request: RecommendationRequest) async -> Recommendation? {
         if let running = recommendationAsks[key] { return await running.value }
         let ask = Task<Recommendation?, Never> {
@@ -38,6 +38,8 @@ extension AppSession {
                     try await Task.sleep(for: .seconds(2))
                     answer = try await get("/recommendations/\(id)")
                 }
+                // No id: the AI was not asked (the Mac helper is offline, or AI is switched off).
+                guard answer.id != nil else { throw CancellationError() }
                 return answer.choice.map { Recommendation(choice: $0, reason: answer.reason ?? "") }
             } catch {
                 recommendationAsks[key] = nil
