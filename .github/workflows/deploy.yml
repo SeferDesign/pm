@@ -131,19 +131,8 @@ jobs:
     if: >-
       ${{ !cancelled() && !failure() && (needs.deploy.outputs.release == 'true' ||
       (needs.changes.outputs.code == 'false' && github.ref_name == github.event.repository.default_branch)) }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    uses: SeferDesign/app-utils/.github/workflows/app-release.yml@main
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@v7
-
-      # The runs of this workflow queue one at a time, so the number cannot be handed out twice here either.
-      - name: Create the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.deploy.outputs.version }}
-        run: |
-          VERSION="${VERSION:-$(node scripts/next-version.mjs)}"
-          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
-          echo "Released $VERSION" >> "$GITHUB_STEP_SUMMARY"
+    with:
+      version: ${{ needs.deploy.outputs.version }}
