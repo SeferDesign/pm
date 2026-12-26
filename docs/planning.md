@@ -7,6 +7,8 @@ your calendar before that.
 Open **Plan** in the web app. With no day chosen, the planner opens on today, or on tomorrow
 once it is 2pm or later (in your planning time zone on the web, on this Mac or phone in the apps); *Today* goes back.
 
+A week's plan (web, Mac and iPad) is a column a day with no box around it: the day and date (today's circled), a bar of planned time against the working day less meetings and lunch (red when over) with the time free, and blocks tinted with their client's color. Under the days, **Unplanned** lists what did not fit (hover for why) and what else can be added; click one to add it.
+
 ## How a plan is made
 
 1. **Free time.** Every calendar you use (Plan → Planning settings → Calendars) is read for the days in question. A Google account you switched **Calendar** off for (Accounts → Google; yours alone) is ignored whole, and none of its calendars is offered for booking.

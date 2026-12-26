@@ -16,6 +16,32 @@ nonisolated struct PlanBlock: Codable, Hashable, Identifiable, Sendable {
     var pinned: Bool? = nil
     /// In a plan by project: the tasks the block is time for.
     var tasks: [TaskRef]? = nil
+    /// Whose work it is, for the block's name and color (an older server leaves them out).
+    var client: String? = nil
+    var clientColor: String? = nil
+}
+
+/// How full one day of a plan is: the planned minutes against the working day less its meetings and lunch.
+nonisolated struct PlanLoad: Equatable, Sendable {
+    var planned: Int
+    var available: Int
+    var over: Bool { planned > available }
+    var free: Int { max(available - planned, 0) }
+    var share: Double { available > 0 ? min(Double(planned) / Double(available), 1) : planned > 0 ? 1 : 0 }
+
+    static func of(_ day: PlanDay, blocks: [PlanBlock], workStart: String, workEnd: String) -> PlanLoad {
+        let from = Clock.minutes(workStart), to = Clock.minutes(workEnd)
+        var busy = day.events.filter { $0.busy && $0.free != true && $0.ignored != true && !$0.allDay }.map { (Clock.minutes($0.startLocal), Clock.minutes($0.endLocal)) }
+        if let lunch = day.lunch { busy.append((Clock.minutes(lunch.startLocal), Clock.minutes(lunch.endLocal))) }
+        // Meetings that overlap take their time once.
+        var taken = 0, reached = from
+        for (start, end) in busy.sorted(by: { $0.0 < $1.0 }) {
+            let a = max(start, reached), b = min(end, to)
+            if b > a { taken += b - a; reached = b }
+        }
+        let planned = blocks.filter { Clock.day($0.startLocal) == day.day }.reduce(0) { $0 + $1.minutes }
+        return PlanLoad(planned: planned, available: max(to - from - taken, 0))
+    }
 }
 
 nonisolated struct TaskRef: Codable, Hashable, Identifiable, Sendable {
@@ -74,6 +100,7 @@ nonisolated struct PlanCandidate: Codable, Hashable, Identifiable, Sendable {
     var estimate: Int?
     var due: String?
     var tasks: [TaskRef]? = nil
+    var clientColor: String? = nil
 }
 
 /// A project (or, for work with no project, a client) that has work to plan and no block in the plan yet, ranked or not: what "Add a project" offers.

@@ -14,6 +14,8 @@ nonisolated struct DecisionItem: Identifiable, Sendable {
     /// The section's key ("agents", "overdue", …) and its title ("Agents waiting on you"): why it needs you.
     var section: String
     var reason: String
+    /// For merged work to wrap up: what Wrap up and Skip act on.
+    var wrapUp: WrapUpItem? = nil
     var id: String { key }
 }
 
@@ -38,7 +40,8 @@ nonisolated struct DecisionQueue: Sendable {
             for item in section.items where seen.insert(item.key).inserted {
                 let kind: DecisionItem.Kind
                 if let task = item.task { kind = .task(task) } else if let request = item.request { kind = .review(request) } else if let mention = item.mention { kind = .mention(mention) } else if let email = item.email { kind = .email(email) } else { continue }
-                items.append(DecisionItem(key: item.key, kind: kind, section: section.key, reason: section.title))
+                let wrapUp = section.key == "wrap_up" ? item.task.map { WrapUpItem(task: $0, mergedAt: item.mergedAt, canFinish: item.canFinish) } : nil
+                items.append(DecisionItem(key: item.key, kind: kind, section: section.key, reason: section.title, wrapUp: wrapUp))
             }
         }
         self.init(items: items)

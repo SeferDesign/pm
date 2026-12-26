@@ -27,13 +27,16 @@ export default function TaskThreads({ task }) {
   const runs = task.background_runs || [];
   // A closed task with nothing to show has nothing to start either.
   if (task.state === 'done' && !threads.length && !runs.length) return null;
+  const scheduling = task.state !== 'done' && task.kind !== 'pr';
+  // Wide, the button is in the page's right column, so with no agent, run or schedule there is nothing to head.
+  const empty = !threads.length && !runs.length && !(scheduling && (task.source === 'pm' || task.due_date || task.planned_for || task.schedule?.agent));
   return (
-    <section className="grid gap-2" data-testid="task-threads">
+    <section className={`grid gap-2 ${empty ? 'lg:hidden' : ''}`} data-testid="task-threads">
       <div className="section-heading">
         <h2>Agents</h2>
-        <StartAgentButtons task={task} />
+        <div className="lg:hidden"><StartAgentButtons task={task} /></div>
       </div>
-      {task.state !== 'done' && task.kind !== 'pr' ? <ScheduleProperties task={task} only="agent" /> : null}
+      {scheduling ? <ScheduleProperties task={task} only="agent" /> : null}
       {threads.length || runs.length ? (
         <ul className="task-list">
           <TaskBackgroundRuns taskId={task.id} initial={runs} />

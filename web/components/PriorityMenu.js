@@ -37,7 +37,7 @@ export function PriorityItems({ task, onChange }) {
   });
 }
 
-/** Change a task's priority at its source (ClickUp, Linear or Jira). A field of the task's properties: its level, or "No priority", with a chevron. */
+/** Change a task's priority at its source (ClickUp, Linear or Jira). A field of the task's properties: its level, or "None", with a chevron. */
 export function PriorityMenu({ task, onChange }) {
   const level = priorityLevel(task.priority);
   const name = priorityChoices(task).find(([value]) => priorityLevel(value) === level)?.[1];
@@ -46,7 +46,7 @@ export function PriorityMenu({ task, onChange }) {
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="ghost" size="sm" title="Change the priority" aria-label={level ? `Priority ${name}. Change the priority` : 'Set a priority'}
           className={`-ml-2 h-7 px-2 ${level ? '' : 'text-muted-foreground'}`}>
-          {level ? <span className="inline-flex items-center gap-1.5 font-normal"><PriorityMark priority={task.priority} decorative />{name || task.priority}</span> : <span className="font-normal">No priority</span>}
+          {level ? <span className="inline-flex items-center gap-1.5 font-normal"><PriorityMark priority={task.priority} decorative />{name || task.priority}</span> : <span className="font-normal">None</span>}
           <ChevronDown className="opacity-60" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>

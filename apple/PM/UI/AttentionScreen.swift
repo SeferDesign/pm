@@ -12,13 +12,29 @@ struct AttentionScreen: View {
     @State private var adding: String?
     /// What the filters (SDC-281) narrow the page to: why it is there, its client, its project, its source. Kept while you are on the page.
     @State private var filter = AttentionFilter()
+    /// The item shown beside the list, where there is room for both.
+    @State private var selected: String?
+    @State private var width: CGFloat = 0
+    @FocusState private var listFocused: Bool
+    #if !os(macOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var split: Bool { sizeClass != .compact && width >= Self.splitFrom }
+    #else
+    private var split: Bool { width >= Self.splitFrom }
+    #endif
+    /// The width below which the list and the item cannot stand side by side.
+    static let splitFrom: CGFloat = 620
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Needs Me") { decideButton }.syncToolbar()
+            // Beside the list the item is already there to decide, so Decide is only offered where it is not.
+            PageTitle(title: "Needs Me") { if !split { decideButton } }.syncToolbar()
             Hairline()
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 let sections = filter.apply(to: attention.sections)
+                if split {
+                    splitPage(attention, sections: sections)
+                } else {
                 VStack(spacing: 0) {
                     filterRow(attention, shown: sections)
                     Hairline()
@@ -83,8 +99,164 @@ struct AttentionScreen: View {
                         }
                     }
                 }
+                }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    // MARK: List and item side by side
+
+    /// A short list of what needs you, and the chosen item with everything you can do about it.
+    private func splitPage(_ attention: Attention, sections: [Attention.Section]) -> some View {
+        let items = DecisionQueue(attention: Attention(count: attention.count, sections: sections)).items
+        let current = items.first { $0.key == selected } ?? items.first
+        return HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                filterRow(attention, shown: sections)
+                Hairline()
+                list(attention, sections: sections, items: items, current: current)
+            }
+            .frame(width: min(max(width * 0.34, 260), 340))
+            Hairline()
+            Group {
+                if let current {
+                    DecisionCard(item: current) { select(after: current.key, in: items) }
+                        .frame(maxWidth: 720)
+                        .id(current.key)
+                        // Decide over the page has the same shortcuts.
+                        .disabled(session.deciding)
+                } else {
+                    Text(filter.isActive ? "" : "Nothing is waiting on you.").font(BrandFont.sized(20, .title3, weight: .semibold)).foregroundStyle(Theme.primary)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func list(_ attention: Attention, sections: [Attention.Section], items: [DecisionItem], current: DecisionItem?) -> some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let notice = attention.emailNotice {
+                        Text("Email: \(notice)").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 10).padding(.vertical, 8)
+                    }
+                    if sections.isEmpty && filter.isActive && !attention.sections.isEmpty {
+                        Text("Nothing that needs you matches these filters.").font(Theme.body).foregroundStyle(Theme.secondary).padding(10)
+                        Button("Clear filters") { filter = AttentionFilter() }.buttonStyle(.quiet).padding(.horizontal, 10)
+                    }
+                    ForEach(sections) { section in
+                        let rows = items.filter { $0.section == section.key }
+                        if !rows.isEmpty {
+                            Text(section.title).font(Theme.small.weight(.semibold)).foregroundStyle(Theme.secondary)
+                                .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 4)
+                                .accessibilityAddTraits(.isHeader)
+                            if section.key == "wrap_up" {
+                                WrapUpRows(items: section.wrapUps, open: { router.wrapUp($0) }, compactRow: { item in
+                                    AnyView(Group { if let row = rows.first(where: { $0.wrapUp?.id == item.id }) { compactRow(row, current: current) } })
+                                })
+                            } else {
+                                ForEach(rows) { compactRow($0, current: current) }
+                            }
+                        }
+                    }
+                    SnoozedEmailsView(emails: attention.emailSnoozed ?? [])
+                }
+                .padding(8)
+            }
+            .focusable()
+            .focused($listFocused)
+            .focusEffectDisabled()
+            .onKeyPress(.downArrow) { move(1, from: current, in: items, scroll: scroll) }
+            .onKeyPress(.upArrow) { move(-1, from: current, in: items, scroll: scroll) }
+            .onAppear { listFocused = true }
+        }
+    }
+
+    /// Only what tells one item from another: what it is, whose it is and how old.
+    private func compactRow(_ item: DecisionItem, current: DecisionItem?) -> some View {
+        let shown = Row(item)
+        let isCurrent = item.key == current?.key
+        return HStack(alignment: .top, spacing: 8) {
+            if session.bulk.selecting, let task = shown.task, !task.isDone {
+                Button { session.bulk.toggle(task) } label: {
+                    Lucide(session.bulk.contains(task.id) ? "square-check" : "square", size: 15).foregroundStyle(session.bulk.contains(task.id) ? Theme.accent : Theme.secondary)
+                }
+                .buttonStyle(.plain).padding(.leading, 6).padding(.top, 9)
+                .accessibilityLabel("Select \(shown.title)").accessibilityValue(session.bulk.contains(task.id) ? "Selected" : "Not selected")
+            }
+            Button {
+                selected = item.key
+                listFocused = true
+            } label: {
+                HStack(alignment: .top, spacing: 9) {
+                    Lucide(Self.icons[item.section] ?? "circle", size: 14).foregroundStyle(isCurrent ? Theme.accent : Theme.secondary).padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(shown.title).font(isCurrent ? Theme.body.weight(.semibold) : Theme.body).foregroundStyle(Theme.primary).lineLimit(2).multilineTextAlignment(.leading)
+                        HStack(spacing: 6) {
+                            if let color = shown.color { Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true) }
+                            if let detail = shown.detail { Text(detail).lineLimit(1) }
+                            Spacer(minLength: 4)
+                            if let when = shown.when.flatMap(ISO8601DateFormatter.moment) { Text(when.formatted(.relative(presentation: .numeric, unitsStyle: .narrow))) }
+                        }
+                        .font(Theme.small).foregroundStyle(Theme.secondary)
+                    }
+                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isCurrent ? .isSelected : [])
+        }
+        .background(isCurrent ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+        .contextMenu {
+            if let task = shown.task { TaskMenu(task: task) }
+        }
+        .id(item.key)
+    }
+
+    /// What a compact row says, for each kind of item.
+    private struct Row {
+        var task: PMTask?
+        var title: String
+        var detail: String?
+        var color: Color?
+        var when: String?
+
+        init(_ item: DecisionItem) {
+            switch item.kind {
+            case .task(let task):
+                self.task = task
+                title = task.title
+                detail = task.clientName ?? task.projectName
+                color = task.clientName == nil ? nil : task.clientColorValue
+                when = item.wrapUp?.mergedAt ?? (item.section == "agents" ? task.threadSince : nil)
+            case .review(let request):
+                title = request.title
+                detail = [request.id, request.author].compactMap(\.self).joined(separator: "  ")
+            case .mention(let mention):
+                title = mention.title
+                detail = mention.by ?? mention.ref
+                when = mention.at
+            case .email(let email):
+                title = email.subject
+                detail = email.fromName
+                when = email.at
+            }
+        }
+    }
+
+    private func move(_ step: Int, from current: DecisionItem?, in items: [DecisionItem], scroll: ScrollViewProxy) -> KeyPress.Result {
+        guard let current, let index = items.firstIndex(where: { $0.key == current.key }), items.indices.contains(index + step) else { return .ignored }
+        selected = items[index + step].key
+        scroll.scrollTo(items[index + step].key)
+        return .handled
+    }
+
+    /// Once an item is decided, the one after it is shown (the one before, at the end).
+    private func select(after key: String, in items: [DecisionItem]) {
+        guard let index = items.firstIndex(where: { $0.key == key }) else { return }
+        selected = items.indices.contains(index + 1) ? items[index + 1].key : items.indices.contains(index - 1) ? items[index - 1].key : nil
     }
 
     /// What can be done about a task without opening it, when there is anything.

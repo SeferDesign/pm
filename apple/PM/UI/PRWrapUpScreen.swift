@@ -105,6 +105,8 @@ struct WrapUpRows: View {
     /// The queue page's, which the keyboard drives; Needs Me keeps its own.
     var ticked: Binding<Set<Int>>?
     var cursor: Int?
+    /// Draws a row in place of the usual one (Needs Me's narrow list beside the item); the boxes and the bar stay.
+    var compactRow: ((WrapUpItem) -> AnyView)?
     @State private var own: Set<Int> = []
     private var picked: Set<Int> {
         get { ticked?.wrappedValue ?? own }
@@ -172,7 +174,8 @@ struct WrapUpRows: View {
                     .accessibilityValue(picked.contains(item.id) ? "Selected" : "Not selected")
                     .accessibilityAddTraits(.isToggle)
                 }
-                WrapUpRow(item: item, open: { open(item.id) }, wrap: { await session.wrapUp(item) }, skip: { await session.wrapUp(item, skip: true) })
+                if let compactRow { compactRow(item) }
+                else { WrapUpRow(item: item, open: { open(item.id) }, wrap: { await session.wrapUp(item) }, skip: { await session.wrapUp(item, skip: true) }) }
             }
             .listSelected(cursor == item.id)
             .id(item.id)

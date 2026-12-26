@@ -11,15 +11,17 @@ struct RepeatField: View {
     var due: Date
     /// Only its icon until something is chosen (New task).
     var compact = false
-    /// The chosen repeat in short, for a narrow column (a task's page).
+    /// The chosen repeat in short, as quiet text, for a narrow column (a task's page); none reads "None".
     var brief = false
 
     var body: some View {
         // The compact field is only its chosen row's icon, so there "Does not repeat" carries the field's own.
+        // With nothing set, a task's page offers no "none" row, so the closed field reads "None".
         RichMenuPicker(selection: Binding(get: { RepeatChoice.of(rule) }, set: { rule = $0.rule(from: rule) }),
                        collapsedAt: compact ? RepeatChoice.none : nil, label: "Repeat",
-                       options: RepeatChoice.allCases.map { .init($0, $0.title(due: due), mark: .symbol($0 == .none && !compact ? "x" : "repeat-2"), closedTitle: brief ? $0.brief(due: due) : nil) })
-            .fixedSize()
+                       options: RepeatChoice.allCases.filter { !(brief && rule == nil && $0 == .none) }.map { .init($0, brief && $0 == .none ? "None" : $0.title(due: due), mark: .symbol($0 == .none && !compact ? "x" : "repeat-2"), closedTitle: brief && $0 != .none ? $0.brief(due: due) : nil) },
+                       placeholder: "None", quiet: brief)
+            .fixedSize().padding(.leading, brief ? -8 : 0)
         if let current = rule, RepeatChoice.of(current) == .custom || current.from == "done" {
             HStack(spacing: 6) {
                 Stepper("Every \(current.every)", value: Binding(get: { current.every }, set: { rule?.every = $0 }), in: 1...365)
@@ -37,12 +39,15 @@ struct RepeatField: View {
 /// When a task of the series first shows in lists.
 struct ShowField: View {
     @Binding var days: Int?
+    /// Quiet text, on a task's page.
+    var quiet = false
 
     var body: some View {
         let offered = Set([0, 1, 3, 7, 14] + [days].compactMap(\.self)).sorted()
         RichMenuPicker(selection: Binding(get: { days ?? -1 }, set: { days = $0 < 0 ? nil : $0 }), label: "Show in lists",
-                       options: [.init(-1, RepeatChoice.showTitle(nil), mark: .symbol("eye"))] + offered.map { .init($0, RepeatChoice.showTitle($0), mark: .symbol("eye")) })
-            .fixedSize()
+                       options: [.init(-1, RepeatChoice.showTitle(nil), mark: .symbol("eye"))] + offered.map { .init($0, RepeatChoice.showTitle($0), mark: .symbol("eye")) },
+                       quiet: quiet)
+            .fixedSize().padding(.leading, quiet ? -8 : 0)
     }
 }
 
@@ -131,7 +136,7 @@ struct ScheduleRows: View {
             if task.source == "pm" && !agentOnly {
                 PropertyRow("Repeats", quiet: true) { FlowLayout(spacing: 6) { RepeatField(rule: $rule, due: task.dueDate.flatMap(Day.date) ?? Date(), brief: true) } }
             }
-            if rule != nil && !agentOnly { PropertyRow("Shows", quiet: true) { ShowField(days: $days) } }
+            if rule != nil && !agentOnly { PropertyRow("Shows", quiet: true) { ShowField(days: $days, quiet: true) } }
             if agentOnly && (task.source == "pm" || task.dueDate != nil || task.plannedFor != nil || agent != nil) {
                 PropertyRow("When due", quiet: true) {
                     FlowLayout(spacing: 6) {

@@ -11,6 +11,8 @@ struct TaskProperties: View {
     @Environment(AppRouter.self) private var router
     var task: PMTask
     var summaryShown: Bool
+    /// The rows seldom needed (the folders, where it moved from, an assignee who is only you) are behind "More".
+    @State private var showsMore = false
 
     private func go(_ destination: AppRouter.Destination) {
         if router.compact { router.selectedTaskID = nil }
@@ -83,7 +85,7 @@ struct TaskProperties: View {
                 if showsHold { PropertyRow(task.isSnoozed ? "Snoozed" : "Waiting", quiet: true) { HoldChip(task: task, full: true) } }
                 if let plan = task.plannedFor, !task.isWaiting { PropertyRow("Planned", quiet: true) { Text(Day.relative(plan)) } }
                 // One person who also opened it is said once; otherwise who opened it, and who has it where that is not just you.
-                if task.showsAssignee, let names = task.assigneeText { PropertyRow("Assignee", quiet: true) { Text(names).help((task.assignees ?? []).joined(separator: ", ")) } }
+                if !task.isAssignedToMeAlone { assigneeRow }
                 if !task.isDone { PropertyRow("Estimate", quiet: true) { EstimateField(task: task) } } else if let minutes = task.shownEstimate { PropertyRow("Estimate", quiet: true) { Text(Clock.duration(minutes)) } }
                 if let progress = task.progress { PropertyRow("Progress", quiet: true) { Text(progress.title) } }
                 if let blockers = task.blockedBy, !blockers.isEmpty { PropertyRow("Blocked by", quiet: true) { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
@@ -97,13 +99,43 @@ struct TaskProperties: View {
                 if let start = task.startDate, start <= Day.today() { PropertyRow("Started", quiet: true) { Text(Day.short(start)) } }
                 if let author = task.author, task.assignees != [author] { PropertyRow("Opened by", quiet: true) { Text(author) } }
                 PropertyRow("Source", quiet: true) { SourceLine(task: task) }
-                if let moved = task.legacyUrl.flatMap(URL.init(string:)) { PropertyRow("Moved from", quiet: true) { Link(destination: moved) { Label("Linear", source: "linear") } } }
-                #if os(macOS)
-                let folders = task.projectRepos ?? task.projectRepoPath.map { [$0] } ?? []
-                if !folders.isEmpty { PropertyRow("Folders", quiet: true) { RepoFolders(paths: folders, wraps: true) } }
-                #endif
+                if hasMore {
+                    if showsMore { moreRows }
+                    Button { withAnimation(BrandMotion.reveal) { showsMore.toggle() } } label: {
+                        HStack(spacing: 4) {
+                            Text(showsMore ? "Less" : "More")
+                            Lucide(showsMore ? "chevron-up" : "chevron-down", size: 10)
+                        }
+                        .font(Theme.small).foregroundStyle(Theme.secondary).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
+    }
+
+    @ViewBuilder private var assigneeRow: some View {
+        if task.showsAssignee, let names = task.assigneeText { PropertyRow("Assignee", quiet: true) { Text(names).help((task.assignees ?? []).joined(separator: ", ")) } }
+    }
+
+    private var folders: [String] {
+        #if os(macOS)
+        task.projectRepos ?? task.projectRepoPath.map { [$0] } ?? []
+        #else
+        []
+        #endif
+    }
+
+    private var movedFrom: URL? { task.legacyUrl.flatMap(URL.init(string:)) }
+
+    private var hasMore: Bool { (task.isAssignedToMeAlone && task.showsAssignee) || movedFrom != nil || !folders.isEmpty }
+
+    @ViewBuilder private var moreRows: some View {
+        if task.isAssignedToMeAlone { assigneeRow }
+        if let moved = movedFrom { PropertyRow("Moved from", quiet: true) { Link(destination: moved) { Label("Linear", source: "linear") } } }
+        #if os(macOS)
+        if !folders.isEmpty { PropertyRow("Folders", quiet: true) { RepoFolders(paths: folders, wraps: true) } }
+        #endif
     }
 
     /// A property you can change: its value with a chevron.
@@ -302,7 +334,7 @@ struct DueChip: View {
     }
 }
 
-/// The priority in the properties list: its level (or "No priority") with a chevron, opening the levels the source offers.
+/// The priority in the properties list: its level (or "None") with a chevron, opening the levels the source offers.
 struct PriorityField: View {
     var task: PMTask
 
@@ -319,7 +351,7 @@ struct PriorityField: View {
                     PriorityIcon(priority: task.priority)
                     Text(name).foregroundStyle(Theme.primary)
                 } else {
-                    Text("No priority").foregroundStyle(Theme.secondary)
+                    Text("None").foregroundStyle(Theme.secondary)
                 }
                 Lucide("chevron-down", size: 10).opacity(0.7)
             }

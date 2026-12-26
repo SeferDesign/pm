@@ -4,7 +4,7 @@ import { useRowKeys } from '../lib/row-keys.js';
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, ChevronDown, ExternalLink, FolderKanban, Repeat2, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Sun, Trash2, UserRound, Eye, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck, Tags } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, ChevronDown, Repeat2, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Sun, Trash2, UserRound, Eye, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck, Tags } from 'lucide-react';
 import NeedsDetail from './NeedsDetail.js';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
@@ -35,10 +35,12 @@ import NewTaskDialog from './NewTaskDialog.js';
 import ParentDialog from './ParentDialog.js';
 import ReplyOutcomes from './ReplyOutcomes.js';
 import SnoozeMenu, { snoozedUntilBrief, SnoozeItems, SnoozePicker } from './SnoozeMenu.js';
+import StartAgentButtons from './StartAgentButtons.js';
 import WaitingDialog from './WaitingDialog.js';
 import EditTitleDialog from './EditTitleDialog.js';
 import TaskDetailsDialog from './TaskDetailsDialog.js';
 import { agentMarkOf } from './agentMark.js';
+import { ProjectMenuValue, SourceLink } from './TaskPropertyValues.js';
 import WorkLeftBadge from './WorkLeftBadge.js';
 import { useShowMore } from './ShowMore.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger, Badge, Button } from '@seferdesign/ui';
@@ -306,50 +308,18 @@ function Property({ label, children }) {
   );
 }
 
-/** The project on a task's own page: a menu to open it or move the task to another of the client's (or, through the dialog, any). */
-function ProjectMenuValue({ task, change }) {
-  const [projects, setProjects] = useState([]);
-  const [moving, setMoving] = useState(false);
-  return (
-    <>
-      <DropdownMenu onOpenChange={(open) => { if (open && !projects.length && task.client_slug) apiFetch(`/projects?client=${task.client_slug}`).then(setProjects, () => {}); }}>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="sm" className="-ml-2 h-7 px-2"><FolderKanban aria-hidden="true" /><span className="font-normal">{task.project_name}</span><ChevronDown className="opacity-60" aria-hidden="true" /></Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          <DropdownMenuGroups groups={[
-            [<DropdownMenuItem key="open" asChild><Link href={`/projects/${task.project_id}`}><ExternalLink /> Open project</Link></DropdownMenuItem>],
-            projects.filter((project) => project.id !== task.project_id).map((project) => <DropdownMenuItem key={project.id} onSelect={() => change({ project: project.id })}><FolderKanban /> {project.name}</DropdownMenuItem>),
-            [<DropdownMenuItem key="other" onSelect={() => setMoving(true)}><FolderInput /> Another project…</DropdownMenuItem>]
-          ]} />
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {moving ? <MoveDialog task={task} open={moving} onOpenChange={setMoving} onMove={(project) => change({ project })} /> : null}
-    </>
-  );
-}
-
 /** A folder's name (the last part of its path). */
 const repoName = (path) => String(path).replace(/\/+$/, '').split('/').pop() || path;
-
-/** The source's logo, which opens the task there; a task with no address says its source in words. */
-function SourceLink({ task, href }) {
-  const name = `${sourceLabels[task.source] || task.source}${task.kind === 'pr' ? ' pull request' : ''}`;
-  if (!href) return <><BrandIcon source={task.source} className="size-3.5 shrink-0" /><span>{name}</span></>;
-  return (
-    <a href={href} {...linkTarget(href)} aria-label={`Open in ${name}`} title={`Open in ${name}`} className="inline-flex items-center rounded-sm p-0.5 hover:bg-accent">
-      <BrandIcon source={task.source} className="size-4 shrink-0" />
-    </a>
-  );
-}
 
 /**
  * A task's properties as labelled rows, the way Linear lists them beside an issue (a column at the right with room, two or three columns
  * after the text without): its status, priority, due day and plan, client and project, who it is for, how long it is expected to take,
- * when it changed, where it lives and which folders it is worked on in. A row with nothing to say is left out.
+ * when it changed, where it lives and which folders it is worked on in. A row with nothing to say is left out, and the folders, where it
+ * moved from and an assignee who is only you are behind "More".
  */
 function TaskProperties({ task, links, change, className = '' }) {
   const now = today();
+  const [showsMore, setShowsMore] = useState(false);
   const shown = shownState(task);
   const state = stateLabels[shown] || task.state;
   const status = task.status && task.status.toLowerCase().replace(/[ _]/g, '') !== state.toLowerCase().replace(/[ _]/g, '') ? task.status : null;
@@ -357,12 +327,14 @@ function TaskProperties({ task, links, change, className = '' }) {
   const saysInReview = task.hold === 'in_review' && String(task.status || '').toLowerCase().replace(/[^a-z]/g, '') === 'inreview';
   const held = Boolean(task.hold) && task.state !== 'done' && !saysInReview;
   const estimate = estimateText(task);
-  // One person who both has it and opened it is named once, as who has it. "Only you" is left out beside who opened it.
+  // One person who both has it and opened it is named once, as who has it. Only you (the one assignee, on a project that reads only
+  // your work) is behind "More", with the folders and where it moved from.
   const names = (task.assignees || []).filter(Boolean);
   const same = names.length === 1 && task.author && names[0].toLowerCase() === task.author.toLowerCase();
   const opener = same ? null : task.author;
-  const onlyMine = !same && Boolean(opener) && names.length === 1 && task.project_assigned_only !== false;
-  const assignees = onlyMine ? null : assigneesText(task, { always: true });
+  const onlyMine = names.length === 1 && task.project_assigned_only !== false;
+  const assignees = assigneesText(task, { always: true });
+  const assigneeRow = assignees ? <Property label="Assignee"><span title={`Assigned to ${names.join(', ')}`}>{assignees}</span></Property> : null;
   const href = sourceUrl(task, links);
   const history = task.start_date ? [`${task.start_date > now ? 'Starts' : 'Started'}`, formatDate(task.start_date)] : task.source_created_at ? ['Created', formatDate(task.source_created_at)] : null;
   return (
@@ -384,8 +356,8 @@ function TaskProperties({ task, links, change, className = '' }) {
           ? <Property label="Priority"><PriorityMenu task={task} onChange={(priority) => change({ priority })} /></Property>
           : priorityLevel(task.priority) ? <Property label="Priority"><PriorityMark priority={task.priority} />{priorityLabel(task.priority)}</Property> : null}
         {task.state === 'done' ? null : <Property label="Planned"><PlanMenu task={task} withDate bare onPlan={(day) => change({ planned_for: day })} /></Property>}
-        {assignees ? <Property label="Assignee"><span title={`Assigned to ${(task.assignees || []).join(', ')}`}>{assignees}</span></Property> : null}
-        {task.state !== 'done' ? <Property label="Estimate"><EstimateField task={task} onChange={(minutes) => change({ estimate_minutes: minutes })} /></Property> : estimate ? <Property label="Estimate">{estimate}</Property> : null}
+        {onlyMine ? null : assigneeRow}
+        {task.state !== 'done' ? <Property label="Estimate"><EstimateField bare task={task} onChange={(minutes) => change({ estimate_minutes: minutes })} /></Property> : estimate ? <Property label="Estimate">{estimate}</Property> : null}
         {progressChip(task) ? <Property label="Progress">{progressChip(task).title}</Property> : null}
         {held ? <Property label={task.hold === 'in_review' ? 'In review' : task.snoozed ? 'Snoozed' : 'Waiting'}><HoldBadge task={task} /></Property> : null}
         {task.blocked_by?.length ? <Property label="Blocked by"><span className="text-warning" title={`Waiting on ${task.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}`}>{task.blocked_by.map((blocker) => blocker.id).join(', ')}</span></Property> : null}
@@ -403,29 +375,34 @@ function TaskProperties({ task, links, change, className = '' }) {
             <SourceLink task={task} href={href} />
           </span>
         </Property>
-        {task.legacy_url ? <Property label="Moved from"><span className="inline-flex min-w-0 items-center gap-1.5"><BrandIcon source="linear" className="size-3.5 shrink-0" /><a href={task.legacy_url} {...linkTarget(task.legacy_url)} className="text-sm hover:underline">Linear</a></span></Property> : null}
-        <div className="col-span-full grid min-w-0 gap-0.5 lg:grid-cols-[5rem_minmax(0,1fr)] lg:gap-2" data-testid="task-repos">
-          <dt className="text-sm text-muted-foreground">Folders</dt>
-          <dd className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-sm">
-            {task.project_repos?.length
-              ? task.project_repos.map((repo) => <span key={repo} className="inline-flex items-center gap-1" title={repo}><Folder className="size-3" aria-hidden="true" />{repoName(repo)}<CopyButton text={repo} label={`Copy the path of ${repoName(repo)}`} iconOnly /></span>)
-              : <span className="font-sans text-muted-foreground">Add a repository to the project to launch work.</span>}
-          </dd>
-        </div>
+        {showsMore ? (
+          <>
+            {onlyMine ? assigneeRow : null}
+            {task.legacy_url ? <Property label="Moved from"><span className="inline-flex min-w-0 items-center gap-1.5"><BrandIcon source="linear" className="size-3.5 shrink-0" /><a href={task.legacy_url} {...linkTarget(task.legacy_url)} className="text-sm hover:underline">Linear</a></span></Property> : null}
+            <div className="col-span-full grid min-w-0 gap-0.5 lg:grid-cols-[5rem_minmax(0,1fr)] lg:gap-2" data-testid="task-repos">
+              <dt className="text-sm text-muted-foreground">Folders</dt>
+              <dd className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-sm">
+                {task.project_repos?.length
+                  ? task.project_repos.map((repo) => <span key={repo} className="inline-flex items-center gap-1" title={repo}><Folder className="size-3" aria-hidden="true" />{repoName(repo)}<CopyButton text={repo} label={`Copy the path of ${repoName(repo)}`} iconOnly /></span>)
+                  : <span className="font-sans text-muted-foreground">Add a repository to the project to launch work.</span>}
+              </dd>
+            </div>
+          </>
+        ) : null}
       </dl>
+      <button type="button" aria-expanded={showsMore} onClick={() => setShowsMore((open) => !open)}
+        className="mt-3 inline-flex cursor-pointer items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground">
+        {showsMore ? 'Less' : 'More'}<ChevronDown className={`size-3 ${showsMore ? 'rotate-180' : ''}`} aria-hidden="true" />
+      </button>
     </aside>
   );
 }
 
-/**
- * A task's own page: its title and what to do to it (Done, Focus, the tools in `children`, More) at the top of the text column, then `body`
- * (description, subtasks, pull requests, agents, notes, comments); its properties stand in a column beside them, and after them on a
- * narrow screen. Its pull requests are not here: they have a section of their own.
- */
+/** A task's own page: its title, then `body`; wide, a column beside them has the actions and properties. Narrow, the actions are under the title and the properties last. */
 function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }) {
   return (
-    <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
-      <header className="grid min-w-0 gap-3 lg:col-start-1">
+    <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,41rem)_17rem] lg:grid-rows-[auto_1fr] lg:justify-center xl:gap-x-16">
+      <header className="order-1 grid min-w-0 gap-3 lg:col-start-1 lg:row-start-1">
         {/* A subtask says what it is part of above its title, and links to it when pm has it. */}
         {task.parent_title ? (
           <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
@@ -436,13 +413,17 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
               : <span className="min-w-0 truncate">{task.parent_title}</span>}
           </p>
         ) : null}
-        <h1 className="min-w-0 text-xl font-semibold leading-tight sm:text-2xl" style={{ overflowWrap: 'anywhere' }}>{task.title}</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <DoneButton task={task} onChange={change} />
+        <h1 className="min-w-0 text-xl font-semibold leading-tight sm:text-2xl lg:text-[1.75rem] lg:tracking-tight" style={{ overflowWrap: 'anywhere' }}>{task.title}</h1>
+      </header>
+      {/* Wide, a column at the right: what to do (start an agent, mark done, the tools) and then the properties. Narrow, the actions stay under the title and the properties go last. */}
+      <div className="contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:grid lg:content-start lg:gap-6">
+        <div className="order-2 -mt-2 flex flex-wrap items-center gap-2 lg:mt-0">
+          <StartAgentButtons task={task} variant={task.threads?.length ? 'outline' : 'default'} className="hidden w-full lg:flex [&>button]:h-10 [&>button:first-child]:flex-1" />
+          <div className="contents lg:flex lg:w-full lg:flex-wrap lg:items-center lg:gap-2 lg:empty:hidden lg:[&>button:only-child]:h-10 lg:[&>button:only-child]:w-full"><DoneButton task={task} onChange={change} /></div>
           {task.state === 'done' ? null : (
             <Button type="button" variant="outline" size="sm" aria-pressed={Boolean(task.focus)} onClick={() => change({ focus: !task.focus })}
-              title={task.focus ? 'Remove from focus' : 'Add to focus'} className={task.focus ? 'border-warning/50 bg-warning/10 text-warning' : 'text-muted-foreground'}>
-              <Target aria-hidden="true" /> {task.focus ? 'Focused' : 'Focus'}
+              title={task.focus ? 'Remove from focus' : 'Add to focus'} className={task.focus ? 'border-warning/50 bg-warning/10 text-warning' : 'text-muted-foreground lg:border-transparent lg:shadow-none'}>
+              <Target aria-hidden="true" /> <span className="lg:sr-only">{task.focus ? 'Focused' : 'Focus'}</span>
             </Button>
           )}
           {children}
@@ -450,9 +431,9 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
           <SnoozeMenu task={task} onSnooze={(day, at) => change({ snooze: day, ...(at && { snooze_at: at }) })} />
           <div className="ml-auto flex items-center gap-1">{moreMenu}</div>
         </div>
-      </header>
-      <TaskProperties task={task} links={links} change={change} className="order-last border-t border-border pt-4 lg:order-none lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-l lg:border-t-0 lg:pt-0 lg:pl-6" />
-      <div className="grid min-w-0 content-start gap-7 lg:col-start-1">{body}</div>
+        <TaskProperties task={task} links={links} change={change} className="order-4 border-t border-border pt-4 lg:border-t-0 lg:pt-0" />
+      </div>
+      <div className="order-3 grid min-w-0 content-start gap-7 lg:col-start-1 lg:row-start-2">{body}</div>
       {dialogs}
     </div>
   );

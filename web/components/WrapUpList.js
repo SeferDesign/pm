@@ -18,7 +18,7 @@ import { Badge, Button, ContextMenu, DropdownMenuItem, Spinner } from '@seferdes
  * pm can) and records it with nothing said, *Skip* takes it off the list. *Details* opens the Wrap up page for it, for a note and a line to the client.
  * With more than one row, each has a box and a bar above the list wraps up or skips the ones ticked, or all of them while none is (SDC-278).
  */
-export default function WrapUpList({ items }) {
+export default function WrapUpList({ items, row: beside = null }) {
   const router = useRouter();
   const [busy, setBusy] = useState(null);
   const [gone, setGone] = useState([]);
@@ -109,10 +109,13 @@ export default function WrapUpList({ items }) {
           </div>
         </div>
       ) : null}
-      <ul ref={list} className="task-list">
+      <ul ref={list} className={beside ? 'grid gap-0.5' : 'task-list'}>
         {shown.map((item) => {
           const { task, merged_at: mergedAt } = item;
           const working = busy === task.id || bulk;
+          const box = shown.length > 1 ? (
+            <input type="checkbox" className="size-4 cursor-pointer accent-primary" checked={picked.includes(task.id)} disabled={bulk} onChange={() => toggle(task.id)} aria-label={`Select ${task.title}`} />
+          ) : null;
           return (
             <ContextMenu key={task.id} groups={() => [
               [
@@ -124,11 +127,9 @@ export default function WrapUpList({ items }) {
                 item.pull_url ? <DropdownMenuItem key="pull" asChild><a href={item.pull_url} {...linkTarget(item.pull_url)}><ExternalLink aria-hidden="true" /> Open pull request</a></DropdownMenuItem> : null
               ]
             ]}>
-            <li className="task-row" data-list-row tabIndex={-1} data-wrap-id={task.id}>
+            {beside ? <li data-wrap-id={task.id}>{beside(item, box)}</li> : <li className="task-row" data-list-row tabIndex={-1} data-wrap-id={task.id}>
               <div className="flex shrink-0 items-center gap-3">
-                {shown.length > 1 ? (
-                  <input type="checkbox" className="size-4 cursor-pointer accent-primary" checked={picked.includes(task.id)} disabled={bulk} onChange={() => toggle(task.id)} aria-label={`Select ${task.title}`} />
-                ) : null}
+                {box}
                 <GitMerge className="size-4 shrink-0 text-info" aria-hidden="true" />
               </div>
               <div className="min-w-0 flex-1">
@@ -152,7 +153,7 @@ export default function WrapUpList({ items }) {
                   <Link href={`/workflows/wrap-up?task=${task.id}`} data-list-open aria-label={`Details of wrapping up ${task.title}`} title="Add what shipped and a line for the client">Details <ChevronRight aria-hidden="true" /></Link>
                 </Button>
               </div>
-            </li>
+            </li>}
             </ContextMenu>
           );
         })}

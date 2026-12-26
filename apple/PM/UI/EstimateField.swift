@@ -18,8 +18,9 @@ struct EstimateField: View {
                                           set: { minutes in Task { _ = await session.update(task, estimateMinutes: .some(minutes > 0 ? minutes : nil)) } }),
                        options: EstimateSize.allCases.map { .init($0.minutes, $0.title, detail: Clock.duration($0.minutes), mark: .symbol("clock")) }
                            + (task.estimateMinutes == nil ? [] : [.init(-1, "No estimate", mark: .symbol("x"))]),
-                       placeholder: other ?? "None")
-            .fixedSize()
+                       placeholder: other ?? "None", quiet: true)
+            // A quiet field's text lines up with the other values, its padding hanging to the left.
+            .fixedSize().padding(.leading, -8)
             .help(task.estimateMinutes == nil && other != nil ? "Estimated at its source" : "How long it is expected to take. Only in pm.")
     }
 }

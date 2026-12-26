@@ -8,16 +8,22 @@ import { followUps, standing } from '../lib/pullrequest.js';
 
 const fixes = [['fixCi', 'fix_ci', /check/i], ['review', 'address_review', /review|comment|change/i]];
 
+/** What is wrong with a task's pull request that an agent can be sent to fix: `[{ followup, text }]`. */
+export function prFixes(task) {
+  // Following checks and review comments is GitHub's: a Bitbucket pull request is only shown.
+  if (task.source !== 'github') return [];
+  const can = followUps(task.pr_status);
+  const { problems } = standing(task.pr_status);
+  return fixes.filter(([key]) => can[key]).map(([, followup, words]) => ({ followup, text: problems.find((problem) => words.test(problem.text))?.text })).filter((entry) => entry.text);
+}
+
 /**
  * Under a row on Needs Me, so it can be handled there: the agent's question with its choices, what it said it did with the next
  * step, and what is wrong with the pull request with a button that sends an agent to fix it. `item` is `{ question, result }`.
  */
 export default function NeedsDetail({ task, item, change }) {
   const { question, result } = item;
-  // Following checks and review comments is GitHub's: a Bitbucket pull request is only shown.
-  const can = task.source === 'github' ? followUps(task.pr_status) : {};
-  const problems = task.source === 'github' ? standing(task.pr_status).problems : [];
-  const wrong = fixes.filter(([key]) => can[key]).map(([, followup, words]) => ({ followup, text: problems.find((problem) => words.test(problem.text))?.text })).filter((entry) => entry.text);
+  const wrong = prFixes(task);
   if (!question && !result && !wrong.length) return null;
   return (
     <div className="grid min-w-0 gap-2 text-sm">

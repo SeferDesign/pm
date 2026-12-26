@@ -47,11 +47,6 @@
     padding-inline: var(--row-inset);
   }
 
-  /* An event is taller than a task and its icon takes its calendar's color. Its icon, title and trailing parts sit where a task's do. */
-  .task-row.event-row {
-    @apply min-h-14;
-  }
-
   /* Decision mode: an agent's choices and then the card's actions are numbered in the order they are listed ("⌘1"), the same order ⌘1 to ⌘9
      press them in (DecisionMode.js). */
   .decision-card {
@@ -59,17 +54,17 @@
   }
 
   .decision-card [data-decision-choice],
-  .decision-actions > * {
+  .decision-card .decision-actions > * {
     counter-increment: decision-action;
   }
 
   .decision-card [data-decision-choice]::after,
-  .decision-actions > *::after {
+  .decision-card .decision-actions > *::after {
     content: '⌘' counter(decision-action);
     @apply text-xs font-normal opacity-70;
   }
 
-  .decision-actions > *::after {
+  .decision-card .decision-actions > *::after {
     @apply ml-auto;
   }
 
@@ -80,7 +75,7 @@
   /* A phone's width has no ⌘ to press and no room for it beside a label. */
   @media (width < 40rem) {
     .decision-card [data-decision-choice]::after,
-    .decision-actions > *::after {
+    .decision-card .decision-actions > *::after {
       display: none;
     }
   }

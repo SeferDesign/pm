@@ -27,6 +27,9 @@ export const priorityName = (value) => ({ urgent: 'Urgent', high: 'High', medium
 export const estimateMinutes = (task) => task?.estimate_minutes ?? task?.source_estimate_minutes ?? null;
 
 /** The sizes a task can be given, with the minutes the planner books for each (keep in step with the Apple app's `EstimateSize`). */
+/** A picker in a task page's properties that reads as text with a chevron, like the other values. */
+export const bareField = '-ml-2 h-7 w-auto max-w-56 gap-1.5 border-transparent px-2 text-xs shadow-none hover:bg-accent [&_svg]:size-3 [&>svg:last-child]:opacity-60';
+
 export const estimateSizes = [
   { size: 'XS', minutes: 15 }, { size: 'S', minutes: 45 }, { size: 'M', minutes: 60 }, { size: 'L', minutes: 120 }, { size: 'XL', minutes: 240 }
 ];

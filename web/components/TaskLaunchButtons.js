@@ -25,7 +25,7 @@ export default function TaskLaunchButtons({ task }) {
         </Button>
       ) : null}
       {/* Icons only, so they fit beside Done and Focus (Edit the prompt, then start is in the More menu). */}
-      <Button type="button" variant="ghost" size="icon" className="ml-auto size-8 text-muted-foreground" disabled={disabled} title={title || 'Open in terminal'} aria-label="Open in terminal" onClick={() => launch({ taskId: task.id, action: 'terminal', repos })}><SquareTerminal aria-hidden="true" /></Button>
+      <Button type="button" variant="ghost" size="icon" className="ml-auto size-8 text-muted-foreground lg:ml-0" disabled={disabled} title={title || 'Open in terminal'} aria-label="Open in terminal" onClick={() => launch({ taskId: task.id, action: 'terminal', repos })}><SquareTerminal aria-hidden="true" /></Button>
       <Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground" disabled={disabled} title={title || 'Open the repository in the editor'} aria-label="Open in editor" onClick={() => launch({ taskId: task.id, action: 'editor', repos })}><Code aria-hidden="true" /></Button>
       <Button type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground" title="Copy as a prompt" aria-label="Copy prompt" onClick={() => copyPrompt(task.id)}><Clipboard aria-hidden="true" /></Button>
     </>

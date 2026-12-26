@@ -8,6 +8,7 @@ import { Input, RichSelect } from '@seferdesign/ui';
 import { apiFetch } from '../lib/client-api.js';
 import { today } from '../lib/format.js';
 import { repeatChoices, repeatKey, ruleFor, showChoices, showDays, showValue, units, zone } from '../lib/repeat.js';
+import { bareField } from '../lib/task-facts.js';
 import { agentAppOptions } from './agentApps.js';
 
 const chip = 'h-7 w-auto max-w-56 gap-1.5 px-2 text-xs [&_svg]:size-3.5';
@@ -21,11 +22,13 @@ const repoName = (path) => String(path).replace(/\/+$/, '').split('/').pop() || 
 /** The repeat of a task, with how often for a custom one or one that counts from when it is done. */
 export function RepeatSelect({ rule, due, onChange, compact = false }) {
   const key = repeatKey(rule);
-  // The compact chip is only its chosen row's icon, so there "Does not repeat" carries the field's own.
-  const options = [{ value: 'none', label: 'Does not repeat', icon: compact ? <Repeat2 /> : <X /> }, ...repeatChoices(due || today()).map(({ value, label, brief }) => ({ value, label, icon: <Repeat2 />, ...(!compact && { triggerLabel: brief }) }))];
+  // The compact chip is only its chosen row's icon, so there "Does not repeat" carries the field's own. A task's page offers no "none"
+  // row while there is nothing set, so the closed field reads "None".
+  const none = compact ? [{ value: 'none', label: 'Does not repeat', icon: <Repeat2 /> }] : key === 'none' ? [] : [{ value: 'none', label: 'None', icon: <X /> }];
+  const options = [...none, ...repeatChoices(due || today()).map(({ value, label, brief }) => ({ value, label, icon: <Repeat2 />, ...(!compact && { triggerLabel: brief }) }))];
   return (
     <>
-      <RichSelect aria-label="Repeat" {...(compact && { compactValue: 'none' })} value={key} options={options} className={chip} onValueChange={(next) => onChange(ruleFor(next, rule))} />
+      <RichSelect aria-label="Repeat" {...(compact && { compactValue: 'none' })} value={key} options={options} placeholder="None" className={compact ? chip : bareField} onValueChange={(next) => onChange(ruleFor(next, rule))} />
       {key === 'custom' || key === 'done' ? (
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
           every
@@ -42,8 +45,8 @@ export function RepeatSelect({ rule, due, onChange, compact = false }) {
   );
 }
 
-export function ShowSelect({ days, onChange }) {
-  return <RichSelect aria-label="Show in lists" value={showValue(days)} options={showChoices(days).map((item) => ({ ...item, icon: <Eye /> }))} className={chip} onValueChange={(next) => onChange(showDays(next))} />;
+export function ShowSelect({ days, onChange, bare = false }) {
+  return <RichSelect aria-label="Show in lists" value={showValue(days)} options={showChoices(days).map((item) => ({ ...item, icon: <Eye /> }))} className={bare ? bareField : chip} onValueChange={(next) => onChange(showDays(next))} />;
 }
 
 /**
@@ -108,7 +111,7 @@ export function ScheduleProperties({ task, Property, only = null }) {
   return (
     <>
       {!only && repeats ? <Property label="Repeats"><RepeatSelect rule={schedule?.repeat ?? null} due={task.due_date} onChange={(repeat) => save({ repeat })} /></Property> : null}
-      {!only && schedule?.repeat ? <Property label="Shows"><ShowSelect days={schedule.show_days} onChange={(show_days) => save({ show_days })} /></Property> : null}
+      {!only && schedule?.repeat ? <Property label="Shows"><ShowSelect bare days={schedule.show_days} onChange={(show_days) => save({ show_days })} /></Property> : null}
       {only === 'agent' && (canRun || agent) ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground">When due</span>

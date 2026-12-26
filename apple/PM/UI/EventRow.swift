@@ -7,9 +7,8 @@ extension CalendarEvent {
 }
 
 /// An event from your calendar as a line in the same list as tasks. It is not a task: tapping it opens what it holds (`EventDetailView`), and pm never changes it.
-/// It is taller than a task (two lines: the title, then the calendar and place) and marked as an event by its calendar's color (a short
-/// edge and a faint wash), but its parts sit in the task rows' columns: the calendar icon where a task has its status circle, the title
-/// where a task has its title, the time and the Join button where a task has its chips.
+/// Its calendar's color is on its icon and on the calendar's chip, and its parts sit in the task rows' columns: the calendar icon where a
+/// task has its status circle, the title where a task has its title, the calendar, time and Join button where a task has its chips.
 struct EventRow: View {
     var entry: EventEntry
     @Environment(AppRouter.self) private var router
@@ -34,7 +33,6 @@ struct EventRow: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let ended = entry.event.hasEnded(on: entry.day, now: Day.nowLocal(now: context.date))
             Group { if isNarrow { phoneBody(ended: ended) } else { wideBody(ended: ended) } }
-                .modifier(EventMark(color: entry.event.colorValue, ended: ended))
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(ended ? "Ended" : "")
                 .accessibilityAddTraits(.isButton)
@@ -57,10 +55,24 @@ struct EventRow: View {
         Chip(entry.event.when(on: entry.day), icon: "clock", tint: ended ? Theme.secondary : Theme.primary)
     }
 
-    /// Which calendar, where, and whether it leaves you free.
+    /// Which calendar, with its color.
+    @ViewBuilder private var calendarChip: some View {
+        if let calendar = entry.event.calendar {
+            HStack(spacing: 5) {
+                Circle().fill(entry.event.colorValue).frame(width: 7, height: 7).accessibilityHidden(true)
+                Text(calendar).lineLimit(1)
+            }
+            .font(Theme.small).foregroundStyle(Theme.secondary)
+            .padding(.horizontal, 8).frame(height: 22)
+            .overlay(Capsule().strokeBorder(Theme.divider))
+        }
+    }
+
+    private var hasDetails: Bool { entry.event.locationText != nil || entry.event.free == true }
+
+    /// Where, and whether it leaves you free.
     @ViewBuilder private var details: some View {
         let event = entry.event
-        if let calendar = event.calendar { Text(calendar).font(Theme.small).foregroundStyle(Theme.secondary) }
         if let place = event.locationText { Text(place).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
         if event.free == true { Text("Free").font(Theme.small).foregroundStyle(Theme.secondary) }
     }
@@ -78,6 +90,7 @@ struct EventRow: View {
             VStack(alignment: .leading, spacing: 5) {
                 title(ended: ended).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 FlowLayout(spacing: 6) {
+                    calendarChip
                     timeChip(ended: ended)
                     details
                 }
@@ -85,7 +98,7 @@ struct EventRow: View {
             join
         }
         .padding(.horizontal, Theme.rowInset).padding(.vertical, 10)
-        .frame(minHeight: Self.height, alignment: .leading)
+        .frame(minHeight: height, alignment: .leading)
     }
 
     /// Wide, the columns are a task row's: its priority and source icons (an empty space here), then the icon where the status circle is,
@@ -96,30 +109,17 @@ struct EventRow: View {
             icon(ended: ended)
             VStack(alignment: .leading, spacing: 3) {
                 title(ended: ended).lineLimit(1)
-                HStack(spacing: 8) { details }.lineLimit(1)
+                if hasDetails { HStack(spacing: 8) { details }.lineLimit(1) }
             }
             Spacer(minLength: 8)
+            calendarChip
             timeChip(ended: ended)
             join
         }
         .padding(.horizontal, Theme.rowInset)
-        .frame(height: Self.height)
+        .frame(height: height)
     }
 
-    /// A task row is 38 pt; an event's two lines make it taller.
-    private static let height: CGFloat = 54
-}
-
-/// A faint wash of the calendar's color and a short rounded edge in it, so an event reads as one at a glance; quieter once it has ended.
-private struct EventMark: ViewModifier {
-    var color: Color
-    var ended: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .background(color.opacity(ended ? 0.03 : 0.07))
-            .overlay(alignment: .leading) {
-                Capsule().fill(color.opacity(ended ? 0.25 : 0.5)).frame(width: 3).padding(.vertical, 8).padding(.leading, 3)
-            }
-    }
+    /// As tall as a task row, unless a second line needs more.
+    private var height: CGFloat { hasDetails ? 54 : 46 }
 }

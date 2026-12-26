@@ -15,7 +15,7 @@ export default function AgentSplitButton({ label, icon, title, onClick, submit =
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild disabled={menuDisabled}>
-          <Button type="button" size="sm" variant={variant} className="rounded-l-none border-l border-primary-foreground/30 px-2" aria-label={menuLabel} title={menuLabel}><ChevronDown aria-hidden="true" /></Button>
+          <Button type="button" size="sm" variant={variant} className={`rounded-l-none border-l px-2 ${variant === 'default' ? 'border-primary-foreground/30' : ''}`} aria-label={menuLabel} title={menuLabel}><ChevronDown aria-hidden="true" /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuGroups groups={groups} />
