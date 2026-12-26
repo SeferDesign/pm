@@ -11,10 +11,11 @@ name: CI
 # default branch saves them (`actions/cache/save`), which also keeps them from pushing the default branch's own caches out of the
 # repository's 10 GB.
 #
-# What each job needs is decided once, up front, by `changes` (see changes.yml): a job the change does not concern is skipped
-# without a runner, so a pull request that changes only the docs passes in seconds, and one that changes only `web/` never waits for
-# the Rust job. That job runs for cli/ and contracts/ (the API's answers the CLI is tested against). The Apple app's tests are
-# not run here: they need a macOS runner, which queued and hung, so they run by hand (`npm run test:apple`).
+# The jobs run side by side, each one short. lint, test and e2e run for every change: waiting for `changes` to say whether they
+# are needed held up every pull request with code in it, and on a public repository running them costs nothing. Only the Rust
+# jobs wait for it (see changes.yml), as most pull requests skip them: they run for cli/ and contracts/ (the API's answers the CLI
+# is tested against). The Apple app's tests are not run here: they need a macOS runner, which queued and hung, so they run by
+# hand (`npm run test:apple`).
 on:
   pull_request:
   push:
@@ -38,8 +39,6 @@ jobs:
     uses: ./.github/workflows/changes.yml
 
   lint:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -72,41 +71,48 @@ jobs:
         run: npm --prefix cdk run build
 
   test:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
+    # The API's tests are most of the time, so they are split over two runners. The first also runs every other suite.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v7
 
-      # MySQL is started first and left to start while Node is set up (its first start takes longer than the setup does), where a
-      # service container would be waited for before the first step. It runs on memory (--tmpfs) and without the safety the tests do
-      # not need (no binary log, no flushing to disk at each commit), which more than halves the time of the many throwaway databases
-      # the API tests create. The version is the one in build.env, as for the stack.
+      # The runner image's own MySQL, which starts in seconds where a container has to be pulled and initialised. It must be the
+      # release build.env names, as for the stack. Its data is moved to memory, and it goes without the safety the tests do not
+      # need (no binary log, no flushing to disk at each commit). The last line logs in over TCP with TLS once, which lets the
+      # tests log in without it.
       - name: Start MySQL
         run: |
           version="$(sed -n 's/^MYSQL_VERSION=//p' build.env)"
-          (docker run --detach --name mysql --tmpfs /var/lib/mysql -e MYSQL_ROOT_PASSWORD=ci-root-only -p 127.0.0.1:3306:3306 \
-            "mysql:$version" --skip-log-bin --skip-performance-schema --innodb-flush-log-at-trx-commit=0 \
-            --innodb-doublewrite=0 --innodb-flush-method=nosync --innodb-buffer-pool-size=256M >/dev/null 2>&1 &)
+          mysqld --version | tee /dev/stderr | grep -q "Ver $version\."
+          printf '%s\n' '[mysqld]' skip-log-bin performance_schema=OFF innodb_flush_log_at_trx_commit=0 innodb_doublewrite=0 \
+            innodb_flush_method=nosync innodb_buffer_pool_size=256M | sudo tee /etc/mysql/mysql.conf.d/zz-ci.cnf >/dev/null
+          sudo cp -a /var/lib/mysql /tmp/mysql-data
+          sudo mount -t tmpfs tmpfs /var/lib/mysql
+          sudo cp -a /tmp/mysql-data/. /var/lib/mysql/
+          sudo systemctl start mysql.service
+          mysql -uroot -proot -e "CREATE USER 'ci'@'%' IDENTIFIED BY 'ci-only'; GRANT ALL ON *.* TO 'ci'@'%'"
+          mysql --protocol=tcp -h127.0.0.1 -uci -pci-only -e 'SELECT 1' >/dev/null
 
       - uses: ./.github/actions/setup
 
-      - name: Wait for MySQL
-        run: |
-          for _ in $(seq 1 60); do
-            if docker exec mysql mysqladmin ping -h 127.0.0.1 -uroot -pci-root-only --silent >/dev/null 2>&1; then exit 0; fi
-            sleep 2
-          done
-          docker ps --all
-          docker logs mysql || true
-          exit 1
-
-      # Runs the api and web suites, the release-numbering tests, and the CDK deploy-provider tests.
-      - name: Test
-        run: npm test
+      - name: Test the API
+        run: npm test --workspace @seferpm/api -- --test-shard=${{ matrix.shard }}/${{ strategy.job-total }}
         env:
-          TEST_DATABASE_URL: mysql://root:ci-root-only@127.0.0.1:3306
+          TEST_DATABASE_URL: mysql://ci:ci-only@127.0.0.1:3306
+
+      # The web and MCP suites, the release-numbering and file-size tests, and the CDK deploy-provider tests: all of `npm test`
+      # but the API's.
+      - name: Test the rest
+        if: matrix.shard == 1
+        run: |
+          npm test --workspace @seferpm/web --workspace @seferpm/mcp
+          npm run test:scripts
+          npm run test:cdk
 
   # The CLI's own tests (`npm run test:cli`), which include the check of its models against contracts/*.json.
   cli:
@@ -114,11 +120,16 @@ jobs:
     if: needs.changes.outputs.cli == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # No debug info or incremental state: nothing here reads them, and without them there is less to build and to cache.
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@v7
 
-      # The runner's own Rust is used (rust-version in cli/Cargo.toml is the minimum); stable is brought up to date first.
-      - run: rustup update stable --no-self-update && rustc --version
+      # The runner's own Rust is used (rust-version in cli/Cargo.toml is the minimum). Updating it would rebuild every crate
+      # after each Rust release.
+      - run: rustc --version
 
       # Cargo's downloaded crates and the compiled dependencies. restore-keys loads the newest one (the default branch's), so only
       # the changed crates are rebuilt.
@@ -129,12 +140,51 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             cli/target
-          key: cargo-${{ runner.os }}-${{ hashFiles('cli/Cargo.lock') }}-${{ github.sha }}
+          key: cli-${{ runner.os }}-${{ hashFiles('cli/Cargo.lock') }}-${{ github.sha }}
           restore-keys: |
-            cargo-${{ runner.os }}-${{ hashFiles('cli/Cargo.lock') }}-
+            cli-${{ runner.os }}-${{ hashFiles('cli/Cargo.lock') }}-
 
       - name: Test the CLI
         run: cargo test --manifest-path cli/Cargo.toml --locked
+
+      - if: ${{ success() && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            cli/target
+          key: ${{ steps.cargo.outputs.cache-primary-key }}
+
+  # Beside the tests rather than after them: Clippy compiles in its own way, so it shares little with them.
+  clippy:
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # No debug info or incremental state: nothing here reads them, and without them there is less to build and to cache.
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v7
+
+      # The runner's own Rust is used (rust-version in cli/Cargo.toml is the minimum). Updating it would rebuild every crate
+      # after each Rust release.
+      - run: rustc --version
+
+      # Cargo's downloaded crates and the compiled dependencies. restore-keys loads the newest one (the default branch's), so only
+      # the changed crates are rebuilt.
+      - id: cargo
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            cli/target
+          key: clippy-${{ runner.os }}-${{ hashFiles('cli/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            clippy-${{ runner.os }}-${{ hashFiles('cli/Cargo.lock') }}-
 
       # No Rust file over 900 lines (the Swift and the rest of the limit run with `npm test`).
       - name: File sizes
@@ -156,8 +206,6 @@ jobs:
   # The web app in a real browser (e2e/): sign in against the API on an in-memory store, see what is due, open it, at desktop and
   # phone width. It builds the web app into a folder of its own.
   e2e:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -168,26 +216,10 @@ jobs:
       - name: Install the browser test
         run: npm ci --prefix e2e --prefer-offline --no-audit --no-fund
 
-      # The browser itself (about 100 MB), kept between runs; its libraries are installed every time.
-      - id: browsers
-        uses: actions/cache/restore@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
-
+      # Only the headless browser the tests drive, which downloads in seconds. The system libraries it needs are on the runner
+      # image already (it ships Chrome); `--with-deps` spent minutes in apt on fonts whenever the mirror was slow.
       - name: Install the browser
-        run: |
-          if [[ "${{ steps.browsers.outputs.cache-hit }}" == "true" ]]; then
-            npx --prefix e2e playwright install-deps chromium
-          else
-            npx --prefix e2e playwright install --with-deps chromium
-          fi
-
-      - if: ${{ steps.browsers.outputs.cache-hit != 'true' && github.event_name != 'pull_request' }}
-        uses: actions/cache/save@v6
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ steps.browsers.outputs.cache-primary-key }}
+        run: npx --prefix e2e playwright install --only-shell chromium
 
       # Next.js's build cache for the e2e build (web/.next-e2e/cache), so a change that touches little recompiles little. restore-keys
       # loads the newest one (the default branch's) for the same lockfile.
@@ -214,7 +246,7 @@ jobs:
   # The one status to require in branch protection. The jobs run side by side; this passes only if `changes` did and every job
   # either passed or was skipped because the change does not concern it.
   check:
-    needs: [changes, lint, test, cli, e2e]
+    needs: [changes, lint, test, cli, clippy, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
