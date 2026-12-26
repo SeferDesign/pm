@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { CircleCheck, CircleDot, CirclePause, Layers, Plus, Ruler, Users } from 'lucide-react';
+import { CircleCheck, CircleDot, CirclePause, Layers, Plus, Ruler, SquareArrowOutUpRight, Users } from 'lucide-react';
 import { getApiData, getLinks, query } from '../../lib/api.js';
 import FilterBar from '../../components/FilterBar.js';
 import Notice from '../../components/Notice.js';
 import FilterSelect from '../../components/FilterSelect.js';
-import ProjectCard from '../../components/ProjectCard.js';
+import CollapsibleSection from '../../components/CollapsibleSection.js';
+import ProjectListRow from '../../components/ProjectListRow.js';
 import { ColorDot, Button, PageHeading } from '@seferdesign/ui';
 
 export const metadata = { title: 'Projects' };
@@ -18,6 +19,8 @@ export default async function ProjectsPage({ searchParams }) {
   const [{ data, error }, clients, links, { data: preferences }] = await Promise.all([getApiData(`/projects${query({ status, client: params.client, q: params.q })}`), getApiData('/clients'), getLinks(), getApiData('/preferences')]);
   const pins = preferences?.pinned_projects || [];
   if (error) return <Notice>{error}</Notice>;
+  const groups = [...Map.groupBy(data, (project) => project.client_slug)]
+    .sort(([, a], [, b]) => (a[0].client_name || '').localeCompare(b[0].client_name || ''));
   return (
     <>
       <PageHeading title="Projects">
@@ -30,7 +33,23 @@ export default async function ProjectsPage({ searchParams }) {
         <FilterSelect name="status" defaultValue={status} className="w-40" aria-label="Status"
           options={Object.entries(statuses).map(([value, label]) => ({ value, label, icon: statusIcons[value] }))} />
       </FilterBar>
-      {data.length ? <div className="project-grid">{data.map((project) => <ProjectCard key={project.id} project={project} links={links} pinned={pins.includes(project.id)} />)}</div> : <p className="text-sm text-muted-foreground">No projects match.</p>}
+      {data.length ? (
+        <div className="grid gap-3">
+          {groups.map(([slug, projects]) => {
+            const name = projects[0].client_name || 'No client';
+            return (
+              <CollapsibleSection key={slug} id={`projects.${slug}`} title={name} action={slug ? (
+                <>
+                  <Button asChild size="icon" variant="ghost" className="size-7"><Link href={`/clients/${slug}`} title={`Open ${name}`} aria-label={`Open ${name}`}><SquareArrowOutUpRight aria-hidden="true" /></Link></Button>
+                  <Button asChild size="icon" variant="ghost" className="size-7"><Link href={`/projects/new?client=${slug}`} title={`Add project for ${name}`} aria-label={`Add project for ${name}`}><Plus aria-hidden="true" /></Link></Button>
+                </>
+              ) : null}>
+                <ul className="task-list">{projects.map((project) => <ProjectListRow key={project.id} project={project} links={links} pinned={pins.includes(project.id)} />)}</ul>
+              </CollapsibleSection>
+            );
+          })}
+        </div>
+      ) : <p className="text-sm text-muted-foreground">No projects match.</p>}
     </>
   );
 }
