@@ -41,3 +41,24 @@ test('email, accounts, shared settings and agents are the owner’s alone', asyn
   assert.equal((await as('user-2')('GET', '/settings')).statusCode, 200);
   assert.equal((await as('user-2')('PATCH', '/preferences', {})).statusCode, 200);
 });
+
+test('write alone does not tell agents what to do, start the AI from a comment or act as pm agent', async () => {
+  const store = new MemoryStore();
+  store.users.push({ id: 1, email: 'owner@example.test' });
+  await store.createApiKey(1, { label: 'writer', key: 'writer', scope: 'read write' });
+  await store.createApiKey(1, { label: 'full', key: 'full' });
+  const app = createApp({ store, apiAccessToken: 't', settings: {}, sync: async () => ({}) });
+  const as = (key) => async (method, url, payload) => (await inject(app, { method, url: `/v1${url}`, headers: { authorization: `Bearer ${key}` }, payload })).statusCode;
+  const fields = ['instructions', 'auto_merge', 'auto_pr', 'base_branch', 'agent_app', 'research_app', 'agent_provider', 'agent_model'];
+  const refused = [
+    ...fields.flatMap((field) => [['POST', '/projects', { [field]: 'x' }], ['PATCH', '/projects/site', { [field]: 'x' }], ['POST', '/clients', { [field]: 'x' }], ['PATCH', '/clients/acme', { [field]: 'x' }]]),
+    ...['/ai go', '  @agent: go', '\\/ai go', '&#47;ai go', '<!-- x -->/bot go', '\u200B/pm go'].map((body) => ['POST', '/tasks/1/comments', { body }]),
+    ['POST', '/launches/claim', {}], ['POST', '/launches/1/progress', {}], ['POST', '/launches/1/finish', {}], ['POST', '/threads/adopt', {}], ['POST', '/threads/report', {}], ['PUT', '/agent/skills', {}]
+  ];
+  for (const [method, url, payload] of refused) {
+    assert.equal(await as('writer')(method, url, payload), 403, `${method} ${url} ${JSON.stringify(payload)}`);
+    assert.notEqual(await as('full')(method, url, payload), 403, `${method} ${url}`);
+  }
+  assert.notEqual(await as('writer')('POST', '/tasks/1/comments', { body: 'Ask the AI about /ai later' }), 403);
+  assert.notEqual(await as('writer')('PATCH', '/clients/acme', { color: '#000000' }), 403);
+});

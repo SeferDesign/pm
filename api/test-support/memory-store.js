@@ -115,8 +115,9 @@ export class MemoryStore {
     return this.projects.filter((project) => !clientId || project.client_id === clientId)
       .map((project) => ({ ...project, client_slug: clients.get(project.client_id)?.slug ?? null, client_name: clients.get(project.client_id)?.name ?? null, ...this.timelineOf(project) }));
   }
-  async projectsWithRemoteSources() {
-    return this.projects.filter((project) => project.status !== 'done' && (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length || project.bitbucket_repos?.length));
+  async projectsWithRemoteSources({ done = false } = {}) {
+    const finished = (project) => project.status === 'done' || this.clients.find((client) => client.id === project.client_id)?.status === 'done';
+    return this.projects.filter((project) => finished(project) === done && (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length || project.bitbucket_repos?.length));
   }
 
   decorate(task) {

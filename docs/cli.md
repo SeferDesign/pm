@@ -89,6 +89,8 @@ The web and Apple apps' launch buttons queue a launch; `pm agent` runs them on y
 | `pm login [--url <url>] [--device\|--password\|--token <key>]`, `pm logout` | Sign in to an API and sign out. See above. |
 | `pm config --editor <command>` | The editor command the agent falls back to when the API does not say which editor was chosen (the choice, Zed or VS Code, is saved per person in Settings; this is for an older API). Default: zed, else code, else cursor. |
 
+The agent's sign-in needs the `run` scope (`pm login` asks for it).
+
 ## A standby agent
 
 An always-on machine (a Linux box at home, say) can cover for the Mac. A standby takes **research, design, planning and AI questions**, and only while the Mac's agent has not asked for work for a minute. Everything else (coding agents, the terminal and editor, pickers, messages to threads, notes, skills, usage, app updates) still waits for the Mac.

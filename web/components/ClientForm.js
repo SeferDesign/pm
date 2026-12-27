@@ -23,9 +23,13 @@ export default function ClientForm({ client, initial = {} }) {
     setBusy(true);
     setError(null);
     try {
+      // What agents are told needs more than editing a client does, so it is sent only when changed.
+      const body = { ...values };
+      if (body.instructions === (client?.instructions || '')) delete body.instructions;
+      if (body.auto_pr === Boolean(client?.auto_pr)) delete body.auto_pr;
       const saved = client
-        ? await apiFetch(`/clients/${client.slug}`, { method: 'PATCH', body: values })
-        : await apiFetch('/clients', { method: 'POST', body: values });
+        ? await apiFetch(`/clients/${client.slug}`, { method: 'PATCH', body })
+        : await apiFetch('/clients', { method: 'POST', body });
       toast.success(client ? 'Saved' : `Added ${saved.name}`);
       router.push(`/clients/${saved.slug}`);
       router.refresh();

@@ -52,7 +52,15 @@ async function keepTargetsFresh(store, project, field, targets) {
   }
 }
 
-async function syncRemote(store, source, { projects, read, scopeOf, now, partial = false, observe = null }) {
+/** The scopes a project's tasks of a source are filed under. */
+function scopesOf(source, project) {
+  if (source === 'github') return (project.github_repos || []).map((repo) => `github:${repo}`);
+  if (source === 'bitbucket') return (project.bitbucket_repos || []).map((repo) => `bitbucket:${repo}`);
+  return project[`${source}_targets`]?.length ? [`${source}:project:${project.id}`] : [];
+}
+
+/** `shelved`: done projects (or those of done clients), which are not read but keep what they hold. */
+async function syncRemote(store, source, { projects, shelved, read, scopeOf, now, partial = false, observe = null }) {
   const seenAt = sqlTime(now);
   const errors = [];
   const liveScopes = [];
@@ -94,7 +102,7 @@ async function syncRemote(store, source, { projects, read, scopeOf, now, partial
   }
   // A refresh of some projects (after a webhook) says nothing about the others, so it removes nothing.
   if (!partial) {
-    await store.deleteStaleScopes(source, liveScopes);
+    await store.deleteStaleScopes(source, [...new Set([...liveScopes, ...shelved.flatMap((project) => scopesOf(source, project))])]);
     await store.pruneSyncScopes(source, liveScopes);
   }
   if (errors.length) {
@@ -141,6 +149,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
   const notModified = new Map();
   const fetch = watchRateLimits(baseFetch, rates, requests, notModified);
   const remote = (await store.projectsWithRemoteSources()).filter((project) => !partial || projectIds.includes(project.id));
+  const shelved = partial ? [] : await store.projectsWithRemoteSources({ done: true });
   const credentials = remote.length ? await loadCredentials(store, settings, { fetch }) : { github: [], clickup: [], linear: [], jira: [], bitbucket: [] };
   // The GitHub accounts' logins tell which pull requests are yours; what a change to a task means is recorded as a notification.
   const logins = credentials.github.map((credential) => credential.user?.login).filter(Boolean);
@@ -162,7 +171,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
         async (token, credential) => markMine(await fetchRepoIssues(project.github_repo, {
           token, fetch, assignee: project.assigned_only ? (await identify('github', credential, fetch)).login : null
         }), () => whoIs('github', credential, fetch)), { what: `GitHub ${project.github_repo}` }),
-      now, partial, observe
+      now, partial, shelved, observe
     }),
     clickup: () => syncRemote(store, 'clickup', {
       projects: remote.filter((project) => project.clickup_targets?.length),
@@ -176,7 +185,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
         await keepTargetsFresh(store, project, 'clickup_targets', targets);
         return tasks;
       },
-      now, partial, observe
+      now, partial, shelved, observe
     }),
     jira: () => syncRemote(store, 'jira', {
       projects: remote.filter((project) => project.jira_targets?.length),
@@ -191,7 +200,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
         await keepTargetsFresh(store, project, 'jira_targets', targets);
         return tasks;
       },
-      now, partial, observe
+      now, partial, shelved, observe
     }),
     bitbucket: () => syncRemote(store, 'bitbucket', {
       // One read per repository, like GitHub: pull requests and issues together.
@@ -201,7 +210,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
         async (token, credential) => fetchBitbucketRepo(project.bitbucket_repo, {
           token, fetch, me: project.assigned_only ? await identify('bitbucket', credential, fetch) : null
         }), { what: `Bitbucket ${project.bitbucket_repo}` }),
-      now, partial, observe
+      now, partial, shelved, observe
     }),
     linear: () => syncRemote(store, 'linear', {
       projects: remote.filter((project) => project.linear_targets?.length),
@@ -217,7 +226,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
         tasks.timeline = timeline;
         return tasks;
       },
-      now, partial, observe
+      now, partial, shelved, observe
     }),
   };
   // The sources are different services, so they are read at the same time; the results keep the order they were asked in.

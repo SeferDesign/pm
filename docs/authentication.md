@@ -48,7 +48,9 @@ Changing or resetting your password signs out every browser session and disconne
 Scopes are `read` (GET requests), `write` (everything else), `email` and `run`; a request the credential does not cover gets a `403`
 with `"code": "insufficient_scope"`. `email` covers `/v1/email` and the email on Needs Me (changing anything there also needs
 `write`). `run`, with `write`, covers what makes your Mac run something or decides where: launches, app updates, folder and file
-picks, project folders, pm's own repository, the design tools, scheduled agents, and an `/ai` comment. The consent page ticks
+picks, project folders, pm's own repository, the design tools, scheduled agents, an `/ai` comment (refused without `run`), a client's
+or project's agent settings (instructions, merging, pull requests, base branch, agent app, provider and model), and what the Mac
+helper (`pm agent`) does: claiming launches and reporting on them and on threads. The consent page ticks
 `email` and `run` in advance only for pm's own apps (by the name they register with); anyone can register any name, so read what
 you allow. Credentials with `write` from before these scopes were given both; read-only ones have neither. Keys and OAuth tokens cannot use the account routes under `/v1/auth`, which
 need a browser session.

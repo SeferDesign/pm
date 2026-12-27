@@ -201,3 +201,31 @@ test('a sync asked for during another is shared only when that one reads everyth
   assert.equal(runSync(store, { ...options, sources: ['github'] }), github);
   await Promise.all([linear, github]);
 });
+
+test('a done project or client is not read but keeps its tasks', async () => {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  await store.createProject({ client_id: client.id, slug: 'app', name: 'App', github_repos: ['acme/app'], assigned_only: false });
+  await store.createProject({ client_id: client.id, slug: 'web', name: 'Web', clickup_targets: [{ kind: 'list', id: '55' }], assigned_only: false });
+  let reads = 0;
+  const fetch = async (url) => {
+    reads += 1;
+    if (url.endsWith('/list/55')) return { ok: true, json: async () => ({ id: '55', name: 'Website' }) };
+    if (url.includes('clickup')) return { ok: true, json: async () => ({ last_page: true, tasks: [{ id: 'cu1', name: 'Copy', status: { status: 'to do', type: 'open' } }] }) };
+    return { ok: true, json: async () => [{ number: 1, title: 'app issue', state: 'open' }] };
+  };
+  const run = () => runSync(store, { sources: ['github', 'clickup'], settings: { githubToken: 'gh', clickupToken: 'pk' }, fetch });
+  await run();
+  const ids = store.tasks.map((task) => task.id);
+  for (const finish of [() => store.updateProject(1, { status: 'done' }), () => store.updateClient(client.id, { status: 'done' })]) {
+    await finish();
+    reads = 0;
+    await run();
+    assert.deepEqual(store.tasks.map((task) => task.id), ids);
+  }
+  assert.equal(reads, 0);
+  // Taking the repository off a done project still removes its tasks.
+  await store.updateProject(1, { github_repos: [] });
+  await run();
+  assert.deepEqual(store.tasks.map((task) => task.source), ['clickup']);
+});

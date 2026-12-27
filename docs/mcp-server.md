@@ -40,7 +40,7 @@ client can let the read tools run without asking and ask before the others.
 | Plan a client's work | `update_client` (the weekdays, and halves of the day, a client's work is planned on, and its retainer hours and period) |
 | Make a task | `create_task` (in pm by default, or at Linear, ClickUp or GitHub with `source`; pm cannot make Jira or Bitbucket issues; with `parent_id` it is made as a subtask of another task; with `estimate_minutes` it is sized, in pm only) |
 | Put an agent on it | `start_task_thread` (an agent on your Mac, in the app you chose: T3 Code, Claude Code or Codex, or with `followup` back onto the task's pull request to fix CI or answer its review) |
-| Comment on a task | `add_task_comment` (Markdown, in pm, or at GitHub, ClickUp or Linear; not Jira) |
+| Comment on a task | `add_task_comment` (Markdown, in pm, or at GitHub, ClickUp or Linear; not Jira; one starting `/ai` needs `run`) |
 | Pull requests | `rerun_pull_request_checks` |
 | Sources | `sync` |
 | Plan your time | `create_plan`, `revise_plan`, `lock_plan` (books events on your calendar), `unlock_plan`, `carry_over_tasks` (plan what is left over from today for the next working day; only pm's own day changes), `relieve_capacity` (push the lowest-ranked work off an overbooked day or week to the next day with room) |

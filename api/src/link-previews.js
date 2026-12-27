@@ -6,7 +6,11 @@
 // to this machine or a private network (checked again at every redirect), a short time, a small body, and a picture only if its
 // bytes are a picture (no SVG, which can carry script).
 import dns from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
+import { Readable, pipeline } from 'node:stream';
+import zlib from 'node:zlib';
 import { sniffImage } from './images.js';
 
 export const previewLimits = { page: 512 * 1024, picture: 3 * 1024 * 1024, previews: 500, pictures: 60, pictureBytes: 24 * 1024 * 1024, redirects: 4, timeoutMs: 8000, ttlMs: 6 * 3_600_000, failedTtlMs: 10 * 60_000 };
@@ -48,6 +52,32 @@ async function requirePublic(url, lookup) {
   const addresses = net.isIP(host) ? [{ address: host }] : await lookup(host, { all: true }).catch(() => deny(502, 'That address could not be found'));
   if (!addresses.length || addresses.some(({ address }) => privateAddress(address))) throw fail(400, 'pm only looks at public web addresses');
 }
+
+const decoders = { gzip: zlib.createGunzip, br: zlib.createBrotliDecompress, deflate: zlib.createInflate };
+
+/**
+ * `fetch`, as far as previews use it, connecting only to an address that was checked: the global one resolves the name again, so a
+ * name that answers differently the second time (DNS rebinding) would reach a private address.
+ */
+export const guardedFetch = (lookup = dns.lookup) => (address, { headers, signal } = {}) => new Promise((resolve, reject) => {
+  const url = new URL(address);
+  const checked = (host, options, callback) => lookup(host, { all: true }).then((found) => {
+    if (!found.length || found.some((item) => privateAddress(item.address))) throw fail(400, 'pm only looks at public web addresses');
+    if (options.all) callback(null, found);
+    else callback(null, found[0].address, found[0].family);
+  }).catch(callback);
+  const request = (url.protocol === 'https:' ? https : http).request(url, { headers: { ...headers, 'Accept-Encoding': 'gzip, br, deflate' }, signal, lookup: checked, agent: false }, (incoming) => {
+    const decoder = decoders[incoming.headers['content-encoding']]?.();
+    const body = decoder ? pipeline(incoming, decoder, () => {}) : incoming;
+    const sent = new Headers(Object.entries(incoming.headersDistinct).flatMap(([name, values]) => values.map((value) => [name, value])));
+    const status = incoming.statusCode >= 200 && incoming.statusCode < 600 ? incoming.statusCode : 502;
+    const empty = [204, 205, 304].includes(status);
+    if (empty) incoming.resume();
+    resolve(new Response(empty ? null : Readable.toWeb(body), { status, headers: sent }));
+  });
+  request.on('error', reject);
+  request.end();
+});
 
 async function readBody(response, limit) {
   const reader = response.body?.getReader?.();
@@ -162,7 +192,7 @@ function memory({ size, bytes = Infinity, weight = () => 0 }) {
  * Reads link previews and their pictures from the web, remembering them in memory. `fetch` and `lookup` are the web's and DNS's
  * (tests give their own); `now` is the clock in milliseconds.
  */
-export function createLinkPreviews({ fetch = globalThis.fetch, lookup = dns.lookup, now = Date.now } = {}) {
+export function createLinkPreviews({ lookup = dns.lookup, fetch = guardedFetch(lookup), now = Date.now } = {}) {
   const previews = memory({ size: previewLimits.previews });
   const pictures = memory({ size: previewLimits.pictures, bytes: previewLimits.pictureBytes, weight: (value) => value.data?.length ?? 0 });
   const reading = new Map();

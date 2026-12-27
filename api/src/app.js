@@ -87,7 +87,7 @@ export function createApp({
   // Where pasted pictures are kept (images.js): S3 and CloudFront in the cloud, the database otherwise.
   images = imageStorageFromEnv(store),
   // Reads the Open Graph card of a link on a task, and its picture (link-previews.js); the demo data answers for its made-up sites.
-  linkPreviews = createLinkPreviews({ fetch }),
+  linkPreviews = createLinkPreviews(fetch === globalThis.fetch ? {} : { fetch }),
   // Reads what is attached to a ClickUp task (clickup-artifacts.js) in place of ClickUp; the demo data has made-up attachments.
   clickupArtifacts = undefined,
   // The newest release on GitHub, for clients that say when they are behind it (release.js). Only the running server reads it.
