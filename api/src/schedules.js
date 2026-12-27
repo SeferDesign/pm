@@ -233,6 +233,9 @@ export function createScheduler({ store, startAgent, agentOnline, retryMerges = 
       return;
     }
     if (row.ran_at) return;
+    // Nothing runs on its own for a finished project or client (its tasks are kept, hidden).
+    const project = task.project_id ? await store.getProject(task.project_id) : null;
+    if (project?.status === 'done' || (task.client_slug && (await store.getClient(task.client_slug))?.status === 'done')) return;
     const day = task.due_date || task.planned_for;
     if (!day || !isDay(day) || now() < instantAt(day, toMinutes(row.agent.time), row.zone).getTime()) return;
     const ran = new Date(now()).toISOString();

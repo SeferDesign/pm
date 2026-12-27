@@ -180,7 +180,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     const actor = await actorNameOf(store, req.authUserId);
     const comment = await writeAtSource(task, (token) => add(task, text, { token, fetch, store, actor, userId: req.authUserId ?? null }));
     // A comment that starts with /ai (or @ai) is a reply to the AI: it is answered in a comment of its own.
-    const asked = may(req, 'run') ? await afterComment?.(task, comment, text) : null;
+    const asked = await afterComment?.(task, comment, text);
     res.status(201).json({ ...withAi(comment), message: asked ? `Commented on ${task.external_id}. The AI is looking into it` : `Commented on ${task.external_id}` });
   });
 

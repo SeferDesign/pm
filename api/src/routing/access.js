@@ -2,8 +2,18 @@
 // a prompt, or decides where it runs. A browser session and API_ACCESS_TOKEN have no scopes and may do both.
 // Email, connected accounts, shared settings and agents are also the owner's alone: the first user made (SEED_USER_EMAIL's).
 
+import { askedOfAi } from '../research-replies.js';
+
 const rule = (methods, pattern, need = null, when = () => true) => ({ methods: methods.split(' '), pattern: new RegExp(`^${pattern}/?$`, 'i'), need, when });
 const has = (body, ...names) => names.some((name) => body?.[name] !== undefined);
+
+// What a project or client tells an agent, where it starts, and whether it merges.
+const agentFields = ['instructions', 'auto_merge', 'auto_pr', 'base_branch', 'agent_app', 'research_app', 'agent_provider', 'agent_model'];
+
+// A comment that starts an AI run, here or when the source's webhook reads it back: undo what a source would (escapes, entities, hidden text).
+const startsAi = (text) => typeof text === 'string' && Boolean(askedOfAi(text
+  .replace(/<!--[\s\S]*?-->|[\u200B-\u200D\u2060\uFEFF\\]/g, '')
+  .replace(/&(?:#(\d+)|#x([0-9a-f]+)|(sol|commat));/gi, (match, dec, hex, name) => (name ? (name.toLowerCase() === 'sol' ? '/' : '@') : String.fromCharCode(dec ? Number(dec) : parseInt(hex, 16))))));
 
 const rules = [
   rule('GET HEAD POST PUT PATCH DELETE', '/email(/.*)?', 'email'),
@@ -11,7 +21,14 @@ const rules = [
   rule('PUT', '/tasks/[^/]+/schedule', 'run', (body) => Boolean(body?.agent)),
   rule('POST', '/tasks', 'run', (body) => Boolean(body?.schedule?.agent)),
   rule('PATCH', '/settings', 'run', (body) => has(body, 'pm_repo', 'design_tools')),
-  rule('POST PATCH', '/projects(/[^/]+)?', 'run', (body) => has(body, 'repos', 'repo_path'))
+  rule('POST PATCH', '/projects(/[^/]+)?', 'run', (body) => has(body, 'repos', 'repo_path', ...agentFields)),
+  rule('POST PATCH', '/clients(/[^/]+)?', 'run', (body) => has(body, ...agentFields)),
+  rule('POST', '/tasks/[^/]+/comments', 'run', (body) => startsAi(body?.body)),
+  // What `pm agent` does: take queued prompts and say what came of them.
+  rule('POST', '/launches/claim', 'run'),
+  rule('POST', '/launches/[^/]+/(progress|finish)', 'run'),
+  rule('POST', '/threads/(adopt|report)', 'run'),
+  rule('PUT', '/agent/skills', 'run')
 ];
 
 const ownerRules = [
@@ -20,10 +37,7 @@ const ownerRules = [
   rule('GET HEAD', '/accounts/[^/]+/(repos|owners|locations|workspaces)'),
   rule('POST', '/(github/repos|biz/import)'),
   rule('POST', '/webhooks/[^/]+/(secret|create)'),
-  rule('POST', '/launches/claim'),
-  rule('POST', '/launches/[^/]+/(progress|finish)'),
-  rule('POST', '/(threads/(adopt|report)|usage)'),
-  rule('PUT', '/agent/skills')
+  rule('POST', '/usage')
 ];
 
 const refusals = {

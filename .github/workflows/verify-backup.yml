@@ -23,7 +23,7 @@ jobs:
       - uses: ./.github/actions/setup
 
       # A read-only role that can read the backup bucket and the stack's deploy parameter (see cdk/lib/pm-stack.ts).
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/pm-prod-github-backup-verify
           aws-region: us-east-1

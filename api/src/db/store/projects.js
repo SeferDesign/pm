@@ -125,9 +125,9 @@ export const projectsMethods = {
     if (wanted.length) await this.pool.query('INSERT INTO project_milestones (project_id, source, scope, kind, name, due_date, url) VALUES ?', [wanted]);
   },
 
-  /** Projects with a GitHub repository, ClickUp lists or Linear teams to read. */
-  async projectsWithRemoteSources() {
+  /** Projects with a GitHub repository, ClickUp lists or Linear teams to read; with `done`, the finished ones (not read) instead. */
+  async projectsWithRemoteSources({ done = false } = {}) {
     return (await this.query(`SELECT p.* FROM projects p JOIN clients c ON c.id = p.client_id
-      WHERE c.status <> 'done' AND p.status <> 'done' AND (JSON_LENGTH(p.github_repos) > 0 OR JSON_LENGTH(p.clickup_targets) > 0 OR JSON_LENGTH(p.linear_targets) > 0 OR JSON_LENGTH(p.jira_targets) > 0 OR JSON_LENGTH(p.bitbucket_repos) > 0)`)).map(presentProject);
+      WHERE (c.status = 'done' OR p.status = 'done') = ${done ? 'TRUE' : 'FALSE'} AND (JSON_LENGTH(p.github_repos) > 0 OR JSON_LENGTH(p.clickup_targets) > 0 OR JSON_LENGTH(p.linear_targets) > 0 OR JSON_LENGTH(p.jira_targets) > 0 OR JSON_LENGTH(p.bitbucket_repos) > 0)`)).map(presentProject);
   },
 };

@@ -96,6 +96,15 @@ test('a scheduled agent starts once, when its time has come and pm agent is ther
   assert.equal(store.launches.length, 1, 'the next one is not due until tomorrow');
 });
 
+test('a scheduled agent does not start for a done project', async () => {
+  const { store, app, make, online } = await setup();
+  await make({ due_date: today, schedule: { agent: { type: 'coding', time: '00:00' }, zone: 'UTC' } });
+  await store.updateProject(1, { status: 'done' });
+  online();
+  await app.scheduler.tick();
+  assert.equal(store.launches.length, 0);
+});
+
 test('what cannot be kept is refused before a task is made', async () => {
   const { store, make } = await setup();
   await make({ schedule: { agent: { type: 'coding' } } }, 409);

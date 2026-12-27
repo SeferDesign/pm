@@ -20,8 +20,12 @@ __API_DOMAIN__ {
 	}
 }
 
+# The web server's way to the API, inside Docker only (not published). It passes on the visitor's address and https as the
+# web server says them; Caddy would otherwise replace both with its own view of the hop (plain http, the web container).
 :8080 {
 	reverse_proxy __API_UPSTREAM__:3000 {
+		trusted_proxies private_ranges
+		header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
 		health_uri /v1/health
 		health_interval 5s
 		health_timeout 2s

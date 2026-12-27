@@ -110,6 +110,14 @@ test('a page that cannot be read gives an empty card (tried again soon); one tha
   await assert.rejects(previews.picture('https://inside.example.com/a.png'), { status: 400 });
 });
 
+test('the address is checked again as it connects, so a name cannot change under it', async () => {
+  // Public when first asked, this machine when connecting (DNS rebinding).
+  let asked = 0;
+  const lookup = async () => [{ address: (asked += 1) === 1 ? '93.184.216.34' : '127.0.0.1', family: 4 }];
+  await assert.rejects(createLinkPreviews({ lookup }).picture('http://rebind.example.com/a.png'), { status: 400 });
+  assert.equal(asked, 2);
+});
+
 test('only a real picture is passed on, and not a big one', async () => {
   const previews = createLinkPreviews({
     lookup: publicLookup,
