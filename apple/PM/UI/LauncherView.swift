@@ -92,10 +92,16 @@ final class LauncherModel {
         return index + 1
     }
 
+    #if os(macOS)
+    private static let searchPrompt = "Search or do anything"
+    #else
+    private static let searchPrompt = "Search"
+    #endif
+
     /// What the field asks for.
     var prompt: String {
         switch snooze {
-        case .none: "Search"
+        case .none: Self.searchPrompt
         case .pick: "Snooze which task?"
         case .when(let task): "Snooze “\(task.title)” until…"
         case .actions(let task): task.title
@@ -333,8 +339,14 @@ final class LauncherModel {
         let today = Day.today()
         let minutes = Clock.minutes(event.startLocal) - now
         let soon = minutes > 0 && minutes <= 90 ? "in \(Clock.duration(minutes))" : minutes <= 0 ? "now" : nil
+        // The Mac's selected line says what ↩ does.
+        #if os(macOS)
+        let join: String? = nil
+        #else
+        let join: String? = event.videoUrl == nil ? nil : "Join with ↩"
+        #endif
         return LauncherItem(id: "event-\(event.key)", section: section, title: event.title,
-                            subtitle: [event.when(on: today), soon, event.videoUrl == nil ? nil : "Join with ↩"].compactMap { $0 }.joined(separator: ", "),
+                            subtitle: [event.when(on: today), soon, join].compactMap { $0 }.joined(separator: ", "),
                             icon: event.videoUrl == nil ? "calendar-days" : "link-2", tint: minutes <= 10 ? Theme.accent : Theme.secondary, kind: .event(event))
     }
 
@@ -365,7 +377,14 @@ final class LauncherModel {
         if text.isEmpty {
             var list: [LauncherItem] = []
             let meetings = upNext.prefix(2)
+            #if os(macOS)
+            // Now comes first: the next task and what is coming up today. ↩ on an empty field opens that task.
+            let now = NextTask.pick(session.todayTasks)
+            if let now { list.append(taskItem(now, section: "Now")) }
+            list += meetings.map { eventItem($0, section: "Now") }
+            #else
             list += meetings.map { eventItem($0, section: "Up next") }
+            #endif
             // A pause whose last day has come: time to resume the client.
             list += (session.overview?.workflows?.paused ?? []).filter(\.ended).prefix(3).map { pause in
                 LauncherItem(id: "pause-ended-\(pause.pauseId)", section: "Paused clients", title: "\(pause.client.name)'s pause ended: resume", subtitle: pause.endsOn.map { "Paused until \(Day.short($0))" }, icon: "play", tint: Theme.inProgress,
@@ -407,9 +426,11 @@ final class LauncherModel {
                 list.append(LauncherItem(id: "mac-build", section: "Update", title: "Install the new build from your Mac", subtitle: "\(build.version), build \(build.build). You have \(MacBuildAddress.running)",
                                          icon: "download", tint: Theme.inProgress, kind: .command(.installBuild)))
             }
-            // New task and Start next, then your tasks, then the other commands.
+            // New task and Start next: first on the iPhone and iPad, at the head of the actions on the Mac.
             let all = commands
+            #if !os(macOS)
             list = all.filter { $0.section == "Start" } + list
+            #endif
             if let plan = todaysPlan, !plan.isDrafting {
                 list += plan.blocks.sorted { $0.startLocal < $1.startLocal }.prefix(5).map { block in
                     LauncherItem(id: "block-\(block.id)", section: "Today's plan", title: block.title, subtitle: "\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))",
@@ -417,6 +438,9 @@ final class LauncherModel {
                 }
             }
             var seen = Set<Int>()
+            #if os(macOS)
+            if let now { seen.insert(now.id) }
+            #endif
             func unique(_ tasks: [PMTask]) -> [PMTask] { tasks.filter { seen.insert($0.id).inserted } }
             let overview = session.overview
             // Agents waiting on you: a question or approval pending, or idle until you reply (the same as Needs Me's first section).
@@ -454,6 +478,9 @@ final class LauncherModel {
             list += RecentTasks.read().filter { seen.insert($0.id).inserted }.map { recent in
                 LauncherItem(id: "recent-\(recent.id)", section: "Recent", title: recent.title, subtitle: nil, icon: "clock", kind: .command(.openTask(recent.id)))
             }
+            #if os(macOS)
+            list += all.filter { $0.section == "Start" }.map { var item = $0; item.section = "Actions"; return item }
+            #endif
             list += all.filter { $0.section != "Start" }
             items = list
             return

@@ -36,34 +36,55 @@ struct TodayScreen: View {
     @State private var planKnown = false
     /// "5h of 6h" for the day shown.
     @State private var capacity: String?
+    /// Whether the page draws the plan itself (combined, or the calm one list): the title row then does not say what the plan holds.
+    @State private var showsCombined = false
+    @Environment(\.brandCalm) private var calm
 
     /// The Combined | Separate switch (Mac and iPad: the iPhone has one column). Natural width, like Upcoming's pickers: a fixed width left extra space in its capsule.
     private var layoutPicker: some View {
-        Picker("Layout", selection: $layout) {
-            ForEach(TodayLayout.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
-        }
-        .pickerStyle(.segmented).labelsHidden().fixedSize()
+        CalmSegments(selection: $layout, options: TodayLayout.allCases.map { ($0.rawValue, $0.title) })
         .disabled(!combinable)
-        .help(combinable ? "Tasks and the plan side by side, or the plan in a sidebar" : "Plan the day to see tasks beside it")
+        .help(combinable ? calm ? "Tasks and the plan side by side, or one list by time" : "Tasks and the plan side by side, or the plan in a sidebar" : "Plan the day to see tasks beside it")
+    }
+
+    /// On the Mac the switch is in the middle of the header.
+    private var macLayoutPicker: AnyView? {
+        #if os(macOS)
+        AnyView(layoutPicker)
+        #else
+        nil
+        #endif
     }
 
     /// The previous and next day, and back to today: with the day's name, under the title on a narrow screen.
     private var dayButtons: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: calm ? 12 : 8) {
             #if !os(macOS)
             if !phone { layoutPicker }
             #endif
-            Button { day = Day.adding(-1, to: day) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).help("Previous day").accessibilityLabel("Previous day")
-            Button { day = Day.today() } label: { Lucide("calendar-check") }.buttonStyle(.quiet).disabled(day == Day.today()).help("Back to today").accessibilityLabel("Back to today")
-            Button { day = Day.adding(1, to: day) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).help("Next day").accessibilityLabel("Next day")
+            dayButton("chevron-left", "Previous day") { day = Day.adding(-1, to: day) }
+            // Nothing to go back to on today itself.
+            if !calm || day != Day.today() {
+                dayButton("calendar-check", "Back to today") { day = Day.today() }.disabled(day == Day.today())
+            }
+            dayButton("chevron-right", "Next day") { day = Day.adding(1, to: day) }
         }
     }
 
+    @ViewBuilder private func dayButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+        let button = Button(action: action) { Lucide(icon).foregroundStyle(calm ? Theme.secondary : Theme.primary) }.help(label).accessibilityLabel(label)
+        if calm { button.buttonStyle(.hoverIcon) } else { button.buttonStyle(.quiet) }
+    }
+
     private var titleActions: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: calm ? 24 : 16) {
             if showsPlanInTitle, planKnown { PlanActions(day: day, plan: plan) }
             dayButtons
         }
+    }
+
+    private var titleDetail: String? {
+        [Day.pageTitleDate(day), showsCombined ? nil : capacity].compactMap(\.self).joined(separator: "   ").nilIfEmpty
     }
 
     var body: some View {
@@ -71,21 +92,14 @@ struct TodayScreen: View {
             // New task and Sync are toolbar items, not buttons on the page.
             // Named for the day (Today, Tomorrow, Yesterday, with its date beside it; else "Mon, Dec 15"). Under it, the plan's status (always a line, so the bar is as
             // tall on every day); in the combined view the plan's buttons are beside the arrows.
-            PageTitle(title: Day.pageTitle(day), subtitle: planKnown ? (plan?.statusText ?? " ") : " ", detail: [Day.pageTitleDate(day), capacity].compactMap(\.self).joined(separator: "   ").nilIfEmpty) { titleActions }.syncToolbar()
-            Hairline()
+            PageTitle(title: Day.pageTitle(day), subtitle: showsCombined ? nil : planKnown ? (plan?.statusText ?? " ") : " ", detail: titleDetail, centre: macLayoutPicker) { titleActions }.syncToolbar()
+            if !calm { Hairline() }
             Loaded(load: { [day] session in try await Self.load(session, day: day) }) { content, _ in
                 page(content)
             }
             // Another day is read again (its events, plan and tasks).
             .id(day)
         }
-        #if os(macOS)
-        // The switch is in the window's toolbar, as Plan's is; the day's arrows and the plan's buttons stay in the title row.
-        .macTrailingToolbar()
-        .toolbar {
-            ToolbarItem(placement: .principal) { layoutPicker }
-        }
-        #endif
         .onChange(of: day) { planKnown = false; capacity = nil }
         .onChange(of: router.todayRequests) { day = Day.today() }
         .onDisappear { day = Day.today() }
@@ -146,7 +160,12 @@ struct TodayScreen: View {
         let next = content.day == Day.today() ? NextTask.pick(content.scheduled) : nil
         let canCombine = !phone && planned && CombinedDay.isPlanned(content.plan, day: content.day)
         let combined = canCombine && layout == TodayLayout.combined.rawValue
-        let sections = Self.agendaSections(Self.without(combined ? nil : next, in: content), withEvents: !eventsInSidebar) + Self.waitingSections(content.waiting)
+        // Calm Separate: one list by time (events, blocks and their tasks), with no plan sidebar. The calm iPhone always has that list,
+        // with each time as a heading over what is in it.
+        let phoneList = calm && phone && planned && CombinedDay.isPlanned(content.plan, day: content.day)
+        let oneList = phoneList || (calm && canCombine && !combined)
+        let byPlan = combined || oneList
+        let sections = Self.agendaSections(Self.without(byPlan ? nil : next, in: content), withEvents: !eventsInSidebar) + Self.waitingSections(content.waiting)
         let list = TaskSections(sections: sections, empty: content.day == Day.today()
             ? "Nothing overdue or due by tomorrow. See Upcoming."
             : "Nothing is planned, due or on your calendar for \(Day.label(content.day)).")
@@ -156,14 +175,17 @@ struct TodayScreen: View {
         let later = Self.agendaSections(content, combined: true) + Self.waitingSections(content.waiting)
         VStack(spacing: 0) {
             CapacityBannerLoader(from: content.day, to: content.day == Day.today() ? Day.adding(1, to: content.day) : content.day)
-            // The card says the next task; this line is left the meetings.
-            if content.day == Day.today() { NextUpLine(events: content.events, tasks: next == nil ? content.scheduled : []) }
-            if combined {
+            // The card says the next task; this line is left the meetings. The calm combined view has both in its columns.
+            if content.day == Day.today(), !(calm && byPlan) { NextUpLine(events: content.events, tasks: next == nil ? content.scheduled : []) }
+            if byPlan {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        if let next { NextTaskCard(task: next) }
-                        CombinedDayView(rows: Self.combinedRows(content, showFreeTime: content.showFreeTime)).listCard()
-                        if later.contains(where: { $0.count > 0 }) { TaskSections(sections: later) }
+                        if let next, !calm { NextTaskCard(task: next) }
+                        let rows = Self.combinedRows(content, showFreeTime: content.showFreeTime)
+                        if oneList { AgendaDayView(rows: rows, day: content.day, headings: phoneList) } else { CombinedDayView(rows: rows, day: content.day, plan: content.plan) }
+                        if later.contains(where: { $0.count > 0 }) { TaskSections(sections: later, selectButton: !phoneList) }
+                        // The iPhone's title has no room for the plan's buttons.
+                        if phoneList { PlanActions(day: content.day, plan: content.plan).padding(16) }
                         if content.day == Day.today() { EndOfDaySection() }
                     }
                 }
@@ -182,7 +204,8 @@ struct TodayScreen: View {
             }
         }
         .onChange(of: canCombine, initial: true) { combinable = canCombine }
-        .onChange(of: combined || unplanned, initial: true) { showsPlanInTitle = combined || unplanned }
+        .onChange(of: byPlan, initial: true) { showsCombined = byPlan && calm }
+        .onChange(of: byPlan || unplanned, initial: true) { showsPlanInTitle = (byPlan && !phoneList) || unplanned }
         .onChange(of: content.plan, initial: true) { plan = content.plan; planKnown = true }
         .onChange(of: content.capacity, initial: true) { capacity = content.capacity }
     }
@@ -394,6 +417,72 @@ struct TasksScreen: View {
     @State private var shownView: SavedTaskView?
     /// The tasks the list shows now, as the list reports them: what select mode ticks, and whether there is more than one to select.
     @State private var listed: [PMTask] = []
+    @Environment(\.brandCalm) private var calm
+    /// The calm page's usual order: by due date, or by client.
+    @AppStorage("tasks.group") private var group = "due"
+    /// The calm page's filter row, asked for from the Filter menu (it also shows once a filter is set).
+    @State private var showsFilters = false
+
+    /// The calm page has the sort and the filter menu in its header, and the filter row only when it is in use.
+    private var headerFilters: Bool { calm }
+
+    private var showsFilterRow: Bool { !headerFilters || showsFilters || adding != nil || filters.count > 0 || !filters.query.isEmpty }
+
+    private var sortName: String {
+        ["due": "Due", "updated": "Updated", "priority": "Priority", "title": "Title"][filters.sort] ?? (group == "due" ? "Due" : "Client")
+    }
+
+    private var headerControls: some View {
+        HStack(spacing: 18) {
+            sweepButton
+            #if os(macOS)
+            Menu {
+                sortChoices
+            } label: {
+                HStack(spacing: 6) { Text(sortName); Lucide("chevron-down", size: 13) }.font(BrandFont.sized(14)).foregroundStyle(Theme.secondary).contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).menuIcons().fixedSize()
+            .accessibilityLabel("Sort: \(sortName)").help("Sort")
+            #endif
+            Menu {
+                // The iPhone's title has no room for a sort beside it.
+                #if !os(macOS)
+                Menu { sortChoices } label: { Label("Sort", icon: "arrow-up-down") }
+                #endif
+                Section {
+                    Button("Search", icon: "search") { showsFilters = true; Task { searching = true } }
+                    Button("State", icon: "circle-dot") { showsFilters = true }
+                    ForEach(filterChoices.filter { !$0.set && $0.key != "sort" }, id: \.key) { choice in
+                        Button(choice.title, icon: choice.icon) { adding = choice.key }
+                    }
+                }
+                Section {
+                    Button("Focus only", icon: filters.focusOnly ? "check" : "target") { filters.focusOnly.toggle() }
+                    Button("Stale only", icon: filters.staleOnly ? "check" : "hourglass") { filters.staleOnly.toggle() }
+                    Button("Unplanned only", icon: filters.unplanned ? "check" : "calendar-off") { filters.unplanned.toggle() }
+                }
+                if listed.filter({ !$0.isDone }).count > 1 {
+                    Section { Button(session.bulk.selecting ? "Stop selecting" : "Select", icon: "square-check") { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(listed) } } }
+                }
+            } label: {
+                Lucide("list-filter", size: 16).foregroundStyle(filters.count > 0 ? Theme.accent : Theme.secondary).contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).menuIcons().fixedSize()
+            .accessibilityLabel("Filter").help("Filter")
+        }
+    }
+
+    @ViewBuilder private var sortChoices: some View {
+        sortButton("Due", on: sortName == "Due") { group = "due"; filters.sort = "usual" }
+        sortButton("Client", on: sortName == "Client") { group = "client"; filters.sort = "usual" }
+        sortButton("Updated", on: filters.sort == "updated") { filters.sort = "updated" }
+        sortButton("Priority", on: filters.sort == "priority") { filters.sort = "priority" }
+        sortButton("Title", on: filters.sort == "title") { filters.sort = "title" }
+    }
+
+    private func sortButton(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(title, icon: on ? "check" : "arrow-up-down", action: action)
+    }
 
     private var statePicker: some View {
         RichMenuPicker(selection: $filters.state, label: "State", options: [
@@ -567,7 +656,7 @@ struct TasksScreen: View {
         if shows("due", set: filters.due != "all") { duePicker }
         if shows("priority", set: filters.priority != "all") { priorityPicker }
         if shows("assignee", set: filters.assignee != "all") { assigneePicker }
-        if shows("sort", set: filters.sort != "usual") { sortPicker }
+        if !headerFilters, shows("sort", set: filters.sort != "usual") { sortPicker }
         if filters.focusOnly {
             OptionChip(title: "Focus", icon: "target", on: true, label: "Focus tasks only") { filters.focusOnly = false }.help("Remove: focus tasks only")
         }
@@ -577,19 +666,22 @@ struct TasksScreen: View {
         if filters.unplanned {
             OptionChip(title: "Unplanned", icon: "calendar-off", on: true, label: "Unplanned tasks only") { filters.unplanned = false }.help("Remove: unplanned tasks only")
         }
-        filterMenu
+        if !headerFilters { filterMenu }
     }
 
     private func shows(_ filter: String, set: Bool) -> Bool { set || adding == filter }
 
-    private var filterMenu: some View {
-        let choices: [(key: String, title: String, icon: String, set: Bool)] = [
+    private var filterChoices: [(key: String, title: String, icon: String, set: Bool)] {
+        [
             ("source", "Source", "layers", filters.source != "all"), ("client", "Client", "users", filters.client != "all"),
             ("project", "Project", "folder-kanban", filters.project != "all"), ("due", "Due date", "calendar-clock", filters.due != "all"),
             ("priority", "Priority", "signal-high", filters.priority != "all"), ("assignee", "Assignee", "user-round", filters.assignee != "all"),
             ("sort", "Sort", "arrow-up-down", filters.sort != "usual")
         ]
-        return SeferUI.FilterMenu(filters: choices.filter { !$0.set }.map { choice in .init(choice.title, icon: choice.icon) { adding = choice.key } }, toggles: [
+    }
+
+    private var filterMenu: some View {
+        SeferUI.FilterMenu(filters: filterChoices.filter { !$0.set }.map { choice in .init(choice.title, icon: choice.icon) { adding = choice.key } }, toggles: [
             .init("Focus only", icon: "target", isOn: filters.focusOnly) { filters.focusOnly.toggle() },
             .init("Stale only", icon: "hourglass", isOn: filters.staleOnly) { filters.staleOnly.toggle() },
             .init("Unplanned only", icon: "calendar-off", isOn: filters.unplanned) { filters.unplanned.toggle() }
@@ -598,7 +690,7 @@ struct TasksScreen: View {
 
     /// One row, the `FilterBar`: Select at the left and every filter at the right. When the filters do not fit beside it (a phone, a narrow window) they scroll sideways instead.
     private var filterRow: some View {
-        FilterBar(isActive: filters.isSet, overflow: .scroll, onClear: { filters = TaskFilters() }) {
+        FilterBar(isActive: filters.isSet || headerFilters, overflow: .scroll, onClear: { filters = TaskFilters(); showsFilters = false }) {
             if listed.filter({ !$0.isDone }).count > 1 {
                 SelectModeButton(on: session.bulk.selecting) { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(listed) } }
             }
@@ -617,18 +709,29 @@ struct TasksScreen: View {
         VStack(spacing: 0) {
             // The title, then one row of filters: the search, state, source and the rest are all in it, on the Mac, the iPad and the iPhone.
             #if os(macOS)
-            PageTitle(title: currentView?.name ?? "Tasks") { sweepButton }
+            PageTitle(title: currentView?.name ?? "Tasks") {
+                if calm { headerControls } else { sweepButton }
+                if currentView != nil || filters.isSet || !session.savedViews.isEmpty { viewActions }
+            }
             #else
-            PageTitle(title: currentView?.name ?? "Tasks") { sweepButton; viewActions }
+            PageTitle(title: currentView?.name ?? "Tasks") {
+                if calm { headerControls } else { sweepButton }
+                viewActions
+            }
             #endif
-            Hairline()
-            filterRow
-            Hairline()
-            TaskQuery(filters: filters, listed: $listed)
+            if !calm { Hairline() }
+            if showsFilterRow {
+                filterRow
+                Hairline()
+            }
+            TaskQuery(filters: filters, byDue: headerFilters && (filters.sort == "due" || (filters.sort == "usual" && group == "due")), listed: $listed)
         }
-        #if os(macOS)
-        .macTrailingToolbar(actions: currentView != nil || filters.isSet || !session.savedViews.isEmpty ? AnyView(viewActions) : nil)
-        #endif
+        .background {
+            if !showsFilterRow {
+                Button("") { showsFilters = true; Task { searching = true } }.keyboardShortcut("f", modifiers: .command)
+                    .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+            }
+        }
         .task(id: session.revision) { await loadChoices() }
         .onAppear { followView(); takeRequested() }
         .onChange(of: router.taskViewID) { followView() }
@@ -657,6 +760,8 @@ struct TasksScreen: View {
 
 private struct TaskQuery: View {
     var filters: TaskFilters
+    /// Grouped by the day each is for (the calm Mac page), with project and date columns.
+    var byDue = false
     /// Told which tasks are listed once they are, for the Select button in the filter row.
     @Binding var listed: [PMTask]
 
@@ -670,16 +775,21 @@ private struct TaskQuery: View {
             let shown = sections(tasks)
             ScrollView {
                 // A sort, and stale ones (stalest first, as the server sends them), are listed as the server sends them, not by client.
-                TaskSections(sections: shown, showClient: filters.staleOnly || filters.sort != "usual", empty: filters.staleOnly ? "No stale tasks." : "No tasks match.", selectButton: false, remember: "tasks")
+                TaskSections(sections: shown, showClient: filters.staleOnly || filters.sort != "usual", columns: byDue, empty: filters.staleOnly ? "No stale tasks." : "No tasks match.", selectButton: false, remember: "tasks")
             }
             .taskKeys()
             .onAppear { listed = shown.flatMap(\.allTasks) }
             .onChange(of: tasks.map(\.id)) { listed = shown.flatMap(\.allTasks) }
         }
-        .id(filters)
+        .id("\(filters.hashValue) \(byDue)")
     }
 
     private func sections(_ tasks: [PMTask]) -> [TaskSection] {
+        if byDue {
+            return DueGroups.groups(tasks, today: Day.today()).map { group in
+                TaskSection(title: group.title, tasks: group.tasks, foldedAtStart: group.title == "Later", header: group.title == "Overdue" ? .moveOverdue : nil)
+            }
+        }
         if filters.sort != "usual" { return [TaskSection(title: Self.sortTitles[filters.sort] ?? "Tasks", tasks: tasks, icon: "arrow-up-down")] }
         if filters.staleOnly { return [TaskSection(title: "Stale", tasks: tasks, icon: "hourglass")] }
         return grouped(tasks)

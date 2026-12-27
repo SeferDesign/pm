@@ -17,6 +17,14 @@ nonisolated struct TaskPullRequest: Hashable, Identifiable, Sendable {
 
     var stateText: String { state == "merged" ? "Merged" : state == "closed" ? "Closed" : "Open" }
 
+    /// Where it stands, in a few words: "Approved, ready to merge", or what is wrong or awaited.
+    var standing: String {
+        guard state == "open", let status else { return stateText }
+        if status.review == "approved", !status.checksFailing, !status.hasConflict, status.openThreads == 0, status.checks != "pending" { return "Approved, ready to merge" }
+        let found = [status.checksText, status.reviewText, status.conflictText, status.threadsText].compactMap { $0 }
+        return found.isEmpty ? stateText : found.joined(separator: ", ")
+    }
+
     /// Every pull request a task has, once each: the task itself when it is one, the ones its agents opened (every one of a thread's, follow-ups included, as pm last saw them) and the open
     /// ones that name it. The same list the web page shows.
     static func of(_ detail: TaskDetail) -> [TaskPullRequest] {

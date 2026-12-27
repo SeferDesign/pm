@@ -431,7 +431,7 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
       {/* Wide, a column at the right: what to do (start an agent, mark done, the tools) and then the properties. Narrow, the actions stay under the title and the properties go last. */}
       <div className="contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:grid lg:content-start lg:gap-6">
         <div className="order-2 -mt-2 flex flex-wrap items-center gap-2 lg:mt-0">
-          <StartAgentButtons task={task} variant={task.threads?.length ? 'outline' : 'default'} className="hidden w-full lg:flex [&>button]:h-10 [&>button:first-child]:flex-1" />
+          <StartAgentButtons task={task} variant="secondary" className="hidden w-full lg:flex [&>button]:h-10 [&>button:first-child]:flex-1" />
           <div className="contents lg:flex lg:w-full lg:flex-wrap lg:items-center lg:gap-2 lg:empty:hidden lg:[&>button:only-child]:h-10 lg:[&>button:only-child]:w-full"><DoneButton task={task} onChange={change} /></div>
           {task.state === 'done' ? null : (
             <Button type="button" variant="outline" size="sm" aria-pressed={Boolean(task.focus)} onClick={() => change({ focus: !task.focus })}
@@ -444,7 +444,7 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
           <SnoozeMenu task={task} onSnooze={(day, at) => change({ snooze: day, ...(at && { snooze_at: at }) })} />
           <div className="ml-auto flex items-center gap-1">{moreMenu}</div>
         </div>
-        <TaskProperties task={task} links={links} change={change} className="order-4 border-t border-border pt-4 lg:border-t-0 lg:pt-0" />
+        <TaskProperties task={task} links={links} change={change} className="order-4 border-t border-divider pt-4 lg:border-t-0 lg:pt-0 [&_[data-slot=badge]]:border-0! [&_[data-slot=badge]]:bg-transparent! [&_[data-slot=badge]]:p-0! [&_[data-slot=badge]]:text-sm! [&_[data-slot=badge]]:font-normal!" />
       </div>
       <div className="order-3 grid min-w-0 content-start gap-7 lg:col-start-1 lg:row-start-2">{body}</div>
       {dialogs}
@@ -618,7 +618,6 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             {current.section ? <span>{current.section}</span> : null}
             <TaskFacts task={current} />
             {dates.filter((date) => !(highlight && (date.kind === 'planned' || date.kind === 'missed')) && !(day && date.day === day && (date.kind === 'due' || date.kind === 'planned'))).map((date) => <span key={date.kind} className={date.kind === 'overdue' || date.kind === 'missed' ? 'font-medium text-danger' : date.kind === 'planned' ? 'text-foreground' : undefined}>{date.text}</span>)}
-            {(current.labels || []).slice(0, 4).map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}
             {note}
           </div>
           {current.new_reply ? <div className="mt-2 md:basis-full"><ReplyOutcomes task={current} change={change} /></div> : null}
@@ -685,7 +684,7 @@ export default function TaskList({ tasks, links, showClient, showProject, highli
   const leavingIds = new Set(shown.filter((row) => row.leaving).map((row) => row.item.id));
   return (
     <div className="grid gap-2">
-      {selectable && !shared ? startButton : null}
+      {selectable && !shared && startButton ? <div className="justify-self-start">{startButton}</div> : null}
       <ul className="task-list">
         {rows.map(({ task, depth }) => (
           <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} selecting={selecting} lead={lead(task)} leaving={leavingIds.has(task.id)} assigned={assigned} bareAssigner={bareAssigner} day={day} hideSnoozeEnded={hideSnoozeEnded} acknowledge={acknowledge} needs={needs?.[task.id] ?? null} onPick={selectable ? pick : null} />

@@ -42,13 +42,12 @@ export default async function AttentionPage({ searchParams }) {
     <TaskSelection tasks={everyTask} barAtPage>
       {/* The container the layout measures itself by; the selection's bar stays outside it, so it still sticks to the window. */}
       <div className="@container/needs flex flex-col gap-6">
+      <NeedsLayout sections={sections} top={<>
       <PageHeading title="Needs Me">
         {data.sections.some((section) => section.key === 'follow_up') ? <Button asChild size="sm" variant="ghost"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Follow-ups</Link></Button> : null}
-        <NewTaskDialog />
-        {/* Wide, the card is already beside the list; Decide still opens from ⌘K and `?decide`. */}
-        <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} buttonClassName={sections.length ? '@min-[900px]/needs:hidden' : undefined} />
+        <NewTaskDialog icon />
+        <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
       </PageHeading>
-      <NeedsLayout sections={sections} top={<>
       {/* Select, the filters and the email menu are one bar, as on Tasks (SDC-281). */}
       <FilterBar action="/attention" formKey={JSON.stringify(filters)} active={filtered} start={<SelectButton />} submit={null} end={<EmailToggle accounts={preferences?.google_accounts || []} />}>
         {choices.reasons.length ? (

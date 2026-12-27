@@ -16,6 +16,17 @@ struct TaskDescription: View {
     @State private var previewing = false
     /// The text with a checkbox just ticked, shown at once while it is saved.
     @State private var ticked: String?
+    @Environment(\.brandCalm) private var calm
+    @State private var hovering = false
+
+    /// The calm task keeps the pencil out of sight until the pointer is on the text (always there on a touch screen).
+    private var showsPencil: Bool {
+        #if os(macOS)
+        !calm || hovering
+        #else
+        true
+        #endif
+    }
 
     private var source: String { ticked ?? task.body ?? "" }
     /// Boxes can be ticked where the description can be changed.
@@ -58,8 +69,10 @@ struct TaskDescription: View {
                             .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary)
                             .accessibilityLabel("Edit the description")
                             .help("Edit the description")
+                            .opacity(showsPencil ? 1 : 0)
                     }
                 }
+                .onHover { hovering = $0 }
             }
         }
         .onChange(of: task.id) { editing = false; ticked = nil }

@@ -11,7 +11,7 @@ import { apiFetch } from '../lib/client-api.js';
 import NoteRenameDialog from './NoteRenameDialog.js';
 
 /** A note's row in a list: its right-click menu, ⌫ to delete it (restorable for 30 days), ↑ and ↓ to move and Return to open. */
-export default function NoteRow({ note, children }) {
+export default function NoteRow({ note, className = 'task-row', children }) {
   const router = useRouter();
   const [renaming, setRenaming] = useState(false);
 
@@ -60,7 +60,7 @@ export default function NoteRow({ note, children }) {
         ],
         [<DropdownMenuItem key="delete" variant="destructive" onSelect={remove}><Trash2 aria-hidden="true" /> Delete</DropdownMenuItem>]
       ]}>
-        <li ref={row} className="task-row" data-list-row tabIndex={-1}>{children}</li>
+        <li ref={row} className={className} data-list-row tabIndex={-1}>{children}</li>
       </ContextMenu>
       {renaming ? <NoteRenameDialog note={note} open={renaming} onOpenChange={setRenaming} onRename={rename} /> : null}
     </>

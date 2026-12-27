@@ -5,13 +5,14 @@ import { getApiData, getLinks } from '../../../lib/api.js';
 import ClientForm from '../../../components/ClientForm.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
-import QuickLinks from '../../../components/QuickLinks.js';
+import DetailColumns from '../../../components/DetailColumns.js';
+import { SelectButton, SelectionBar, TaskSelection } from '../../../components/BulkBar.js';
 import { rhythmText } from '../../../lib/format.js';
 import { quickLinks } from '../../../lib/quicklinks.js';
 import SummaryPanel from '../../../components/SummaryPanel.js';
 import Notice from '../../../components/Notice.js';
 import NewTaskDialog from '../../../components/NewTaskDialog.js';
-import { Button, Tabs, TabsContent, TabsList, TabsTrigger, PageHeading } from '@seferdesign/ui';
+import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@seferdesign/ui';
 import ProjectCard from '../../../components/ProjectCard.js';
 import ProjectTimeline from '../../../components/ProjectTimeline.js';
 import { asleep, today } from '../../../lib/format.js';
@@ -41,21 +42,22 @@ export default async function ClientPage({ params, searchParams }) {
   const finished = client.projects.filter((project) => project.status === 'done');
   const card = (project) => <ProjectCard key={project.id} project={project} links={links} hideClient pinned={Boolean(preferences?.pinned_projects?.includes(project.id))} />;
   return (
-    <>
+    <TaskSelection tasks={current} barAtPage>
       <EditKey href={`/clients/${client.slug}?tab=settings`} />
-      <PageHeading title={client.name} description={client.status !== 'active' || client.rhythm?.length ? (
-        <span className="flex flex-wrap gap-x-3">
-          {client.status !== 'active' ? <span className="capitalize">{client.status}</span> : null}
-          {client.rhythm?.length ? <span>Planned on {rhythmText(client.rhythm)}</span> : null}
-        </span>
-      ) : undefined}>
-        <Button asChild size="sm" variant="ghost"><Link href={`/workflows/client-pause?client=${client.slug}`}><CirclePause aria-hidden="true" /> {client.status === 'paused' ? 'Resume or hand off' : 'Hand off or pause'}</Link></Button>
-        <NewTaskDialog client={{ slug: client.slug }} />
-        <ClientMenu client={client} />
-      </PageHeading>
-      <QuickLinks items={quickLinks(client.projects.filter((project) => project.status === 'active'), links, { prefix: false })} />
+      <DetailColumns back={{ href: '/clients', label: 'Clients' }} title={client.name}
+        facts={[
+          ['Status', client.status !== 'active' ? <span key="status" className="capitalize">{client.status}</span> : null],
+          ['Planned', client.rhythm?.length ? rhythmText(client.rhythm) : null]
+        ]}
+        links={quickLinks(client.projects.filter((project) => project.status === 'active'), links, { prefix: false })}
+        actions={<>
+          <SelectButton />
+          <Button asChild size="sm" variant="ghost" data-slot="button"><Link href={`/workflows/client-pause?client=${client.slug}`}><CirclePause aria-hidden="true" /> {client.status === 'paused' ? 'Resume or hand off' : 'Hand off or pause'}</Link></Button>
+          <NewTaskDialog icon client={{ slug: client.slug }} />
+          <ClientMenu client={client} />
+        </>}>
       <Tabs defaultValue={['work', 'summary', 'notes', 'settings'].includes(tab) ? tab : 'work'}>
-        <TabsList>
+        <TabsList className="w-fit justify-self-start">
           <TabsTrigger value="work">Work</TabsTrigger>
           <TabsTrigger value="summary">Summary</TabsTrigger>
           <TabsTrigger value="notes">Notes</TabsTrigger>
@@ -67,7 +69,7 @@ export default async function ClientPage({ params, searchParams }) {
           {timelined.length ? (
             <section className="grid gap-3" aria-label="Timeline">
               <h2 className="text-lg font-semibold">Timeline</h2>
-              <div className="rounded-lg border border-border bg-card p-4">
+              <div>
                 <ProjectTimeline projects={timelined} today={today()} showNames />
               </div>
             </section>
@@ -100,6 +102,8 @@ export default async function ClientPage({ params, searchParams }) {
         </TabsContent>
         <TabsContent value="settings" className="pt-2"><ClientForm client={client} /></TabsContent>
       </Tabs>
-    </>
+      </DetailColumns>
+      <SelectionBar />
+    </TaskSelection>
   );
 }

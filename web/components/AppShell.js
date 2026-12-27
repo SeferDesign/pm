@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, UserRound, Users, Lock } from 'lucide-react';
+import { Bell, Bot, CalendarCheck, CalendarDays, ChevronsUpDown, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, UserRound, Users, Lock } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { isDevelopmentBuild, releaseCheckResult } from '../lib/release.js';
 import {
@@ -19,6 +19,7 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
@@ -31,6 +32,7 @@ import {
   SidebarRail,
   SidebarTrigger,
   ColorDot,
+  ContentSheet,
   useListKeys,
   useSidebar
 } from '@seferdesign/ui';
@@ -46,21 +48,19 @@ import { useFindKeys } from '../lib/find-keys.js';
 import { clientColor, today } from '../lib/format.js';
 
 // Needs Me follows Today and is always there: greyed (and still a link) while nothing needs you (agents, pull requests, reviews, overdue tasks and the like).
-const attentionItem = { href: '/attention', label: 'Needs Me', icon: Bell, iconColor: 'text-danger' };
+const attentionItem = { href: '/attention', label: 'Needs Me', icon: Bell, iconColor: 'text-muted-foreground' };
 
-// What you do now, the day or week being planned, and what is coming. Week is reached from Plan, and In Progress is a choice of the
-// Tasks filters (⌘K still opens both).
-const work = [
+// What you do now, what is coming, and every task. Plan is reached from Today, Week from Plan, and In Progress is a choice of the
+// Tasks filters (⌘K still opens all three).
+const focus = [
   { href: '/', label: 'Today', icon: CalendarCheck, iconColor: 'text-muted-foreground' },
-  { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-muted-foreground', also: ['/week'] },
-  { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-muted-foreground' }
+  { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-muted-foreground' },
+  { href: '/tasks', label: 'Tasks', icon: ListTodo, iconColor: 'text-muted-foreground', also: ['/in-progress'] }
 ];
 
-// Every task, project, client and note, whatever its day.
-const library = [
-  { href: '/tasks', label: 'Tasks', icon: ListTodo, iconColor: 'text-muted-foreground', also: ['/in-progress'] },
-  { href: '/projects', label: 'Projects', icon: FolderKanban, iconColor: 'text-muted-foreground' },
+const work = [
   { href: '/clients', label: 'Clients', icon: Users, iconColor: 'text-muted-foreground' },
+  { href: '/projects', label: 'Projects', icon: FolderKanban, iconColor: 'text-muted-foreground' },
   { href: '/notes', label: 'Notes', icon: NotebookPen, iconColor: 'text-muted-foreground' }
 ];
 
@@ -87,7 +87,7 @@ function NavItem({ pathname, item, views: all = [] }) {
         <Link href={item.href} aria-current={active ? 'page' : undefined} onClick={() => setOpenMobile(false)} className={item.quiet && !active ? 'opacity-50' : undefined}>
           <item.icon className={active && item.iconColor === 'text-muted-foreground' ? 'text-foreground' : item.quiet ? 'text-muted-foreground' : item.iconColor} {...item.iconProps} />
           <span>{item.label}</span>
-          {item.count ? <span className="ml-auto rounded-full bg-danger px-1.5 text-[11px] font-medium leading-5 text-background tabular-nums group-data-[collapsible=icon]:hidden" aria-label={`${item.count} need${item.count === 1 ? 's' : ''} you`}>{item.count}</span> : null}
+          {item.count ? <span className="ml-auto px-1 text-xs text-subtle-foreground tabular-nums group-data-[collapsible=icon]:hidden" aria-label={`${item.count} need${item.count === 1 ? 's' : ''} you`}>{item.count}</span> : null}
         </Link>
       </SidebarMenuButton>
       {/* Names only, on a guide line, so each starts where the page's name does (as Biz's sub pages), and quieter than the pages. */}
@@ -246,7 +246,7 @@ export default function AppShell({ children, version, readOnly = false, demo = f
     return () => clearTimeout(timer);
   }, []);
   // After Today. Greyed while nothing needs you.
-  const workItems = [work[0], { ...attentionItem, count: attentionCount, quiet: !attentionCount }, ...work.slice(1)];
+  const focusItems = [focus[0], { ...attentionItem, count: attentionCount, quiet: !attentionCount }, ...focus.slice(1)];
   if (barePaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)) || !user) return <BrandProvider value={brand}>{children}</BrandProvider>;
   return (
     <BrandProvider value={brand}>
@@ -254,19 +254,19 @@ export default function AppShell({ children, version, readOnly = false, demo = f
     <a href="#content" className="sr-only z-50 rounded-md bg-background px-3 py-2 text-sm font-medium shadow-md ring-2 ring-ring focus:not-sr-only focus:fixed focus:left-2 focus:top-2">Skip to content</a>
     <SidebarProvider style={{ '--sidebar-width': '15.25rem' }}>
       <SearchPalette>
-      <Sidebar collapsible="icon">
+      <Sidebar collapsible="icon" variant="chrome">
         <SidebarHeader>
           <SidebarBrand brand={brand} />
           <CommandPaletteTrigger />
         </SidebarHeader>
         <SidebarContent>
           <nav aria-label="Main navigation">
-            {/* Two groups with a gap between them, and no headings. */}
             <SidebarGroup>
-              <SidebarGroupContent><SidebarMenu>{workItems.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}</SidebarMenu></SidebarGroupContent>
+              <SidebarGroupContent><SidebarMenu>{focusItems.map((item) => <NavItem key={item.href} pathname={pathname} item={item} views={item.href === '/tasks' ? savedViews : undefined} />)}</SidebarMenu></SidebarGroupContent>
             </SidebarGroup>
             <SidebarGroup>
-              <SidebarGroupContent><SidebarMenu>{library.map((item) => <NavItem key={item.href} pathname={pathname} item={item} views={item.href === '/tasks' ? savedViews : undefined} />)}</SidebarMenu></SidebarGroupContent>
+              <SidebarGroupLabel>Library</SidebarGroupLabel>
+              <SidebarGroupContent><SidebarMenu>{work.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}</SidebarMenu></SidebarGroupContent>
             </SidebarGroup>
             <PinnedProjects pathname={pathname} projects={pinned} />
           </nav>
@@ -279,11 +279,12 @@ export default function AppShell({ children, version, readOnly = false, demo = f
         </SidebarFooter>
         <SidebarRail />
       </Sidebar>
-      <SidebarInset>
-        <header className="flex h-16 shrink-0 items-center gap-2 px-4 transition-[height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+      <SidebarInset className="bg-chrome">
+        {/* A phone opens the sidebar from here; wide, only one shrunk to icons needs the button (⌘B does the same). */}
+        <header className="flex h-12 shrink-0 items-center gap-2 bg-background px-4 md:hidden md:bg-chrome md:px-2 md:group-has-data-[collapsible=icon]/sidebar-wrapper:flex md:group-has-data-[collapsible=icon]/sidebar-wrapper:h-10">
           <SidebarTrigger />
         </header>
-        <div id="content" ref={listRef} tabIndex={-1} className={`flex min-w-0 flex-1 flex-col gap-6 p-4 pt-0 outline-none md:p-6 md:pt-0${arriving ? ' motion-arrive' : ''}`}>{children}</div>
+        <ContentSheet data-calm id="content" ref={listRef} tabIndex={-1} className={`min-w-0 gap-6 p-4 outline-none md:p-6${arriving ? ' motion-arrive' : ''}`}>{children}</ContentSheet>
         <BrowserNotifications />
         <DecisionsAhead count={attentionCount} />
         <ScopeWatcher />

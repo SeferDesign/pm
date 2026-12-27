@@ -31,9 +31,6 @@ const states = {
   queued: { Icon: Clock, text: 'Answer queued. It goes when the Mac helper picks it up.' }
 };
 
-/** A choice brief enough to sit beside another. */
-const short = (option) => option.label.length <= 40 && (option.detail || '').length <= 90;
-
 /** What the card shows instead of the question once you have answered it: what you said, and where it is. */
 function Answered({ answer }) {
   const { Icon, text, color = 'text-muted-foreground' } = states[answer.state];
@@ -47,10 +44,10 @@ function Answered({ answer }) {
 
 /**
  * What an agent asked, as a card to decide from (SDC-303): the question, what it wrote about it, its screenshots, a button per choice it
- * offered (the recommended one in the info color; `pick` is the AI's when the agent marked none) and a box for any other answer. The answer goes to the thread as a message, and the card says it is
+ * offered (the recommended one marked; `pick` is the AI's when the agent marked none) and a box for any other answer. The answer goes to the thread as a message, and the card says it is
  * on its way the moment you choose (SDC-306). `onAnswered` runs once it has gone, after a moment to see that. `pinned` puts the choices and the
- * box with what Decide keeps on screen (`DecisionSlots.js`). `deciding` (in Decide) groups them on a tint, apart from the card's own actions,
- * with short choices two to a row where there is room.
+ * box with what Decide keeps on screen (`DecisionSlots.js`). `deciding` (in Decide) makes the question the
+ * card's heading, with the recommended choice filled.
  */
 export default function DecisionRequest({ taskId, thread, onAnswered, named = false, pick = null, deciding = false, pinned = false }) {
   const question = openQuestion(thread);
@@ -72,20 +69,19 @@ export default function DecisionRequest({ taskId, thread, onAnswered, named = fa
     if (onAnswered) setTimeout(onAnswered, confirmMs);
   }
 
-  const columns = deciding && question.options?.length > 1 && question.options.every(short);
   const replies = (
-    <div className={deciding ? 'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 rounded-lg bg-muted p-2' : 'contents'}>
+    <div className={deciding ? 'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2' : 'contents'}>
       {question.options?.length ? (
-        <ul className={columns ? 'grid gap-2 md:grid-cols-2' : 'grid gap-2'} aria-label="Choices">
+        <ul className="grid gap-2" aria-label="Choices">
           {question.options.map((option, index) => {
             const ai = pick?.choice === option.label;
             return (
               <li key={option.label}>
-                <Button type="button" data-decision-choice="" {...((option.recommended || ai) && { 'data-recommended': '' })} variant="outline" onClick={() => answer(`${index + 1}. ${option.label}`)}
+                <Button type="button" data-decision-choice="" {...((option.recommended || ai) && { 'data-recommended': '' })} variant={deciding ? 'secondary' : 'outline'} onClick={() => answer(`${index + 1}. ${option.label}`)}
                   className="relative h-full w-full flex-col items-start justify-start gap-0.5 whitespace-normal py-2 pr-10 text-left">
                   <span className="font-medium">{option.label}{option.recommended ? ' (recommended)' : ai ? ' (AI recommends)' : ''}</span>
                   {option.detail ? <span className="text-xs font-normal opacity-80">{option.detail}</span> : null}
-                  {ai && pick.reason ? <span className="flex items-start gap-1 text-xs font-normal text-info"><Lightbulb className="mt-0.5 size-3 shrink-0" aria-hidden="true" />{pick.reason}</span> : null}
+                  {ai && pick.reason ? <span className="flex items-start gap-1 text-xs font-normal opacity-80"><Lightbulb className="mt-0.5 size-3 shrink-0" aria-hidden="true" />{pick.reason}</span> : null}
                 </Button>
               </li>
             );
@@ -102,11 +98,11 @@ export default function DecisionRequest({ taskId, thread, onAnswered, named = fa
   );
 
   return (
-    <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border border-border bg-card p-3 text-card-foreground" aria-label="The agent asks" data-testid="decision-request">
+    <section className={`grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 ${deciding ? '' : 'rounded-lg border border-border bg-card p-3 text-card-foreground'}`} aria-label="The agent asks" data-testid="decision-request">
       <div className="grid gap-1.5">
-        <Badge variant="warning" className="w-fit gap-1 px-1.5 py-0 text-[11px]"><MessageCircleQuestion className="size-3" aria-hidden="true" />Asked you</Badge>
+        {deciding ? null : <Badge variant="warning" className="w-fit gap-1 px-1.5 py-0 text-[11px]"><MessageCircleQuestion className="size-3" aria-hidden="true" />Asked you</Badge>}
         {named && thread.title ? <span className="text-xs text-muted-foreground">{thread.title}</span> : null}
-        {question.title ? <h3 className="text-base font-semibold leading-snug">{question.title}</h3> : null}
+        {question.title ? <h3 className={deciding ? 'text-2xl font-semibold leading-tight' : 'text-base font-semibold leading-snug'}>{question.title}</h3> : null}
       </div>
       {question.body ? <div className={deciding ? 'text-sm' : 'max-h-60 overflow-auto text-sm sm:max-h-[45vh]'}><LazyMarkdown taskChips={false}>{question.body}</LazyMarkdown></div> : null}
       {question.images?.length ? <div data-image-gallery=""><CaptionedPictures pictures={question.images} /></div> : null}

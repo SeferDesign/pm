@@ -1,39 +1,17 @@
 import SwiftUI
+import SeferUI
 import SeferBrand
 
 extension View {
     /// New task as a toolbar item on the iPad, where the page has no tab bar (a round Liquid Glass button at the top trailing corner,
-    /// floating over the page), with Settings and Sync at the leading end. On the iPhone New task is the separate button after the tab bar instead (PhoneRoot), so this does
-    /// nothing there. On the Mac it is a button at the trailing end of the window's toolbar, opposite the Back button, so New task is
-    /// always one click away (and ⌘N), with Settings and Sync at the leading end. Attach it inside the `NavigationStack` (or split view).
-    @ViewBuilder func newTaskToolbar(centered: Bool = false) -> some View {
+    /// floating over the page), with Settings and Sync at the leading end. On the iPhone New task is the separate button after the tab bar
+    /// instead (PhoneRoot), and on the Mac it comes with the page's `PageTitle` header, so this does nothing there. Attach it inside the
+    /// `NavigationStack` (or split view).
+    @ViewBuilder func newTaskToolbar() -> some View {
         #if os(macOS)
-        modifier(MacNewTaskToolbar(leadingOnly: centered))
+        self
         #else
         modifier(NewTaskToolbar())
-        #endif
-    }
-
-    /// New task in the Mac's toolbar, for the pages pushed onto a stack that have none of their own. `relatedTasksToggle` adds the button
-    /// that shows and hides a note's right-hand sidebar, after New task and apart from it.
-    @ViewBuilder func macNewTaskToolbar(relatedTasksToggle: Bool = false) -> some View {
-        #if os(macOS)
-        modifier(MacNewTaskToolbar(relatedTasksToggle: relatedTasksToggle))
-        #else
-        self
-        #endif
-    }
-
-    /// On the Mac, the pages that centre their own controls in the window's toolbar (Today, Plan, Upcoming: `.principal`) take Search and
-    /// New task from here instead of `newTaskToolbar`, which then draws only Settings and Sync. The toolbar lays items out in the order they
-    /// are declared, the page's last, so Search and New task would otherwise end up to the left of those controls; declared here, inside the
-    /// page and before its own `.toolbar`, they come after them, at the trailing end. Attach it to the page's content, before `.toolbar`.
-    /// `actions` are the page's own that belong at that end too, before Search.
-    @ViewBuilder func macTrailingToolbar(actions: AnyView? = nil) -> some View {
-        #if os(macOS)
-        modifier(MacTrailingToolbar(actions: actions))
-        #else
-        self
         #endif
     }
 
@@ -73,18 +51,19 @@ extension View {
 }
 
 extension View {
-    /// The button that closes a pane (a task, an event, a pull request) in the Mac's window toolbar: the sidebar icon (the panel on the
-    /// right) and nothing else, last in the toolbar and a gap after Search and New task so it is not drawn as one of their group.
-    /// Esc does the same. Nothing on the iPad, whose pane has its own bar.
+    /// The button that closes a pane (a task, an event, a pull request), in a header of the pane's own on the Mac: the sidebar icon (the
+    /// panel on the right). Esc does the same. Nothing on the iPad, whose pane has its own bar.
     @ViewBuilder func paneToolbar(help: String, shown: Bool = true, escCloses: Bool = true, close: @escaping () -> Void) -> some View {
         #if os(macOS)
-        toolbar {
+        safeAreaInset(edge: .top, spacing: 0) {
             if shown {
-                ToolbarSpacer(.fixed, placement: .primaryAction)
-                ToolbarItem(placement: .primaryAction) {
-                    Button(action: close) { Lucide("panel-right", size: 16) }
-                        .keyboardShortcut(escCloses ? .cancelAction : nil).help(help).accessibilityLabel("Close")
+                HStack {
+                    Spacer()
+                    Button(action: close) { HeaderIcon("panel-right") }
+                        .buttonStyle(.hoverIcon).keyboardShortcut(escCloses ? .cancelAction : nil).help(help).accessibilityLabel("Close")
                 }
+                // In line with the page's header beside it.
+                .padding(.horizontal, 12).frame(height: PageHeaderMetrics.height)
             }
         }
         #else
@@ -93,84 +72,8 @@ extension View {
     }
 }
 
-#if os(macOS)
-/// The window toolbar on the Mac, on every page: Settings and Sync at the leading end (beside the Back button, when there is one) and
-/// Search (the launcher) and New task at the trailing end. A page with controls of its own in the middle (`macTrailingToolbar`) draws
-/// the trailing buttons itself, and `leadingOnly` leaves them out here.
-private struct MacNewTaskToolbar: ViewModifier {
-    var relatedTasksToggle = false
-    var leadingOnly = false
-    @Environment(AppRouter.self) private var router
-    @Environment(AppSession.self) private var session
-    @Environment(\.openSettings) private var openSettings
-    /// Whether a note's right-hand sidebar is shown (the same setting the sidebar reads).
-    @AppStorage("noteTasksSidebar") private var sidebarShown = true
-
-    func body(content: Content) -> some View {
-        content.toolbar {
-            // On a pushed page the system's Back button comes first: a gap keeps it a button of its own, apart from Settings and Sync.
-            if !router.path.isEmpty { ToolbarSpacer(.fixed, placement: .navigation) }
-            ToolbarItemGroup(placement: .navigation) {
-                SettingsMenu(openSettings: { openSettings() }) { Lucide("settings", size: 16) }
-                    .help("Settings")
-                Button { Task { await session.sync() } } label: { SyncIcon(spinning: session.isSyncing, size: 16) }
-                    .allowsHitTesting(!session.isSyncing)
-                    .help("Refresh every source now (\(ShortcutSettings.shared.shortcut(.syncInApp)?.display ?? "no shortcut"))")
-                    .accessibilityLabel(session.isSyncing ? "Syncing" : "Sync")
-            }
-            if !leadingOnly { trailingItems }
-            // The sidebar toggle is its own button, a gap after New task.
-            if relatedTasksToggle && router.noteHasTasks {
-                ToolbarSpacer(.fixed, placement: .automatic)
-                ToolbarItem(placement: .automatic) {
-                    Button { sidebarShown.toggle() } label: { Lucide("panel-right", size: 16) }
-                        .help(sidebarShown ? "Hide the related tasks" : "Show the related tasks")
-                        .accessibilityLabel("Related tasks")
-                }
-            }
-        }
-    }
-
-    @ToolbarContentBuilder private var trailingItems: some ToolbarContent {
-        MacTrailingItems.content(router: router)
-    }
-}
-
-/// Search and New task at the trailing end of the window's toolbar (see `macTrailingToolbar`).
-private struct MacTrailingToolbar: ViewModifier {
-    var actions: AnyView?
-    @Environment(AppRouter.self) private var router
-
-    func body(content: Content) -> some View {
-        content.toolbar { MacTrailingItems.content(router: router, actions: actions) }
-    }
-}
-
-private enum MacTrailingItems {
-    @ToolbarContentBuilder static func content(router: AppRouter, actions: AnyView? = nil) -> some ToolbarContent {
-        // The spacer pushes the page's own actions, Search and New task to the trailing end.
-        ToolbarSpacer(.flexible, placement: .automatic)
-        if let actions {
-            ToolbarItem(placement: .automatic) { actions }
-            ToolbarSpacer(.fixed, placement: .automatic)
-        }
-        ToolbarItem(placement: .automatic) {
-            Button { LauncherPanel.shared.toggle() } label: { Lucide("search", size: 16) }
-                .help("Search, plan and run commands (\(ShortcutSettings.shared.shortcut(.launcherInApp)?.display ?? "no shortcut"))")
-                .accessibilityLabel("Search")
-        }
-        ToolbarSpacer(.fixed, placement: .automatic)
-        ToolbarItem(placement: .automatic) {
-            Button { router.startNewTask() } label: { Lucide("plus-bold", size: 16) }
-                .help("New task (\(ShortcutSettings.shared.shortcut(.newTaskInApp)?.display ?? "no shortcut"))")
-                .accessibilityLabel("New task")
-        }
-    }
-}
-#endif
-
-/// The toolbar's Settings (Mac and iPad): the pages about pm's setup rather than its work, then the app's own settings.
-private struct SettingsMenu<Label: View>: View {
+/// The Settings menu (the Mac's sidebar, the iPad's toolbar): the pages about pm's setup rather than its work, then the app's own settings.
+struct SettingsMenu<Label: View>: View {
     var openSettings: () -> Void
     @ViewBuilder var label: Label
     @Environment(AppRouter.self) private var router
@@ -192,7 +95,7 @@ private struct SettingsMenu<Label: View>: View {
 }
 
 /// The sync icon: the same one the whole time, spinning while a sync runs instead of being swapped for a spinner.
-private struct SyncIcon: View {
+struct SyncIcon: View {
     var spinning: Bool
     var size: CGFloat = 20
 

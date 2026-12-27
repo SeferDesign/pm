@@ -69,3 +69,42 @@ nonisolated struct DecisionQueue: Sendable {
         items.removeAll { $0.key == key }
     }
 }
+
+/// The two lines of a Needs Me row in the calm look: what it asks or is called, and the one thing that tells why.
+nonisolated struct NeedsMeLine: Equatable, Sendable {
+    var title: String
+    var detail: String?
+    var danger = false
+
+    init(_ item: DecisionItem, question: String?) {
+        switch item.kind {
+        case .task(let task):
+            title = question ?? task.title
+            let pull = task.prStatus
+            if question != nil {
+                detail = task.title
+            } else if let problem = pull.flatMap({ $0.checksFailing ? "CI failing" : $0.changesRequested ? "Changes requested" : $0.hasConflict ? "Merge conflict" : nil }) {
+                detail = problem
+                danger = true
+            } else if pull?.review == "approved" {
+                detail = "Approved, ready to merge"
+            } else if item.section == "assigned", let by = task.assignedBy {
+                detail = "From \(by)"
+            } else if item.section == "overdue", let due = task.dueDate {
+                detail = "Due \(Day.short(due))"
+                danger = true
+            } else {
+                detail = task.projectName ?? task.clientName
+            }
+        case .review(let request):
+            title = request.title
+            detail = [request.id, request.author].compactMap(\.self).joined(separator: "  ")
+        case .mention(let mention):
+            title = mention.title
+            detail = mention.by.map { "From \($0)" } ?? mention.ref
+        case .email(let email):
+            title = email.subject
+            detail = email.fromName
+        }
+    }
+}

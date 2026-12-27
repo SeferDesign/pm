@@ -32,7 +32,7 @@ struct RetainerOverviewTests {
     }
 
     @Test @MainActor func retainersAreOnTheClientsPageNotAPageOfTheirOwn() {
-        #expect(Route.library == [.tasks, .projects, .clients, .notes])
+        #expect(Route.work == [.clients, .projects, .notes])
         // An old seferpm://retainers link lands on Clients.
         let router = AppRouter()
         router.handle(URL(string: "seferpm://retainers")!)

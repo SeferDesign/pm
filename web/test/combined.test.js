@@ -46,11 +46,11 @@ test('free time sits in time order with the rest', () => {
   assert.deepEqual(rows.map((row) => row.kind), ['event', 'free', 'slot']);
 });
 
-test('a block says Client - Project, or its own title when the tasks differ or there are none', () => {
+test('a block says the project its tasks share, or its own title when the tasks differ or there are none', () => {
   const plain = block('Code Audit', '09:00', '10:00');
   const of = (id, client, project) => task(id, { client_name: client, project_name: project });
-  assert.equal(blockLabel(plain, [of(1, 'Rachel Paul', 'Meal Plans'), of(2, 'Rachel Paul', 'Meal Plans')]), 'Rachel Paul - Meal Plans');
-  assert.equal(blockLabel(plain, [of(1, 'Rachel Paul', null)]), 'Rachel Paul');
+  assert.equal(blockLabel(plain, [of(1, 'Rachel Paul', 'Meal Plans'), of(2, 'Rachel Paul', 'Meal Plans')]), 'Meal Plans');
+  assert.equal(blockLabel(plain, [of(1, 'Rachel Paul', null)]), 'Code Audit');
   assert.equal(blockLabel(plain, [of(1, 'Rachel Paul', 'Meal Plans'), of(2, 'Hooli', 'Promo')]), 'Code Audit');
   assert.equal(blockLabel(plain, [of(1, null, null)]), 'Code Audit');
   assert.equal(blockLabel(plain, []), 'Code Audit');

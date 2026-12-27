@@ -53,10 +53,20 @@ struct PlanActions: View {
     var day: String
     var plan: Plan?
     @State private var busy = false
+    @Environment(\.brandCalm) private var calm
 
     var body: some View {
-        HStack(spacing: 8) {
-            if let plan {
+        HStack(spacing: calm ? 14 : 8) {
+            if calm {
+                // In the header they are words, not filled buttons.
+                if let plan, !plan.isLocked, !plan.isDrafting {
+                    word("Review plan", action: open)
+                    word(busy ? "Planning…" : "Re-plan") { Task { busy = true; await Self.replan(plan, day: day, session: session, router: router); busy = false } }
+                        .disabled(busy).help("Re-plan the day. Replaces your edits")
+                } else {
+                    word(plan == nil ? "Plan my day" : "Open plan", action: open)
+                }
+            } else if let plan {
                 if plan.isLocked || plan.isDrafting {
                     Button { open() } label: { Label("Open plan", icon: "calendar-clock") }.buttonStyle(.quiet)
                 } else {
@@ -69,6 +79,10 @@ struct PlanActions: View {
                 Button { open() } label: { Label("Plan my day", icon: "calendar-clock") }.buttonStyle(.prominent)
             }
         }
+    }
+
+    private func word(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).font(BrandFont.sized(14)).foregroundStyle(Theme.secondary).padding(.horizontal, 4).fixedSize() }.buttonStyle(.hover)
     }
 
     private func open() { router.openPlan(kind: "day", date: day) }

@@ -49,14 +49,20 @@ nonisolated struct TaskPreview: Equatable, Sendable {
         }
     }
 
-    /// What was turned off.
-    var hidden: Set<Item> = []
+    /// Off unless turned on: a row is its status and title, and what tells it apart.
+    static let offByDefault: Set<Item> = [.client, .source]
+
+    /// What is turned off.
+    var hidden: Set<Item> = TaskPreview.offByDefault
 
     func shows(_ item: Item) -> Bool { !hidden.contains(item) }
 
-    /// From the server's `task_preview` (item → shown); anything missing or unknown stays on.
+    /// From the server's `task_preview` (item → shown); anything missing or unknown keeps its default.
     init(_ saved: [String: Bool]? = nil) {
-        hidden = Set((saved ?? [:]).compactMap { key, shown in shown ? nil : Item(serverKey: key) })
+        for (key, shown) in saved ?? [:] {
+            guard let item = Item(serverKey: key) else { continue }
+            if shown { hidden.remove(item) } else { hidden.insert(item) }
+        }
     }
 
     /// The same with one item turned on or off.

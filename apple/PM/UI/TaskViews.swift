@@ -2,142 +2,6 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
-/// What you can do to a task from a list: change it at its source, focus it, plan it, start an agent on it.
-struct TaskMenu: View {
-    @Environment(AppSession.self) private var session
-    @Environment(AppRouter.self) private var router
-    var task: PMTask
-    /// The task's own page, which has buttons for starting, finishing, focusing, the agent, the due date and the pull request: its
-    /// More menu leaves those out rather than say them twice.
-    var onPage = false
-    /// The page also has buttons for the terminal, the editor and the prompt when there is room for them; without room they stay here.
-    var toolButtons = false
-    /// The task's branch name (known on its own page), for Copy branch name.
-    var branch: String? = nil
-
-    var body: some View {
-        content.menuIcons()
-    }
-
-    /// One `Section` per group of related items. SwiftUI puts the divider between sections that have something in them, so a
-    /// group that is empty for this task leaves no stray divider; the web menu does the same with `DropdownMenuGroups`.
-    @ViewBuilder private var content: some View {
-        if !onPage {
-            Section { Button("Open", icon: "panel-right") { router.select(task) } }
-        }
-        // A reply to what the task was waiting on: handled, or wait again.
-        if ReplyOutcomes.applies(to: task) { Section { ReplyMenuItems(task: task) } }
-        Section {
-            if !task.canChangeStatus {
-                // pm only reads Bitbucket: nothing here changes the task at its source.
-            } else if task.isDone {
-                if !onPage || task.kind == "pr" { Button("Reopen", icon: "rotate-ccw") { Task { await session.update(task, status: "open") } } }
-            } else {
-                if !onPage {
-                    if !task.isActive { Button("Start", icon: "circle-dot") { Task { await session.update(task, status: "in_progress") } } }
-                    Button("Mark done", icon: "check") { Task { await session.finish(task) } }
-                }
-                // Closed at GitHub as not planned; cancelled in pm, ClickUp, Linear and Jira.
-                Button("Close as not planned", icon: "circle-x") { Task { await session.finish(task, as: "dropped") } }
-            }
-            if !task.isDone && task.kind != "pr" && task.canChangeStatus {
-                // With someone else, or being checked. Both go to the source's own status where it has one, else only pm marks the task.
-                if (task.isWaiting && !task.isSnoozed) || task.isInReview { Button("Back to work", icon: "circle-dot") { Task { await session.update(task, status: "in_progress") } } }
-                Button(task.isWaiting && !task.isSnoozed ? "Change who it's waiting on…" : "Waiting…", icon: "hourglass") { session.waitingTask = task }
-                if !task.isInReview { Button("In review", icon: "eye") { Task { await session.update(task, status: "in_review") } } }
-            }
-        }
-        Section {
-            if !onPage && !task.isDone { Button(task.focus ? "Remove from focus" : "Add to focus", icon: "target") { Task { await session.update(task, focus: !task.focus) } } }
-            Menu {
-                Button("Today", icon: "calendar-check") { Task { await session.update(task, plannedFor: .some(Day.today())) } }
-                Button("Tomorrow", icon: "sunrise") { Task { await session.update(task, plannedFor: .some(Day.adding(1, to: Day.today()))) } }
-                Button("Next Monday", icon: "calendar-days") { Task { await session.update(task, plannedFor: .some(Day.adding(7, to: Day.monday(of: Day.today())))) } }
-                if task.plannedFor != nil { Button("Clear", icon: "x") { Task { await session.update(task, plannedFor: .some(nil)) } } }
-            } label: { Label("Plan for", menuIcon: "calendar-plus") }
-            if task.canChangeDueDate && !onPage {
-                Menu { DueDateMenuItems(task: task) } label: { Label("Due date", menuIcon: "calendar-clock") }
-            }
-            SnoozeMenu(task: task)
-            if task.canEditTitle { Button("Edit title…", icon: "pencil") { session.titleTask = task } }
-            if task.canChangePriority && !task.isDone {
-                Menu { PriorityMenuItems(task: task) } label: { Label("Priority", menuIcon: "signal-high") }
-            }
-            if task.canEditDetails { Button("Labels, assignees and blockers…", icon: "list-checks") { session.detailsTask = task } }
-            if task.canMoveProject { MoveToProjectMenu(task: task) }
-            if task.canHaveSubtasks {
-                Button("Add subtask…", icon: "list-plus") { session.subtaskParent = task }
-                Button("Make a subtask of…", icon: "corner-down-right") { session.parentChoiceTask = task }
-            }
-        }
-        // A note about the task, or a recording of a call about it, is rare, so the task's page has no button for either: they are here.
-        Section {
-            if task.kind != "pr" { Button("Wrap up…", icon: "package-check") { router.wrapUp(task.id) } }
-            Button("New note…", icon: "notebook-pen") { session.noteTask = task }
-            #if os(macOS)
-            Button("Record meeting…", icon: "mic") { CallTranscription.shared.recordRequest = CTRecordRequest(task: task.id) }
-                .disabled(CallTranscription.shared.recorder.isRecording)
-            #endif
-        }
-        // A task with an agent already has a thread: the first button opens it, the second starts another. Without one they would
-        // be the same thing, so there is one.
-        let hasThread = task.threadStatus != nil
-        Section {
-            // A closed task (done, or not planned) has no work to start.
-            if !onPage && !task.isDone { Button(hasThread ? "Open agent" : "Start agent", icon: "rocket") { Task { await session.launch(task: task) } } }
-            if hasThread && !task.isDone { Button("Start a new agent", icon: "rocket") { Task { await session.launch(task: task, newThread: true) } } }
-            if !onPage && task.canResearch { Button("Research with AI", icon: "search") { Task { await session.research(task: task) } } }
-            if !toolButtons {
-                Button("Open in terminal", icon: "square-terminal") { Task { await session.launch(task: task, action: "terminal") } }
-                Button("Open in editor", icon: "code-xml") { Task { await session.launch(task: task, action: "editor") } }
-                Button("Copy as prompt", icon: "clipboard") { Task { await session.copyPrompt(task) } }
-            }
-            Button("Copy URL", icon: "link-2") { Task { await session.copyURL(path: "/tasks/\(task.id)") } }
-            if let branch {
-                Button("Copy branch name", icon: "git-branch") { Pasteboard.copy(branch); session.show(.success, "Copied the branch name") }
-            }
-        }
-        if let pr = task.prStatus, !onPage, task.source == "github" {
-            Section { PullRequestMenuItems(task: task, status: pr) }
-        }
-        if let url = task.url.flatMap(URL.init(string:)) {
-            Section { Link(destination: SourceLinks.destination(for: url, source: task.source)) { Label("Open in \(task.sourceName)", source: task.source) } }
-        }
-        // (A GitHub issue cannot be deleted, only closed as not planned, which is already above.)
-        if task.canDelete && task.source != "github" {
-            Section { Button("Delete task…", icon: "trash-2", role: .destructive) { session.deleteRequest = task } }
-        }
-    }
-}
-
-/// The question before a task is deleted: where it goes and that it cannot be undone. Deleting the task you have open closes it.
-struct TaskDeleteConfirmation: ViewModifier {
-    @Environment(AppSession.self) private var session
-    @Environment(AppRouter.self) private var router
-
-    func body(content: Content) -> some View {
-        content.confirmationDialog(
-            session.deleteRequest.map { $0.source == "github" ? "Close this issue?" : "Delete this task?" } ?? "",
-            isPresented: Binding(get: { session.deleteRequest != nil }, set: { if !$0 { session.deleteRequest = nil } }),
-            titleVisibility: .visible, presenting: session.deleteRequest
-        ) { task in
-            Button(task.source == "github" ? "Close as not planned" : "Delete task", role: .destructive) {
-                Task {
-                    guard await session.delete(task) else { return }
-                    if router.selectedTaskID == task.id { router.selectedTaskID = nil }
-                    if router.path.last == .task(task.id) { router.path.removeLast() }
-                }
-            }
-        } message: { task in
-            Text(task.deleteWarning)
-        }
-    }
-}
-
-extension View {
-    func taskDeleteConfirmation() -> some View { modifier(TaskDeleteConfirmation()) }
-}
-
 /// A list whose rows leave gently: when the page drops a task (done, snoozed, planned for another day, moved) its row fades out and the ones
 /// below slide up, instead of the list jumping. `value` is what the list shows (its rows' ids); with Reduce Motion the change is immediate.
 private struct RowsLeaving<Value: Equatable>: ViewModifier {
@@ -168,6 +32,11 @@ struct TaskSections: View {
     var showClient = true
     var showProject = true
     var showAssigned = false
+    /// The project and the day are columns at the end of each row (the calm Tasks page).
+    var columns = false
+    /// The calm Upcoming: a group is a line with its name and date at the left, its tasks beside them and its events in a column of their own.
+    var days = false
+    @State private var width: CGFloat = 0
     var empty = "Nothing here."
     /// Whether the list carries its own Select button above the rows (the Tasks page puts it in its filter row instead).
     var selectButton = true
@@ -176,6 +45,7 @@ struct TaskSections: View {
     /// What goes under a task's row, inside the list: a question to answer, what an agent said.
     var below: ((PMTask) -> AnyView?)?
     @Environment(\.listCursor) private var cursor
+    @Environment(\.brandCalm) private var calm
     /// The titles of the sections folded away: tap a header to fold or unfold its group.
     @State private var folded: Set<String> = []
     /// The sections that start folded and have been opened since.
@@ -219,7 +89,7 @@ struct TaskSections: View {
         let selecting = session.bulk.selecting
         HStack(alignment: .top, spacing: 0) {
             if selecting { SelectionBox(checked: session.bulk.contains(task.id)).padding(.leading, 14).padding(.top, 12) }
-            TaskRow(task: task, showClient: showClient, showProject: showProject, showAssigned: showAssigned, isSelected: !selecting && router.selectedTaskID == task.id, highlight: highlight, groupDay: groupDay)
+            TaskRow(task: task, showClient: showClient, showProject: showProject, showAssigned: showAssigned, isSelected: !selecting && router.selectedTaskID == task.id, highlight: highlight, groupDay: groupDay, columns: columns)
         }
         .contentShape(Rectangle())
         .hoverActions { if !selecting && !task.isDone { TaskRowActions(task: task) } }
@@ -254,7 +124,7 @@ struct TaskSections: View {
                     }
                     .padding(.leading, Theme.listInset).padding(.top, Theme.listGap / 2)
                 }
-                list(visible)
+                if days { dayLines(visible) } else { list(visible) }
             }
             .preference(key: ListRowsKey.self, value: rows)
             .onAppear {
@@ -267,9 +137,10 @@ struct TaskSections: View {
         let collapsed = Binding(get: { isFolded(section) }, set: { setFolded(section, $0) })
         switch section.header {
         case nil:
-            GroupHeader(title: section.title, icon: section.icon, collapsed: collapsed)
+            // Calm: while the "N more" row offers to open it, the heading is only its name.
+            GroupHeader(title: section.title, icon: section.icon, collapsed: calm && section.foldedAtStart && isFolded(section) ? nil : collapsed)
         case .moveOverdue:
-            GroupHeader(title: section.title, icon: section.icon, collapsed: collapsed) { MoveOverdueButton(tasks: section.allTasks) }
+            GroupHeader(title: section.title, icon: section.icon, collapsed: collapsed, onHover: calm) { MoveOverdueButton(tasks: section.allTasks) }
         case .add(let day):
             GroupHeader(title: section.title, icon: section.icon, collapsed: collapsed, onHover: true) {
                 addButton("New task due \(Day.relative(day))") { router.startNewTask(due: day) }
@@ -292,6 +163,66 @@ struct TaskSections: View {
         Button(action: action) { Lucide("plus") }.buttonStyle(.quiet).help(label).accessibilityLabel(label)
     }
 
+    /// Where there is no room for the events' own column, they go under the day's tasks.
+    private func dayLines(_ visible: [TaskSection]) -> some View {
+        let beside = width >= 720
+        let eventWidth = min(340, max(width * 0.34, 260))
+        return LazyVStack(spacing: 0) {
+            ForEach(visible) { section in
+                let open = !isFolded(section)
+                Theme.divider.frame(height: 1)
+                HStack(alignment: .top, spacing: 0) {
+                    dayName(section).frame(width: 120, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 0) {
+                        if open {
+                            let limit = section.limit.flatMap { opened.contains("\(section.id)/all") ? nil : $0 }
+                            ForEach(section.tasks.prefix(limit ?? .max).map { Scoped(section: section.id, item: $0) }) { scoped in
+                                row(scoped.item, id: scoped.id, groupDay: section.day)
+                            }
+                            if let limit, section.tasks.count > limit { moreRow("\(section.tasks.count - limit) more") { opened.insert("\(section.id)/all") } }
+                        } else {
+                            moreRow("\(section.count) more") { setFolded(section, false) }
+                        }
+                        if !beside && open { dayEvents(section).padding(.top, 4) }
+                    }
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if beside {
+                        VStack(spacing: 4) { if open { dayEvents(section) } }
+                            .padding(.leading, 24).padding(.top, 9).padding(.bottom, 8)
+                            .frame(width: eventWidth)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .overlay(alignment: .leading) { Theme.divider.frame(width: 1) }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .contentShape(Rectangle())
+                .dayDrop(section.day)
+            }
+        }
+        .padding(.horizontal, 24)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .rowsLeaving(visible.flatMap { section in section.allTasks.map { "\(section.id)/\($0.id)" } })
+    }
+
+    private func moreRow(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) { Lucide("chevron-right", size: 15).frame(width: 15); Text(title).font(BrandFont.sized(14)) }
+                .foregroundStyle(Theme.secondary).padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func dayName(_ section: TaskSection) -> some View {
+        DayName(section: section) { day in router.startNewTask(due: day) }
+    }
+
+    @ViewBuilder private func dayEvents(_ section: TaskSection) -> some View {
+        if !section.birthdays.isEmpty { BirthdayStrip(entries: section.birthdays, showDay: section.day == nil) }
+        ForEach(section.targets.map { Scoped(section: section.id, item: $0) }) { DayTargetCard(project: $0.item) }
+        ForEach(section.events.filter { !$0.event.isBirthday }.map { Scoped(section: section.id, item: $0) }) { DayEventCard(entry: $0.item, showDay: section.day == nil) }
+    }
+
     private func list(_ visible: [TaskSection]) -> some View {
         let listed = visible.flatMap { section in section.allTasks.map { "\(section.id)/\($0.id)" } }
         return LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -309,7 +240,7 @@ struct TaskSections: View {
                     if !isFolded(section) {
                         if !section.birthdays.isEmpty {
                             BirthdayStrip(entries: section.birthdays, showDay: section.entries == nil).reveal(order: lane * 2 + 1, enabled: arriving)
-                            Hairline()
+                            RowRule()
                         }
                         // A capped section (Overdue) lists its first few until "Show more".
                         let limit = section.limit.flatMap { opened.contains("\(section.id)/all") ? nil : $0 }
@@ -321,46 +252,88 @@ struct TaskSections: View {
                                 case .task(let task, _):
                                     row(task, id: "\(section.id)/\(task.id)", highlight: true, groupDay: section.day).dayDrop(section.day).reveal(order: lane * 2 + 1, enabled: arriving)
                                 }
-                                Hairline()
+                                RowRule()
                             }
                         }
                         ForEach(section.targets.map { Scoped(section: section.id, item: $0) }) { scoped in
                             ProjectTargetRow(project: scoped.item).reveal(order: lane * 2 + 1, enabled: arriving)
-                            Hairline()
+                            RowRule()
                         }
                         ForEach(section.events.filter { !$0.event.isBirthday }.map { Scoped(section: section.id, item: $0) }) { scoped in
                             EventRow(entry: scoped.item).reveal(order: lane * 2 + 1, enabled: arriving)
-                            Hairline()
+                            RowRule()
                         }
                         ForEach(section.tasks.prefix(limit ?? .max).map { Scoped(section: section.id, item: $0) }) { scoped in
                             row(scoped.item, id: scoped.id, groupDay: section.day).dayDrop(section.day).reveal(order: lane * 2 + 1, enabled: arriving)
-                            Hairline()
+                            RowRule()
                         }
                         if let limit, (section.entries?.count ?? section.tasks.count) > limit {
                             Button("Show more", icon: "chevron-down") { opened.insert("\(section.id)/all") }
                                 .buttonStyle(.quiet).padding(.horizontal, Theme.rowInset).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
-                            Hairline()
+                            RowRule()
                         }
+                    } else if calm, section.foldedAtStart, section.count > 0 {
+                        // Calm: a group that starts folded says how much it holds, as a row.
+                        Button { setFolded(section, false) } label: {
+                            HStack(spacing: 12) { Lucide("chevron-right", size: 15).frame(width: 15); Text("\(section.count) more").font(BrandFont.sized(14)) }
+                                .foregroundStyle(Theme.secondary).padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).accessibilityLabel("Show \(section.count) more in \(section.title)")
                     }
                     }
                     .groupCardBody()
                 } header: {
                     if !section.headerless {
-                        header(section).groupCardHeader(folded: !open).padding(.top, Theme.listGap / 2).background(Theme.canvas)
+                        header(section).groupCardHeader(folded: !open).padding(.top, calm ? 0 : Theme.listGap / 2).background(Theme.canvas)
                             .dayDrop(section.day).reveal(order: lane * 2, enabled: arriving)
                     }
                 } footer: {
                     if open { GroupCardEnd() }
-                    Color.clear.frame(height: Theme.listGap / 2)
+                    Color.clear.frame(height: calm ? 16 : Theme.listGap / 2)
                 }
             }
         }
-        .padding(.horizontal, Theme.listInset)
+        .padding(.horizontal, calm ? 14 : Theme.listInset)
+        .padding(.top, columns ? 14 : 0)
         .rowsLeaving(listed)
         .task(id: listed.isEmpty) {
             guard !listed.isEmpty, !settled else { return }
             Motion.hasArrived = true; try? await Task.sleep(for: .seconds(1)); settled = true
         }
+    }
+}
+
+/// A day of the calm Upcoming: its name, its date, and on hover a new task for it; Overdue has Move all.
+private struct DayName: View {
+    var section: TaskSection
+    var add: (String) -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 6) {
+                Text(section.title).font(BrandFont.sized(13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                if let day = section.day {
+                    Button { add(day) } label: { Lucide("plus", size: 13).foregroundStyle(Theme.secondary).frame(width: 16, height: 16).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).opacity(hovering ? 1 : 0).help("New task due \(Day.relative(day))").accessibilityLabel("New task due \(Day.relative(day))")
+                }
+            }
+            if let day = section.day { Text(Day.short(day)).font(BrandFont.sized(12)).foregroundStyle(Theme.tertiary) }
+            if section.header == .moveOverdue { MoveOverdueButton(tasks: section.allTasks, plain: true).padding(.top, 4) }
+        }
+        .padding(.top, 16).padding(.bottom, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+}
+
+/// The line between two rows of a list; the calm look has none.
+struct RowRule: View {
+    @Environment(\.brandCalm) private var calm
+
+    var body: some View {
+        if !calm { Hairline() }
     }
 }
 
@@ -372,6 +345,7 @@ struct TaskDetailView: View {
     /// Pushed onto a navigation stack as a page: the stack's own Back button (and Esc) returns, so there is no bar of ours.
     var pushed = false
     #if !os(macOS)
+    @Environment(\.brandCalm) private var calm
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// The iPhone shows a task in a sheet that has its own Done button; the iPad and the Mac show it beside the page.
     private var beside: Bool { sizeClass == .regular }
@@ -383,7 +357,8 @@ struct TaskDetailView: View {
         VStack(spacing: 0) {
             // On the Mac the Close button is in the window's toolbar.
             #if !os(macOS)
-            if beside && !pushed { closeBar }
+            // The calm iPhone's task carries its own Close.
+            if beside && !pushed && !(calm && !Platform.hasTaskPane) { closeBar }
             #endif
             Loaded(load: { [id] session in try await session.get("/tasks/\(id)") as TaskDetail }, syncScope: { $0.task.projectId.map { ["project": String($0)] } }) { detail, _ in
                 TaskDetailBody(detail: detail, asPage: pushed)
@@ -433,6 +408,22 @@ struct TaskDetailBody: View {
         artifactsGiven = given != nil
     }
     private var task: PMTask { detail.task }
+    @Environment(\.brandCalm) private var calm
+    /// The calm Mac page's earlier agent work, opened.
+    @State private var showsWork = false
+
+    /// The calm task has its own layout: on the Mac with the page's actions in the header, on the iPhone in a bar at the bottom.
+    private var designed: Bool { calm }
+
+    #if !os(macOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Beside the list on an open Duo rather than in a sheet, so it needs its own Close.
+    private var inPane: Bool { sizeClass == .regular }
+    private var phone: Bool { calm && !Platform.hasTaskPane && !asPage }
+    #else
+    private var phone: Bool { false }
+    private var inPane: Bool { false }
+    #endif
 
     /// Start, finish and focus the task: its main buttons.
     @ViewBuilder private var primaryButtons: some View {
@@ -619,11 +610,206 @@ struct TaskDetailBody: View {
         }
     }
 
+    /// Calm: the text in one column (the agent's question straight after the description), its properties beside it, or under the
+    /// description where the task is a narrow pane, with the buttons that are in the toolbar on a page.
+    private func calmColumn(sidebar: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            assignedBanner.padding(.bottom, task.isNewlyAssigned ? 20 : 0)
+            // On a page the toolbar names the parent.
+            if !asPage, task.parentTitle != nil { ParentLink(task: task).padding(.bottom, 8) }
+            // The iPhone's sheet says whose task it is, with the rest of what can be done at the end of that line.
+            if phone {
+                HStack(spacing: 8) {
+                    Text(task.projectName ?? task.clientName ?? "").font(BrandFont.sized(14)).foregroundStyle(Theme.secondary).lineLimit(1)
+                    Spacer(minLength: 8)
+                    calmMore
+                    if inPane {
+                        Button { router.selectedTaskID = nil } label: { Lucide("x", size: 16).foregroundStyle(Theme.secondary).frame(width: 32, height: 32).contentShape(Rectangle()) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Close")
+                    }
+                }
+                .padding(.bottom, 16)
+            }
+            HStack(alignment: .top, spacing: 8) {
+                Text(task.title).font(BrandFont.sized(sidebar ? 24 : 18, .title3, weight: .semibold)).tracking(sidebar ? -0.4 : 0)
+                    .foregroundStyle(Theme.primary).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                // In a pane there is no toolbar of its own for the rest of what can be done.
+                if !asPage && !phone { calmMore.padding(.top, 3) }
+            }
+            if phone { phoneFacts.padding(.top, 8) }
+            if task.isWaiting && !task.isSnoozed { WaitingBanner(task: task).padding(.top, 12) }
+            ReplyOutcomes(task: task)
+            if task.canEditBody || !(task.body ?? "").isEmpty { TaskDescription(task: task).padding(.top, 16) }
+            ForEach(detail.threadStates) { thread in
+                if thread.openQuestion != nil || session.sentAnswers[thread.id] != nil {
+                    DecisionRequestView(taskId: task.id, thread: thread).padding(.top, 28)
+                }
+            }
+            if !sidebar && !phone {
+                CalmProperties(task: task, short: true).padding(.top, 24)
+                if !asPage { paneButtons.padding(.top, 20) }
+            }
+            VStack(alignment: .leading, spacing: 24) {
+                if !detail.subtasks.isEmpty {
+                    subtasks(detail.subtasks)
+                } else if task.canHaveSubtasks && !asPage {
+                    Button { session.subtaskParent = task } label: { Text("Add subtask").font(Theme.body).foregroundStyle(Theme.tertiary) }.buttonStyle(.plain)
+                }
+                if !detail.pulls.isEmpty { TaskPullRequestsSection(task: task, pulls: detail.pulls) }
+                earlierWork
+                TaskArtifactsSection(loader: artifacts)
+                TaskArtifactsNote(loader: artifacts)
+                if !detail.emails.isEmpty { TaskEmailsSection(emails: detail.emails) }
+                NotesSection(taskId: task.id)
+                if task.canComment { TaskCommentsSection(task: task).id(Self.comments) }
+                if !sidebar { TaskProperties(task: task, summaryShown: true) }
+            }
+            .padding(.top, 32)
+        }
+    }
+
+    private static let comments = "comments"
+
+    /// The iPhone's one line under the title: where the task stands, then what presses (red).
+    private var phoneFacts: some View {
+        let pressing = [PriorityIcon.level(of: task.priority) >= 3 ? task.priority?.capitalized : nil,
+                        task.isDone ? nil : task.dueText.map { "due \($0 == "Today" || $0 == "Tomorrow" ? $0.lowercased() : $0)" }].compactMap { $0 }.joined(separator: ", ")
+        return HStack(spacing: 12) {
+            Text(statusName).foregroundStyle(Theme.secondary)
+            if !pressing.isEmpty {
+                Text(pressing.prefix(1).uppercased() + pressing.dropFirst()).foregroundStyle(task.isOverdue || task.dueText == "Today" ? Theme.danger : Theme.secondary)
+            }
+        }
+        .font(BrandFont.sized(14))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The iPhone's actions, under the thumb: the agent, then start, finish and comment.
+    private func phoneBar(_ scroll: ScrollViewProxy) -> some View {
+        HStack(spacing: 10) {
+            if task.isDone {
+                primaryButtons
+            } else {
+                if task.kind != "pr" { AgentStartButton(task: task, threads: detail.threadStates, filled: true, wide: true) }
+                HStack(spacing: 0) {
+                    if task.canChangeStatus && !task.isActive { phoneAction("Start", "play") { Task { await session.update(task, status: "in_progress") } } }
+                    if task.canChangeStatus { phoneAction("Mark done", "check") { Task { await session.markDone(task, leaving: router) } } }
+                    if task.canComment { phoneAction("Comments", "message-square") { withAnimation { scroll.scrollTo(Self.comments, anchor: .top) } } }
+                }
+                .padding(.horizontal, 6)
+                .background(Theme.selected.opacity(0.75), in: Capsule())
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .frame(maxWidth: .infinity)
+        .background(Theme.canvas)
+    }
+
+    private func phoneAction(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Lucide(icon, size: 18).foregroundStyle(Theme.primary).frame(width: 46, height: 48).contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+    }
+
+    /// The agents' threads and runs: folded away unless one is at work.
+    @ViewBuilder private var earlierWork: some View {
+        if !detail.threadStates.isEmpty || !detail.backgroundRuns.isEmpty {
+            let working = detail.threadStates.contains { $0.status == "working" }
+            VStack(alignment: .leading, spacing: 8) {
+                if !working {
+                    Button { withAnimation(BrandMotion.fold) { showsWork.toggle() } } label: {
+                        HStack(spacing: 12) {
+                            Lucide(showsWork ? "chevron-down" : "chevron-right", size: 15).frame(width: 15)
+                            Text("Earlier work").font(BrandFont.sized(14))
+                        }
+                        .foregroundStyle(Theme.secondary).frame(minHeight: 32).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(showsWork ? "Expanded" : "Collapsed")
+                }
+                if working || showsWork { TaskThreadsSection(task: task, threads: detail.threadStates, runs: detail.backgroundRuns, showsStart: false, showsQuestions: false) }
+            }
+        }
+    }
+
+    /// In a pane, the two things to do with a task, across its width.
+    private var paneButtons: some View {
+        VStack(spacing: 6) {
+            if task.isDone {
+                HStack(spacing: 6) { primaryButtons }
+            } else {
+                if task.kind != "pr" { AgentStartButton(task: task, threads: detail.threadStates, filled: true, wide: true) }
+                if task.canChangeStatus {
+                    Button { Task { await session.markDone(task, leaving: router) } } label: {
+                        HStack(spacing: 8) { Lucide("check", size: 15); Text("Mark done") }
+                            .font(BrandFont.sized(14, weight: .medium)).foregroundStyle(Theme.primary)
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .background(Theme.selected.opacity(0.75), in: RoundedRectangle(cornerRadius: BrandLayout.radiusMedium))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var calmMore: some View {
+        Menu {
+            if !task.isDone {
+                if task.canChangeStatus && !task.isActive { Button("Start", icon: "circle-dot") { Task { await session.update(task, status: "in_progress") } } }
+                Button(task.focus ? "Remove from focus" : "Add to focus", icon: "target") { Task { await session.update(task, focus: !task.focus) } }
+                Divider()
+            }
+            TaskMenu(task: task, onPage: true, branch: detail.branch)
+        } label: { Lucide("ellipsis", size: 16).foregroundStyle(Theme.secondary).contentShape(Rectangle()) }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).menuIcons().fixedSize()
+        .help("More").accessibilityLabel("More")
+    }
+
+    #if os(macOS)
+    /// The task page's header: back to where it was opened from, and what can be done with it.
+    private var pageHeader: some View {
+        MacHeader {
+            HeaderBackButton(label: designed ? task.parentTitle ?? task.projectName ?? "Back" : nil) { if !router.path.isEmpty { router.path.removeLast() } }
+        } centre: {
+            EmptyView()
+        } trailing: {
+            if designed {
+                HStack(spacing: 18) {
+                    if task.isDone {
+                        primaryButtons
+                    } else {
+                        if task.canChangeStatus {
+                            Button { Task { await session.markDone(task, leaving: router) } } label: {
+                                HStack(spacing: 7) { Lucide("check", size: 15); Text("Mark done") }.font(BrandFont.sized(14, weight: .medium)).foregroundStyle(Theme.primary).fixedSize()
+                            }
+                            .buttonStyle(.hover)
+                        }
+                        if task.kind != "pr" { AgentStartButton(task: task, threads: detail.threadStates, filled: true) }
+                    }
+                    calmMore
+                }
+            } else {
+                MacNewTaskButton()
+            }
+        }
+    }
+    #endif
+
     var body: some View {
         let sidebar = width >= Self.sidebarFrom
+        ScrollViewReader { scroll in
         ScrollView {
             Group {
-                if sidebar {
+                if designed {
+                    HStack(alignment: .top, spacing: 56) {
+                        calmColumn(sidebar: sidebar).frame(maxWidth: 640, alignment: .leading)
+                        if sidebar { CalmProperties(task: task, short: false).frame(width: 220, alignment: .leading).padding(.top, 4) }
+                    }
+                    .padding(.horizontal, sidebar ? 38 : 6).padding(.vertical, sidebar ? 25 : 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else if sidebar {
                     HStack(alignment: .top, spacing: 40) {
                         column(sidebar: true).frame(maxWidth: 660, alignment: .leading)
                         VStack(alignment: .leading, spacing: 20) {
@@ -638,13 +824,18 @@ struct TaskDetailBody: View {
                 }
             }
             .padding(18)
-            .frame(maxWidth: asPage ? (sidebar ? 1000 : 760) : .infinity, alignment: .leading)
+            .frame(maxWidth: asPage && !designed ? (sidebar ? 1000 : 760) : .infinity, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if phone { phoneBar(scroll) } }
+        #if os(macOS)
+        .safeAreaInset(edge: .top, spacing: 0) { if asPage { pageHeader.overlay(alignment: .bottom) { if designed { Hairline() } }.background(Theme.canvas) } }
+        #endif
         .task(id: task.id) { if !artifactsGiven { await artifacts.load(task.id, session: session) } }
         .onChange(of: task, initial: true) { router.openTaskInfo = task }
         .task(id: task.id) { if !AppEnvironment.isUnitTest { RecentTasks.add(.init(id: task.id, title: task.title)) } }
+        }
     }
 }
 

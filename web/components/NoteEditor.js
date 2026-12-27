@@ -30,7 +30,7 @@ const backHref = (note) => (note.project ? `/projects/${note.project.id}?tab=not
  * Highlight text and "Make tasks" asks AI to turn it into tasks you review before they are created. What is typed is also kept in this
  * browser until pm has it, and a save that fails is tried again, so a dropped connection loses nothing.
  */
-export default function NoteEditor({ note: initial }) {
+export default function NoteEditor({ note: initial, focus = true }) {
   const router = useRouter();
   const [note, setNote] = useState(initial);
   const [text, setText] = useState(initial.content);
@@ -292,10 +292,10 @@ export default function NoteEditor({ note: initial }) {
   const statusText = { saved: 'Saved', unsaved: 'Editing…', saving: 'Saving…', failed: 'Not saved, trying again', conflict: 'Changed elsewhere' }[status];
 
   return (
-    <div className="grid w-full max-w-3xl content-start gap-3">
+    <div className="mx-auto grid w-full max-w-3xl content-start gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <PreviewToggle preview={mode === 'preview'} onChange={(on) => setMode(on ? 'preview' : 'write')} what="the note" />
-        <Button asChild size="sm" variant={note.follow_up === 'pending' ? 'default' : 'outline'} title="Go through this meeting's action items and draft a recap">
+        <Button asChild size="sm" variant={note.follow_up === 'pending' ? 'default' : 'ghost'} title="Go through this meeting's action items and draft a recap">
           <Link href={`/workflows/meeting/${note.id}/follow-up`} onClick={async (event) => { event.preventDefault(); if (await settle()) router.push(`/workflows/meeting/${note.id}/follow-up`); }}><ListChecks aria-hidden="true" /> Follow up</Link>
         </Button>
         <div className="flex min-w-0 items-center gap-2 text-sm">
@@ -344,12 +344,12 @@ export default function NoteEditor({ note: initial }) {
         </div>
       ) : null}
 
-      <div className={cn('rounded-lg border border-border bg-card px-4 sm:px-6', mode === 'write' ? '' : 'hidden')}>
+      <div className={mode === 'write' ? undefined : 'hidden'}>
         <MarkdownEditor key={editorKey} value={text} onChange={typed} onSelection={setSelection} onCaret={(from, to) => setCaret({ from, to })} onSave={settle} onSaveClose={saveAndClose}
-          controls={controls} menus find autoFocus spellcheck={spell} ariaLabel={note.title} />
+          controls={controls} menus find autoFocus={focus} spellcheck={spell} ariaLabel={note.title} />
       </div>
       {mode === 'preview' ? (
-        <div className="rounded-lg border border-border bg-card px-4 py-4 sm:px-6">
+        <div className="py-4">
           <MarkdownPreview value={text} onToggleCheckbox={tick} />
         </div>
       ) : null}

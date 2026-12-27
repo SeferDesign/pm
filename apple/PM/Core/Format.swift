@@ -159,6 +159,14 @@ nonisolated enum Clock {
         return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(total * 60))).replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
     }
 
+    /// The time without am or pm, for a column that is read down the day: "9:30", "1:00" (or "13:00" on a 24-hour clock).
+    static func figures(_ text: String, locale: Locale = .autoupdatingCurrent) -> String {
+        let formatter = timeFormatter(locale, "jmm")
+        var time = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(minutes(text) * 60)))
+        for symbol in [formatter.amSymbol, formatter.pmSymbol].compactMap(\.self) { time = time.replacingOccurrences(of: symbol, with: "") }
+        return time.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{202F}\u{00A0}")))
+    }
+
     /// A formatter for a locale and template, kept: a plan or a day of events labels dozens of times.
     /// (NSCache and the formatters below are safe to share between threads once made; Swift just cannot see it.)
     nonisolated(unsafe) private static let timeFormatters = NSCache<NSString, DateFormatter>()

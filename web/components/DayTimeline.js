@@ -85,7 +85,7 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
       onPointerUp={(event) => { event.stopPropagation(); drop(block)(); }} onPointerCancel={(event) => { event.stopPropagation(); held.current = null; setDrag(null); }}>
       {/* The grip: a small pill on the edge, so it is plain that the edge can be pulled. */}
       {/* A week's block has no room to spare for them, so they show once the pointer is on the block. */}
-      <span className={cn('mx-auto my-px block h-1 w-8 rounded-full bg-current transition-opacity group-hover/grip:opacity-100', tinted ? 'opacity-0 group-hover/block:opacity-40' : 'opacity-60')} />
+      <span className={cn('mx-auto my-px block h-1 w-8 rounded-full bg-current transition-opacity group-hover/grip:opacity-100', 'opacity-0 group-hover/block:opacity-40', !tinted && '[@media(hover:none)]:opacity-40')} />
     </span>
   );
   const spot = (index, y, height) => ({ top: y, height, left: `${(lanes[index].lane / lanes[index].lanes) * 100}%`, width: `calc(${100 / lanes[index].lanes}% - 2px)` });
@@ -105,7 +105,7 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
         {items.map((item, index) => {
           if (item.kind === 'event') {
             const { event } = item;
-            const className = cn('absolute overflow-hidden rounded-sm border px-1.5 py-0.5 text-left text-xs leading-tight text-muted-foreground', tinted ? 'border-border bg-background' : 'border-muted-foreground/30 bg-muted',
+            const className = cn('absolute overflow-hidden rounded-sm border px-1.5 py-0.5 text-left text-xs leading-tight text-muted-foreground', tinted ? 'border-border bg-background' : 'border-transparent bg-muted rounded-md px-2.5 py-1',
               onEvent && 'cursor-pointer hover:border-foreground/50 focus-visible:outline-2');
             const when = `${event.title} (${clock12(event.start_local)}–${clock12(event.end_local)})`;
             const style = spot(index, item.top, item.height);
@@ -129,7 +129,7 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
           const tint = tinted && !warned && block.client_color ? { backgroundColor: `color-mix(in oklab, ${block.client_color} 14%, var(--background))` } : null;
           return (
             <div key={item.key} className={cn('absolute overflow-hidden rounded-sm border px-1.5 py-0.5 text-xs leading-tight',
-              tinted ? 'group/block border-transparent bg-muted py-1 text-foreground' : ['shadow-xs', block.on_calendar ? 'border-success/40 bg-success-soft text-success' : 'border-info/40 bg-info-soft text-info'],
+              tinted ? 'group/block border-transparent bg-muted py-1 text-foreground' : 'group/block rounded-md border-transparent bg-accent-soft px-2.5 py-1 text-foreground',
               onMoveBlock && 'cursor-grab touch-none select-none', !tinted && onResizeBlock && item.height >= 32 && 'pt-2.5', dragging && 'z-10 cursor-grabbing shadow-md', dragging?.how === 'blocked' && 'border-destructive bg-destructive/10 text-destructive', (dragging?.how === 'busy' || dragging?.how === 'overlap') && 'border-warning/60 bg-warning-soft text-warning')} style={{ ...style, ...tint }}
             onPointerDown={draggable ? hold(block) : undefined} onPointerMove={draggable ? dragTo(block) : undefined} onPointerUp={draggable ? drop(block) : undefined}
             onPointerCancel={draggable ? () => { held.current = null; setDrag(null); } : undefined}
@@ -137,11 +137,11 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
               {onResizeBlock ? edgeHandle(block, 'top') : null}
               {onResizeBlock ? edgeHandle(block, 'bottom') : null}
               <span className="flex items-start gap-1">
-                <span className={cn('min-w-0 flex-1 font-medium', tinted && (item.height < 52 ? 'line-clamp-1' : 'line-clamp-2'))}>{block.title}</span>
+                <span className={cn('min-w-0 flex-1 font-semibold', tinted && (item.height < 52 ? 'line-clamp-1' : 'line-clamp-2'))}>{block.title}</span>
                 {block.pinned ? <Lock className="mt-px size-3 shrink-0" aria-label="Locked" /> : null}
               </span>
               {tinted && !dragging && block.client && item.height >= 36 ? <span className="block truncate text-muted-foreground">{block.client}</span> : null}
-              {dragging ? <span className="block opacity-80">{clock12(shownStart)}–{clock12(shownEnd)}{dragging.how === 'overlap' ? ', overlaps another block' : dragging.how === 'busy' ? ', not free time' : dragging.how === 'blocked' ? ', past midnight' : ''}</span> : !tinted && item.height > 36 && lanes[index].lanes === 1 ? <span className={cn('block opacity-80', compact && 'md:hidden')}>{clock12(block.start_local)}–{clock12(block.end_local)}</span> : null}
+              {dragging ? <span className="block opacity-80">{clock12(shownStart)}–{clock12(shownEnd)}{dragging.how === 'overlap' ? ', overlaps another block' : dragging.how === 'busy' ? ', not free time' : dragging.how === 'blocked' ? ', past midnight' : ''}</span> : !tinted && item.height > 36 && lanes[index].lanes === 1 ? <span className={cn('block text-muted-foreground', compact && 'md:hidden')}>{clock12(block.start_local)}–{clock12(block.end_local)}</span> : null}
             </div>
           );
         })}

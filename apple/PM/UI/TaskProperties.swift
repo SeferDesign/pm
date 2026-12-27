@@ -174,6 +174,83 @@ struct TaskProperties: View {
     }
 }
 
+/// The calm task's properties: a name and a plain value per line. A value that can change opens its choices; the rest are behind More.
+struct CalmProperties: View {
+    @Environment(AppRouter.self) private var router
+    var task: PMTask
+    /// Where they sit under the description (a narrow pane), without the client, labels or More.
+    var short: Bool
+    @State private var showsMore = false
+
+    private var statusName: String { task.status.map { $0.capitalized } ?? StatusIcon.name(task.shownState) }
+    private var priorityName: String { PriorityIcon(priority: task.priority).level == 0 ? "Normal" : (task.priority ?? "").capitalized }
+
+    private func go(_ destination: AppRouter.Destination) {
+        if router.compact { router.selectedTaskID = nil }
+        router.open(destination)
+    }
+
+    var body: some View {
+        Properties {
+            row("Status") {
+                if task.canChangeStatus { menu("Status \(statusName). Change the status", statusName) { StatusMenuItems(task: task) } } else { Text(statusName) }
+            }
+            if task.canChangeDueDate || DueField.value(task) != nil {
+                row("Due") {
+                    if task.canChangeDueDate {
+                        menu("Change the due date", task.dueDate.map { Day.short($0) } ?? "None", danger: task.isOverdue) { DueDateMenuItems(task: task) }
+                    } else {
+                        Text(task.dueDate.map { Day.short($0) } ?? DueField.value(task) ?? "").foregroundStyle(task.isOverdue ? Theme.danger : Theme.primary)
+                    }
+                }
+            }
+            row("Priority") {
+                if task.canChangePriority && !task.isDone {
+                    menu("Priority \(priorityName). Change the priority", priorityName, danger: PriorityIcon.level(of: task.priority) == 4) { PriorityMenuItems(task: task) }
+                } else {
+                    Text(priorityName)
+                }
+            }
+            if !short, let name = task.clientName {
+                row("Client") {
+                    if let slug = task.clientSlug { link(name, hint: "Opens the client") { go(.client(slug)) } } else { Text(name) }
+                }
+            }
+            if let project = task.projectName {
+                row("Project") {
+                    if let client = task.clientSlug, let slug = task.projectSlug { link(project, hint: "Opens the project") { go(.project("\(client)/\(slug)")) } } else { Text(project) }
+                }
+            }
+            if !short, let labels = task.labels, !labels.isEmpty { row("Labels") { Text(labels.joined(separator: ", ")) } }
+            if let blockers = task.blockedBy, !blockers.isEmpty { row("Blocked by") { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
+            if task.isSnoozed { row("Snoozed") { HoldChip(task: task, full: true) } }
+            if !short {
+                if showsMore { TaskProperties(task: task, summaryShown: true).padding(.top, 8) }
+                Button { withAnimation(BrandMotion.reveal) { showsMore.toggle() } } label: {
+                    Text(showsMore ? "Less" : "More").font(BrandFont.sized(13)).foregroundStyle(Theme.tertiary).frame(height: 30).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .font(BrandFont.sized(13))
+        .foregroundStyle(Theme.primary)
+    }
+
+    private func row(_ label: String, @ViewBuilder value: () -> some View) -> some View {
+        Property(label) { value().lineLimit(1) }
+    }
+
+    private func menu(_ label: String, _ value: String, danger: Bool = false, @ViewBuilder items: () -> some View) -> some View {
+        Menu { items() } label: { Text(value).font(BrandFont.sized(13)).foregroundStyle(danger ? Theme.danger : Theme.primary).contentShape(Rectangle()) }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).menuIcons().fixedSize()
+            .accessibilityLabel(label)
+    }
+
+    private func link(_ text: String, hint: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(text).foregroundStyle(Theme.primary) }.buttonStyle(.plain).help("Open \(text)").accessibilityHint(hint)
+    }
+}
+
 extension Theme {
     /// The properties list is one size: the monospaced ids and folder names match the text beside them.
     fileprivate static let propertyMono = Theme.mono

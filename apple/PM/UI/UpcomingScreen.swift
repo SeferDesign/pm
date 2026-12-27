@@ -27,6 +27,53 @@ struct UpcomingScreen: View {
     @State private var month = String(Day.today().prefix(7))
     @State private var selected = Day.today()
     @Environment(AppRouter.self) private var router
+    @Environment(AppSession.self) private var session
+    @Environment(\.brandCalm) private var brandCalm
+    /// The calm Mac page: the brand's switch, what to show behind a filter button, and the list by day with events beside it.
+    private var calm: Bool {
+        #if os(macOS)
+        brandCalm
+        #else
+        false
+        #endif
+    }
+
+    #if os(macOS)
+    private var filterMenu: some View {
+        Menu {
+            Group {
+                ForEach(Show.allCases, id: \.self) { choice in
+                    Button(choice.rawValue, icon: show == choice ? "check" : choice.icon) { show = choice }
+                }
+            }
+            .menuIcons()
+        } label: {
+            Lucide("list-filter", size: 16).foregroundStyle(show == .all ? Theme.secondary : Theme.accent).contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Show: \(show.rawValue)").help("Show")
+    }
+
+    /// List | Calendar, in the middle of the header.
+    private var macViewSwitch: AnyView? {
+        calm ? AnyView(CalmSegments(selection: $style, options: [(Style.list, "List"), (Style.calendar, "Calendar")])) : nil
+    }
+
+    /// The header's trailing end: what is shown, and on the calendar the month's arrows.
+    @ViewBuilder private var macActions: some View {
+        if calm {
+            filterMenu
+        } else {
+            viewPicker.fixedSize()
+            showPicker.fixedSize()
+        }
+        if style == .calendar {
+            let thisMonth = month == String(Day.today().prefix(7)) && selected == Day.today()
+            StepControl(previousHelp: "Previous month", nextHelp: "Next month", atToday: thisMonth,
+                        previous: { step(-1) }, today: { month = String(Day.today().prefix(7)); selected = Day.today() }, next: { step(1) })
+        }
+    }
+    #endif
 
     /// List or Calendar, and the filter beside it: the same native segmented control, so the two look alike on every platform.
     private var viewPicker: some View {
@@ -80,14 +127,17 @@ struct UpcomingScreen: View {
         let from = style == .calendar ? weeks.first?.first ?? Day.today() : Day.today()
         let to = style == .calendar ? weeks.last?.last ?? Day.today() : Day.adding(Self.eventDaysAhead, to: Day.today())
         VStack(spacing: 0) {
-            // On the Mac the switches and the calendar's month arrows are in the window's toolbar.
+            // On the Mac the switches and the calendar's month arrows are in the header.
             #if os(macOS)
-            PageTitle("Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil)
+            // Calm: the month is beside the title, as Today's date is.
+            PageTitle(title: "Upcoming", subtitle: style == .calendar && !calm ? Day.monthLabel(month) : nil,
+                      detail: style == .calendar && calm ? Day.monthLabel(month) : nil, centre: macViewSwitch) { macActions }
             #else
             PageTitle("Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil)
             controls
             #endif
-            Hairline()
+            // The calm list's first day has its own line over it.
+            if !calm || style == .calendar { Hairline() }
             if show != .events { CapacityBannerLoader(from: Day.today(), to: Day.adding(27, to: Day.today())) }
             Loaded(load: { session in try await Self.load(session, show: show, style: style, from: from, to: to) }) { content, _ in
                 VStack(spacing: 0) {
@@ -95,29 +145,17 @@ struct UpcomingScreen: View {
                     if style == .calendar {
                         UpcomingCalendar(tasks: content.tasks, events: content.events, targets: content.targets, completed: content.completed, month: month, selected: $selected, show: show)
                     } else {
-                        ScrollView { TaskSections(sections: Self.buckets(content.tasks, events: content.events, targets: content.targets), empty: show.nothing) }
-                            .taskKeys()
+                        ScrollView {
+                            TaskSections(sections: Self.buckets(content.tasks, events: content.events, targets: content.targets), days: calm, empty: show.nothing, selectButton: !calm)
+                                .padding(.top, calm ? 8 : 0)
+                        }
+                        .taskKeys()
                     }
                 }
             }
             // Another filter, or another month (which needs other events), reads the page again.
             .id("\(show.rawValue)-\(style.rawValue)-\(style == .calendar ? month : "")")
         }
-        #if os(macOS)
-        .macTrailingToolbar()
-        .toolbar {
-            ToolbarItemGroup(placement: .principal) {
-                // Natural width, not a fixed one: a fixed width squeezed "Calendar" against the edge of its capsule.
-                viewPicker.fixedSize()
-                showPicker.fixedSize()
-                if style == .calendar {
-                    let thisMonth = month == String(Day.today().prefix(7)) && selected == Day.today()
-                    StepControl(previousHelp: "Previous month", nextHelp: "Next month", atToday: thisMonth,
-                                previous: { step(-1) }, today: { month = String(Day.today().prefix(7)); selected = Day.today() }, next: { step(1) })
-                }
-            }
-        }
-        #endif
         // ⌘T: on the calendar, back to this month with today chosen.
         .onChange(of: router.todayRequests) {
             guard style == .calendar else { return }
@@ -206,6 +244,14 @@ struct UpcomingScreen: View {
 }
 
 extension UpcomingScreen.Show {
+    var icon: String {
+        switch self {
+        case .all: "layers"
+        case .tasks: "list-todo"
+        case .events: "calendar-days"
+        }
+    }
+
     /// What the list says when there is nothing to show.
     var nothing: String {
         switch self {

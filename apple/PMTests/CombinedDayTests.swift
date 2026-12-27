@@ -29,6 +29,18 @@ struct CombinedDayTests {
         }
     }
 
+    @Test func tasksGroupByTheDayTheyAreFor() {
+        let today = "2026-12-14"
+        let groups: [String] = ["2026-12-13", today, "2026-12-20", "2026-12-21"].map { DueGroups.title($0, today: today) }
+        #expect(groups == ["Overdue", "Today", "This week", "Later"])
+        #expect(DueGroups.title(nil, today: today) == "Later")
+        func task(_ id: Int, priority: String? = nil, state: String = "open") -> PMTask {
+            PMTask(id: id, title: "Task \(id)", source: "linear", state: state, priority: priority, plannedFor: today, focus: false)
+        }
+        let order = DueGroups.groups([task(1, state: "active"), task(2, priority: "urgent")], today: today).flatMap(\.tasks).map(\.id)
+        #expect(order == [2, 1])
+    }
+
     @Test func tasksSitBesideTheirBlocksAndEventsFallInTimeOrder() {
         let rows = CombinedDay.rows(day: day, today: day, tasks: [task(1, planned: day), task(2, planned: day), task(3, planned: day), task(4, due: "2026-12-10")],
                                     events: [event("offsite", "00:00", "23:59", allDay: true), event("standup", "09:00", "09:15"), event("sync", "11:30", "12:00")],
@@ -136,5 +148,18 @@ struct EventPlaceTests {
         #expect(room.locationText == "205 S Hawthorne")
         #expect(event(location: "Room 3, https://meet.google.com/abc", video: nil).locationText == "Room 3, https://meet.google.com/abc")
         #expect(event(location: nil, video: nil).locationText == nil)
+    }
+
+    @Test @MainActor func calmPlanAddsUpAndLabelsItsHours() {
+        func block(_ title: String, _ start: String, _ minutes: Int) -> PlanBlock {
+            PlanBlock(id: start, title: title, startLocal: "2026-12-09T\(start)", endLocal: "2026-12-09T\(start)", minutes: minutes, onCalendar: false)
+        }
+        let totals = PlanBlock.totals([block("Shop", "14:00", 90), block("Booking", "09:30", 60), block("Booking", "11:00", 30)])
+        #expect(totals.map(\.title) == ["Booking", "Shop"])
+        #expect(totals.map(\.minutes) == [90, 90])
+        #expect(DayTimeline.hourLabel(480, first: true) == "8 AM")
+        #expect(DayTimeline.hourLabel(720, first: false) == "12 PM")
+        #expect(DayTimeline.hourLabel(780, first: false) == "1")
+        #expect(DayTimeline.times("2026-12-09T09:30", "2026-12-09T14:05") == "9:30 – 2:05")
     }
 }

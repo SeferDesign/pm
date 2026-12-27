@@ -1,8 +1,7 @@
 import Link from 'next/link';
-import { CalendarClock, ChevronLeft, ChevronRight, Columns2, PanelRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { addDays } from '../lib/schedule.js';
 import { cn } from '../lib/utils.js';
-import { durationText } from '../lib/format.js';
 import { buttonVariants } from '@seferdesign/ui';
 
 /**
@@ -18,52 +17,42 @@ export const dayHref = (day, today, layout = 'combined') => {
 };
 
 /**
- * Combined | Separate: a planned day's tasks and plan side by side, or the tasks alone. Combined needs a plan for the day, so
- * without one the switch is off.
+ * Combined | Separate, in the middle of the page's heading: a planned day's tasks and plan side by side, or the tasks alone. Combined needs a
+ * plan for the day, so without one the switch is off.
  */
-function LayoutSwitch({ day, today, layout, planned }) {
-  const options = [['combined', 'Combined', Columns2], ['separate', 'Separate', PanelRight]];
+export function LayoutSwitch({ day, today, layout = 'combined', planned = false }) {
+  const shown = planned ? layout : 'separate';
   return (
-    <div className="inline-flex rounded-md border border-border p-0.5" role="group" aria-label="Layout" title={planned ? undefined : 'Plan the day to see tasks beside it'}>
-      {options.map(([option, label, Icon]) => {
-        const classes = cn('inline-flex items-center gap-1.5 rounded px-3 py-1 text-sm', layout === option ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground');
+    <div className="inline-flex rounded-md bg-selected p-0.5" role="group" aria-label="Layout" title={planned ? undefined : 'Plan the day to see tasks beside it'}>
+      {[['combined', 'Combined'], ['separate', 'Separate']].map(([option, label]) => {
+        const classes = cn('rounded-[6px] px-3.5 py-1 text-[13px]', shown === option && 'bg-background');
         return planned
-          ? <Link key={option} href={dayHref(day, today, option)} aria-current={layout === option ? 'page' : undefined} className={classes}><Icon className="size-3.5" aria-hidden="true" />{label}</Link>
-          : <span key={option} aria-disabled="true" className={cn(classes, 'cursor-not-allowed opacity-50 hover:text-muted-foreground')}><Icon className="size-3.5" aria-hidden="true" />{label}</span>;
+          ? <Link key={option} href={dayHref(day, today, option)} aria-current={shown === option ? 'page' : undefined} className={classes}>{label}</Link>
+          : <span key={option} aria-disabled="true" className={cn(classes, 'cursor-not-allowed opacity-50')}>{label}</span>;
       })}
     </div>
   );
 }
 
-const planStatus = { drafting: 'AI is planning', proposed: 'Proposed', locked: 'Booked' };
-
-/** Where a day's plan stands ("Booked, 3h in 3 blocks"), with the button that opens it (or only the button that plans the day). */
-function PlanBar({ day, plan }) {
-  const blocks = plan?.blocks || [];
-  const text = !plan ? null : plan.status === 'drafting' ? 'AI is planning…'
-    : `${planStatus[plan.status] || 'Planned'}: ${durationText(blocks.reduce((sum, block) => sum + block.minutes, 0))} in ${blocks.length} ${blocks.length === 1 ? 'block' : 'blocks'}`;
+/** The button that opens a day's plan (or plans the day). */
+function PlanLink({ day, plan }) {
   return (
     <>
-      {text ? <span className="text-sm text-muted-foreground">{text}</span> : null}
-      <Link href={`/plan?date=${day}`} className={buttonVariants({ variant: plan ? 'outline' : 'default', size: 'sm' })}>{!plan ? <><CalendarClock aria-hidden="true" /> Plan my day</> : plan.status === 'proposed' ? 'Review plan' : 'Open plan'}</Link>
+      {plan?.status === 'drafting' ? <span className="text-sm text-muted-foreground">AI is planning…</span> : null}
+      <Link data-slot="button" href={`/plan?date=${day}`} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>{!plan ? 'Plan my day' : plan.status === 'proposed' ? 'Review plan' : 'Open plan'}</Link>
     </>
   );
 }
 
-/** Previous day, next day, and Today (only when another day is shown), then (combined) the plan's status and button, and the layout. The day is only in the address, never remembered. */
+/** The heading's actions for a day: the plan's button, then the previous day, Today (only when another day is shown) and the next. The day is only in the address, never remembered. */
 export default function DayNav({ day, today, layout = 'combined', planned = false, past = false, plan = null }) {
-  const shown = planned ? layout : 'separate';
+  const arrow = buttonVariants({ variant: 'ghost', size: 'icon' });
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Link href={dayHref(addDays(day, -1), today, layout)} aria-label="Previous day" className={buttonVariants({ variant: 'ghost', size: 'icon' })}><ChevronLeft /></Link>
-      <Link href={dayHref(addDays(day, 1), today, layout)} aria-label="Next day" className={buttonVariants({ variant: 'ghost', size: 'icon' })}><ChevronRight /></Link>
-      {day === today ? null : <Link href={dayHref(today, today, layout)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>Today</Link>}
-      {past ? null : (
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {!planned || layout === 'combined' ? <PlanBar day={day} plan={plan} /> : null}
-          <LayoutSwitch day={day} today={today} layout={shown} planned={planned} />
-        </div>
-      )}
-    </div>
+    <>
+      {past || (planned && layout === 'separate') ? null : <PlanLink day={day} plan={plan} />}
+      <Link data-slot="button" href={dayHref(addDays(day, -1), today, layout)} aria-label="Previous day" className={arrow}><ChevronLeft /></Link>
+      {day === today ? null : <Link data-slot="button" href={dayHref(today, today, layout)} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>Today</Link>}
+      <Link data-slot="button" href={dayHref(addDays(day, 1), today, layout)} aria-label="Next day" className={arrow}><ChevronRight /></Link>
+    </>
   );
 }

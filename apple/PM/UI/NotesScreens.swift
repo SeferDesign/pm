@@ -59,6 +59,42 @@ struct NoteRow: View {
     }
 }
 
+/// The Mac's calm row: the title, then its day and where it belongs, with only what needs doing beside them.
+struct CalmNoteRow: View {
+    var note: PMNote
+    var selected = false
+    var deleted = false
+    @State private var hovering = false
+
+    private var day: String? {
+        guard let date = note.updatedAt.flatMap(NoteTime.parse) else { return nil }
+        return Calendar.current.isDateInToday(date) ? "Today" : date.formatted(.dateTime.month(.abbreviated).day())
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(note.title).font(BrandFont.sized(14)).foregroundStyle(Theme.primary).lineLimit(2)
+            HStack(spacing: 8) {
+                Text([deleted ? note.deletedText : day, note.project?.name ?? note.client?.name].compactMap { $0 }.joined(separator: ", ")).lineLimit(1)
+                if !deleted {
+                    if let checks = note.checks { MetaText(checks.text, icon: "list-checks") }
+                    if note.followUp == "pending" { Text("Follow up").foregroundStyle(Theme.inProgress) }
+                    if let mark = note.syncMark, mark.tone != .ok { Text(mark.text).foregroundStyle(mark.tone.color).lineLimit(1).help(mark.detail) }
+                }
+            }
+            .font(BrandFont.sized(12)).foregroundStyle(Theme.secondary)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(selected ? Theme.selected : hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: BrandLayout.radiusMedium))
+        .padding(.horizontal, 12)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
 // MARK: Sync with the Mac
 
 extension NoteSyncTone {
@@ -129,13 +165,15 @@ struct NotesSyncLine: View {
 /// The Notes page's sync bar: keeps itself fresh (the agent syncs every 15 seconds) and asks the agent to sync straight away
 /// and says what came of it.
 struct NotesSyncBar: View {
+    /// Nothing while all is well.
+    var quiet = false
     @Environment(AppSession.self) private var session
     @State private var status: NotesSyncStatus?
     @State private var syncing = false
 
     var body: some View {
         Group {
-            if let status { NotesSyncLine(status: status, syncing: syncing) { Task { await syncNow() } } }
+            if let status, !quiet || status.line().tone != .ok || status.conflictCopies > 0 { NotesSyncLine(status: status, syncing: syncing) { Task { await syncNow() } } }
         }
         .task(id: session.revision) { await refresh() }
         // Watched only while the Mac still has something to pick up.
@@ -200,6 +238,22 @@ struct NotesScreen: View {
     /// The first note listed, which Return in the search field opens.
     @State private var topNote: Int?
     @FocusState private var searching: Bool
+    @Environment(\.brandCalm) private var calm
+    @Environment(\.sidebarShown) private var sidebarShown
+    /// The Mac's page: the list, with the chosen note beside it.
+    private var designed: Bool {
+        #if os(macOS)
+        calm
+        #else
+        false
+        #endif
+    }
+    /// The search field and the sync line, each asked for from the header.
+    @State private var showsSearch = false
+    @State private var showsSync = false
+    /// The first note was opened for you: it does not take the keyboard, and closing it does not open it again.
+    @State private var opened = false
+    @State private var automatic: Int?
 
     /// The meeting ways to start a note, in New note's menu.
     private var newNoteMore: [SplitMenuItem] {
@@ -233,17 +287,125 @@ struct NotesScreen: View {
 
     var body: some View {
         PageStack(stacked: stacked) {
-            list
+            Group {
+                if designed {
+                    #if os(macOS)
+                    split
+                    #endif
+                } else {
+                    list
+                }
+            }
+            .pageSheet()
             .newTaskToolbar()
             .launcherToolbar()
         }
         .sheet(item: $renaming) { note in
             NoteRenameView(note: note) { name in await rename(note, to: name) }
         }
+        // A link to a note opens it here, beside the list, not over it.
+        .onChange(of: router.path, initial: true) {
+            guard designed, router.route == .notes, router.path.count == 1, case .note(let id) = router.path[0] else { return }
+            opened = true
+            automatic = nil
+            router.shownNoteID = id
+            router.path = []
+        }
+    }
+
+    #if os(macOS)
+    private var split: some View {
+        HStack(spacing: 0) {
+            // Wider with the sidebar away: the window's buttons share its header.
+            list.frame(width: sidebarShown ? 320 : 360)
+            Theme.divider.frame(width: 1)
+            Group {
+                if let id = router.shownNoteID, !showDeleted {
+                    NoteEditorScreen(id: id, focusOnOpen: id != automatic, onClose: { router.shownNoteID = nil }).id(id)
+                } else {
+                    VStack { Spacer(); Text("No note open").font(BrandFont.sized(14)).foregroundStyle(Theme.tertiary); Spacer() }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // The window's buttons are over the list, not the note.
+            .environment(\.sidebarShown, true)
+        }
+    }
+
+    private var header: some View {
+        MacHeader {
+            Text("Notes").font(BrandFont.sized(17, weight: .semibold)).foregroundStyle(Theme.primary).accessibilityAddTraits(.isHeader)
+        } centre: {
+        } trailing: {
+            HStack(spacing: 8) {
+                Button { if showsSearch { search = ""; showsSearch = false } else { startSearch() } } label: { HeaderIcon("search") }
+                    .buttonStyle(.hoverIcon).help("Search (⌘F)").accessibilityLabel("Search")
+                HeaderMenu(icon: "list-filter", label: "Filter", on: !client.isEmpty || project != 0 || showDeleted) {
+                    Menu {
+                        Picker("Client", selection: $client) {
+                            ForEach(clientOptions.map { (value: $0.value, title: $0.title) }, id: \.value) { Text($0.title).tag($0.value) }
+                        }
+                        .pickerStyle(.inline).labelsHidden()
+                    } label: { Label("Client", icon: "users") }
+                    Menu {
+                        Picker("Project", selection: $project) {
+                            ForEach(projectOptions.map { (value: $0.value, title: $0.title) }, id: \.value) { Text($0.title).tag($0.value) }
+                        }
+                        .pickerStyle(.inline).labelsHidden()
+                    } label: { Label("Project", icon: "folder-kanban") }
+                    Toggle("Recently deleted", isOn: $showDeleted)
+                }
+                Button { Task { await create() } } label: { HeaderIcon("square-pen") }
+                    .buttonStyle(.hoverIcon).help("New note").accessibilityLabel("New note")
+                HeaderMenu(icon: "ellipsis", label: "More") {
+                    ForEach(newNoteMore) { item in Button(item.title, icon: item.icon) { item.action() }.disabled(!item.enabled) }
+                    Toggle("Sync status", isOn: $showsSync)
+                }
+            }
+        }
+    }
+    #endif
+
+    private func startSearch() {
+        showsSearch = true
+        Task { searching = true }
+    }
+
+    private var searchField: some View {
+        SearchField("Search", text: $search, focus: $searching)
+            .onKeyPress(.escape) { search = ""; searching = false; showsSearch = false; return .handled }
+            // ↓ moves into the results (Return opens the top one).
+            .onKeyPress(.downArrow) {
+                searching = false
+                // From nil, so the list takes the keyboard even when the cursor was already there.
+                cursor = nil
+                Task { cursor = topNote }
+                return .handled
+            }
     }
 
     private var list: some View {
         VStack(spacing: 0) {
+            if designed {
+                #if os(macOS)
+                header
+                if !showDeleted { NotesSyncBar(quiet: !showsSync) }
+                if showsSearch || !search.isEmpty { searchField.padding(.horizontal, 12).padding(.bottom, 8) }
+                if !client.isEmpty || project != 0 || showDeleted {
+                    FlowLayout(spacing: 6) {
+                        if showDeleted { Chip("Recently deleted", icon: "trash-2") }
+                        if !client.isEmpty { Chip(clientOptions.first { $0.value == client }?.title ?? client, icon: "users") }
+                        if project != 0 { Chip(projectOptions.first { $0.value == project }?.title ?? "Project", icon: "folder-kanban") }
+                        Button("Clear") { client = ""; project = 0; showDeleted = false }.buttonStyle(.quiet)
+                    }
+                    .padding(.horizontal, 24).padding(.bottom, 8)
+                }
+                // ⌘F searches the list, unless a note is open: then it is the note's own find.
+                if router.shownNoteID == nil {
+                    Button("Search") { startSearch() }.keyboardShortcut("f", modifiers: .command).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+                }
+                #endif
+            } else {
             PageTitle(title: "Notes") { newButton }
             Hairline()
             if !showDeleted { NotesSyncBar() }
@@ -275,6 +437,7 @@ struct NotesScreen: View {
                                    toggles: [.init("Recently deleted", icon: "trash-2", isOn: showDeleted) { showDeleted.toggle() }])
             }
             Hairline()
+            }
             if showDeleted {
                 Text("Deleted in the last 30 days.")
                     .font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 14).padding(.vertical, 8)
@@ -290,7 +453,7 @@ struct NotesScreen: View {
                         }
                         ForEach(notes) { note in
                             row(note, reload: reload)
-                            Hairline()
+                            if !designed { Hairline() }
                         }
                     }
                 }
@@ -300,7 +463,14 @@ struct NotesScreen: View {
                     // The Mac's ⌫ sends this.
                     KeyEquivalent("\u{7F}"): { id in Task { await remove(notes.first { $0.id == id }, reload: reload) } }
                 ]) { id in if !showDeleted { show(id) } }
-                .onChange(of: notes.map(\.id), initial: true) { topNote = notes.first?.id }
+                .onChange(of: notes.map(\.id), initial: true) {
+                    topNote = notes.first?.id
+                    // The page opens on a note rather than a blank half.
+                    if designed, !opened, !showDeleted, let first = notes.first?.id {
+                        opened = true
+                        if router.shownNoteID == nil { automatic = first; router.shownNoteID = first }
+                    }
+                }
             }
             .id("\(searched)|\(client)|\(project)|\(showDeleted)")
         }
@@ -323,13 +493,19 @@ struct NotesScreen: View {
     @ViewBuilder private func row(_ note: PMNote, reload: @escaping () async -> Void) -> some View {
         if showDeleted {
             HStack(spacing: 0) {
-                NoteRow(note: note, deleted: true)
+                if designed { CalmNoteRow(note: note, deleted: true) } else { NoteRow(note: note, deleted: true) }
                 Button { Task { await restore(note, reload: reload) } } label: { Label("Restore", icon: "undo-2") }
                     .buttonStyle(.quiet).padding(.trailing, 14)
             }
         } else {
-            NoteRow(note: note, openFollowUp: { router.path.append(.followUp(note.id)) })
-                .listSelected(cursor == note.id)
+            Group {
+                if designed {
+                    CalmNoteRow(note: note, selected: router.shownNoteID == note.id)
+                } else {
+                    NoteRow(note: note, openFollowUp: { router.path.append(.followUp(note.id)) })
+                }
+            }
+                .listSelected(cursor == note.id && !designed)
                 .onTapGesture { cursor = note.id; show(note.id) }
                 .accessibilityAddTraits(.isButton)
                 .id(note.id)
@@ -348,7 +524,12 @@ struct NotesScreen: View {
     }
 
     private func show(_ id: Int) {
-        router.path.append(.note(id))
+        if designed {
+            automatic = nil
+            router.shownNoteID = id
+        } else {
+            router.path.append(.note(id))
+        }
     }
 
     /// A blank note where you are looking (the client or project filtered to), open with the cursor in its heading.
@@ -392,6 +573,7 @@ struct NotesScreen: View {
         guard let note else { return }
         do {
             try await session.client().delete("/notes/pm/\(note.id)")
+            if router.shownNoteID == note.id { router.shownNoteID = nil }
             session.didChangeData()
             session.show(.success, "Deleted “\(note.title)”", action: BannerAction(label: "Undo") { Task { await restore(note, reload: reload) } })
             await reload()

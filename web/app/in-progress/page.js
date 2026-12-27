@@ -27,7 +27,7 @@ export default async function OverviewPage() {
   return (
     <>
       <PageHeading title="In Progress" description={`Last synced ${timeAgo(lastSync)}.`}>
-        <NewTaskDialog />
+        <NewTaskDialog icon />
       </PageHeading>
       {failing.length ? (
         <Notice title="Some sources did not sync">

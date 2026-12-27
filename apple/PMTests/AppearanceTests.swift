@@ -93,19 +93,19 @@ struct TaskPreviewTests {
         return decoder
     }()
 
-    @Test func everythingIsOnUntilTheServerSaysItIsOff() throws {
-        #expect(TaskPreview().hidden.isEmpty)
+    @Test func sourceAndClientAreOffUntilTheServerSaysTheyAreOn() throws {
+        #expect(TaskPreview().hidden == [.client, .source])
         let none = try decoder.decode(TaskPreviewPreferences.self, from: Data(#"{"collapsed_sections":[]}"#.utf8))
         #expect(none.preview == TaskPreview())
         let saved = try decoder.decode(TaskPreviewPreferences.self, from: Data(#"{"task_preview":{"agent":true,"pull_request":false,"source":false,"dates":true,"nope":false}}"#.utf8))
-        #expect(saved.preview.hidden == [.pullRequest, .source])
+        #expect(saved.preview.hidden == [.pullRequest, .source, .client])
         #expect(!saved.preview.shows(.pullRequest) && saved.preview.shows(.agent))
     }
 
     @Test func anItemIsTurnedOffAndBackOn() {
-        let off = TaskPreview().setting(.client, shown: false)
-        #expect(!off.shows(.client) && off.shows(.project))
-        #expect(off.setting(.client, shown: true) == TaskPreview())
+        let off = TaskPreview().setting(.project, shown: false)
+        #expect(!off.shows(.project) && off.shows(.agent))
+        #expect(off.setting(.project, shown: true) == TaskPreview())
         #expect(TaskPreview.Item.pullRequest.key == "pull_request")
         #expect(TaskPreview.Item.allCases.map(\.key) == ["agent", "pull_request", "client", "project", "source", "source_logo", "assigned", "dates"])
     }

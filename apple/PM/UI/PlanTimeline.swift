@@ -23,6 +23,10 @@ struct DayTimeline: View {
     /// How a block fares starting at a time: held so it would run past midnight it shows red (and the drop is refused); over time that is not free, or
     /// on another block, it is only outlined in amber with a note, and the drop is allowed (overlapping blocks are drawn side by side).
     var placement: ((PlanBlock, Int) -> PlanDrag.Placement)? = nil
+    /// The calm Plan page: taller hours, blocks in the accent's wash with their times, events as gray, and no lunch outline.
+    var calm = false
+    /// A block's context menu.
+    var menu: ((PlanBlock) -> AnyView)? = nil
     /// The block being dragged and where it would land now.
     @State private var dragged: Dragged?
     /// The block under the pointer (the Mac): only it shows the handles on its edges.
@@ -30,7 +34,7 @@ struct DayTimeline: View {
 
     private struct Dragged: Equatable { var id: String; var start: Int; var minutes: Int; var edge: PlanDrag.Edge?; var how: PlanDrag.Placement }
 
-    private let pixelsPerHour: CGFloat = 56
+    private var pixelsPerHour: CGFloat { calm ? 64 : 56 }
     /// The calendar's own coordinates, which stay put while a block is resized. An edge handle moves with its block, so measuring a drag in the handle's
     /// own coordinates would shift under the pointer with every step and make the block jitter.
     private static let space = "plan-timeline"
@@ -42,7 +46,7 @@ struct DayTimeline: View {
         let from = max((Clock.minutes(start) - 30) / 60 * 60, 0)
         let to = min((Clock.minutes(end) + 30 + 59) / 60 * 60, 24 * 60)
         let hours = Array(stride(from: from, through: to, by: 60))
-        let labelWidth: CGFloat = compact ? 0 : 46
+        let labelWidth: CGFloat = calm ? 64 : compact ? 0 : 46
         func y(_ minutes: Int) -> CGFloat { CGFloat(min(max(minutes, from), to) - from) / 60 * pixelsPerHour }
         func span(_ startLocal: String, _ endLocal: String) -> (top: CGFloat, height: CGFloat, visible: Bool) {
             let a = Clock.minutes(startLocal)
@@ -54,7 +58,7 @@ struct DayTimeline: View {
             let place = span(event.startLocal, event.endLocal)
             return ("f\(event.id)", "\(event.title), free", place.top, place.height)
         }
-        if let lunch, span(lunch.startLocal, lunch.endLocal).visible {
+        if !calm, let lunch, span(lunch.startLocal, lunch.endLocal).visible {
             let place = span(lunch.startLocal, lunch.endLocal)
             freeSpans.append(("lunch", "Lunch", place.top, place.height))
         }
@@ -71,11 +75,20 @@ struct DayTimeline: View {
             let width = max(proxy.size.width - labelWidth, 0)
             ZStack(alignment: .topLeading) {
                 ForEach(hours, id: \.self) { minutes in
+                    if calm {
+                        HStack(spacing: 12) {
+                            Text(Self.hourLabel(minutes, first: minutes == from)).font(BrandFont.sized(11)).foregroundStyle(Theme.tertiary).frame(width: 44, alignment: .trailing)
+                            Rectangle().fill(Theme.divider.opacity(0.7)).frame(height: 1)
+                        }
+                        .frame(height: 10)
+                        .offset(y: y(minutes) - 5)
+                    } else {
                     HStack(spacing: 4) {
                         if !compact { Text(Clock.label(Clock.text(minutes))).font(.system(size: 10)).foregroundStyle(Theme.tertiary).frame(width: 40, alignment: .trailing) }
                         Rectangle().fill(Theme.divider).frame(height: 1)
                     }
                     .offset(y: y(minutes) - 5)
+                    }
                 }
                 // An ignored event takes no room in the plan: only a faint outline of its hour is left.
                 ForEach(ignored) { event in
@@ -127,6 +140,23 @@ struct DayTimeline: View {
         .coordinateSpace(name: Self.space)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("The day's calendar and planned work")
+    }
+
+    /// "8 AM", "9", … "12 PM", "1": the half of the day only where it starts.
+    static func hourLabel(_ minutes: Int, first: Bool) -> String {
+        let hour = minutes / 60 % 24
+        let twelve = hour % 12 == 0 ? 12 : hour % 12
+        return first || hour % 12 == 0 ? "\(twelve) \(hour < 12 ? "AM" : "PM")" : "\(twelve)"
+    }
+
+    /// "9:30 – 12:00".
+    static func times(_ startLocal: String, _ endLocal: String) -> String {
+        [startLocal, endLocal].map { local in
+            let minutes = Clock.minutes(local)
+            let hour = minutes / 60 % 12
+            return "\(hour == 0 ? 12 : hour):\(String(format: "%02d", minutes % 60))"
+        }
+        .joined(separator: " – ")
     }
 
     private func isBlock(_ item: Item) -> Bool {
@@ -211,14 +241,24 @@ struct DayTimeline: View {
     }
 
     private func eventView(_ event: PlanEvent, height: CGFloat) -> some View {
-        Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((height - 4) / 15), 1))
-            .padding(.horizontal, 6).padding(.vertical, 2)
+        Text(event.title).font(calm ? BrandFont.sized(13) : .system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((height - 4) / 15), 1))
+            .padding(.horizontal, calm ? 12 : 6).padding(.vertical, calm ? 6 : 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider, lineWidth: 1))
+            .background(calm ? Theme.hover : Theme.canvas, in: RoundedRectangle(cornerRadius: calm ? BrandLayout.radiusMedium : Theme.radiusSmall))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(calm ? .clear : Theme.divider, lineWidth: 1))
+            .padding(.vertical, calm ? 1 : 0)
             .contentShape(Rectangle())
             .onTapGesture { onEvent?(event) }
             .help("\(event.title) (\(Clock.label(event.startLocal))–\(Clock.label(event.endLocal)))" + (onEvent == nil ? "" : ". Click to ignore it (your calendar is not changed)"))
+    }
+
+    private func helpText(_ block: PlanBlock) -> String {
+        var text = block.title
+        if let reason = block.reason { text += ": \(Clock.localize(reason))" }
+        if block.pinned == true { text += ". Locked: a re-run keeps it here" }
+        if onMoveBlock != nil { text += ". Drag to move it" }
+        if onResizeBlock != nil { text += ", or its top or bottom edge to change when it starts or ends" }
+        return text
     }
 
     private func blockView(_ block: PlanBlock, height: CGFloat, alone: Bool, from: Int, to: Int) -> some View {
@@ -228,10 +268,11 @@ struct DayTimeline: View {
         let tint = warning ?? Color(hex: block.clientColor) ?? Theme.accent
         let note: String? = held.map { "\(Clock.label(Clock.text($0.start)))–\(Clock.label(Clock.text($0.start + $0.minutes)))" + ($0.how == .overlap ? ", overlaps another block" : $0.how == .busy ? ", not free time" : $0.how == .blocked ? ", past midnight" : "") }
         // Under the title: whose it is where the title does not already say, else its times where there is room.
-        let client = block.client.flatMap { block.title.localizedCaseInsensitiveContains($0) ? nil : $0 }
+        let client = calm ? nil : block.client.flatMap { block.title.localizedCaseInsensitiveContains($0) ? nil : $0 }
+        let radius = calm ? BrandLayout.radiusMedium : Theme.radiusSmall
         return VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .top, spacing: 4) {
-                Text(block.title).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.primary).lineLimit(max(Int((height - (client == nil ? 4 : 20)) / 15), 1))
+                Text(block.title).font(calm ? BrandFont.sized(13, weight: .semibold) : .system(size: 12, weight: .medium)).foregroundStyle(Theme.primary).lineLimit(max(Int((height - (client == nil ? 4 : 20)) / 15), 1))
                 if block.pinned == true || block.onCalendar {
                     Spacer(minLength: 0)
                     if block.onCalendar { Lucide("calendar-check", size: 11).padding(.top, 1).accessibilityLabel("On your calendar") }
@@ -240,17 +281,19 @@ struct DayTimeline: View {
             }
             if let note { Text(note).font(.system(size: 11)) }
             else if let client, height > 36 { Text(client).font(.system(size: 11)).lineLimit(1) }
-            else if height > 36 && !compact && alone { Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(.system(size: 11)) }
+            else if height > 36 && !compact && alone { Text(calm ? Self.times(block.startLocal, block.endLocal) : "\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(calm ? BrandFont.sized(12) : .system(size: 11)) }
         }
         .foregroundStyle(warning ?? Theme.secondary)
-        .padding(.horizontal, 8).padding(.top, onResizeBlock == nil || height < 32 ? 3 : 8).padding(.bottom, 2)
+        .padding(.horizontal, calm ? 12 : 8).padding(.top, calm ? (height < 36 ? 4 : 7) : onResizeBlock == nil || height < 32 ? 3 : 8).padding(.bottom, 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
-        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(warning ?? .clear, lineWidth: 1))
+        .background(calm ? (warning.map { $0.opacity(0.14) } ?? Theme.accentSoft) : tint.opacity(0.14), in: RoundedRectangle(cornerRadius: radius))
+        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: radius))
+        .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(warning ?? .clear, lineWidth: 1))
+        .padding(.vertical, calm ? 1 : 0)
+        .contextMenu { if let menu { menu(block) } }
         .onHover { inside in if inside { hovered = block.id } else if hovered == block.id { hovered = nil } }
         .overlay(alignment: .top) { if onResizeBlock != nil { edgeHandle(block, .top, from: from, to: to) } }
         .overlay(alignment: .bottom) { if onResizeBlock != nil { edgeHandle(block, .bottom, from: from, to: to) } }
-        .help((block.reason.map { "\(block.title): \(Clock.localize($0))" } ?? block.title) + (block.pinned == true ? ". Locked: a re-run keeps it here" : "") + (onMoveBlock == nil ? "" : ". Drag to move it") + (onResizeBlock == nil ? "" : ", or its top or bottom edge to change when it starts or ends"))
+        .help(helpText(block))
     }
 }

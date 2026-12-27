@@ -163,3 +163,7 @@ bold
 italic
 log-in
 eye-off
+maximize-2
+arrow-up
+square-pen
+link

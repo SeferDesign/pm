@@ -90,7 +90,7 @@ export default function SearchPalette({ children }) {
     ['Clients', Users, results.clients.map((client) => ({ key: `c${client.id}`, label: client.name, href: `/clients/${client.slug}` }))]
   ] : [];
   const listed = new Set(attention.flatMap(([, items]) => items.map((item) => item.task?.id)));
-  // Before you type: New task, then tasks, then the other commands.
+  // Before you type: what is on now, what you opened last, then the commands.
   const all = query.trim() ? [
     ['Actions', Terminal, commands.Actions],
     ['Saved views', Bookmark, viewCommands(views, query)],
@@ -98,10 +98,9 @@ export default function SearchPalette({ children }) {
     ...found,
     ['New', Plus, [{ key: 'new-query', label: `New task “${query.trim()}”`, action: 'new-task', title: query.trim() }]]
   ] : [
-    ['New', Plus, commands.Actions.filter((item) => item.key === 'new-task')],
-    ['Recent', History, recent.filter((task) => !listed.has(task.id)).map(taskItem('r'))],
     ...attention.map(([title, items]) => [title, attentionIcons[title], items]),
-    ['Actions', Terminal, commands.Actions.filter((item) => item.key !== 'new-task')],
+    ['Recent', History, recent.filter((task) => !listed.has(task.id)).map(taskItem('r'))],
+    ['Actions', Terminal, commands.Actions],
     ['Saved views', Bookmark, viewCommands(views, query)]
   ];
   // A line carries only part of its task (a Recent one has no due date), so actions wait for the whole of it: Undo is built from it.
@@ -189,7 +188,7 @@ export default function SearchPalette({ children }) {
         groups={groups.map(([heading, Icon, list]) => ({ heading, items: list.map((item) => ({ ...item, icon: item.icon || commandIcons[item.key] || Icon, detail: item.hint })) }))}
         onSelect={go}
         loading={typed && !results && !groups.length}
-        placeholder="Search"
+        placeholder="Search or do anything"
         description="Find a task, project, client, or run a command. Use the up and down arrows to move, Enter to choose, Command or Control with Enter to start an agent on a task, and Command or Control with K for a task’s actions."
       >
         {children}

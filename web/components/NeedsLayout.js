@@ -2,12 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bot, CalendarX2, Eye, GitMerge, GitPullRequest, Hourglass, Mail, MessageSquare, Moon, TriangleAlert, UserRoundPlus } from 'lucide-react';
-import { ColorDot } from '@seferdesign/ui';
-import { shortAgo } from '../lib/agent-runs.js';
 import { decisionQueue } from '../lib/decision.js';
-import { clientColor } from '../lib/format.js';
-import { keyAfter, needsRow, selectedItem, steppedKey } from '../lib/needs.js';
+import { keyAfter, needsLine, selectedItem, steppedKey } from '../lib/needs.js';
 import { useListSelection } from './BulkBar.js';
 import { DecisionCard } from './DecisionMode.js';
 import WrapUpList from './WrapUpList.js';
@@ -15,35 +11,21 @@ import WrapUpList from './WrapUpList.js';
 /** The width of the page's content, in pixels, from which the list and the card sit side by side. */
 const WIDE = 900;
 
-const sectionIcons = { agents: Bot, responses: MessageSquare, work_left: TriangleAlert, pull_requests: GitPullRequest, reviews: Eye, mentions: MessageSquare, email: Mail, replies: MessageSquare, assigned: UserRoundPlus, wrap_up: GitMerge, woke: Moon, follow_up: Hourglass, overdue: CalendarX2, in_review: Eye };
-
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 function Row({ item, selected, onSelect, box = null, onPick = null }) {
-  const Icon = sectionIcons[item.section] || Eye;
-  const { title, client, ref, at } = needsRow(item);
-  // The time is the browser's: the server's would differ by the moment the page took.
-  const [ago, setAgo] = useState('');
-  useEffect(() => { setAgo(at ? shortAgo(at) : ''); }, [at]);
+  const { title, detail, danger } = needsLine(item);
   return (
-    <div className={`flex items-start gap-2 rounded-lg border px-3 py-2 ${selected ? 'border-border bg-card shadow-xs' : 'border-transparent hover:bg-muted/60'}`}>
-      {box ? <span className="pt-0.5">{box}</span> : null}
-      <button type="button" data-list-row data-task-id={item.task?.id} data-needs-key={item.key} aria-current={selected || undefined} className="flex min-w-0 flex-1 items-start gap-2 text-left"
+    <div className={`flex items-center gap-2 rounded-lg px-3 ${selected ? 'bg-selected' : 'hover:bg-hover'}`}>
+      {box}
+      <button type="button" data-list-row data-task-id={item.task?.id} data-needs-key={item.key} aria-current={selected || undefined} className="grid min-h-13 min-w-0 flex-1 content-center text-left"
         // Return selects here: the app's list keys would take it for opening a row.
         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); onSelect(item.key); } }}
         onClick={(event) => {
           if (onPick && item.task && (event.shiftKey || event.metaKey || event.ctrlKey)) { event.preventDefault(); onPick(item.task.id, event.shiftKey); } else onSelect(item.key);
         }}>
-        <Icon className={`mt-0.5 size-4 shrink-0 ${selected ? 'text-primary' : 'text-muted-foreground'}`} aria-hidden="true" />
-        <span className="grid min-w-0 flex-1 gap-0.5">
-          <span className="line-clamp-2 text-sm font-medium [overflow-wrap:anywhere]">{title}</span>
-          {ref ? (
-            <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-              {client ? <ColorDot color={clientColor(client)} /> : null}<span className="truncate">{ref}</span>
-            </span>
-          ) : null}
-        </span>
-        {ago ? <span className="shrink-0 text-xs text-muted-foreground">{ago}</span> : null}
+        <span className="truncate text-sm">{title}</span>
+        {detail ? <span className={`truncate text-xs ${danger ? 'text-danger' : 'text-muted-foreground'}`}>{detail}</span> : null}
       </button>
     </div>
   );
@@ -58,8 +40,8 @@ function NeedsList({ sections, selected, onSelect }) {
     if (!own.length) return null;
     const row = (item, box) => <Row key={item.key} item={item} selected={item.key === selected} onSelect={onSelect} box={box} onPick={pick} />;
     return (
-      <section key={section.key} aria-labelledby={`needs-${section.key}`} className="grid gap-1">
-        <h2 id={`needs-${section.key}`} className="px-3 text-sm font-medium text-muted-foreground">{section.title}</h2>
+      <section key={section.key} aria-labelledby={`needs-${section.key}`} className="grid gap-0.5">
+        <h2 id={`needs-${section.key}`} className="px-3 pb-1 text-xs font-semibold text-muted-foreground">{section.title}</h2>
         {section.key === 'wrap_up'
           ? <div><WrapUpList items={section.items} row={(entry, box) => row(own.find((item) => item.task.id === entry.task.id) ?? { ...entry, section: section.key }, box)} /></div>
           : own.map((item) => row(item, item.task ? lead(item.task) : null))}
@@ -129,13 +111,13 @@ export default function NeedsLayout({ sections, top, children }) {
   return (
     <div ref={box}>
       {wide && current ? (
-        <div className="grid grid-cols-[21.25rem_minmax(0,1fr)] items-start gap-6">
-          <div className="grid min-w-0 content-start gap-4">
+        <div className="grid min-h-[calc(100dvh-4rem)] grid-cols-[minmax(0,1fr)_25rem] gap-6">
+          <div className="flex min-w-0 flex-col gap-4">
             {top}
             <NeedsList sections={sections} selected={key} onSelect={setChosen} />
           </div>
-          <div role="region" aria-label="Selected item" className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto border-l border-border py-1 pl-6">
-            <div key={`${current.key}-${current.task?.updated_at ?? ''}`} className="mx-auto w-full max-w-[45rem]" aria-live="polite">
+          <div role="region" aria-label="Selected item" className="border-l border-border pl-6">
+            <div key={`${current.key}-${current.task?.updated_at ?? ''}`} className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto pt-12 pb-1" aria-live="polite">
               <DecisionCard item={current} onDecided={() => decidedItem(current.key)} />
             </div>
           </div>

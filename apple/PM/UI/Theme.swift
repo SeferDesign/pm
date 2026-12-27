@@ -17,6 +17,8 @@ enum Theme {
 
     static let canvas = pm.background
     static let sidebar = pm.sidebar
+    /// The window around the inset page: its toolbar and sidebar.
+    static let chrome = pm.chrome
     static let raised = pm.raised
     static let hover = pm.hover
     static let selected = pm.selected

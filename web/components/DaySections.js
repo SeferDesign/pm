@@ -11,7 +11,7 @@ import { today } from '../lib/format.js';
 import { addDays, mondayOf } from '../lib/schedule.js';
 
 /** The action on the Overdue heading: every one of them to today, or a day you choose. */
-function MoveOverdue({ tasks }) {
+export function MoveOverdue({ tasks }) {
   const router = useRouter();
   const [picking, setPicking] = useState(false);
   const [day, setDay] = useState('');
@@ -49,7 +49,7 @@ function MoveOverdue({ tasks }) {
 }
 
 /** The + on a day's heading: a new task due that day. */
-function AddDue({ day, title }) {
+export function AddDue({ day, title }) {
   const [open, setOpen] = useState(false);
   return (
     <>
