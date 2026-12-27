@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { getApiData, getLinks, query } from '../../lib/api.js';
-import { asleep, today } from '../../lib/format.js';
+import { asleep, lateBefore, today } from '../../lib/format.js';
 import { addDays, EVENT_DAYS_AHEAD, listedDay, monthOf, monthWeeks, showOf, upcomingGroups } from '../../lib/schedule.js';
 import CapacityBanner from '../../components/CapacityBanner.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
@@ -46,7 +46,7 @@ export default async function UpcomingPage({ searchParams }) {
   const targets = (projectsResult.data || []).filter((project) => project.target_date);
   // Snoozed tasks are one folded group at the end, not dimmed rows among the days.
   const snoozed = tasks.filter((task) => asleep(task, now)).sort((left, right) => String(left.follow_up_on).localeCompare(String(right.follow_up_on)));
-  const groups = upcomingGroups(tasks.filter((task) => !asleep(task, now)), now);
+  const groups = upcomingGroups(tasks.filter((task) => !asleep(task, now)), now, undefined, lateBefore());
   const targetGroups = upcomingGroups(targets, now, (project) => project.target_date);
   // An event that is over is not overdue: it is not listed at all.
   const eventGroups = upcomingGroups(events, now, (event) => listedDay(event, now));

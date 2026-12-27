@@ -247,7 +247,7 @@ struct LateChip: View {
     var day: String?
 
     var body: some View {
-        if let day, day < Day.today() {
+        if let day, day < Day.lateBefore() {
             Chip(Day.short(day), icon: "calendar-x", tint: Theme.danger).accessibilityLabel("Late since \(Day.short(day))").help("Late since \(Day.short(day))")
         }
     }

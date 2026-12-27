@@ -225,7 +225,7 @@ export class MemoryStore {
     if (source === 'pm') return 0;
     this.tasks = this.tasks.filter((task) => task.source !== source || liveScopes.includes(task.scope));
   }
-  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, finishedBefore, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, workLeft = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), priority, assignee, unplanned = false, sort, activeClients = false, hidden = false } = {}) {
+  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, finishedBefore, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, workLeft = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), lateBefore = today, priority, assignee, unplanned = false, sort, activeClients = false, hidden = false } = {}) {
     const decorated = this.tasks.map((task) => this.decorate(task));
     const found = decorated.filter((task) => (!projectId || task.project_id === projectId) && (!clientId || task.client_id === clientId)
       && (!activeClients || (this.clients.find((client) => client.id === task.client_id)?.status ?? 'active') === 'active')
@@ -239,7 +239,7 @@ export class MemoryStore {
       && (!assigned || (task.assigned_at && !task.assigned_ack_at && task.state !== 'done'))
       && (!scheduled || (task.state !== 'done' && (task.planned_for || task.due_date || task.follow_up_on)))
       && (!stale || this.isStale(task, Number(stale)))
-      && (!due || dueMatches(task, due, today))
+      && (!due || dueMatches(task, due, today, lateBefore))
       && (!priority || priorityLevelOf(task.priority) === priority)
       && (!assignee || (assignee === 'none' ? !(task.assignees || []).length : (task.assignees || []).includes(assignee)))
       && (!unplanned || !task.planned_for)

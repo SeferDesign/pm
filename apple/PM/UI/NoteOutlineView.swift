@@ -159,8 +159,8 @@ struct NoteOutlineView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(task.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(2).multilineTextAlignment(.leading)
                             if let due = task.dueDate {
-                                Label(Day.short(due), icon: due < Day.today() ? "calendar-x" : "flag").font(Theme.tiny).foregroundStyle(due < Day.today() ? Theme.danger : Theme.secondary)
-                                    .accessibilityLabel("\(due < Day.today() ? "Overdue" : "Due") \(Day.short(due))")
+                                Label(Day.short(due), icon: due < Day.lateBefore() ? "calendar-x" : "flag").font(Theme.tiny).foregroundStyle(due < Day.lateBefore() ? Theme.danger : Theme.secondary)
+                                    .accessibilityLabel("\(due < Day.lateBefore() ? "Overdue" : "Due") \(Day.short(due))")
                             }
                         }
                         Spacer(minLength: 0)

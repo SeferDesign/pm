@@ -1,6 +1,6 @@
 // The morning message: today's plan, what is overdue, pull requests waiting on you and what changed overnight. It reads what the
 // rest of pm already keeps: planned and due tasks, the Changes feed (task events) and the pull request status each sync stores.
-import { dayOf } from '../planning/time.js';
+import { dayOf, lateBefore } from '../planning/time.js';
 import { dayLabel, followUpTasks, overdueTasks, plural, taskUrl, whereOf } from './detect.js';
 import { scheduledDay } from '../holds.js';
 
@@ -29,9 +29,10 @@ export async function buildDigest(store, { now = new Date(), zone = 'UTC', revie
   const scheduled = await store.listTasks({ scheduled: true, limit: 2000 });
   const projects = await store.listProjects({ status: 'all' });
   const assignedOnly = new Set(projects.filter((project) => project.assigned_only).map((project) => project.id));
-  const planned = scheduled.filter((task) => task.hold !== 'waiting' && scheduledDay(task) === today);
+  const late = lateBefore(today, now, zone);
+  const planned = scheduled.filter((task) => task.hold !== 'waiting' && scheduledDay(task) >= late && scheduledDay(task) <= today);
   const followUps = followUpTasks(scheduled, today);
-  const overdue = overdueTasks(scheduled, today, { assignedOnly });
+  const overdue = overdueTasks(scheduled, late, { assignedOnly });
   const waiting = [
     ...reviews.map((request) => ({ title: `Review: ${request.title}`, detail: `${request.repo}#${request.number}${request.author ? ` by ${request.author}` : ''}`, url: request.url })),
     ...(await store.listTasks({ kind: 'pr', linkedPullRequests: true, limit: 500 }))

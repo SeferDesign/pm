@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Check, Flag } from 'lucide-react';
-import { clientColor, formatDate, plural } from '../lib/format.js';
+import { clientColor, formatDate, lateBefore, plural } from '../lib/format.js';
 import { eventsByDay, monthWeeks, tasksByDay } from '../lib/schedule.js';
 import { cn } from '../lib/utils.js';
 import EventDetails from './EventDetails.js';
@@ -59,6 +59,7 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], tar
               const inMonth = day.startsWith(month);
               const overdue = day < today;
               const done = overdue ? completed[day]?.length || 0 : 0;
+              const late = day < lateBefore();
               return (
                 <div key={day} data-day={day} role="presentation" onClick={() => setSelected(day)}
                   className={cn('min-h-16 cursor-pointer border-r border-border p-1 last:border-r-0 md:min-h-28', !inMonth && 'bg-muted/30', inMonth && overdue && 'bg-muted/15', day === selected && 'bg-accent/60')}>
@@ -82,7 +83,7 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], tar
                       </button>
                     ) : (
                       <Link key={entry.task.id} href={`/tasks/${entry.task.id}`} onClick={(event) => event.stopPropagation()} title={entry.task.title}
-                        className={cn('block truncate rounded-sm border-l-2 bg-muted px-1.5 py-0.5 text-xs leading-tight hover:bg-accent', overdue && 'text-danger')}
+                        className={cn('block truncate rounded-sm border-l-2 bg-muted px-1.5 py-0.5 text-xs leading-tight hover:bg-accent', late && 'text-danger')}
                         style={{ borderLeftColor: clientColor(entry.task) }}>
                         {entry.task.title}
                       </Link>
@@ -114,7 +115,7 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], tar
       {empty ? <p className="text-sm text-muted-foreground">{show === 'events' ? 'No events this month on the calendars you use.' : `Nothing this month. Plan a task or set a due date.`}</p> : null}
       <section className="grid gap-3" aria-live="polite">
         <div className="section-heading">
-          <h2 className={selected < today ? 'text-danger' : undefined}>{longDay(selected)}{selected === today ? ' (today)' : ''}</h2>
+          <h2 className={selected < lateBefore() ? 'text-danger' : undefined}>{longDay(selected)}{selected === today ? ' (today)' : ''}</h2>
           <span className="section-note">{chosenTargets.length + chosenEvents.length + chosenTasks.length}</span>
         </div>
         <ProjectTargets projects={chosenTargets} today={today} />

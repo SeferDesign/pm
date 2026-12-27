@@ -3,6 +3,8 @@
 import { readAttention } from './attention.js';
 import { readEmail } from './email.js';
 import { readSnoozes } from './email-snoozes.js';
+import { loadPlanning, planningZone } from './planning/settings.js';
+import { lateBefore } from './planning/time.js';
 import { readPreferences } from './preferences.js';
 
 /**
@@ -18,5 +20,6 @@ export async function readNeedsMe({ store, userId, today, credentials, fetch, gm
     ? await readEmail({ credentials: await credentials(), query: preferences.email_query, fetch, gmail, accountIds: mailAccounts, snoozes: await readSnoozes(store, userId), today, cachedOnly })
       .catch((error) => ({ threads: [], snoozed: [], notice: error.message, failed: true }))
     : { threads: [], snoozed: [], notice: null };
-  return { ...await readAttention({ store, today, email: mail.threads, reviews, mentions, now }), mail };
+  const zone = planningZone(await loadPlanning(store, userId).catch(() => ({})));
+  return { ...await readAttention({ store, today, lateBefore: lateBefore(today, now, zone), email: mail.threads, reviews, mentions, now }), mail };
 }

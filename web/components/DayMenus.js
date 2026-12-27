@@ -2,7 +2,7 @@
 
 import { CalendarCheck, CalendarClock, CalendarDays, CalendarPlus, ChevronDown, Sunrise, X } from 'lucide-react';
 import { useState } from 'react';
-import { dayWord, taskDates, today } from '../lib/format.js';
+import { dayWord, lateBefore, taskDates, today } from '../lib/format.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger } from '@seferdesign/ui';
 
@@ -47,8 +47,7 @@ export function PlanItems({ task, onPlan }) {
 
 /** Plan a task for a day (pm keeps it; nothing changes at the source), or take it off the plan. `withDate` (a task's own page) shows the day as a field. */
 export function PlanMenu({ task, onPlan, withDate = false, bare = false, dataKey }) {
-  const now = today();
-  const missed = Boolean(task.planned_for) && task.planned_for < now && task.state !== 'done';
+  const missed = Boolean(task.planned_for) && task.planned_for < lateBefore() && task.state !== 'done';
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

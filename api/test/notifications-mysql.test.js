@@ -72,16 +72,16 @@ test('notifications work on MySQL: dedupe, cursors, a PR change, overdue, a dige
 
   // The notifier: an overdue task, a digest at its time, and an email.
   const mail = [];
-  let now = new Date('2026-12-08T07:30:00Z');
+  let now = new Date('2026-12-08T08:30:00Z');
   const notifier = createNotifier({ store, sender: { configured: false, deliver: async () => [] }, mailer: async (sent) => { mail.push(sent); }, now: () => now, log: quiet, fetch: async () => ({ ok: false, status: 404, json: async () => ({}) }) });
-  await store.saveNotificationSettings(1, { channel: 'email', events: { overdue: true, pr_update: true }, digest: true, digest_time: '08:00', quiet_hours: false, quiet_start: '21:00', quiet_end: '07:00' }, { cursor: await store.maxNotificationId(), resetCursors: true });
+  await store.saveNotificationSettings(1, { channel: 'email', events: { overdue: true, pr_update: true }, digest: true, digest_time: '09:00', quiet_hours: false, quiet_start: '21:00', quiet_end: '07:00' }, { cursor: await store.maxNotificationId(), resetCursors: true });
   await store.upsertTask({ ...read(null), external_id: 'acme/site#1', kind: 'issue', title: 'Plan the launch', state: 'open', seen_at: '2026-12-08 07:00:00' }, { quiet: true });
   await store.updateTask((await store.getTaskByExternalId('github', 'acme/site#1')).id, { planned_for: '2026-12-08' });
   await notifier.tick();
   await store.upsertTask({ ...read(null), external_id: 'acme/site#2', kind: 'issue', title: 'Late invoice', due_date: '2026-12-01', state: 'open', seen_at: '2026-12-08 07:00:00' }, { quiet: true });
   await notifier.tick();
   assert.deepEqual(mail.map((sent) => sent.message.title), ['Overdue: Late invoice']);
-  now = new Date('2026-12-08T08:10:00Z');
+  now = new Date('2026-12-08T09:10:00Z');
   await notifier.tick();
   await notifier.tick();
   const digest = mail.find((sent) => sent.message.kind === 'digest');

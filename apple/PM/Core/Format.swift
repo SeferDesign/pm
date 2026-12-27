@@ -35,6 +35,18 @@ nonisolated enum Day {
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
+    /// From this hour (local time) a day that has passed is late.
+    static let overdueHour = 6
+
+    /// The first day that is not late yet: days before it are overdue. `today`, or the day before until 6am; a `today` that is not
+    /// the current day is taken as it is.
+    static func lateBefore(today day: String? = nil, now: Date = .now) -> String {
+        let current = today(now: now)
+        let day = day ?? current
+        guard day == current, Calendar.current.component(.hour, from: now) < overdueHour else { return day }
+        return adding(-1, to: day)
+    }
+
     /// The moment as local text in this Mac's time zone, "2026-12-14T09:30", the way events give their times (so the two compare as text).
     static func nowLocal(now: Date = .now) -> String {
         let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day, .hour, .minute], from: now)

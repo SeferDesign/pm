@@ -10,7 +10,7 @@ import { syncSettings } from '../sync.js';
 import { buildDigest } from './digest.js';
 import { createDelivery } from './deliver.js';
 import { createApnsSender } from './apns.js';
-import { accountBrokenNotification, followUpNotification, followUpTasks, overdueNotification, overdueSummary, overdueTasks, mentionNotification, retainerNotification, reviewRequestNotification, sourceFailingNotification } from './detect.js';
+import { accountBrokenNotification, followUpNotification, followUpTasks, overdueNoticeMinutes, overdueNotification, overdueSummary, overdueTasks, mentionNotification, retainerNotification, reviewRequestNotification, sourceFailingNotification } from './detect.js';
 import { fetchReviewRequests } from './reviews.js';
 import { readRetainers } from '../retainers.js';
 import { readNeedsMe } from '../needs-me.js';
@@ -105,7 +105,9 @@ export function createNotifier({
   }
 
   async function scanOverdue(state, { scheduledTasks }) {
-    const today = dayOf(now(), planningZone(await loadPlanning(store).catch(() => ({}))));
+    const zone = planningZone(await loadPlanning(store).catch(() => ({})));
+    if (minutesOf(now(), zone) < overdueNoticeMinutes) return 0;
+    const today = dayOf(now(), zone);
     const [scheduled, projects] = await Promise.all([scheduledTasks(), store.listProjects({ status: 'all' })]);
     const late = overdueTasks(scheduled, today, { assignedOnly: new Set(projects.filter((project) => project.assigned_only).map((project) => project.id)) });
     const byKey = new Map(late.map((item) => [overdueNotification(item).key, item]));
