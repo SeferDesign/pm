@@ -29,6 +29,17 @@ struct SelectableMarkdownTests {
         #expect(view.selectedRange() == NSRange(location: 2, length: 8))
     }
 
+    @Test @MainActor func unchangedTextIsBuiltOnceAndChangedTextIsMeasuredAgain() {
+        let coordinator = SelectableMarkdown.Coordinator()
+        let one: [SelectableMarkdown.Piece] = [.paragraph("one")]
+        let built = coordinator.content(one, tickable: false).text
+        #expect(coordinator.content(one, tickable: false).text === built)
+        let short = coordinator.size(of: one, tickable: false, width: 300)
+        let longer = coordinator.size(of: one + [.paragraph("two")], tickable: false, width: 300)
+        #expect(longer.height > short.height)
+        #expect(coordinator.size(of: one, tickable: false, width: 300) == short)
+    }
+
     @Test @MainActor func aBreakInsideABlockStaysInOneParagraph() {
         let content = SelectableMarkdown.build([.quote(AttributedString("one\ntwo"))], tickable: false)
         #expect(content.text.string == "one\u{2028}two")
