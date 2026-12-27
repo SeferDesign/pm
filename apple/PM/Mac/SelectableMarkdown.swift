@@ -7,7 +7,7 @@ import SeferBrand
 /// A stretch of Markdown that one selection can run through. SwiftUI keeps a selection inside one `Text`, so on the Mac the headings,
 /// paragraphs, lists, checklists and quotes that follow each other are one read-only text view.
 struct SelectableMarkdown: NSViewRepresentable {
-    enum Piece {
+    enum Piece: Equatable {
         case heading(level: Int, text: AttributedString)
         case paragraph(AttributedString)
         case item(marker: String, text: AttributedString, indent: Int)
@@ -29,17 +29,39 @@ struct SelectableMarkdown: NSViewRepresentable {
 
     func updateNSView(_ view: MarkdownTextView, context: Context) {
         context.coordinator.openURL = openURL
-        view.show(Self.build(pieces, tickable: onToggle != nil), onToggle: onToggle)
+        view.show(context.coordinator.content(pieces, tickable: onToggle != nil), onToggle: onToggle)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: MarkdownTextView, context: Context) -> CGSize? {
         let offered = proposal.width.flatMap { $0.isFinite ? $0 : nil }
-        let used = Self.measure(Self.build(pieces, tickable: onToggle != nil).text, width: max(offered ?? 10_000, 40))
+        let used = context.coordinator.size(of: pieces, tickable: onToggle != nil, width: max(offered ?? 10_000, 40))
         return CGSize(width: offered ?? used.width, height: used.height)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var openURL: OpenURLAction?
+        /// The pieces as last built, and their size at each width asked for. SwiftUI asks every text on the page its size whenever anything
+        /// on it lays out (each key typed in a box, say), and building and laying one out again each time made typing crawl.
+        private var built: (pieces: [Piece], tickable: Bool, content: Content)?
+        private var sizes: [CGFloat: CGSize] = [:]
+
+        func content(_ pieces: [Piece], tickable: Bool) -> Content {
+            if let built, built.tickable == tickable, built.pieces == pieces { return built.content }
+            let content = SelectableMarkdown.build(pieces, tickable: tickable)
+            built = (pieces, tickable, content)
+            sizes = [:]
+            return content
+        }
+
+        func size(of pieces: [Piece], tickable: Bool, width: CGFloat) -> CGSize {
+            let text = content(pieces, tickable: tickable).text
+            if let size = sizes[width] { return size }
+            // A window being resized asks for width after width: not all of them are worth keeping.
+            if sizes.count >= 8 { sizes = [:] }
+            let size = SelectableMarkdown.measure(text, width: width)
+            sizes[width] = size
+            return size
+        }
 
         func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
             guard let openURL, let url = link as? URL ?? (link as? String).flatMap(URL.init(string:)) else { return false }
