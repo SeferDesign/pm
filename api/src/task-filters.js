@@ -28,19 +28,19 @@ export const priorityRank = (priority) => ['urgent', 'high', 'medium', 'low', 'n
 /** Whether a day (`YYYY-MM-DD`) is one this can use. */
 export const isDay = (value) => day.test(String(value ?? ''));
 
-/** The SQL a due filter adds (to `where`/`values`). `today` is a day. */
-export function dueSql(due, today) {
+/** The SQL a due filter adds (to `where`/`values`). `today` is a day; days before `lateBefore` are overdue (see planning/time.js). */
+export function dueSql(due, today, lateBefore = today) {
   if (due === 'none') return { sql: 't.due_date IS NULL', values: [] };
-  if (due === 'overdue') return { sql: 't.due_date < ?', values: [today] };
-  if (due === 'today') return { sql: 't.due_date = ?', values: [today] };
-  return { sql: 't.due_date >= ? AND t.due_date <= ?', values: [today, endOfWeek(today)] };
+  if (due === 'overdue') return { sql: 't.due_date < ?', values: [lateBefore] };
+  if (due === 'today') return { sql: 't.due_date >= ? AND t.due_date <= ?', values: [lateBefore, today] };
+  return { sql: 't.due_date >= ? AND t.due_date <= ?', values: [lateBefore, endOfWeek(today)] };
 }
 /** Whether a presented task passes a due filter (the in-memory store's version of `dueSql`). */
-export function dueMatches(task, due, today) {
+export function dueMatches(task, due, today, lateBefore = today) {
   const at = task.due_date ? String(task.due_date).slice(0, 10) : null;
   if (due === 'none') return !at;
   if (!at) return false;
-  return due === 'overdue' ? at < today : due === 'today' ? at === today : at >= today && at <= endOfWeek(today);
+  return due === 'overdue' ? at < lateBefore : at >= lateBefore && at <= (due === 'today' ? today : endOfWeek(today));
 }
 
 /** The SQL a priority filter adds. */

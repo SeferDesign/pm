@@ -96,7 +96,7 @@ struct UpcomingCalendar: View {
                     ForEach(list.prefix(max(0, 2 - eventList.count - targetList.count))) { task in
                         HStack(spacing: 4) {
                             Circle().fill(task.clientColorValue).frame(width: 6, height: 6)
-                            Text(task.title).font(Theme.tiny).lineLimit(1).foregroundStyle(day < today ? Theme.danger : Theme.primary)
+                            Text(task.title).font(Theme.tiny).lineLimit(1).foregroundStyle(day < Day.lateBefore(today: today) ? Theme.danger : Theme.primary)
                         }
                     }
                     if count > 2 { Text("+\(count - 2) more").font(Theme.tiny).foregroundStyle(Theme.secondary) }

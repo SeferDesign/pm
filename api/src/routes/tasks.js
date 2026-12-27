@@ -14,7 +14,7 @@ import { sqlTime, threadIdOf } from '../db/store.js';
 import { keptStatus } from '../outcome.js';
 import { clearedHold, holdKinds, holdOf } from '../holds.js';
 import { fallbackNudge, nudgeRequest, readNudge } from '../nudge.js';
-import { loadPlanning } from '../planning/settings.js';
+import { loadPlanning, planningZone } from '../planning/settings.js';
 import { dueFilters, isDay, priorityFilters, taskSorts } from '../task-filters.js';
 import { taskForLink } from '../task-links.js';
 import { wrapUpOnClose } from '../wrap-up.js';
@@ -24,7 +24,7 @@ import { editNativeComment, removeNativeComment } from '../native-comments.js';
 import { presentRun, statistics } from '../agent-runs.js';
 import { may } from '../routing/access.js';
 import { checkSchedule, dueChanged, presentSchedule, saveSchedule, scheduleInput } from '../schedules.js';
-import { dayOf } from '../planning/time.js';
+import { dayOf, lateBefore } from '../planning/time.js';
 import { fail, followUp, holdNote, pastMoment, snoozeMoment, text } from './inputs.js';
 import { staleDaysSetting } from './settings.js';
 
@@ -70,6 +70,12 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
   };
   // One of a fixed set of words (`due=overdue`), or nothing; anything else is refused rather than silently ignored.
   const choice = (name, value, allowed) => (value === undefined || value === '' ? undefined : allowed.includes(value) ? value : fail(400, `${name} must be one of ${allowed.join(', ')}`));
+  // `today` (the server's own when not given) and the first day that is not overdue yet, for a due filter.
+  const dueDays = async (query) => {
+    const zone = planningZone(await loadPlanning(store).catch(() => ({})));
+    const today = isDay(query.today) ? String(query.today) : dayOf(new Date(), zone);
+    return { today, lateBefore: lateBefore(today, new Date(), zone) };
+  };
   // What `GET /tasks` lists for a query.
   const listFor = async (query) => {
     const client = query.client ? await findClient(query.client) : null;
@@ -89,7 +95,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
       q: text(query.q),
       // The Tasks page's filters: `today` is the day it is for them (YYYY-MM-DD, the server's own when not given).
       due: choice('due', query.due, dueFilters),
-      today: isDay(query.today) ? String(query.today) : undefined,
+      ...(query.due ? await dueDays(query) : { today: isDay(query.today) ? String(query.today) : undefined }),
       priority: choice('priority', query.priority, priorityFilters),
       assignee: text(query.assignee),
       unplanned: query.unplanned === 'true',

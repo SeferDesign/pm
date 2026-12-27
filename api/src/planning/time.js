@@ -35,6 +35,18 @@ export function minutesOf(instant, timeZone) {
   return p.hour * 60 + p.minute;
 }
 
+/** From this hour a day that has passed is late. */
+export const overdueHour = 6;
+
+/**
+ * The first day that is not late yet, for someone whose day is `today`: days before it are overdue. That is `today`, or the day before
+ * until `overdueHour`. A `today` that is not the zone's (a chosen day) is taken as it is.
+ */
+export function lateBefore(today, now, zone) {
+  if (today !== dayOf(now, zone) || minutesOf(now, zone) >= overdueHour * 60) return today;
+  return new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+}
+
 /** The instant a day and a time of day (minutes) are, in the zone. A time that does not exist (inside the spring-forward gap) lands just before the gap. */
 export function instantAt(day, minutes, timeZone) {
   const [year, month, date] = day.split('-').map(Number);

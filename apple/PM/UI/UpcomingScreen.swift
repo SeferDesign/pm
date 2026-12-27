@@ -172,8 +172,9 @@ struct UpcomingScreen: View {
         let endOfWeek = Day.adding(6, to: Day.monday(of: today))
         let endOfNextWeek = Day.adding(7, to: endOfWeek)
         let names = Dictionary(uniqueKeysWithValues: week.map { ($0, Day.weekday($0)) })
+        let late = Day.lateBefore(today: today)
         func name(_ day: String) -> String {
-            day < today ? "Overdue" : day == today ? "Today" : day == tomorrow ? "Tomorrow" : names[day] ?? (day <= endOfNextWeek ? "Next week" : "Later")
+            day < late ? "Overdue" : day <= today ? "Today" : day == tomorrow ? "Tomorrow" : names[day] ?? (day <= endOfNextWeek ? "Next week" : "Later")
         }
         var lists: [String: [PMTask]] = [:]
         var snoozed: [PMTask] = []

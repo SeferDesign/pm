@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, addMonths, bucketTasks, eventEnded, monthWeeks, nextMonday, scheduledDay, tasksByDay } from '../lib/schedule.js';
+import { addDays, addMonths, bucketTasks, eventEnded, monthWeeks, nextMonday, scheduledDay, tasksByDay, upcomingGroups } from '../lib/schedule.js';
+import { lateBefore } from '../lib/format.js';
 
 test('days add and roll over months, and the next Monday is always ahead', () => {
   assert.equal(addDays('2026-12-30', 3), '2027-01-02');
@@ -63,4 +64,15 @@ test('an event is over only on today, once its end has passed', () => {
   assert.equal(eventEnded({ ...meeting, all_day: true }, '2026-12-14', '2026-12-14T23:59'), false);
   // From 11 PM into tomorrow: listed under today, but not over until it ends.
   assert.equal(eventEnded({ all_day: false, start_local: '2026-12-14T23:00', end_local: '2026-12-15T01:00' }, '2026-12-14', '2026-12-14T23:30'), false);
+});
+
+test('a day is not overdue until 6am, and is listed with today until then', () => {
+  process.env.NEXT_PUBLIC_TIMEZONE = 'UTC';
+  assert.equal(lateBefore(new Date('2026-12-09T05:59:00Z')), '2026-12-08');
+  assert.equal(lateBefore(new Date('2026-12-09T06:00:00Z')), '2026-12-09');
+  const tasks = [{ id: 1, due_date: '2026-12-07' }, { id: 2, due_date: '2026-12-08' }, { id: 3, due_date: '2026-12-09' }];
+  const buckets = bucketTasks(tasks, '2026-12-09', undefined, '2026-12-08');
+  assert.deepEqual([buckets.overdue.map((task) => task.id), buckets.today.map((task) => task.id)], [[1], [2, 3]]);
+  const groups = upcomingGroups(tasks, '2026-12-09', undefined, '2026-12-08');
+  assert.deepEqual(groups.slice(0, 2).map((group) => group.items.map((task) => task.id)), [[1], [2, 3]]);
 });

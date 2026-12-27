@@ -28,7 +28,8 @@ nonisolated extension PMTask {
     /// Overdue when it is open, not waiting and its day (due or planned) has passed; else important when it is; else nil.
     func urgency(today: String = Day.today()) -> TaskUrgency? {
         if isDone { return nil }
-        if !isWaiting, (dueDate.map { $0 < today } ?? false) || (scheduledDay.map { $0 < today } ?? false) { return .overdue }
+        let late = Day.lateBefore(today: today)
+        if !isWaiting, (dueDate.map { $0 < late } ?? false) || (scheduledDay.map { $0 < late } ?? false) { return .overdue }
         return isImportant ? .important : nil
     }
 }

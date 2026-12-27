@@ -1,13 +1,13 @@
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '../lib/utils.js';
-import { shortDay, today } from '../lib/format.js';
+import { lateBefore, shortDay } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
 import { ColorDot } from '@seferdesign/ui';
 import NewTaskDialog from './NewTaskDialog.js';
 
 function TaskRow({ task, current }) {
-  const overdue = task.due_date && task.due_date < today();
+  const overdue = task.due_date && task.due_date < lateBefore();
   return (
     <li>
       <Link href={`/tasks/${task.id}`} title={`${task.external_id}: ${task.title}`}

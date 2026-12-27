@@ -52,6 +52,9 @@ export function taskNotifications({ task, change, project = {}, logins = [], ass
   return found;
 }
 
+/** When overdue tasks are told (minutes into the day). */
+export const overdueNoticeMinutes = 8 * 60;
+
 /** The day a task slipped past: its due date when that has gone by, else the day it was planned for, else null. */
 export function overdueSince(task, today) {
   if (task.state === 'done' || task.vanished || task.hold === 'waiting') return null;

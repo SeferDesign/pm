@@ -11,6 +11,9 @@ import { createNotifier } from '../src/notifications/service.js';
 import { observeTask } from '../src/notifications/observe.js';
 import { taskNotifications, overdueSince } from '../src/notifications/detect.js';
 import { defaultNotificationSettings, inQuietHours, normalizeNotificationSettings } from '../src/notifications/settings.js';
+import { attentionOf } from '../src/holds.js';
+import { lateBefore } from '../src/planning/time.js';
+import { dueMatches } from '../src/task-filters.js';
 import { apnsConfig, createApnsSender, providerToken } from '../src/notifications/apns.js';
 import { appLink, installLink, messagesFor, renderEmail } from '../src/notifications/deliver.js';
 import { tailnetOrigin } from '../src/preferences.js';
@@ -544,4 +547,26 @@ test('a push and the Mac get the pm path, which the app opens itself, never the 
   assert.equal(pushes[0].message.url, '/tasks/7');
   const [claimed] = (await one('POST', '/notifications/local/claim')).json().notifications;
   assert.deepEqual([claimed.url, claimed.absolute_url], ['/tasks/7', undefined]);
+});
+
+test('a day is overdue from 6am the next morning, and is told at 8am', async () => {
+  const { store, notifier, project, clock } = await setup({ now: new Date('2026-12-08T09:00:00Z') });
+  await notifier.tick();
+  await store.upsertTask({ client_id: 1, project_id: project.id, source: 'github', scope: 's', external_id: 'acme/site#1', title: 'Due Tuesday', due_date: '2026-12-08', planned_for: '2026-12-08', state: 'open', seen_at: 'x' }, { quiet: true });
+  for (const at of ['2026-12-09T00:30:00Z', '2026-12-09T06:30:00Z', '2026-12-09T07:59:00Z']) {
+    clock.now = new Date(at);
+    assert.equal((await notifier.tick()).recorded, 0, at);
+  }
+  clock.now = new Date('2026-12-09T08:00:00Z');
+  assert.equal((await notifier.tick()).recorded, 1);
+
+  assert.equal(lateBefore('2026-12-09', new Date('2026-12-09T05:59:00Z'), 'UTC'), '2026-12-08');
+  assert.equal(lateBefore('2026-12-09', new Date('2026-12-09T06:00:00Z'), 'UTC'), '2026-12-09');
+  // The clock is the person's: 10:00 UTC is 5am in New York. A day that is not today is taken as it is.
+  assert.equal(lateBefore('2026-12-09', new Date('2026-12-09T10:00:00Z'), 'America/New_York'), '2026-12-08');
+  assert.equal(lateBefore('2026-12-20', new Date('2026-12-09T05:00:00Z'), 'UTC'), '2026-12-20');
+  const task = { state: 'open', due_date: '2026-12-08' };
+  assert.equal(attentionOf(task, '2026-12-09', Date.now(), '2026-12-08'), null);
+  assert.equal(attentionOf(task, '2026-12-09', Date.now(), '2026-12-09'), 'overdue');
+  assert.deepEqual(['overdue', 'today'].map((due) => dueMatches(task, due, '2026-12-09', '2026-12-08')), [false, true]);
 });

@@ -139,9 +139,9 @@ extension PMTask {
     /// The due date as a chip says it ("Today", "Dec 12"); its icon and color say that it is due, and late.
     var dueText: String? {
         guard let dueDate, !isDone else { return nil }
-        return dueDate < Day.today() ? Day.short(dueDate) : Day.relative(dueDate)
+        return dueDate < Day.lateBefore() ? Day.short(dueDate) : Day.relative(dueDate)
     }
-    var isOverdue: Bool { !isDone && !isWaiting && (dueDate ?? "9999") < Day.today() }
+    var isOverdue: Bool { !isDone && !isWaiting && (dueDate ?? "9999") < Day.lateBefore() }
 }
 
 /// "Waiting on Dana" (the hourglass) or "In review" (an eye) on a task that is one; nothing otherwise. `full` adds how long and the follow-up day.

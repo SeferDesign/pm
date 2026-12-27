@@ -21,8 +21,8 @@ export const bucketLabels = {
   overdue: 'Overdue', today: 'Today', tomorrow: 'Tomorrow', week: 'Later this week', nextWeek: 'Next week', later: 'Later'
 };
 
-/** Groups scheduled tasks (or anything with a day: `dayOf` says which) into Overdue, Today, Tomorrow, the rest of this week, next week and later (weeks start on Monday). */
-export function bucketTasks(tasks, today, dayOf = scheduledDay) {
+/** Groups scheduled tasks (or anything with a day: `dayOf` says which) into Overdue, Today, Tomorrow, the rest of this week, next week and later (weeks start on Monday). Days before `late` are overdue; from there to today is Today. */
+export function bucketTasks(tasks, today, dayOf = scheduledDay, late = today) {
   const tomorrow = addDays(today, 1);
   const endOfWeek = addDays(today, 6 - weekdayIndex(today));
   const endOfNextWeek = addDays(endOfWeek, 7);
@@ -30,7 +30,7 @@ export function bucketTasks(tasks, today, dayOf = scheduledDay) {
   for (const task of tasks) {
     const day = dayOf(task);
     if (!day) continue;
-    const bucket = day < today ? 'overdue' : day === today ? 'today' : day === tomorrow ? 'tomorrow' : day <= endOfWeek ? 'week' : day <= endOfNextWeek ? 'nextWeek' : 'later';
+    const bucket = day < late ? 'overdue' : day <= today ? 'today' : day === tomorrow ? 'tomorrow' : day <= endOfWeek ? 'week' : day <= endOfNextWeek ? 'nextWeek' : 'later';
     buckets[bucket].push(task);
   }
   for (const list of Object.values(buckets)) list.sort((left, right) => dayOf(left).localeCompare(dayOf(right)));
@@ -43,7 +43,7 @@ const weekdayName = (day) => new Intl.DateTimeFormat('en-US', { weekday: 'long',
  * Upcoming's groups, in order: overdue, today, tomorrow, each day of the week after by name, next week, later. `[{ key, title, day, items }]`,
  * `day` only on a group that is one day (today on), which takes a dropped task and a new one.
  */
-export function upcomingGroups(tasks, today, dayOf = scheduledDay) {
+export function upcomingGroups(tasks, today, dayOf = scheduledDay, late = today) {
   const days = [1, 2, 3, 4, 5, 6, 7].map((step) => addDays(today, step));
   const endOfNextWeek = addDays(today, 13 - weekdayIndex(today));
   const groups = [
@@ -53,7 +53,7 @@ export function upcomingGroups(tasks, today, dayOf = scheduledDay) {
     { key: 'nextWeek', title: bucketLabels.nextWeek, day: null },
     { key: 'later', title: bucketLabels.later, day: null }
   ].map((group) => ({ ...group, items: [] }));
-  const find = (day) => (day < today ? groups[0] : groups.find((group) => group.day === day) || groups.at(day <= endOfNextWeek ? -2 : -1));
+  const find = (day) => (day < late ? groups[0] : day <= today ? groups[1] : groups.find((group) => group.day === day) || groups.at(day <= endOfNextWeek ? -2 : -1));
   for (const item of [...tasks].filter(dayOf).sort((left, right) => dayOf(left).localeCompare(dayOf(right)))) find(dayOf(item)).items.push(item);
   return groups;
 }

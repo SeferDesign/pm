@@ -36,6 +36,7 @@ Notes are written in pm (web, Mac, iPhone, iPad, `pm note`) and tied to a client
 ## Today
 
 - **Today** is the page you land on: only what is overdue or planned or due today and tomorrow, with the day's calendar events among the tasks (all-day events first, then tasks with no time, the late and important ones first, then everything with a time by the clock: timed events, and tasks that have a block in the day's plan, which show it; the *Separate* layout of a planned day lists the tasks alone). On today itself an event that has already ended is greyed.
+- **Overdue** starts at 6am the morning after the day (SDC-354): until then, yesterday's tasks are listed with today's and are not red, on Today, Upcoming, Needs Me, the Tasks page's due filter and every other place that marks late work, on the web, Mac, iPhone, iPad and in `pm`. Notifications about it arrive from 8am ([notifications](notifications.md)). Planning (capacity, plans, Start of week) still goes by the calendar day.
 
   A birthday (an all-day event with *birthday* in its title) is not a row: it is a small strip above the list, a cake and the name, and pointing at it shows **Message**, which opens Messages with *Happy birthday, Jane!* filled in (to their number, found in your Google contacts when the account has been connected with contacts access; else you pick the person there). A late task's date is red; an Urgent or High priority one has a priority icon.
 

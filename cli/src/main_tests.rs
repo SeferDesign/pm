@@ -47,9 +47,9 @@ fn a_task_line_shows_its_state_focus_and_place() {
     let busy = json!({ "id": 5, "state": "active", "title": "Fix", "source": "linear", "client_slug": "acme", "thread_status": "needs_you", "pr_count": 1, "planned_for": "2026-12-12" });
     assert_eq!(task_line(&busy), "    5 [/]  Fix  (acme, linear, AGENT NEEDS YOU, PR open, planned 2026-12-12)");
     let dated = json!({ "state": "open", "start_date": "2026-12-10", "source_created_at": "2026-11-01T12:00:00Z", "due_date": "2026-12-01" });
-    assert_eq!(task_dates(&dated, "2026-12-08"), vec!["starts 2026-12-10", "OVERDUE 2026-12-01"]);
+    assert_eq!(task_dates(&dated, "2026-12-08", "2026-12-08"), vec!["starts 2026-12-10", "OVERDUE 2026-12-01"]);
     let created = json!({ "state": "done", "source_created_at": "2026-11-01T12:00:00Z", "due_date": "2026-12-01" });
-    assert_eq!(task_dates(&created, "2026-12-08"), vec!["created 2026-11-01", "due 2026-12-01"]);
+    assert_eq!(task_dates(&created, "2026-12-08", "2026-12-08"), vec!["created 2026-11-01", "due 2026-12-01"]);
     let loose = json!({ "id": 3, "state": "open", "title": "Call", "client_slug": "acme", "source": "github" });
     assert_eq!(task_line(&loose), "    3 [ ]  Call  (acme, github)");
 }
@@ -135,4 +135,11 @@ fn a_build_is_behind_only_when_a_newer_numbered_release_is_out() {
     assert_eq!(build_against("2026.12.090", None), Build::Unknown);
     assert_eq!(build_against("2026.12.090", Some("v2")), Build::Unknown);
     assert_eq!(build_against("2026.12.090.1", Some("2026.12.092")), Build::Unknown);
+}
+
+#[test]
+fn a_day_is_not_late_until_six_the_next_morning() {
+    let at = |text: &str| chrono::NaiveDateTime::parse_from_str(text, "%FT%R").unwrap();
+    assert_eq!(late_before(at("2026-12-09T05:59")), "2026-12-08");
+    assert_eq!(late_before(at("2026-12-09T06:00")), "2026-12-09");
 }
