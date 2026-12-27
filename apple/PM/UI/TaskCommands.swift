@@ -49,12 +49,22 @@ extension FocusedValues {
     @Entry var noteFormat: NoteFormatActions?
 }
 
+/// View → Hide Sidebar, ⌘B. In the note editor ⌘B is still Bold: the text view takes it before the menu does (`PasteTextView`).
+struct SidebarCommand: View {
+    @AppStorage(MacSidebar.hiddenKey) private var hidden = false
+
+    var body: some View {
+        Button(hidden ? "Show Sidebar" : "Hide Sidebar", icon: "panel-left") { hidden.toggle() }.keyboardShortcut("b")
+    }
+}
+
 struct FormatCommands: View {
     @FocusedValue(\.noteFormat) private var note
 
     var body: some View {
         Group {
-            Button("Bold", icon: "bold") { note?.perform(.bold) }.keyboardShortcut("b")
+            // No ⌘B here: it is Hide Sidebar's in the menu, and a key two items claim goes to only one. The editor handles its own.
+            Button("Bold", icon: "bold") { note?.perform(.bold) }
             Button("Italic", icon: "italic") { note?.perform(.italic) }.keyboardShortcut("i")
             Button("Link", icon: "link") { note?.perform(.link) }.keyboardShortcut("k", modifiers: [.command, .shift])
             Button("Checklist", icon: "list-checks") { note?.perform(.checklist) }.keyboardShortcut("l", modifiers: [.command, .shift])

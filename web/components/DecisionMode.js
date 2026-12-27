@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Archive, Check, CheckCheck, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, FileText, PackageCheck, SkipForward, Bot, GitPullRequest, Hourglass, Layers, Mail, MessageSquare, Reply, Rocket, Trash2, UserRoundPlus } from 'lucide-react';
+import { Archive, Check, CheckCheck, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, FileText, PackageCheck, SkipForward, Bot, GitPullRequest, Hourglass, Mail, MessageSquare, Reply, Rocket, Trash2, UserRoundPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { decided, decisionQueue, skipped, wentBack } from '../lib/decision.js';
@@ -40,11 +40,11 @@ import { Badge, Button, Kbd, Dialog, DialogContent, DialogDescription, DialogTit
 // The actions as a grid of equal buttons, two to a row: the label on the left, its ⌘ number on the right.
 // Each child is numbered by a CSS counter (`.decision-actions` in globals.css), and ⌘1, ⌘2… press them in that order (`keys` below).
 // At a phone's width a long label wraps rather than spill out of its column.
-const actions = 'decision-actions grid grid-cols-2 gap-2 [&>*]:w-full [&>*]:justify-start max-sm:[&>*]:h-auto max-sm:[&>*]:min-h-9 max-sm:[&>*]:whitespace-normal max-sm:[&>*]:text-left';
+const actions = 'decision-actions -ml-2 flex flex-wrap gap-1 [&>*]:h-8 [&>*]:border-0 [&>*]:bg-transparent [&>*]:px-2 [&>*]:font-normal [&>*]:text-muted-foreground [&>*]:shadow-none [&>*:hover]:bg-hover [&>*:hover]:text-foreground';
 
-/** What a card is about, as a small badge above its title. */
+/** What a card is about, in small words above its title. */
 function Reason({ children }) {
-  return <Badge variant="outline" className="w-fit gap-1 px-1.5 py-0 text-[11px] font-normal text-muted-foreground">{children}</Badge>;
+  return <p className="flex items-center gap-1 text-xs text-muted-foreground">{children}</p>;
 }
 
 /** The task's own description, a few lines of it, read when the card shows (the lists do not carry it). */
@@ -155,10 +155,10 @@ function TaskCard({ item, onDecided }) {
         <Reason>{item.reason}</Reason>
         <div className="flex items-start gap-2">
           {priorityLevel(current.priority) && !closed ? <span className="pt-2"><PriorityMark priority={current.priority} /></span> : null}
-          <Link href={`/tasks/${current.id}`} className="text-xl font-semibold leading-snug hover:underline">{current.title}</Link>
+          <Link href={`/tasks/${current.id}`} className={item.question?.title ? 'text-sm leading-snug hover:underline' : 'text-2xl font-semibold leading-tight hover:underline'}>{current.title}</Link>
           <Button asChild variant="ghost" size="icon" className="ml-auto size-7 shrink-0 text-muted-foreground"><Link href={`/tasks/${current.id}`} aria-label="Open the task" title="Open the task"><ExternalLink aria-hidden="true" /></Link></Button>
         </div>
-        <div className="task-meta">
+        <div className="task-meta [&_[data-slot=badge]]:border-0 [&_[data-slot=badge]]:px-0">
           {current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
           {current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
           <SourceBadge task={current} />
@@ -194,7 +194,7 @@ function TaskCard({ item, onDecided }) {
         {pullUrl ? <Button asChild variant="outline"><a href={pullUrl} target="_blank" rel="noopener noreferrer"><GitPullRequest aria-hidden="true" /> Open pull request</a></Button> : null}
         {replyable ? <Button {...marked('Reply')} type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button> : null}
         {statusChangeable ? (
-          <Button {...marked('Mark done')} type="button" variant="outline" className="border-success/60 text-success hover:bg-success hover:text-background" onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
+          <Button {...marked('Mark done')} type="button" variant="outline" onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
         ) : null}
         {item.section === 'assigned' ? (
           <Button {...marked('Got it')} type="button" variant="outline" onClick={async () => { if (await change({ assignment_seen: true })) onDecided(); }}><Check aria-hidden="true" /> Got it</Button>
@@ -342,7 +342,7 @@ export function DecisionCard({ item, onDecided }) {
  * it (mark done, snooze, chat with agent, got it…). The arrows (and ← →) skip: a skipped item goes to the back of the loop, and ‹ brings it
  * forward again. It loops until every item has been decided; closing is always allowed. `autoStart` opens it at once (the palette's command).
  */
-export default function DecisionMode({ sections, autoStart = false, buttonClassName }) {
+export default function DecisionMode({ sections, autoStart = false }) {
   const router = useRouter();
   const [queue, setQueue] = useState(null);
   const [choicesSlot, setChoicesSlot] = useState(null);
@@ -390,7 +390,7 @@ export default function DecisionMode({ sections, autoStart = false, buttonClassN
   if (!items.length && !open) return null;
   return (
     <>
-      <Button type="button" size="sm" onClick={start} className={buttonClassName}><Layers aria-hidden="true" /> Decide</Button>
+      <Button type="button" size="sm" variant="ghost" data-slot="button" onClick={start}>Decide all</Button>
       <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
         <DialogContent className="flex max-h-[96dvh] max-w-4xl flex-col max-sm:gap-3 max-sm:p-4" onKeyDown={keys}>
           <div className="grid shrink-0 gap-1 pr-6">

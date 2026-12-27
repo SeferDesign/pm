@@ -9,6 +9,7 @@ struct EndOfDaySection: View {
     @Environment(AppSession.self) private var session
     @State private var wrapup: DayWrapup?
     @State private var folded = true
+    @Environment(\.brandCalm) private var calm
 
     var body: some View {
         VStack(spacing: 0) {
@@ -19,7 +20,7 @@ struct EndOfDaySection: View {
                         .buttonStyle(.quiet).padding(.trailing, 14).accessibilityLabel("Copy the end of day as markdown")
                 }
             }
-            .background(Theme.raised)
+            .background(calm ? .clear : Theme.raised)
             .listCard()
             if !folded, let wrapup {
                 WrapupContent(wrapup: wrapup).id(wrapup.unfinished.map(\.id))

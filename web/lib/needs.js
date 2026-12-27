@@ -1,13 +1,27 @@
 // Needs Me's list beside the card (wide screens): what a row says, and which item is selected.
+import { formatDate } from './format.js';
 
-/** What a row says under its title and beside it: `{ title, client, ref, at }` (`client` is a task, for its dot; `at` a time, when known). */
-export function needsRow(item) {
-  if (item.kind === 'review_request') return { title: item.request.title, ref: `${item.request.repo}#${item.request.number}`, at: item.request.updated_at ?? null };
-  if (item.kind === 'mention') return { title: item.mention.title, ref: item.mention.ref || item.mention.by || null, at: item.mention.at ?? null };
-  if (item.kind === 'email') return { title: item.email.subject, ref: item.email.from_name || null, at: item.email.at ?? null };
-  const { task } = item;
-  const at = { agents: task.thread_since, assigned: task.assigned_at, wrap_up: item.merged_at, replies: task.last_comment_at }[item.section] ?? null;
-  return { title: task.title, client: task.client_slug ? task : null, ref: task.client_name || task.project_name || null, at };
+/** What is wrong with the task's pull request, in a few words. */
+function prProblem(pr) {
+  if (pr?.checks === 'failing') return 'CI failing';
+  if (pr?.review === 'changes_requested') return 'Changes requested';
+  return pr?.mergeable === 'conflicting' ? 'Merge conflict' : null;
+}
+
+/** A row's two lines, as the Apple app's `NeedsMeLine` says them: `{ title, detail, danger }`. An agent's question leads, with its task under it. */
+export function needsLine(item) {
+  const line = (title, detail = null, danger = false) => ({ title, detail: detail || null, danger });
+  if (item.kind === 'review_request') return line(item.request.title, `${item.request.repo}#${item.request.number}${item.request.author ? ` by ${item.request.author}` : ''}`);
+  if (item.kind === 'mention') return line(item.mention.title, item.mention.by ? `From ${item.mention.by}` : item.mention.ref);
+  if (item.kind === 'email') return line(item.email.subject, item.email.from_name);
+  const { task, question } = item;
+  if (question?.title) return line(question.title, task.title);
+  const problem = prProblem(task.pr_status);
+  if (problem) return line(task.title, problem, true);
+  if (task.pr_status?.review === 'approved') return line(task.title, 'Approved, ready to merge');
+  if (item.section === 'assigned' && task.assigned_by) return line(task.title, `From ${task.assigned_by}`);
+  if (item.section === 'overdue' && task.due_date) return line(task.title, `Due ${formatDate(task.due_date)}`, true);
+  return line(task.title, task.project_name || task.client_name);
 }
 
 /** The selected item: the one with `key`, else (it has gone) whatever now stands where it was, at `index`. */

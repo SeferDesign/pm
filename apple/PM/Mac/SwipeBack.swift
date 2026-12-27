@@ -71,6 +71,8 @@ final class SwipeBackController {
     /// Where the page is in the window (the split view's detail column), in the peek layer's coordinates.
     private(set) var pane = CGRect.zero
     private var layer: NSView?
+    /// The sidebar's width, so the peek starts where the page does (0 while the sidebar is away).
+    var sidebarWidth: CGFloat = 0
 
     private var router: AppRouter { Shared.router }
     private var monitor: Any?
@@ -151,22 +153,10 @@ extension SwipeBackController {
             layer = host
         }
         guard let layer else { return }
-        // The page is the split view's widest column; the sidebar floats over its leading edge, so the page starts where the sidebar ends.
-        if let split = Self.splitView(in: window.contentView), let detail = split.arrangedSubviews.max(by: { $0.frame.width < $1.frame.width }) {
-            var rect = layer.convert(detail.convert(detail.bounds, to: nil), from: nil)
-            let sidebarEnd = split.arrangedSubviews.filter { $0 !== detail }.map { layer.convert($0.convert($0.bounds, to: nil), from: nil).maxX }.max() ?? 0
-            if sidebarEnd > rect.minX { rect = CGRect(x: sidebarEnd, y: rect.minY, width: rect.maxX - sidebarEnd, height: rect.height) }
-            pane = rect.intersection(layer.bounds)
-        } else {
-            pane = layer.bounds
-        }
-    }
-
-    private static func splitView(in view: NSView?) -> NSSplitView? {
-        guard let view else { return nil }
-        if let split = view as? NSSplitView, split.arrangedSubviews.count >= 2 { return split }
-        for subview in view.subviews { if let found = splitView(in: subview) { return found } }
-        return nil
+        var rect = layer.bounds
+        rect.origin.x += sidebarWidth
+        rect.size.width -= sidebarWidth
+        pane = rect
     }
 }
 

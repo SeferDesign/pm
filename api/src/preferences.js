@@ -16,7 +16,8 @@ export const defaultEditorApp = 'zed';
 export const taskPreviewItems = ['agent', 'pull_request', 'client', 'project', 'source', 'source_logo', 'assigned', 'dates'];
 
 /** Every item with its choice: on unless the person turned it off. */
-export const taskPreviewOf = (saved) => Object.fromEntries(taskPreviewItems.map((item) => [item, saved?.[item] !== false]));
+const taskPreviewOff = ['client', 'source'];
+export const taskPreviewOf = (saved) => Object.fromEntries(taskPreviewItems.map((item) => [item, saved?.[item] ?? !taskPreviewOff.includes(item)]));
 
 /** The saved views as kept: only well-formed ones (a stored list can be from an older build, or damaged). */
 const savedViewsOf = (saved) => (Array.isArray(saved) ? saved.filter((view) => view && typeof view.id === 'string' && typeof view.name === 'string' && view.filters && typeof view.filters === 'object').map(({ id, name, filters, hide_when_empty: hide }) => ({ id, name, filters, ...(hide === true && { hide_when_empty: true }) })) : []);

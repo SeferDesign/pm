@@ -61,13 +61,24 @@ struct NoteOutlineView: View {
                     .background(Theme.raised)
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 8) {
-                            Text(title(outline, client)).font(Theme.heading).foregroundStyle(Theme.primary).lineLimit(1)
-                            Spacer(minLength: 0)
-                            newTask(outline, client)
+                        if embedded {
+                            // In line with the note's header beside it.
+                            HStack(spacing: 8) {
+                                Text(title(outline, client)).font(BrandFont.sized(12, weight: .semibold)).foregroundStyle(Theme.secondary).lineLimit(1)
+                                Spacer(minLength: 0)
+                                Button { router.startNewTask(client: client.slug, projectId: outline.project?.id) } label: { Lucide("plus", size: 16).foregroundStyle(Theme.secondary).frame(width: 26, height: 26).contentShape(Rectangle()) }
+                                    .buttonStyle(.hoverIcon).help("New task").accessibilityLabel("New task")
+                            }
+                            .padding(.leading, 16).padding(.trailing, 12).frame(height: 52).padding(.top, BrandLayout.sheetInset)
+                        } else {
+                            HStack(spacing: 8) {
+                                Text(title(outline, client)).font(Theme.heading).foregroundStyle(Theme.primary).lineLimit(1)
+                                Spacer(minLength: 0)
+                                newTask(outline, client)
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            Hairline()
                         }
-                        .padding(.horizontal, 14).padding(.vertical, 10)
-                        Hairline()
                         ScrollView { groups(outline, client).padding(.horizontal, 8).padding(.vertical, 8) }
                     }
                     .background(embedded ? Color.clear : Theme.sidebar)
@@ -184,30 +195,39 @@ struct NoteOutlineView: View {
 }
 
 #if os(macOS)
-/// A note's related tasks in the Mac's own right-hand sidebar (an inspector): its client's, or its project's, open tasks, with
-/// New task and a right-click menu on each. A task you open shows here too, with a Close that goes back to the list. The toolbar's
-/// button (a separate one, after New task) and dragging the edge show and hide it, and it remembers which.
+/// A note's related tasks in a column at its right on the Mac: its client's, or its project's, open tasks, with New task and a
+/// right-click menu on each. A task you open shows here too, with a Close that goes back to the list. The header's button shows
+/// and hides it, and it remembers which.
 private struct NoteTasksSidebar: ViewModifier {
     var noteId: Int
     var tie: String
     var currentTask: Int?
     var offered: Bool
     @Environment(AppRouter.self) private var router
-    @AppStorage("noteTasksSidebar") private var shown = true
+    @AppStorage("noteTasksSidebar") private var shown = false
 
     func body(content: Content) -> some View {
-        content
-            .inspector(isPresented: Binding(get: { shown && offered }, set: { if offered { shown = $0 } })) {
-                Group {
+        HStack(spacing: 0) {
+            content
+            if shown && offered {
+                Theme.divider.frame(width: 1)
+                VStack(spacing: 0) {
                     if !router.opensTasksAsPages, let task = router.selectedTaskID {
-                        TaskDetailView(id: task)
+                        HStack {
+                            Spacer()
+                            Button { router.selectedTaskID = nil } label: { HeaderIcon("x") }
+                                .buttonStyle(.hoverIcon).help("Close the task").accessibilityLabel("Close the task")
+                        }
+                        .padding(.horizontal, 12).frame(height: 52).padding(.top, BrandLayout.sheetInset)
+                        TaskDetailView(id: task).id(task)
                     } else {
                         NoteOutlineView(noteId: noteId, tie: tie, currentTask: currentTask, embedded: true)
                     }
                 }
-                .inspectorColumnWidth(min: 260, ideal: 320, max: 560)
+                .frame(width: 300)
             }
-            // Opening a task shows it even when the sidebar was hidden. (The button that toggles it is in the window toolbar, with New task.)
+        }
+            // Opening a task shows it even when the column was hidden. (The button that toggles it is in the note's header.)
             .onChange(of: router.selectedTaskID) { if router.selectedTaskID != nil { shown = true } }
     }
 }

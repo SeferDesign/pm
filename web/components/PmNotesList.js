@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { ListChecks } from 'lucide-react';
 import { checkLabel } from '../lib/checklist.js';
-import { timeAgo } from '../lib/format.js';
+import { shortDay, timeAgo } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import { NoteSyncBadge } from './NoteSyncBadge.js';
@@ -20,8 +20,24 @@ export function TaskPill({ task }) {
  * Notes, newest first, each opening in the editor. A row is its title, one line of its text and what it is tied to. `pills` shows each one's client and project; its task is always shown
  * (a project's Notes tab lists its tasks' notes too).
  */
-export default function PmNotesList({ notes, pills = true, empty = 'No notes yet.', action = null, deleted = false }) {
+export default function PmNotesList({ notes, pills = true, empty = 'No notes yet.', action = null, deleted = false, compact = false, selected = null, search = '' }) {
   if (!notes.length) return <Empty className="flex-none border px-4 py-6 md:px-4 md:py-6"><EmptyDescription>{empty}</EmptyDescription>{action}</Empty>;
+  if (compact && !deleted) {
+    return (
+      <ul className="grid gap-0.5">
+        {notes.map((note) => {
+          const current = String(note.id) === String(selected);
+          const about = [shortDay(note.updated_at.slice(0, 10)), note.project?.name ?? note.client?.name ?? note.task?.external_id].filter(Boolean).join(', ');
+          return (
+            <NoteRow key={note.id} note={note} className={`relative grid rounded-lg px-3 py-2 ${current ? 'bg-selected' : 'hover:bg-hover'}`}>
+              <Link href={`/notes/${note.id}${search ? `?${search}` : ''}`} data-list-open aria-current={current || undefined} className="truncate text-sm after:absolute after:inset-0 after:rounded-lg">{note.title}</Link>
+              <span className="truncate text-xs text-muted-foreground">{about}</span>
+            </NoteRow>
+          );
+        })}
+      </ul>
+    );
+  }
   return (
     <ul className="task-list">
       {notes.map((note) => {

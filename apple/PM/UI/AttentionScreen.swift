@@ -15,6 +15,11 @@ struct AttentionScreen: View {
     @State private var selected: String?
     @State private var width: CGFloat = 0
     @FocusState private var listFocused: Bool
+    @Environment(\.brandCalm) private var brandCalm
+    /// The calm page: actions in its header rather than a filter row, and side by side a two-line list with the chosen item as a wide inspector.
+    private var calm: Bool { brandCalm }
+    /// What the calm header's Decide all, filter and the inspector's two buttons act on (set by the page once it is read).
+    @State private var listed: (attention: Attention, current: DecisionItem?)?
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var split: Bool { sizeClass != .compact && width >= Self.splitFrom }
@@ -26,17 +31,35 @@ struct AttentionScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Beside the list the item is already there to decide, so Decide is only offered where it is not.
-            PageTitle(title: "Needs Me") { if !split { decideButton } }.syncToolbar()
-            Hairline()
+            // Beside the list the item is already there to decide, so Decide is only offered where it is not (the calm page offers Decide all).
+            if calm && split {
+                PageTitle(title: "Needs Me", newTask: false) { calmHeader }.syncToolbar()
+            } else {
+                PageTitle(title: "Needs Me") {
+                    if !split {
+                        HStack(spacing: 18) {
+                            if calm, let listed { calmFilterMenu(listed.attention) }
+                            decideButton
+                        }
+                    }
+                }.syncToolbar()
+                if !calm { Hairline() }
+            }
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 let sections = filter.apply(to: attention.sections)
-                if split {
+                if calm && split {
+                    calmPage(attention, sections: sections)
+                } else if split {
                     splitPage(attention, sections: sections)
                 } else {
                 VStack(spacing: 0) {
-                    filterRow(attention, shown: sections)
-                    Hairline()
+                    // What the header's filter menu acts on.
+                    Color.clear.frame(height: 0).onChange(of: attention.count, initial: true) { listed = (attention, nil) }
+                    // The calm page has the filter menu in its header, and the row only when it is in use.
+                    if !calm || filter.isActive || adding != nil {
+                        filterRow(attention, shown: sections)
+                        Hairline()
+                    }
                     ScrollView {
                         if let notice = attention.emailNotice {
                             Text("Email: \(notice)").font(Theme.small).foregroundStyle(Theme.secondary)
@@ -60,7 +83,7 @@ struct AttentionScreen: View {
                                             GroupHeader(title: section.title, icon: WidgetSnapshot.icon(forReason: section.key))
                                             ForEach(section.requests) { request in
                                                 ReviewRequestRow(request: request)
-                                                Hairline()
+                                                RowRule()
                                             }
                                         }
                                         .listCard()
@@ -69,7 +92,7 @@ struct AttentionScreen: View {
                                             GroupHeader(title: section.title, icon: WidgetSnapshot.icon(forReason: section.key))
                                             ForEach(section.mentions) { mention in
                                                 MentionRow(mention: mention)
-                                                Hairline()
+                                                RowRule()
                                             }
                                         }
                                         .listCard()
@@ -78,7 +101,7 @@ struct AttentionScreen: View {
                                             GroupHeader(title: section.title, icon: WidgetSnapshot.icon(forReason: section.key))
                                             ForEach(section.emails) { email in
                                                 EmailRow(email: email)
-                                                Hairline()
+                                                RowRule()
                                             }
                                         }
                                         .listCard()
@@ -102,6 +125,174 @@ struct AttentionScreen: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    // MARK: The calm page
+
+    /// The inspector's width: 400, less where the window is narrow.
+    private var inspectorWidth: CGFloat { min(400, max(width - 360, 300)) }
+
+    private var calmHeader: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 18) {
+                if session.attention.count > 0 {
+                    Button("Decide all") { session.deciding = true }.buttonStyle(.plain).font(BrandFont.sized(14)).foregroundStyle(Theme.secondary)
+                        .help("Go through what needs you, one item at a time")
+                }
+                if let listed { calmFilterMenu(listed.attention) }
+            }
+            .fixedSize()
+            .padding(.trailing, 24)
+            HStack(spacing: 4) {
+                if let item = listed?.current, case .task(let task) = item.kind {
+                    Button { router.openTask(task.id) } label: { Lucide("maximize-2", size: 15).foregroundStyle(Theme.secondary) }
+                        .buttonStyle(.hoverIcon).help("Open the task").accessibilityLabel("Open the task")
+                    Menu { TaskMenu(task: task) } label: { Lucide("ellipsis", size: 16).foregroundStyle(Theme.secondary).frame(width: 26, height: 26).contentShape(Rectangle()) }
+                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).menuIcons().fixedSize().accessibilityLabel("More")
+                }
+            }
+            .frame(width: inspectorWidth - 24, alignment: .trailing)
+        }
+    }
+
+    private func calmFilterMenu(_ attention: Attention) -> some View {
+        let choices = AttentionFilter.choices(in: attention.sections)
+        let tasks = filter.apply(to: attention.sections).filter { $0.key != "wrap_up" }.flatMap(\.tasks)
+        let email = session.includeEmail
+        return Menu {
+            Section {
+                if filter.reason.isEmpty, !choices.reasons.isEmpty { Button("Why it needs you", icon: "list-filter") { adding = "reason" } }
+                if filter.client.isEmpty, !choices.clients.isEmpty { Button("Client", icon: "users") { adding = "client" } }
+                if filter.project == 0, !choices.projects.isEmpty { Button("Project", icon: "folder-kanban") { adding = "project" } }
+                if filter.source.isEmpty, !choices.sources.isEmpty { Button("Source", icon: "layers") { adding = "source" } }
+            }
+            Section {
+                if !session.googleAccounts.isEmpty { Button("Include email", icon: email ? "check" : "mail") { includeEmail(!email) } }
+                if tasks.filter({ !$0.isDone }).count > 1 {
+                    Button(session.bulk.selecting ? "Stop selecting" : "Select", icon: "square-check") { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(tasks) } }
+                }
+            }
+        } label: {
+            Lucide("list-filter", size: 16).foregroundStyle(filter.isActive ? Theme.accent : Theme.secondary).contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).menuIcons().fixedSize()
+        .accessibilityLabel("Filter").help("Filter")
+    }
+
+    private func includeEmail(_ include: Bool) {
+        Task { for account in session.googleAccounts where account.disabled != true && account.email != include { await session.setGoogleUse(account, email: include) } }
+    }
+
+    private func calmPage(_ attention: Attention, sections: [Attention.Section]) -> some View {
+        let items = DecisionQueue(attention: Attention(count: attention.count, sections: sections)).items
+        let current = items.first { $0.key == selected } ?? items.first
+        // Nothing takes a plain key while the pane is over the page, or Decide.
+        let covered = session.deciding || router.selectedPullRequest != nil || router.selectedEvent != nil || (router.taskOpening != .page && router.selectedTaskID != nil)
+        return HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                if filter.isActive || adding != nil { filterRow(attention, shown: sections) }
+                calmList(attention, sections: sections, items: items, current: current)
+            }
+            .frame(maxWidth: .infinity)
+            Group {
+                if let current {
+                    DecisionCard(item: current) { select(after: current.key, in: items) }
+                        .environment(\.choiceCard, ChoiceCardStyle(keys: !covered))
+                        .id(current.key)
+                        .disabled(session.deciding)
+                } else {
+                    Color.clear
+                }
+            }
+            .frame(width: inspectorWidth)
+            .frame(maxHeight: .infinity, alignment: .top)
+        }
+        // The sheet draws the line between them, so it reaches the top.
+        .sheetSplit(trailing: inspectorWidth)
+        .onChange(of: current?.key, initial: true) { listed = (attention, current) }
+        .onChange(of: attention.count) { listed = (attention, current) }
+    }
+
+    private func calmList(_ attention: Attention, sections: [Attention.Section], items: [DecisionItem], current: DecisionItem?) -> some View {
+        // What an agent is asking, which is what its row says.
+        let questions = Dictionary(sections.flatMap(\.items).compactMap { item in item.question?.title.map { (item.key, $0) } }, uniquingKeysWith: { first, _ in first })
+        return ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let notice = attention.emailNotice {
+                        Text("Email: \(notice)").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 24).padding(.top, 12)
+                    }
+                    if sections.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(filter.isActive && !attention.sections.isEmpty ? "Nothing that needs you matches these filters." : "Nothing is waiting on you.")
+                                .font(Theme.body).foregroundStyle(Theme.secondary)
+                            if filter.isActive { Button("Clear filters") { filter = AttentionFilter() }.buttonStyle(.quiet) }
+                        }
+                        .padding(24)
+                    }
+                    ForEach(sections) { section in
+                        let rows = items.filter { $0.section == section.key }
+                        if !rows.isEmpty {
+                            Text(section.title).font(BrandFont.sized(12, weight: .semibold)).foregroundStyle(Theme.secondary)
+                                .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 6)
+                                .accessibilityAddTraits(.isHeader)
+                            if section.key == "wrap_up" {
+                                WrapUpRows(items: section.wrapUps, open: { router.wrapUp($0) }, compactRow: { item in
+                                    AnyView(Group { if let row = rows.first(where: { $0.wrapUp?.id == item.id }) { calmRow(row, question: nil, current: current) } })
+                                })
+                                .padding(.horizontal, 12)
+                            } else {
+                                ForEach(rows) { calmRow($0, question: questions[$0.key], current: current).padding(.horizontal, 12) }
+                            }
+                        }
+                    }
+                    SnoozedEmailsView(emails: attention.emailSnoozed ?? [])
+                }
+                .padding(.top, 8).padding(.bottom, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .focusable()
+            .focused($listFocused)
+            .focusEffectDisabled()
+            .onKeyPress(.downArrow) { move(1, from: current, in: items, scroll: scroll) }
+            .onKeyPress(.upArrow) { move(-1, from: current, in: items, scroll: scroll) }
+            .onAppear { listFocused = true }
+        }
+    }
+
+    /// Two lines: what it asks or is called, and the one thing that tells why.
+    private func calmRow(_ item: DecisionItem, question: String?, current: DecisionItem?) -> some View {
+        let row = Row(item)
+        let isCurrent = item.key == current?.key
+        let line = NeedsMeLine(item, question: question)
+        return HStack(spacing: 8) {
+            if session.bulk.selecting, let task = row.task, !task.isDone {
+                Button { session.bulk.toggle(task) } label: {
+                    Lucide(session.bulk.contains(task.id) ? "square-check" : "square", size: 15).foregroundStyle(session.bulk.contains(task.id) ? Theme.accent : Theme.secondary)
+                }
+                .buttonStyle(.plain).padding(.leading, 6)
+                .accessibilityLabel("Select \(row.title)").accessibilityValue(session.bulk.contains(task.id) ? "Selected" : "Not selected")
+            }
+            Button {
+                selected = item.key
+                listFocused = true
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(line.title).font(BrandFont.sized(14)).foregroundStyle(Theme.primary).lineLimit(1)
+                    if let detail = line.detail { Text(detail).font(BrandFont.sized(12)).foregroundStyle(line.danger ? Theme.danger : Theme.secondary).lineLimit(1) }
+                }
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isCurrent ? .isSelected : [])
+        }
+        .background(isCurrent ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: BrandLayout.radiusMedium))
+        .contextMenu {
+            if let task = row.task { TaskMenu(task: task) }
+        }
+        .id(item.key)
     }
 
     // MARK: List and item side by side

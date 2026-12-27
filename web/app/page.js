@@ -17,7 +17,7 @@ import DaySection from '../components/DaySections.js';
 import NextTaskCard from '../components/NextTaskCard.js';
 import NextUp from '../components/NextUp.js';
 import DayLoad from '../components/DayLoad.js';
-import DayNav from '../components/DayNav.js';
+import DayNav, { LayoutSwitch } from '../components/DayNav.js';
 import EndOfDay from '../components/EndOfDay.js';
 import { PageHeading } from '@seferdesign/ui';
 import TaskList from '../components/TaskList.js';
@@ -91,9 +91,10 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
         <p className="text-sm text-muted-foreground">Nothing due.</p>
       ) : null}
       <div className="empty:hidden"><SelectButton /></div>
-      {combinedList ? <CombinedDay rows={combinedList} day={day} links={links} /> : null}
+      {combinedList ? <CombinedDay rows={combinedList} day={day} links={links} booked={plan.status === 'locked'}
+        planned={plan.blocks.filter((block) => block.start_local.slice(0, 10) === day).reduce((sum, block) => sum + block.minutes, 0)} /> : null}
       {/* With the card above, this line is for meetings only. */}
-      {isToday && !loading ? (
+      {isToday && !loading && !combinedList ? (
         <NextUp day={now} events={events.filter((event) => !event.all_day && event.days.includes(now))}
           task={carded ? null : agenda(now, [...overdue, ...onDay(now)]).find((row) => row.kind === 'task')?.task ?? null} />
       ) : null}
@@ -158,7 +159,7 @@ export default async function TodayPage({ searchParams }) {
   const combined = canCombine && layout === 'combined';
   // Today's next task: picked from the lists in the order they show (the plan's times decide it), with a line about it.
   let next = null;
-  if (isToday) {
+  if (isToday && !canCombine) {
     const { times } = await planned;
     const late = lateBefore();
     const inOrder = (forDay, tasks) => dayAgenda({ day: forDay, today: late, tasks, times }).map((row) => row.task);
@@ -169,13 +170,14 @@ export default async function TodayPage({ searchParams }) {
     // The list does not carry the description.
     if (task) next = { task, context: contextLine(task, (await getApiData(`/tasks/${task.id}`)).data?.body) };
   }
-  const listing = { day, now, open, held, finished, links, plan, combined, showEvents: !(canCombine && layout === 'separate'), showFreeTime, carded: combined ? null : next?.task.id ?? null };
+  const listing = { day, now, open, held, finished, links, plan, combined, showEvents: !(canCombine && layout === 'separate'), showFreeTime, carded: next?.task.id ?? null };
   return (
     <>
-      <PageHeading title={pageTitle(day, now)} detail={<>{pageTitleDate(day, now)}{day >= now ? <Suspense><DayLoad day={day} /></Suspense> : null}</>}>
-        <NewTaskDialog />
+      <PageHeading title={pageTitle(day, now)} detail={<>{pageTitleDate(day, now)}{day >= now ? <Suspense><DayLoad day={day} /></Suspense> : null}</>}
+        centre={day < now ? null : <LayoutSwitch day={day} today={now} layout={layout} planned={canCombine} />}>
+        <DayNav day={day} today={now} layout={layout} planned={canCombine} past={day < now} plan={plan} />
+        <NewTaskDialog icon />
       </PageHeading>
-      <DayNav day={day} today={now} layout={layout} planned={canCombine} past={day < now} plan={plan} />
       <Suspense><CapacityBanner from={day} to={isToday ? addDays(now, 1) : day} /></Suspense>
       {next ? <NextTaskCard key={`${next.task.id}-${next.task.updated_at}`} task={next.task} context={next.context} /> : null}
       <Suspense fallback={<Listing {...listing} loading />}>

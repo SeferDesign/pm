@@ -9,15 +9,12 @@ export const isPlanned = (plan, day) => Boolean(plan) && plan.status !== 'drafti
 export const blockTaskIds = (block) => [...new Set([block.task_id, ...(block.tasks || []).map((task) => task.id)].filter((id) => id != null))];
 
 /**
- * What a block's cell says: whose time it is, "Client - Project" (the tasks beside it no longer say). A block for tasks of several projects, or
- * one with no task in the list, says its own title (a plan by project already titles its blocks that way).
+ * What a block's cell says: the project its tasks share. A block for tasks of several projects, or one with no task in the list or project, says
+ * its own title.
  */
 export function blockLabel(block, tasks) {
   const [first] = tasks;
-  if (!first) return block.title;
-  const parts = [first.client_name, first.project_name].filter(Boolean);
-  const same = tasks.every((task) => task.client_name === first.client_name && task.project_name === first.project_name);
-  return same && parts.length ? parts.join(' - ') : block.title;
+  return first?.project_name && tasks.every((task) => task.project_name === first.project_name) ? first.project_name : block.title;
 }
 
 /**

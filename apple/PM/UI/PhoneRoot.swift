@@ -4,13 +4,16 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
-/// The iPhone layout: a tab bar for what you open most (Today, Needs Me, Plan) and More for the rest, with New task as a separate round
+/// The iPhone layout: a tab bar for what you open most (Today, Needs Me, Tasks) and More for the rest, with New task as a separate round
 /// button after it (a tab that opens a sheet) and the Launcher (search and the day's agenda) behind the search item in each page's
 /// toolbar. A task opens as a sheet. The iPad, which has room, uses the Mac's sidebar and inspector instead, and so does an iPhone Duo
 /// opened out, until its sidebar is hidden: it then gets these tabs too, with *Show sidebar* at the top leading corner of each.
 struct PhoneRoot: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// An iPhone Duo opened out: a task stands beside the list, from the fold, instead of in a sheet over it.
+    private var wide: Bool { sizeClass == .regular }
     @State private var tab: PhoneTab = .home
     @State private var moreRoute: Route?
 
@@ -18,12 +21,12 @@ struct PhoneRoot: View {
     @State private var lastTab: PhoneTab = .home
 
     /// The tab bar always holds the same items, so none comes or goes as the first read of the server lands.
-    enum PhoneTab: Hashable { case home, attention, plan, more, newTask }
+    enum PhoneTab: Hashable { case home, attention, tasks, more, newTask }
 
-    /// More lists the sidebar's sections, under the sidebar's own names, leaving out the pages that are tabs (Today, Needs Me and Plan), then the pages under Settings.
+    /// More lists the sidebar's sections, under the sidebar's own names, leaving out the pages that are tabs (Today, Needs Me and Tasks; a saved view of Tasks is listed there), then the pages under Settings.
     private var moreSections: [(title: String, routes: [Route])] {
-        [("Focus", Route.work), ("Browse", Route.library), ("Settings", Route.settingsPages)]
-            .map { ($0.0, $0.1.filter { ![.today, .attention, .plan].contains($0) }) }
+        [("Focus", Route.focus), ("Browse", Route.work), ("Settings", Route.settingsPages)]
+            .map { ($0.0, $0.1.filter { ![.today, .attention, .tasks].contains($0) }) }
     }
 
     var body: some View {
@@ -35,7 +38,7 @@ struct PhoneRoot: View {
                 Label { Text("Needs Me") } icon: { Image(uiImage: Lucide.tabImage(Route.attention.icon)) }
             }
             .badge(session.attention.count)
-            tabItem("Plan", Route.plan.icon, .plan) { page { PlanScreen() } }
+            tabItem("Tasks", Route.tasks.icon, .tasks) { page { TasksScreen() } }
             tabItem("More", "ellipsis", .more) { more }
             // A tab with the prominent role is drawn apart from the others, after the tab bar. More than four tabs besides it would
             // push the tab bar into iOS's own More tab, which is why the Launcher is a toolbar item rather than a tab.
@@ -50,7 +53,7 @@ struct PhoneRoot: View {
         .decisionSheet()
         .subtaskChoosers()
         .taskDeleteConfirmation()
-        .sheet(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {
+        .sheet(isPresented: Binding(get: { !wide && router.selectedTaskID != nil }, set: { if !$0 && !wide { router.selectedTaskID = nil } })) {
             if let id = router.selectedTaskID {
                 NavigationStack {
                     TaskDetailView(id: id)
@@ -66,7 +69,7 @@ struct PhoneRoot: View {
             }
         }
         // A pull request opened from a list, with no task sheet over it.
-        .sheet(isPresented: Binding(get: { router.selectedPullRequest != nil && router.selectedTaskID == nil }, set: { if !$0 { router.selectedPullRequest = nil } })) { pullRequestSheet }
+        .sheet(isPresented: Binding(get: { router.selectedPullRequest != nil && (wide || router.selectedTaskID == nil) }, set: { if !$0 { router.selectedPullRequest = nil } })) { pullRequestSheet }
         // A calendar event is a sheet too, with what the invitation says.
         .sheet(isPresented: Binding(get: { router.selectedEvent != nil }, set: { if !$0 { router.selectedEvent = nil } })) {
             if let entry = router.selectedEvent {
@@ -84,6 +87,8 @@ struct PhoneRoot: View {
         .onChange(of: router.taskViewRequests) { follow(.tasks) }
         .onChange(of: tab) { _, tab in report(tab) }
         .onAppear { follow(router.route) }
+        // Last, so the sheets above are calm too.
+        .calmLook()
     }
 
     /// Tapping the tab you are on again goes back to its top level: the More list, from a page of it and what that pushed.
@@ -121,8 +126,28 @@ struct PhoneRoot: View {
 
     /// A page in a navigation stack of its own, for the Launcher toolbar item. The page keeps its own title.
     private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        NavigationStack { content().background(Theme.canvas).launcherToolbar().sidebarToolbar() }.banner()
+        // With the task beside it, the list is not against the edge the system's tabs are on (the stack carries that inset in).
+        beside(NavigationStack {
+            content().ignoresSafeArea(.container, edges: wide && router.selectedTaskID != nil ? .trailing : [])
+                .background(Theme.canvas).launcherToolbar().sidebarToolbar()
+        }).banner()
     }
+
+    /// The tab's pages and, on an open Duo, the chosen task next to them. The list takes the half up to the fold.
+    private func beside(_ content: some View) -> some View {
+        let id = wide ? router.selectedTaskID : nil
+        return HStack(spacing: 0) {
+            content.ignoresSafeArea(.container, edges: id == nil ? [] : .trailing).frame(maxWidth: id == nil ? .infinity : Self.listWidth)
+            if let id {
+                Theme.divider.frame(width: 1).ignoresSafeArea()
+                TaskDetailView(id: id).frame(maxWidth: .infinity)
+            }
+        }
+        .background(Theme.canvas)
+    }
+
+    /// Where an open Duo folds.
+    private static let listWidth: CGFloat = 475
 
     // MARK: More
 
@@ -144,7 +169,7 @@ struct PhoneRoot: View {
     }
 
     private var more: some View {
-        NavigationStack(path: morePath) {
+        beside(NavigationStack(path: morePath) {
             moreList
                 .background(Theme.canvas)
                 .launcherToolbar()
@@ -156,7 +181,7 @@ struct PhoneRoot: View {
                         DestinationView(destination: destination)
                     }
                 }
-        }
+        })
         .banner()
     }
 
@@ -176,12 +201,12 @@ struct PhoneRoot: View {
                         if section.title == "Settings" { sectionHeader(section.title) } else { Color.clear.frame(height: 14) }
                         ForEach(section.routes) { route in
                             row(route.title, route.icon) { moreRoute = route; router.show(route) }
-                            if route == .tasks {
-                                ForEach(session.listedViews(open: nil)) { view in
-                                    row(view.name, nil) { moreRoute = .tasks; router.showView(view.id) }
-                                }
-                            }
                         }
+                    }
+                    let views = session.listedViews(open: nil)
+                    if !views.isEmpty {
+                        sectionHeader("Views")
+                        ForEach(views) { view in row(view.name, "bookmark") { router.showView(view.id) } }
                     }
                     row("App Settings", "settings") { router.showSettings = true }
                     SyncStatusButton().padding(.horizontal, 6).padding(.top, 8)
@@ -229,7 +254,7 @@ struct PhoneRoot: View {
         switch route {
         case .week: WeekScreen()
         case .attention: AttentionScreen()
-        case .tasks: TasksScreen()
+        case .plan: PlanScreen()
         case .inProgress: InProgressScreen()
         case .notes: NotesScreen(stacked: false)
         case .projects: ProjectsScreen(stacked: false)
@@ -255,7 +280,7 @@ struct PhoneRoot: View {
         switch route {
         case .today: tab = .home
         case .attention: tab = .attention
-        case .plan: tab = .plan
+        case .tasks: tab = .tasks
         default:
             moreRoute = route
             tab = .more
@@ -272,7 +297,7 @@ struct PhoneRoot: View {
         switch tab {
         case .home: router.show(.today)
         case .attention: router.show(.attention)
-        case .plan: router.show(.plan)
+        case .tasks: router.show(.tasks)
         case .more, .newTask: break
         }
     }

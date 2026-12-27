@@ -1,55 +1,7 @@
-import Link from 'next/link';
-import { Layers, NotebookPen, Trash2, Users } from 'lucide-react';
-import { getApiData, query } from '../../lib/api.js';
-import NewNoteButton from '../../components/NewNoteButton.js';
-import NotesSyncStatus from '../../components/NotesSyncStatus.js';
-import FilterBar from '../../components/FilterBar.js';
-import NotesMenu from '../../components/NotesMenu.js';
-import Notice from '../../components/Notice.js';
-import PmNotesList from '../../components/PmNotesList.js';
-import { ColorDot, Button, FilterMenu, PageHeading } from '@seferdesign/ui';
+import NotesScreen from '../../components/NotesScreen.js';
 
 export const metadata = { title: 'Notes' };
 
-const pageSize = 50;
-
 export default async function NotesPage({ searchParams }) {
-  const params = await searchParams;
-  const deleted = params.view === 'deleted';
-  const shown = Math.min(Math.max(Number(params.limit) || pageSize, pageSize), 500);
-  // One more than is shown says whether there is more.
-  const [{ data, error }, { data: sync }, { data: clients }, { data: projects }] = await Promise.all([
-    getApiData(`/notes/pm${query({ q: params.q, client: params.client, project: params.project, deleted: deleted ? 'only' : undefined, limit: shown + 1 })}`),
-    getApiData('/notes/sync'),
-    getApiData('/clients'),
-    getApiData(`/projects${query({ status: 'all', client: params.client })}`)
-  ]);
-  if (error) return <Notice>{error}</Notice>;
-  const notes = data.slice(0, shown);
-  const filtered = Boolean(params.q || params.client || params.project);
-  const more = new URLSearchParams(Object.entries({ ...params, limit: String(shown + pageSize) }).filter(([, value]) => value));
-  return (
-    <>
-      <PageHeading title="Notes">
-        <NewNoteButton variant="default" client={params.client} project={params.project} />
-        <NotesMenu />
-      </PageHeading>
-      {sync && !deleted ? <NotesSyncStatus initial={sync} /> : null}
-      <FilterBar action="/notes" active={filtered || deleted} formKey={`${params.q}|${params.client}|${params.project}|${params.view}`} submit={null}
-        search={{ name: 'q', defaultValue: params.q, placeholder: 'Search notes', className: 'w-full sm:w-60' }}>
-        <FilterMenu key={`${params.client}|${params.project}|${params.view}`}
-          filters={[
-            { name: 'client', label: 'Client', icon: <Users />, value: params.client || '',
-              options: [{ value: '', label: 'All clients', icon: <Users /> }, ...(clients || []).map((client) => ({ value: client.slug, label: client.name, icon: <ColorDot color={client.color} /> }))] },
-            { name: 'project', label: 'Project', icon: <Layers />, value: params.project || '',
-              options: [{ value: '', label: 'All projects', icon: <Layers /> }, ...(projects || []).map((project) => ({ value: String(project.id), label: project.name, description: params.client ? undefined : project.client_name }))] },
-            { name: 'view', label: 'Recently deleted', icon: <Trash2 />, value: deleted ? 'deleted' : '',
-              options: [{ value: '', label: 'Notes', icon: <NotebookPen /> }, { value: 'deleted', label: 'Recently deleted', icon: <Trash2 /> }] }
-          ]} />
-      </FilterBar>
-      <PmNotesList notes={notes} deleted={deleted}
-        empty={deleted ? 'Nothing deleted in the last 30 days.' : filtered ? 'No notes match.' : 'No notes yet.'} action={deleted || filtered ? null : <NewNoteButton />} />
-      {data.length > shown ? <div className="flex justify-center"><Button asChild variant="outline" size="sm"><Link href={`/notes?${more}`}>Show more</Link></Button></div> : null}
-    </>
-  );
+  return <NotesScreen params={await searchParams} />;
 }

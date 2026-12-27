@@ -21,6 +21,17 @@ nonisolated struct PlanBlock: Codable, Hashable, Identifiable, Sendable {
     var clientColor: String? = nil
 }
 
+extension PlanBlock {
+    /// What the blocks add up to, one line a title, in the order they first come.
+    nonisolated static func totals(_ blocks: [PlanBlock]) -> [(title: String, minutes: Int)] {
+        var lines: [(title: String, minutes: Int)] = []
+        for block in blocks.sorted(by: { $0.startLocal < $1.startLocal }) {
+            if let index = lines.firstIndex(where: { $0.title == block.title }) { lines[index].minutes += block.minutes } else { lines.append((block.title, block.minutes)) }
+        }
+        return lines
+    }
+}
+
 /// How full one day of a plan is: the planned minutes against the working day less its meetings and lunch.
 nonisolated struct PlanLoad: Equatable, Sendable {
     var planned: Int

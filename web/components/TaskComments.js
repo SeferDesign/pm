@@ -86,7 +86,7 @@ function Comment({ task, comment, onTask, onSubtask, onSaved, onDeleted }) {
     ? <a href={comment.url} {...linkTarget(comment.url)} className="text-xs text-muted-foreground hover:text-foreground hover:underline" title="Open at its source">{timeAgo(comment.created_at)}</a>
     : <span className="text-xs text-muted-foreground">{timeAgo(comment.created_at)}</span>;
   return (
-    <li className={cn('grid gap-2 rounded-md border p-3', ai ? 'border-info/40 bg-info-soft/40' : 'border-border bg-muted/20')} data-testid="task-comment" data-by-ai={ai ? 'true' : undefined}>
+    <li className={cn('grid gap-2 rounded-md px-3 py-2.5', ai && 'bg-info-soft/50')} data-testid="task-comment" data-by-ai={ai ? 'true' : undefined}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
         {ai ? (
           <>
@@ -213,7 +213,7 @@ export default function TaskComments({ task }) {
         ) : comments === null ? (
           <p className="text-sm text-muted-foreground" role="status">Loading the comments…</p>
         ) : comments.length ? (
-          <ul className="grid gap-2" aria-label={plural(comments.length, 'comment')}>{comments.map((comment) => <Comment key={comment.id} task={task} comment={comment} onSaved={(saved) => setComments((now) => now.map((item) => (item.id === saved.id ? saved : item)))} onDeleted={(id) => setComments((now) => now.filter((item) => item.id !== id))} onTask={() => setMaking({ kind: 'task', comment })} onSubtask={() => setMaking({ kind: 'subtask', comment })} />)}</ul>
+          <ul className="-mx-3 grid gap-1" aria-label={plural(comments.length, 'comment')}>{comments.map((comment) => <Comment key={comment.id} task={task} comment={comment} onSaved={(saved) => setComments((now) => now.map((item) => (item.id === saved.id ? saved : item)))} onDeleted={(id) => setComments((now) => now.filter((item) => item.id !== id))} onTask={() => setMaking({ kind: 'task', comment })} onSubtask={() => setMaking({ kind: 'subtask', comment })} />)}</ul>
         ) : null}
         <NewComment autoFocus={chosen === true && comments?.length === 0} task={task} onAdded={(made) => setComments((now) => [...(now || []), made])} />
       </div>

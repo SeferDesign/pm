@@ -14,7 +14,85 @@ struct DecisionView: View {
         _queue = State(initialValue: DecisionQueue(attention: attention))
     }
 
+    @Environment(\.brandCalm) private var calm
+
     var body: some View {
+        if calm && !Platform.hasTaskPane { phoneSheet } else if calm { calmSheet } else { standard }
+    }
+
+    /// The iPhone's: the whole screen, with Close, where you are and Skip along the top, and the choices under the thumb.
+    private var phoneSheet: some View {
+        VStack(spacing: 0) {
+            if let front = queue.front {
+                ZStack {
+                    Text("\(queue.decidedCount + 1) of \(queue.total)").font(BrandFont.sized(14)).foregroundStyle(Theme.secondary)
+                    HStack {
+                        closeButton.foregroundStyle(Theme.secondary)
+                        Spacer()
+                        if queue.canMove {
+                            Button("Skip") { queue.skip() }.buttonStyle(.plain).font(BrandFont.sized(14)).foregroundStyle(Theme.secondary)
+                        }
+                    }
+                }
+                .padding(.leading, 16).padding(.trailing, 20).padding(.vertical, 12)
+                card(front)
+                    .environment(\.choiceCard, ChoiceCardStyle(sheet: true, full: true))
+                    .id(front.key)
+                    .frame(maxHeight: .infinity)
+                if isEmail(front) { Hairline(); footer }
+            } else {
+                HStack { closeButton.foregroundStyle(Theme.secondary); Spacer() }.padding(16)
+                finished
+            }
+        }
+        .background(Theme.canvas)
+        .overlay(alignment: .bottom) { BannerView().padding(.bottom, 56) }
+        #if os(iOS)
+        .presentationDetents([.large])
+        #endif
+    }
+
+    /// The calm sheet: where you are in the loop, the card, and its quiet row. No title and no rules; as tall as the card.
+    private var calmSheet: some View {
+        VStack(spacing: 0) {
+            if let front = queue.front {
+                HStack {
+                    Text("\(queue.decidedCount + 1) of \(queue.total)").font(BrandFont.sized(12)).foregroundStyle(Theme.tertiary)
+                    Spacer()
+                    closeButton.foregroundStyle(Theme.tertiary)
+                }
+                .padding(.leading, 32).padding(.trailing, 26).padding(.top, 16).padding(.bottom, 22)
+                card(front)
+                    .environment(\.choiceCard, ChoiceCardStyle(sheet: true, skip: queue.canMove ? { queue.skip() } : nil))
+                    .id(front.key)
+                    // Its layout fills what it is given, so it is given a height.
+                    .frame(height: isEmail(front) ? 520 : nil)
+                // An email keeps its own card, so it keeps the footer that skips.
+                if isEmail(front) { Hairline(); footer }
+                Button("Back") { queue.goBack() }.keyboardShortcut(.leftArrow, modifiers: .command).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+            } else {
+                finished.frame(height: 260)
+            }
+        }
+        .frame(width: 640)
+        .background(Theme.canvas)
+        .overlay(alignment: .bottom) { BannerView().padding(.bottom, 56) }
+        // The card draws its own edge: it is as tall as what it holds, not as the room it is given.
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.divider))
+        .shadow(color: .black.opacity(0.3), radius: 24, y: 8)
+    }
+
+    private func isEmail(_ item: DecisionItem) -> Bool {
+        if case .email = item.kind { true } else { false }
+    }
+
+    private var closeButton: some View {
+        Button { close() } label: { Lucide("x", size: 14).frame(width: 28, height: 28).contentShape(Rectangle()) }
+            .buttonStyle(.plain).keyboardShortcut(.cancelAction).help("Close").accessibilityLabel("Close")
+    }
+
+    private var standard: some View {
         VStack(spacing: 0) {
             header
             Hairline()
@@ -45,8 +123,7 @@ struct DecisionView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Decide").font(Theme.title).foregroundStyle(Theme.primary)
                 Spacer()
-                Button { close() } label: { Lucide("x", size: 14).frame(width: 28, height: 28).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).keyboardShortcut(.cancelAction).help("Close").accessibilityLabel("Close")
+                closeButton
             }
             Text(queue.left == 0 ? "Every item has been decided." : "\(queue.left) of \(queue.total) left. Skipped items come back at the end.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
@@ -252,7 +329,94 @@ private struct TaskDecisionCard: View {
         Task { if await change() { decided() } }
     }
 
+    @Environment(\.choiceCard) private var choiceCard
+
     var body: some View {
+        Group {
+            if let choiceCard { calmBody(choiceCard) } else { standard }
+        }
+        .recommending(recommendationKey, into: $recommendation, session: session) {
+            ask.request
+        }
+        .task(id: task.id) {
+            if let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail {
+                asking = detail.threadStates.filter { $0.openQuestion != nil }
+                response = detail.agentResponse
+                context = (detail.task.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            loaded = true
+            // After the questions, so what shows is already narrowed to who asks, and a slow pull request does not hold them up.
+            await artifacts.load(task.id, session: session)
+        }
+        .sheet(isPresented: $pickingTime) {
+            SnoozeTimeSheet(subject: task.title, note: "It leaves Today, your plans and Needs Me until then. Only in pm: nothing changes in \(task.sourceName).", current: task.snoozedUntil) { choice in
+                decide { await session.snooze(task, to: choice) }
+            }
+        }
+    }
+
+    /// What Snooze, Waiting… and Mark done are on the calm card's quiet row.
+    private static let quiet: Set<String> = [CardAction.snooze.title, CardAction.waiting.title, CardAction.markDone.title]
+
+    /// The calm card's full-width choices and its quiet words. Choosing a day or a time replaces the choices. With an agent asking, its
+    /// choices are the card's; otherwise the actions are, the AI's pick first.
+    private var calmActions: (choices: [DecisionAction], words: [DecisionAction]) {
+        if choosing != nil { return (actions, []) }
+        let all = cardActions
+        var words = all.filter { Self.quiet.contains($0.title) }.sorted { order($0) < order($1) }
+        guard asking.isEmpty else { return ([], words) }
+        var choices = all.filter { !Self.quiet.contains($0.title) }
+        if choices.isEmpty, let done = words.firstIndex(where: { $0.title == CardAction.markDone.title }) { choices = [words.remove(at: done)] }
+        if let pick = recommendation.pick(for: recommendationKey)?.choice, let index = choices.firstIndex(where: { $0.title == pick }) {
+            choices.insert(choices.remove(at: index), at: 0)
+        }
+        return (choices, words)
+    }
+
+    private func order(_ action: DecisionAction) -> Int {
+        [CardAction.snooze.title, CardAction.waiting.title, CardAction.markDone.title].firstIndex(of: action.title) ?? 0
+    }
+
+    @ViewBuilder private func calmBody(_ style: ChoiceCardStyle) -> some View {
+        let shown = calmActions
+        let pick = recommendation.pick(for: recommendationKey)
+        ChoiceCard(style: style, context: task.projectName ?? task.clientName, subject: asking.isEmpty ? nil : task.title, open: { open() }, words: loaded ? shown.words.map { ChoiceWord($0.title, enabled: $0.enabled, help: $0.help, run: $0.run) } : []) {
+            // Nothing until the task is read, so a card with a question never first offers something else.
+            if loaded {
+                if asking.isEmpty {
+                    Button { open() } label: { ChoiceHeadline(text: task.title) }.buttonStyle(.plain).help("Open the task")
+                    if let problems = task.prStatus?.problemTexts, !problems.isEmpty {
+                        Text(problems.joined(separator: ", ")).font(BrandFont.sized(13)).foregroundStyle(Theme.danger).padding(.bottom, 8)
+                    }
+                    if task.isNewlyAssigned { Text(task.assignedText).font(BrandFont.sized(13)).foregroundStyle(Theme.secondary).padding(.bottom, 8) }
+                    if let response { AgentResponseView(response: response, task: task, context: context, opened: { host?.leftForAnotherApp() }) }
+                    else if !context.isEmpty { Text(context).font(BrandFont.sized(14)).foregroundStyle(Theme.secondary).lineLimit(4).padding(.bottom, 8) }
+                    ChoiceGap(style: style)
+                } else {
+                    ForEach(Array(asking.enumerated()), id: \.element.id) { index, thread in
+                        DecisionRequestView(taskId: task.id, thread: thread, named: asking.count > 1,
+                                            card: ChoiceCardStyle(sheet: style.sheet, full: style.full, keys: style.keys && index == 0 && choosing == nil)) {
+                            answered.insert(thread.id)
+                            if answered.count >= asking.count { decided() }
+                        }
+                    }
+                }
+                DecisionArtifactsView(items: artifacts.found?.deciding(asking) ?? [])
+                ForEach(Array(shown.choices.enumerated()), id: \.element.id) { index, action in
+                    ChoiceOption(title: action.title, detail: pick?.choice == action.title ? pick?.reason : nil, index: index, style: style, enabled: action.enabled, run: action.run)
+                        .help(action.help ?? action.title)
+                }
+                if replying { AgentReplyView(task: task, sent: decided) }
+            }
+        }
+        .plainKeys(style.keys && loaded && (asking.isEmpty || choosing != nil)) { key in
+            guard let index = ChoiceOption.index(for: key, count: shown.choices.count), shown.choices[index].enabled else { return false }
+            shown.choices[index].run()
+            return true
+        }
+    }
+
+    private var standard: some View {
         DecisionLayout(replying: replying) {
             CardHeading(reason: item.reason, title: task.title, priority: task.isDone ? nil : task.priority, openHelp: "Open the task", open: { open() }) {
                 if let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
@@ -285,24 +449,6 @@ private struct TaskDecisionCard: View {
             RecommendationLine(pick: asking.isEmpty ? recommendation.pick(for: recommendationKey) : nil, pending: recommendation.pending(for: recommendationKey))
             ActionGrid(actions: actions, after: choiceCount(before: asking.count),
                        recommended: asking.isEmpty && choosing == nil ? recommendation.pick(for: recommendationKey)?.choice : nil)
-        }
-        .recommending(recommendationKey, into: $recommendation, session: session) {
-            ask.request
-        }
-        .task(id: task.id) {
-            if let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail {
-                asking = detail.threadStates.filter { $0.openQuestion != nil }
-                response = detail.agentResponse
-                context = (detail.task.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            loaded = true
-            // After the questions, so what shows is already narrowed to who asks, and a slow pull request does not hold them up.
-            await artifacts.load(task.id, session: session)
-        }
-        .sheet(isPresented: $pickingTime) {
-            SnoozeTimeSheet(subject: task.title, note: "It leaves Today, your plans and Needs Me until then. Only in pm: nothing changes in \(task.sourceName).", current: task.snoozedUntil) { choice in
-                decide { await session.snooze(task, to: choice) }
-            }
         }
     }
 
@@ -457,7 +603,31 @@ private struct ReviewDecisionCard: View {
     var item: DecisionItem
     var decided: () -> Void
 
+    @Environment(\.choiceCard) private var choiceCard
+
+    private func review() {
+        if let url = URL(string: request.url) { Platform.open(url) }
+        host?.leftForAnotherApp()
+        decided()
+    }
+
     var body: some View {
+        if let choiceCard {
+            ChoiceCard(style: choiceCard, context: [request.id, request.author].compactMap(\.self).joined(separator: "  "), words: []) {
+                ChoiceHeadline(text: request.title)
+                ChoiceGap(style: choiceCard)
+                ChoiceOption(title: "Review at GitHub", index: 0, style: choiceCard, run: review)
+            }
+            .plainKeys(choiceCard.keys) { key in
+                if key == "\r" { review(); return true }
+                return false
+            }
+        } else {
+            standard
+        }
+    }
+
+    private var standard: some View {
         DecisionLayout {
             CardHeading(reason: item.reason, title: request.title, priority: nil) {
                 Chip(request.id, icon: "git-pull-request", tint: Theme.accent)
@@ -465,11 +635,7 @@ private struct ReviewDecisionCard: View {
             }
         } decisions: {
             ActionGrid(actions: [
-                DecisionAction(title: "Review at GitHub", icon: "git-pull-request") {
-                    if let url = URL(string: request.url) { Platform.open(url) }
-                    host?.leftForAnotherApp()
-                    decided()
-                }
+                DecisionAction(title: "Review at GitHub", icon: "git-pull-request") { review() }
             ])
         }
     }
@@ -483,9 +649,38 @@ private struct MentionDecisionCard: View {
     var item: DecisionItem
     var decided: () -> Void
 
+    @Environment(\.choiceCard) private var choiceCard
+
+    private func gotIt() { Task { if await session.dismissMention(mention) { decided() } } }
+
+    private func openSource() {
+        guard let url = URL(string: mention.url) else { return }
+        Platform.open(url)
+        host?.leftForAnotherApp()
+    }
+
     var body: some View {
+        if let choiceCard {
+            ChoiceCard(style: choiceCard, context: [mention.by, mention.ref, mention.whenText].compactMap(\.self).joined(separator: "  "), words: []) {
+                ChoiceHeadline(text: mention.title)
+                ChoiceGap(style: choiceCard)
+                if let excerpt = mention.excerpt, !excerpt.isEmpty { Text(excerpt).font(BrandFont.sized(14)).foregroundStyle(Theme.secondary).lineLimit(5).padding(.bottom, 8) }
+                ChoiceOption(title: "Got it", index: 0, style: choiceCard, run: gotIt)
+                ChoiceOption(title: "Open at \(mention.source.capitalized)", index: 1, style: choiceCard, run: openSource)
+            }
+            .plainKeys(choiceCard.keys) { key in
+                guard let index = ChoiceOption.index(for: key, count: 2) else { return false }
+                if index == 0 { gotIt() } else { openSource() }
+                return true
+            }
+        } else {
+            standard
+        }
+    }
+
+    private var standard: some View {
         DecisionLayout {
-            CardHeading(reason: item.reason, title: mention.title, priority: nil, openHelp: "Open at \(mention.source.capitalized)", open: { if let url = URL(string: mention.url) { Platform.open(url); host?.leftForAnotherApp() } }) {
+            CardHeading(reason: item.reason, title: mention.title, priority: nil, openHelp: "Open at \(mention.source.capitalized)", open: { openSource() }) {
                 if let by = mention.by { Chip("by \(by)", icon: "message-square", tint: Theme.accent) }
                 if let ref = mention.ref { Chip(ref) }
                 if let when = mention.whenText { Chip(when) }
@@ -495,7 +690,7 @@ private struct MentionDecisionCard: View {
             }
         } decisions: {
             ActionGrid(actions: [
-                DecisionAction(title: "Got it", icon: "check") { Task { if await session.dismissMention(mention) { decided() } } }
+                DecisionAction(title: "Got it", icon: "check") { gotIt() }
             ])
         }
     }
@@ -529,10 +724,8 @@ private struct DecisionSheetModifier: ViewModifier {
                 ZStack {
                     Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { session.deciding = false }
                     DecisionView(attention: session.attention).environment(session).environment(Shared.router)
+                        .calmLook()
                         .frame(maxWidth: 880, maxHeight: 820)
-                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.divider))
-                        .shadow(color: .black.opacity(0.3), radius: 24, y: 8)
                         .padding(24)
                         .accessibilityAddTraits(.isModal)
                 }

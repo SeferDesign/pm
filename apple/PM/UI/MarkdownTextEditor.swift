@@ -33,10 +33,12 @@ struct MarkdownTextEditor: View {
     var tabMovesFocus = false
     /// ⌘↩ with the cursor in the text: send or save what is written.
     var onSubmit: (() -> Void)?
+    /// Mac: larger text with more room between lines, for a note's own page.
+    var roomy = false
 
     var body: some View {
         Representable(text: $text, selection: $selection, selectionAction: selectionAction, readOnly: readOnly, followEnd: followEnd,
-                      handle: handle, range: range, paused: paused, onTrigger: onTrigger, tabMovesFocus: tabMovesFocus, onSubmit: onSubmit)
+                      handle: handle, range: range, paused: paused, onTrigger: onTrigger, tabMovesFocus: tabMovesFocus, onSubmit: onSubmit, roomy: roomy)
     }
 }
 
@@ -157,8 +159,16 @@ enum MarkdownHighlighter {
     static let size = UIFont.preferredFont(forTextStyle: .body).pointSize
     #endif
 
-    static var base: [NSAttributedString.Key: Any] {
-        [.font: PlatformFont.systemFont(ofSize: size), .foregroundColor: PlatformColor(Theme.primary)]
+    static var base: [NSAttributedString.Key: Any] { base(roomy: false) }
+
+    static func base(roomy: Bool) -> [NSAttributedString.Key: Any] {
+        var attributes: [NSAttributedString.Key: Any] = [.font: PlatformFont.systemFont(ofSize: roomy ? 15 : size), .foregroundColor: PlatformColor(Theme.primary)]
+        if roomy {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineSpacing = 6
+            attributes[.paragraphStyle] = paragraph
+        }
+        return attributes
     }
 
     private static func rule(_ pattern: String) -> NSRegularExpression {
@@ -192,7 +202,8 @@ enum MarkdownHighlighter {
         #endif
     }
 
-    static func apply(to storage: NSTextStorage) {
+    static func apply(to storage: NSTextStorage, roomy: Bool = false) {
+        let size: CGFloat = roomy ? 15 : size
         let text = storage.string as NSString
         let all = NSRange(location: 0, length: text.length)
         let body = PlatformFont.systemFont(ofSize: size)
@@ -200,20 +211,22 @@ enum MarkdownHighlighter {
         let secondary = PlatformColor(Theme.secondary)
         let accent = PlatformColor(Theme.accent)
         storage.beginEditing()
-        storage.setAttributes(base, range: all)
+        storage.setAttributes(base(roomy: roomy), range: all)
         func each(_ rule: NSRegularExpression, _ body: (NSTextCheckingResult) -> Void) {
             rule.enumerateMatches(in: storage.string, range: all) { match, _, _ in if let match { body(match) } }
         }
         each(heading) { match in
             let level = match.range(at: 1).length
-            storage.addAttribute(.font, value: trait(body, bold: true, size: size * (level == 1 ? 1.3 : level == 2 ? 1.15 : 1)), range: match.range)
+            storage.addAttribute(.font, value: trait(body, bold: true, size: size * (level == 1 ? (roomy ? 1.6 : 1.3) : level == 2 ? (roomy ? 1.2 : 1.15) : 1)), range: match.range)
+            // Read as a page, the #s step back.
+            if roomy { storage.addAttribute(.foregroundColor, value: PlatformColor(Theme.tertiary), range: match.range(at: 1)) }
         }
         each(quote) { storage.addAttribute(.foregroundColor, value: secondary, range: $0.range) }
         each(done) { storage.addAttributes([.foregroundColor: secondary, .strikethroughStyle: NSUnderlineStyle.single.rawValue], range: $0.range(at: 1)) }
         each(strong) { storage.addAttribute(.font, value: trait(body, bold: true), range: $0.range) }
         each(emphasis) { storage.addAttribute(.font, value: trait(body, italic: true), range: $0.range) }
         each(link) { storage.addAttribute(.foregroundColor, value: accent, range: $0.range) }
-        each(listMarker) { storage.addAttribute(.foregroundColor, value: accent, range: $0.range) }
+        each(listMarker) { storage.addAttribute(.foregroundColor, value: roomy ? PlatformColor(Theme.tertiary) : accent, range: $0.range) }
         each(inlineCode) { storage.addAttributes([.font: mono, .foregroundColor: secondary], range: $0.range) }
         each(fence) { storage.addAttributes([.font: mono, .foregroundColor: secondary], range: $0.range) }
         storage.endEditing()
@@ -339,6 +352,7 @@ private struct Representable: NSViewRepresentable {
     var onTrigger: ((EditorTrigger) -> Void)?
     var tabMovesFocus = false
     var onSubmit: (() -> Void)?
+    var roomy = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -379,10 +393,10 @@ private struct Representable: NSViewRepresentable {
         textView.isAutomaticDashSubstitutionEnabled = false
         textView.isAutomaticTextReplacementEnabled = false
         textView.textContainerInset = NSSize(width: 16, height: 14)
-        textView.typingAttributes = MarkdownHighlighter.base
+        textView.typingAttributes = MarkdownHighlighter.base(roomy: roomy)
         textView.delegate = context.coordinator
         textView.string = text
-        if let storage = textView.textStorage { MarkdownHighlighter.apply(to: storage) }
+        if let storage = textView.textStorage { MarkdownHighlighter.apply(to: storage, roomy: roomy) }
         textView.isEditable = !readOnly && !paused
         handle?.applier = { [weak textView] edits, keep in textView?.apply(edits, keepingSelection: keep) }
         handle?.reader = { [weak textView] in textView?.selectedRange() ?? NSRange(location: 0, length: 0) }
@@ -423,7 +437,7 @@ private struct Representable: NSViewRepresentable {
         let visible = scroll.contentView.bounds
         let atEnd = textView.string.isEmpty || textView.frame.height <= visible.height + 1 || visible.maxY >= textView.frame.maxY - 48
         textView.string = text
-        if let storage = textView.textStorage { MarkdownHighlighter.apply(to: storage) }
+        if let storage = textView.textStorage { MarkdownHighlighter.apply(to: storage, roomy: roomy) }
         if readOnly, NSMaxRange(selected) <= (text as NSString).length { textView.setSelectedRange(selected) }
         if followEnd, atEnd { Self.scrollToEnd(textView) }
     }
@@ -458,13 +472,13 @@ private struct Representable: NSViewRepresentable {
             // typing reached the bottom: keep where the view was looking, then make sure the cursor is in it.
             let scroll = textView.enclosingScrollView
             let origin = scroll?.contentView.bounds.origin
-            if let storage = textView.textStorage { MarkdownHighlighter.apply(to: storage) }
+            if let storage = textView.textStorage { MarkdownHighlighter.apply(to: storage, roomy: parent.roomy) }
             if let scroll, let origin {
                 scroll.contentView.scroll(to: origin)
                 scroll.reflectScrolledClipView(scroll.contentView)
             }
             textView.scrollRangeToVisible(textView.selectedRange())
-            textView.typingAttributes = MarkdownHighlighter.base
+            textView.typingAttributes = MarkdownHighlighter.base(roomy: parent.roomy)
             if !quiet { parent.text = textView.string }
         }
 
@@ -642,6 +656,8 @@ private struct Representable: UIViewRepresentable {
     /// Only the Mac editor moves focus on Tab (the iPhone and iPad have no tab key to write).
     var tabMovesFocus = false
     var onSubmit: (() -> Void)?
+    /// The Mac's only: here the text follows Dynamic Type.
+    var roomy = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 

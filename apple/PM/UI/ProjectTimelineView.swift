@@ -130,12 +130,13 @@ struct ProjectTimelineSection: View {
 /// A client's page: the timeline all its projects share.
 struct ClientTimelineSection: View {
     var projects: [Project]
+    @Environment(\.brandCalm) private var calm
 
     var body: some View {
         let drawn = projects.filter { ($0.status ?? "active") != "done" && Timeline.hasTimeline($0) }
         if !drawn.isEmpty {
             VStack(spacing: 0) {
-                GroupHeader(title: "Timeline", icon: "calendar-days")
+                GroupHeader(title: "Timeline", icon: calm ? nil : "calendar-days")
                 ProjectTimelineView(projects: drawn, showNames: true).padding(.horizontal, 14).padding(.bottom, 14)
             }
             .listCard()

@@ -16,6 +16,16 @@ struct UpcomingCalendar: View {
     @Binding var selected: String
     var show: UpcomingScreen.Show = .all
     @State private var width: CGFloat = 600
+    @Environment(\.brandCalm) private var calm
+    /// The Mac's calm month: hairlines only, no card, and the chosen day laid out as a day of the list.
+    private var designed: Bool {
+        #if os(macOS)
+        calm
+        #else
+        false
+        #endif
+    }
+    private var itemFont: Font { designed ? BrandFont.sized(12) : Theme.tiny }
 
     private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     private var wide: Bool { width >= 560 }
@@ -30,10 +40,11 @@ struct UpcomingCalendar: View {
                 VStack(spacing: 0) {
                     HStack(spacing: 0) {
                         ForEach(Self.weekdays, id: \.self) { name in
-                            Text(name).font(Theme.small).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity).padding(.vertical, 6)
+                            Text(name).font(designed ? BrandFont.sized(12, weight: .semibold) : Theme.small).foregroundStyle(Theme.secondary)
+                                .frame(maxWidth: .infinity, alignment: designed ? .leading : .center).padding(.leading, designed ? 8 : 0).padding(.vertical, designed ? 8 : 6)
                         }
                     }
-                    .background(Theme.raised)
+                    .background(designed ? .clear : Theme.raised)
                     ForEach(Day.monthWeeks(month), id: \.first) { week in
                         Hairline()
                         HStack(spacing: 0) {
@@ -44,16 +55,30 @@ struct UpcomingCalendar: View {
                         }
                     }
                 }
-                .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).stroke(Theme.divider))
-                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusMedium))
-                .padding(14)
+                .overlay { if !designed { RoundedRectangle(cornerRadius: Theme.radiusMedium).stroke(Theme.divider) } }
+                .clipShape(RoundedRectangle(cornerRadius: designed ? 0 : Theme.radiusMedium))
+                // The chosen day below draws the closing line; with nothing on it, the month draws its own.
+                .overlay(alignment: .bottom) { if designed && byDay[selected] == nil && eventsByDay[selected] == nil && targetsByDay[selected] == nil { Hairline() } }
+                .padding(.horizontal, designed ? 24 : 14).padding(.vertical, designed ? 0 : 14)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-                TaskSections(sections: [TaskSection(title: Day.label(selected) + (selected == today ? " (today)" : ""), tasks: byDay[selected] ?? [],
-                                                    events: eventsByDay[selected] ?? [], targets: targetsByDay[selected] ?? [])],
-                             empty: "Nothing is scheduled for \(Day.short(selected)).")
-                // What was finished on a past day, under a heading of its own.
-                if selected < today, let done = completed[selected], !done.isEmpty {
-                    TaskSections(sections: [TaskSection(title: "Completed", tasks: done)])
+                if designed {
+                    // As a day of the list: its name, its tasks, its events. A past day takes no new task, so it is named by its date.
+                    let past = selected < today
+                    let name = selected == today ? "Today" : selected == Day.adding(1, to: today) ? "Tomorrow" : past ? Day.label(selected) : Day.weekday(selected)
+                    TaskSections(sections: [TaskSection(title: name, tasks: byDay[selected] ?? [], day: past ? nil : selected,
+                                                        events: eventsByDay[selected] ?? [], targets: targetsByDay[selected] ?? [])],
+                                 days: true, empty: "Nothing is scheduled for \(Day.short(selected)).", selectButton: false)
+                    if past, let done = completed[selected], !done.isEmpty {
+                        TaskSections(sections: [TaskSection(title: "Completed", tasks: done)], days: true, selectButton: false)
+                    }
+                } else {
+                    TaskSections(sections: [TaskSection(title: Day.label(selected) + (selected == today ? " (today)" : ""), tasks: byDay[selected] ?? [],
+                                                        events: eventsByDay[selected] ?? [], targets: targetsByDay[selected] ?? [])],
+                                 empty: "Nothing is scheduled for \(Day.short(selected)).")
+                    // What was finished on a past day, under a heading of its own.
+                    if selected < today, let done = completed[selected], !done.isEmpty {
+                        TaskSections(sections: [TaskSection(title: "Completed", tasks: done)])
+                    }
                 }
             }
         }
@@ -74,7 +99,7 @@ struct UpcomingCalendar: View {
         return Button { selected = day } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(Int(day.suffix(2)) ?? 0)")
-                    .font(Theme.small).monospacedDigit()
+                    .font(designed ? BrandFont.sized(12) : Theme.small).monospacedDigit()
                     .foregroundStyle(day == today ? Theme.onAccent : !inMonth ? Theme.tertiary : past ? Theme.secondary : Theme.primary)
                     .frame(minWidth: 20, minHeight: 20)
                     .background(Circle().fill(day == today ? Theme.accent : .clear))
@@ -83,29 +108,29 @@ struct UpcomingCalendar: View {
                     ForEach(targetList.prefix(2)) { project in
                         HStack(spacing: 4) {
                             Lucide("flag", size: 8).foregroundStyle(Color(hex: project.clientColor) ?? Theme.accent)
-                            Text(project.name).font(Theme.tiny).lineLimit(1).foregroundStyle(Theme.primary)
+                            Text(project.name).font(itemFont).lineLimit(1).foregroundStyle(Theme.primary)
                         }
                     }
                     // Then events, as an agenda reads: a ring in the calendar's color, and quieter text than a task's.
                     ForEach(eventList.prefix(max(0, 2 - targetList.count))) { entry in
                         HStack(spacing: 4) {
                             Circle().stroke(entry.event.colorValue, lineWidth: 1.5).frame(width: 6, height: 6)
-                            Text(entry.event.title).font(Theme.tiny).lineLimit(1).foregroundStyle(Theme.secondary)
+                            Text(entry.event.title).font(itemFont).lineLimit(1).foregroundStyle(Theme.secondary)
                         }
                     }
                     ForEach(list.prefix(max(0, 2 - eventList.count - targetList.count))) { task in
                         HStack(spacing: 4) {
                             Circle().fill(task.clientColorValue).frame(width: 6, height: 6)
-                            Text(task.title).font(Theme.tiny).lineLimit(1).foregroundStyle(day < Day.lateBefore(today: today) ? Theme.danger : Theme.primary)
+                            Text(task.title).font(itemFont).lineLimit(1).foregroundStyle(day < Day.lateBefore(today: today) ? Theme.danger : Theme.primary)
                         }
                     }
-                    if count > 2 { Text("+\(count - 2) more").font(Theme.tiny).foregroundStyle(Theme.secondary) }
+                    if count > 2 { Text("+\(count - 2) more").font(itemFont).foregroundStyle(Theme.secondary) }
                     if done > 0 {
                         HStack(spacing: 3) {
                             Lucide("check", size: 10)
-                            Text("\(done) \(done == 1 ? "task" : "tasks") completed").font(Theme.tiny).lineLimit(1)
+                            Text("\(done) \(done == 1 ? "task" : "tasks") completed").font(itemFont).lineLimit(1)
                         }
-                        .foregroundStyle(Theme.success)
+                        .foregroundStyle(designed ? Theme.tertiary : Theme.success)
                     }
                 } else if count > 0 || done > 0 {
                     HStack(spacing: 2) {
@@ -117,9 +142,16 @@ struct UpcomingCalendar: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(4)
-            .frame(maxWidth: .infinity, minHeight: wide ? 84 : 50, alignment: .topLeading)
-            .background(day == selected ? Theme.selected : !inMonth ? Theme.hover : past ? Theme.hover.opacity(0.4) : .clear)
+            .padding(designed ? 6 : 4)
+            .frame(maxWidth: .infinity, minHeight: wide ? (designed ? 92 : 84) : 50, alignment: .topLeading)
+            // Calm: no greyed days (their numbers are), and the chosen one is a soft block inside its cell.
+            .background {
+                if designed {
+                    if day == selected { RoundedRectangle(cornerRadius: BrandLayout.radiusMedium).fill(Theme.selected).padding(2) }
+                } else {
+                    Rectangle().fill(day == selected ? Theme.selected : !inMonth ? Theme.hover : past ? Theme.hover.opacity(0.4) : .clear)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

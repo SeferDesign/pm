@@ -40,6 +40,8 @@ struct AgentSplitButton: View {
     var help: String
     var prominent = true
     var defaultAction = false
+    /// Taller, and as wide as it is given.
+    var wide = false
     var groups: [[SplitMenuItem]]
     var menuLabel = "More ways to start"
     var action: () -> Void
@@ -52,13 +54,13 @@ struct AgentSplitButton: View {
             if defaultAction {
                 Button(action: action) { Label(title, icon: icon) }.buttonStyle(SplitButtonStyle(leading: true, prominent: prominent)).keyboardShortcut(.defaultAction).help(help)
             } else {
-                Button(action: action) { Label(title, icon: icon) }.buttonStyle(SplitButtonStyle(leading: true, prominent: prominent)).help(help)
+                Button(action: action) { Label(title, icon: icon) }.buttonStyle(SplitButtonStyle(leading: true, prominent: prominent, wide: wide)).help(help)
             }
             // One rule between the halves: the quiet button's outline is drawn once around both (below), so the seam is this line alone.
             Rectangle().fill(prominent ? Theme.onAccent.opacity(0.3) : Theme.divider).frame(width: 1, height: prominent ? 26 : 24)
             #if os(macOS)
             Button { open = true } label: { Lucide("chevron-down", size: 12) }
-                .buttonStyle(SplitButtonStyle(leading: false, prominent: prominent))
+                .buttonStyle(SplitButtonStyle(leading: false, prominent: prominent, tall: wide))
                 .accessibilityLabel(menuLabel)
                 .dropdown(isPresented: $open) {
                     VStack(spacing: 0) {
@@ -89,7 +91,7 @@ struct AgentSplitButton: View {
                     }
                 }
             } label: { Lucide("chevron-down", size: 12) }
-                .menuStyle(.button).buttonStyle(SplitButtonStyle(leading: false, prominent: prominent))
+                .menuStyle(.button).buttonStyle(SplitButtonStyle(leading: false, prominent: prominent, tall: wide))
                 .accessibilityLabel(menuLabel)
             #endif
         }
@@ -101,6 +103,8 @@ struct AgentSplitButton: View {
 struct SplitButtonStyle: ButtonStyle {
     var leading: Bool
     var prominent = true
+    var wide = false
+    var tall = false
     @Environment(\.isEnabled) private var enabled
     @State private var hovering = false
 
@@ -110,13 +114,19 @@ struct SplitButtonStyle: ButtonStyle {
             .labelStyle(.titleAndIcon)
             .font(Theme.small.weight(.medium)).lineLimit(1).fixedSize()
             .foregroundStyle(prominent ? Theme.onAccent : Theme.primary)
-            .padding(.horizontal, leading ? 10 : 7).frame(height: 26)
+            .padding(.horizontal, leading ? 10 : 7)
+            .frame(maxWidth: wide ? .infinity : nil)
+            .frame(height: large ? (Theme.scale > 1 ? 48 : 34) : 26)
             .background(fill, in: shape)
             .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.8 : prominent && hovering ? 0.9 : 1)
             .onHover { hovering = $0 }
     }
 
+    private var large: Bool { wide || tall }
+
     private var shape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(topLeadingRadius: leading ? 6 : 0, bottomLeadingRadius: leading ? 6 : 0, bottomTrailingRadius: leading ? 0 : 6, topTrailingRadius: leading ? 0 : 6)
+        // The large one under the thumb is a capsule, as the actions beside it are.
+        let radius: CGFloat = large && Theme.scale > 1 ? 24 : 6
+        return UnevenRoundedRectangle(topLeadingRadius: leading ? radius : 0, bottomLeadingRadius: leading ? radius : 0, bottomTrailingRadius: leading ? 0 : radius, topTrailingRadius: leading ? 0 : radius)
     }
 }

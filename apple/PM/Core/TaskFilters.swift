@@ -112,3 +112,29 @@ nonisolated struct TaskFilters: Hashable, Sendable {
     /// Whether these are the filters a saved view keeps.
     func matches(_ view: SavedTaskView) -> Bool { saved == TaskFilters(saved: view.filters).saved }
 }
+
+/// The calm Tasks page's usual order: by the day a task is for.
+nonisolated enum DueGroups {
+    static let titles = ["Overdue", "Today", "This week", "Later"]
+
+    /// Which group a day falls in: "This week" is the six days after today; a task with no day is Later.
+    static func title(_ day: String?, today: String) -> String {
+        guard let day else { return "Later" }
+        return day < today ? "Overdue" : day == today ? "Today" : day <= Day.adding(6, to: today) ? "This week" : "Later"
+    }
+
+    /// The groups that hold something, each by day, then the most important first.
+    static func groups(_ tasks: [PMTask], today: String) -> [(title: String, tasks: [PMTask])] {
+        let found = Dictionary(grouping: tasks) { title($0.scheduledDay, today: today) }
+        return titles.compactMap { name in
+            found[name].map { (name, $0.sorted(by: comesFirst)) }
+        }
+    }
+
+    private static func comesFirst(_ left: PMTask, _ right: PMTask) -> Bool {
+        let days = (left.scheduledDay ?? "9", right.scheduledDay ?? "9")
+        if days.0 != days.1 { return days.0 < days.1 }
+        let priorities = (TaskOrder.priority(left.priority), TaskOrder.priority(right.priority))
+        return priorities.0 == priorities.1 ? TaskOrder.urgency(left, right) : priorities.0 > priorities.1
+    }
+}

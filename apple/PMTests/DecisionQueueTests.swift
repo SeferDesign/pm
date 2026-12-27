@@ -1,4 +1,5 @@
 import Foundation
+import SeferUI
 import Testing
 @testable import PM
 
@@ -120,4 +121,31 @@ struct DecisionQueueTests {
         #expect(saved.googleAccounts?.count == 2)
         #expect(saved.googleAccounts?[1].calendar == false && saved.googleAccounts?[1].email == true)
     }
+
+    @Test func needsMeRowsSayWhy() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        func line(_ extra: String, section: String = "pulls", question: String? = nil) throws -> NeedsMeLine {
+            let task = try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"Upgrade the SDK","source":"github","state":"open","focus":false,"project_name":"Shop"\#(extra)}"#.utf8))
+            return NeedsMeLine(DecisionItem(key: "task:1", kind: .task(task), section: section, reason: ""), question: question)
+        }
+        let asked = try line("", section: "agents", question: "Keep the time?")
+        #expect(asked.title == "Keep the time?" && asked.detail == "Upgrade the SDK" && !asked.danger)
+        let failing = try line(#","pr_status":{"checks":"failing"}"#)
+        #expect(failing.detail == "CI failing" && failing.danger)
+        #expect(try line(#","pr_status":{"review":"approved"}"#).detail == "Approved, ready to merge")
+        #expect(try line(#","assigned_by":"Dana""#, section: "assigned").detail == "From Dana")
+        #expect(try line("").detail == "Shop")
+    }
+
+    #if os(macOS)
+    @Test @MainActor func keysPickTheirChoice() {
+        #expect(ChoiceOption.index(for: "\r", count: 2) == 0)
+        #expect(ChoiceOption.index(for: "2", count: 2) == 1)
+        #expect(ChoiceOption.index(for: "1", count: 2) == nil)
+        #expect(ChoiceOption.index(for: "3", count: 2) == nil)
+        #expect(ChoiceOption.index(for: "\r", count: 0) == nil)
+        #expect(ChoiceOption.index(for: "x", count: 2) == nil)
+    }
+    #endif
 }

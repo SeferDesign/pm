@@ -65,6 +65,7 @@ struct PMApp: App {
                     menuButton("Sync", .syncInApp, icon: "refresh-cw") { Task { await Shared.session.sync() } }
                 }.menuIcons()
             }
+            CommandGroup(replacing: .sidebar) { SidebarCommand() }
             CommandMenu("Format") { FormatCommands() }
             CommandMenu("Task") { TaskCommands().environment(session).environment(router) }
             CommandMenu("Go") {

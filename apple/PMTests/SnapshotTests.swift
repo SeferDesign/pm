@@ -1340,7 +1340,7 @@ struct SnapshotTests {
                                     free: [PlanSpan(startLocal: "\(today)T13:30", endLocal: "\(today)T14:00"), PlanSpan(startLocal: "\(today)T15:00", endLocal: "\(today)T17:00")])
         for dark in [true, false] {
             #if os(macOS)
-            await renderInWindow(ScrollView { CombinedDayView(rows: rows) }, name: "today-combined", dark: dark, size: CGSize(width: 1000, height: 560))
+            await renderInWindow(ScrollView { CombinedDayView(rows: rows).calmLook() }, name: "today-combined", dark: dark, size: CGSize(width: 1000, height: 560))
             #endif
         }
     }

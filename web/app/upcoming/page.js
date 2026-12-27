@@ -3,15 +3,15 @@ import { getApiData, getLinks, query } from '../../lib/api.js';
 import { asleep, lateBefore, today } from '../../lib/format.js';
 import { addDays, EVENT_DAYS_AHEAD, listedDay, monthOf, monthWeeks, showOf, upcomingGroups } from '../../lib/schedule.js';
 import CapacityBanner from '../../components/CapacityBanner.js';
+import { SelectButton, SelectionBar, TaskSelection } from '../../components/BulkBar.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
-import DaySection from '../../components/DaySections.js';
-import EventList from '../../components/EventList.js';
+import NewTaskDialog from '../../components/NewTaskDialog.js';
 import Notice from '../../components/Notice.js';
 import { PageHeading } from '@seferdesign/ui';
-import ProjectTargets from '../../components/ProjectTargets.js';
 import TaskList from '../../components/TaskList.js';
 import UpcomingCalendar from '../../components/UpcomingCalendar.js';
-import UpcomingNav from '../../components/UpcomingNav.js';
+import UpcomingDay from '../../components/UpcomingDay.js';
+import UpcomingNav, { ShowMenu, UpcomingSwitch } from '../../components/UpcomingNav.js';
 
 export const metadata = { title: 'Upcoming' };
 
@@ -55,27 +55,30 @@ export default async function UpcomingPage({ searchParams }) {
     .filter((group) => group.items.length || group.events.length || group.targets.length);
   const empty = !listed.length && !snoozed.length;
   const nothing = { all: 'Nothing scheduled. Plan a task or set a due date.', tasks: 'No tasks scheduled. Plan a task or set a due date.', events: `No events in the next ${EVENT_DAYS_AHEAD} days on the calendars you use.` }[show];
+  const selectable = view === 'list' ? listed.flatMap((group) => group.items) : [];
   return (
-    <>
-      <PageHeading title="Upcoming" />
-      <UpcomingNav view={view} month={month} today={now} show={show} />
+    <TaskSelection tasks={selectable} barAtPage>
+      <PageHeading title="Upcoming" centre={<UpcomingSwitch view={view} month={month} show={show} />}>
+        {selectable.length ? <SelectButton /> : null}
+        <ShowMenu view={view} month={month} show={show} />
+        <NewTaskDialog icon />
+      </PageHeading>
+      {view === 'calendar' ? <UpcomingNav month={month} today={now} show={show} /> : null}
       {show === 'events' ? null : <Suspense><CapacityBanner from={now} to={addDays(now, 27)} /></Suspense>}
       {problems.map((problem) => <p key={problem} className="text-sm text-danger">{problem}</p>)}
       {view === 'calendar' ? <UpcomingCalendar key={`${month}-${show}`} month={month} today={now} tasks={tasks} events={events} targets={targets} completed={completed} links={links} show={show} /> : null}
       {view === 'list' && empty ? <p className="text-sm text-muted-foreground">{nothing}</p> : null}
-      {view === 'list' ? listed.map((group) => (
-        <DaySection key={group.key} id={`upcoming.${group.key}`} day={group.day} add={show !== 'events'} late={group.key === 'overdue' && group.items.length ? group.items : null}
-          title={group.title} titleClassName={group.key === 'overdue' ? 'text-danger' : undefined}>
-          <ProjectTargets projects={group.targets} today={now} />
-          <EventList events={group.events} today={now} />
-          {group.items.length ? <TaskList tasks={group.items} links={links} limit={group.key === 'overdue' ? 5 : 0} day={group.day} /> : null}
-        </DaySection>
-      )) : null}
+      {view === 'list' && listed.length ? (
+        <div className="@container grid">
+          {listed.map((group) => <UpcomingDay key={group.key} group={group} today={now} links={links} add={show !== 'events'} withEvents={show !== 'tasks'} />)}
+        </div>
+      ) : null}
       {view === 'list' && snoozed.length ? (
         <CollapsibleSection id="upcoming.snoozed" title="Snoozed" defaultCollapsed>
           <TaskList tasks={snoozed} links={links} />
         </CollapsibleSection>
       ) : null}
-    </>
+      <SelectionBar />
+    </TaskSelection>
   );
 }

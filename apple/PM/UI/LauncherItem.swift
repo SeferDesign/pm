@@ -73,36 +73,27 @@ struct LauncherRow: View {
     var outlined = false
     /// The ⌘ number that runs this line, shown while ⌘ is held (Mac).
     var number: Int?
+    /// What ↩ does, said on the chosen line (Mac).
+    var verb: String?
 
     var body: some View {
-        HStack(spacing: 10) {
+        #if os(macOS)
+        let trailing = item.trailing
+        #else
+        // A phone shows only a task's date at the end.
+        let trailing = item.state == nil ? nil : item.trailing
+        #endif
+        PaletteRow(item.title, subtitle: item.subtitle, trailing: trailing, trailingTint: item.trailingTint, verb: verb, number: number, selected: selected, outlined: outlined) {
             if let state = item.state {
-                StatusIcon(state: state).frame(width: 22)
+                StatusIcon(state: state)
             } else {
-                Lucide(item.icon, size: 14 * Theme.scale).foregroundStyle(item.tint).frame(width: 22)
+                #if os(macOS)
+                // Quiet on the Mac: the words say what a line is.
+                Lucide(item.icon, size: 14).foregroundStyle(Theme.tertiary)
+                #else
+                Lucide(item.icon, size: 14 * Theme.scale).foregroundStyle(item.tint)
+                #endif
             }
-            #if os(macOS)
-            Text(item.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
-            if let subtitle = item.subtitle, !subtitle.isEmpty { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
-            Spacer(minLength: 8)
-            if let trailing = item.trailing { Text(trailing).font(Theme.small).foregroundStyle(item.trailingTint ?? Theme.tertiary).lineLimit(1).fixedSize() }
-            if let number { Text("⌘\(number)").font(Theme.tiny.weight(.medium)).foregroundStyle(Theme.secondary).padding(.horizontal, 5).padding(.vertical, 1).background(Theme.hover, in: RoundedRectangle(cornerRadius: 4, style: .continuous)).fixedSize() }
-            #else
-            // A phone has no room for both on one line: the title, then what it is; the date at the right.
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
-                if let subtitle = item.subtitle, !subtitle.isEmpty { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
-            }
-            Spacer(minLength: 6)
-            if item.state != nil, let trailing = item.trailing { Text(trailing).font(Theme.small).foregroundStyle(item.trailingTint ?? Theme.tertiary).lineLimit(1).fixedSize() }
-            #endif
         }
-        .padding(.horizontal, 10).frame(minHeight: Theme.scale > 1 ? 46 : 34)
-        .background(selected ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .overlay { if outlined { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.accent.opacity(0.7), lineWidth: 1) } }
-        .padding(.horizontal, 6)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

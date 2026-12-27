@@ -81,14 +81,14 @@ test('each person chooses what a task row shows, with everything on until they t
   const { one, two } = await setup();
   const first = (await one('GET', '/preferences')).json();
   assert.deepEqual(first.task_preview_items, ['agent', 'pull_request', 'client', 'project', 'source', 'source_logo', 'assigned', 'dates']);
-  assert.ok(first.task_preview_items.every((item) => first.task_preview[item] === true));
+  assert.deepEqual(first.task_preview_items.filter((item) => !first.task_preview[item]), ['client', 'source']);
   const saved = (await one('PATCH', '/preferences', { task_preview: { source: false, dates: false } })).json();
-  assert.deepEqual(Object.entries(saved.task_preview).filter(([, shown]) => !shown).map(([item]) => item), ['source', 'dates']);
+  assert.deepEqual(Object.entries(saved.task_preview).filter(([, shown]) => !shown).map(([item]) => item), ['client', 'source', 'dates']);
   // A second change keeps the first, other settings keep it too, and the other person is untouched.
   const more = (await one('PATCH', '/preferences', { task_preview: { agent: false, source: true } })).json();
-  assert.deepEqual(Object.entries(more.task_preview).filter(([, shown]) => !shown).map(([item]) => item), ['agent', 'dates']);
+  assert.deepEqual(Object.entries(more.task_preview).filter(([, shown]) => !shown).map(([item]) => item), ['agent', 'client', 'dates']);
   assert.equal((await one('PATCH', '/preferences', { terminal_app: 'iterm' })).json().task_preview.agent, false);
-  assert.ok(Object.values((await two('GET', '/preferences')).json().task_preview).every(Boolean));
+  assert.equal(Object.values((await two('GET', '/preferences')).json().task_preview).filter((shown) => !shown).length, 2);
   assert.equal((await one('PATCH', '/preferences', { task_preview: { nope: true } })).statusCode, 400);
   assert.equal((await one('PATCH', '/preferences', { task_preview: { agent: 'no' } })).statusCode, 400);
   assert.equal((await one('PATCH', '/preferences', { task_preview: ['agent'] })).statusCode, 400);

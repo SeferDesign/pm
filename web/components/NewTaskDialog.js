@@ -60,7 +60,7 @@ async function lookingAt() {
  * and options as they were left, unless it was closed with the Cancel button, which throws it away. A form started from a comment's text, and a subtask's, start from scratch and leave the draft alone.
  * `due` starts it due that day. ⇧⌘↩ makes the task and keeps the form open for the next one; ⌥D and ⌥P open the due date and priority.
  */
-export default function NewTaskDialog({ client = null, project = null, parent = null, initial = null, due = null, onCreated, size = 'sm', variant = 'outline', className, label = parent ? 'Add subtask' : 'New task', open: controlledOpen, onOpenChange }) {
+export default function NewTaskDialog({ icon = false, client = null, project = null, parent = null, initial = null, due = null, onCreated, size = 'sm', variant = 'outline', className, label = parent ? 'Add subtask' : 'New task', open: controlledOpen, onOpenChange }) {
   const router = useRouter();
   const fixedClient = client?.slug || null;
   const fixedProject = project?.id ?? null;
@@ -360,7 +360,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
 
   return (
     <>
-      {controlled ? null : <Button type="button" variant={variant} size={size} className={className} onClick={() => setOpen(true)}><Plus aria-hidden="true" /> {label}</Button>}
+      {controlled ? null : <Button type="button" variant={variant} size={size} className={className} onClick={() => setOpen(true)} aria-label={icon ? label : undefined} title={icon ? label : undefined}><Plus aria-hidden="true" />{icon ? null : ` ${label}`}</Button>}
       <Dialog open={open} onOpenChange={changeOpen}>
         <DialogContent draggable className="max-w-2xl gap-0 p-0">
           <DialogTitle className="sr-only">{parent ? 'New subtask' : 'New task'}</DialogTitle>

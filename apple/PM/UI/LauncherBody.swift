@@ -14,24 +14,19 @@ struct LauncherView: View {
         let items = model.items
         let selected = model.selected
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Lucide("search").foregroundStyle(Theme.secondary)
-                TextField(model.prompt, text: $model.query)
-                    .textFieldStyle(.plain).font(BrandFont.sized(17)).focused($focused)
-                    .onSubmit { if let item = model.selected { Task { await model.run(item, close: close) } } }
+            PaletteField(model.prompt, text: $model.query, focused: $focused, onSubmit: { if let item = model.selected { Task { await model.run(item, close: close) } } }) {
                 if session.overviewError != nil { Chip("API not reachable", tint: Theme.danger) }
             }
-            .padding(.horizontal, 16).frame(height: 54)
             Hairline()
 
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(sections(items), id: \.title) { section in
-                            Text(section.title).font(Theme.tiny.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 4)
+                            PaletteSectionTitle(section.title)
                             ForEach(section.items) { item in
                                 LauncherRow(item: item, selected: item.id == model.selection, outlined: model.listMode && item.id == model.selection,
-                                            number: model.commandHeld ? model.number(of: item) : nil)
+                                            number: model.commandHeld ? model.number(of: item) : nil, verb: item.id == model.selection ? hintForReturn(item) : nil)
                                     .id(item.id)
                                     .contextMenu { if case .task(let task) = item.kind { TaskMenu(task: task) } }
                                     .onTapGesture { Task { await model.run(item, close: close) } }
@@ -45,35 +40,14 @@ struct LauncherView: View {
                 .onChange(of: model.selection) { _, id in if let id { proxy.scrollTo(id) } }
             }
 
-            #if os(macOS)
-            Hairline()
-            HStack(spacing: 14) {
-                if let message = model.message {
-                    Text(message).font(Theme.small).foregroundStyle(Theme.secondary)
-                } else {
-                    LauncherHint(keys: "↩", text: hintForReturn(selected))
-                    LauncherHint(keys: "⌘↩", text: selected.map(model.startsAgent) == true ? "Start agent" : "Open in pm")
-                    LauncherHint(keys: "⇥", text: "Next")
-                    if case .task = selected?.kind {
-                        LauncherHint(keys: "⌘P", text: "Copy prompt")
-                        LauncherHint(keys: "⌘K", text: "Actions")
-                    }
-                }
-                Spacer()
-                LauncherHint(keys: "esc", text: "Close")
-            }
-            .padding(.horizontal, 16).frame(height: 34)
-            .background(Theme.sidebar)
-            #else
             if let message = model.message {
                 Hairline()
-                Text(message).font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 16).frame(height: 34)
+                Text(message).font(Theme.small).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, PaletteMetrics.inset).frame(height: 34)
             }
-            #endif
         }
         #if os(macOS)
         .frame(width: 680, height: 460)
-        .floatingCard()
+        .floatingCard(radius: 18)
         #else
         .background(Theme.canvas)
         #endif

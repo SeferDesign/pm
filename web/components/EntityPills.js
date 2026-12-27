@@ -8,7 +8,7 @@ const pill = `${badgeVariants({ variant: 'outline' })} px-1.5 py-0 text-[11px] f
 /** A client as a pill: the same icon everywhere (tinted with the client's colour), linking to the client. */
 export function ClientPill({ slug, name, color, task }) {
   const tint = color || (task ? clientColor(task) : undefined);
-  return <Link href={`/clients/${slug}`} className={pill}><Users style={tint ? { color: tint } : undefined} aria-hidden="true" />{name}</Link>;
+  return <Link href={`/clients/${slug}`} data-slot="badge" className={pill}><Users style={tint ? { color: tint } : undefined} aria-hidden="true" />{name}</Link>;
 }
 
 /**
@@ -17,7 +17,7 @@ export function ClientPill({ slug, name, color, task }) {
  */
 export function ProjectPill({ id, name, client, color }) {
   return (
-    <Link href={`/projects/${id}`} className={pill} title={client ? `${client}, ${name}` : undefined}>
+    <Link href={`/projects/${id}`} data-slot="badge" className={pill} title={client ? `${client}, ${name}` : undefined}>
       <FolderKanban style={color ? { color } : undefined} aria-hidden="true" />{client ? <span className="sr-only">{client}, </span> : null}{name}
     </Link>
   );

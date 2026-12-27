@@ -12,14 +12,15 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
 
     var id: String { rawValue }
 
-    /// The sidebar's sections, in the order shown. The Go menu's ⌘1–⌘8 follow the same order. Needs Me always follows Today (greyed
-    /// while nothing needs you), so the numbers never shift.
-    static let work: [Route] = [.today, .attention, .plan, .upcoming]
-    static let library: [Route] = [.tasks, .projects, .clients, .notes]
-    static let sidebarOrder: [Route] = work + library
-    /// Pages the sidebar does not list: In Progress is a choice of the Tasks filters, Views (every saved view) is reached from Tasks, and Week (the old Start of Week and Weekly Review,
-    /// SDC-281) is reached from Plan. The Go menu and the launcher still open them.
-    static let unlisted: [Route] = [.inProgress, .week, .taskViews]
+    /// The sidebar's sections, in the order shown: your day, then Library. The Go menu's ⌘1–⌘7 follow the same order. Needs Me always follows
+    /// Today (greyed while nothing needs you), so the numbers never shift.
+    static let focus: [Route] = [.today, .attention, .upcoming, .tasks]
+    static let work: [Route] = [.clients, .projects, .notes]
+    static let sidebarOrder: [Route] = focus + work
+    /// Pages the sidebar does not list: Plan is reached from Today, In Progress is a choice of the Tasks filters, Views (every saved view) is
+    /// reached from Tasks, and Week (the old Start of Week and Weekly Review, SDC-281) is reached from Plan. The Go menu and the launcher
+    /// still open them.
+    static let unlisted: [Route] = [.plan, .inProgress, .week, .taskViews]
     /// The pages under Settings (the toolbar's Settings on the Mac and iPad, More on the iPhone).
     static let settingsPages: [Route] = [.sources, .agentRuns, .usage]
     static let pages: [Route] = sidebarOrder + unlisted + settingsPages
@@ -81,7 +82,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .onboarding, .clientPause: .clients
         case .taskViews: .tasks
         case .meeting: .notes
-        case .week: .plan
+        case .plan, .week: .today
         case .inProgress: .tasks
         case .prWrapUp: .attention
         case .scope: .projects
@@ -222,6 +223,8 @@ final class AppRouter {
     /// A description is being edited, so Esc cancels that rather than closing the task.
     /// The open note has a client, so there are tasks to show beside it.
     var noteHasTasks = false
+    /// The Mac's Notes page: the note shown beside the list, kept while you are on other pages.
+    var shownNoteID: Int?
     var editingText = false
 
     /// The task the Task menu acts on: the open one, else the one the keyboard is on.

@@ -7,6 +7,25 @@ import SeferBrand
 /// AI" turns it into tasks you review before they are made.
 struct NoteEditorScreen: View {
     var id: Int
+    /// Put the cursor in the text once it has loaded.
+    var focusOnOpen = true
+    /// Beside the Notes list there is no page to go back from: this closes the note.
+    var onClose: (() -> Void)?
+    @Environment(\.pagePushed) private var pushed
+    @Environment(\.brandCalm) private var calm
+    /// The Mac's calm note: a centred column under a few header icons.
+    private var designed: Bool {
+        #if os(macOS)
+        calm
+        #else
+        false
+        #endif
+    }
+    private func close() { if let onClose { onClose() } else { dismiss() } }
+    #if os(macOS)
+    /// Whether the note's right-hand sidebar of related tasks is shown (the same setting the sidebar reads).
+    @AppStorage("noteTasksSidebar") private var relatedShown = false
+    #endif
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
@@ -61,18 +80,6 @@ struct NoteEditorScreen: View {
     @State private var paneSelection = ""
     /// Which of the two highlights (the note's own, or the transcript's) was made last, so Make tasks with AI uses that one.
     @State private var selectedInPane = false
-
-    /// Checklist items that are to become tasks.
-    struct ItemTasks: Identifiable {
-        let id = UUID()
-        var lines: [NoteChecklist.TaskLine]
-    }
-
-    struct SuggestedTasks: Identifiable {
-        let id = UUID()
-        var tasks: [NoteSuggestion.Suggested]
-        var projectId: Int?
-    }
 
     private var statusText: String {
         if theirs != nil { return "Not saved: changed elsewhere" }
@@ -259,7 +266,7 @@ struct NoteEditorScreen: View {
         if deleted.contains(id) {
             note = nil
             session.show(.success, deleted.count == 2 ? "Deleted the notes and the transcript" : "Deleted the \(choice == .transcript ? "transcript" : "notes")")
-            if let open = plan.open, !deleted.contains(open) { router.open(.note(open)) } else { dismiss() }
+            if let open = plan.open, !deleted.contains(open) { router.open(.note(open)) } else { close() }
         } else if failure == nil {
             session.show(.success, "Deleted the \(choice == .transcript ? "transcript" : "notes")")
         }
@@ -273,32 +280,56 @@ struct NoteEditorScreen: View {
             Button { router.path.append(.followUp(id)) } label: { Label("Follow up", icon: "list-checks") }
                 .buttonStyle(note.followUp == "pending" ? .prominent : .quiet)
                 .help("Go through this meeting's action items and draft a recap")
-            MoreMenu {
-                Section {
-                    if !preview, !taskLines.isEmpty {
-                        Button(taskLines.count == 1 ? "Make a task" : "Make \(taskLines.count) tasks", icon: "list-plus") { itemTasks = ItemTasks(lines: taskLines) }
-                    }
-                    Button(asking ? "Asking AI…" : "Make tasks with AI", icon: "wand") { Task { await askAI() } }
-                        .disabled(asking || preview || (selection.isBlank && paneSelection.isBlank && text.isBlank))
-                    Button("Scope a project", icon: "ruler") { router.openScope(note: id) }
-                }
-                Section {
-                    #if os(macOS)
-                    if !CTTranscript.speakers(in: text, samples: 0, you: CallTranscription.shared.accountName).isEmpty {
-                        Button("Rename speakers", icon: "users") { renaming = true }
-                    }
-                    #endif
-                    Button("Rename", icon: "pencil") { renamingFile = true }
-                }
-                Section { Button("Delete", icon: "trash-2", role: .destructive) { deleting = true } }
+            MoreMenu { noteActions }
+            #if os(macOS)
+            if router.noteHasTasks {
+                Button { relatedShown.toggle() } label: { HeaderIcon("panel-right") }
+                    .buttonStyle(.hoverIcon).help(relatedShown ? "Hide the related tasks" : "Show the related tasks").accessibilityLabel("Related tasks")
             }
+            #endif
         }
+    }
+
+    @ViewBuilder private var noteActions: some View {
+        Section {
+            if !preview, !taskLines.isEmpty {
+                Button(taskLines.count == 1 ? "Make a task" : "Make \(taskLines.count) tasks", icon: "list-plus") { itemTasks = ItemTasks(lines: taskLines) }
+            }
+            Button(asking ? "Asking AI…" : "Make tasks with AI", icon: "wand") { Task { await askAI() } }
+                .disabled(asking || preview || (selection.isBlank && paneSelection.isBlank && text.isBlank))
+            Button("Scope a project", icon: "ruler") { router.openScope(note: id) }
+        }
+        Section {
+            #if os(macOS)
+            if !CTTranscript.speakers(in: text, samples: 0, you: CallTranscription.shared.accountName).isEmpty {
+                Button("Rename speakers", icon: "users") { renaming = true }
+            }
+            #endif
+            Button("Rename", icon: "pencil") { renamingFile = true }
+        }
+        Section { Button("Delete", icon: "trash-2", role: .destructive) { deleting = true } }
     }
 
     private func editor(_ note: PMNote) -> some View {
         VStack(spacing: 0) {
             // A note that opens with its own heading is not titled twice: what it is tied to takes the title's place, and only trouble saving is said.
-            if text.hasPrefix("# ") {
+            if designed {
+                #if os(macOS)
+                calmHeader(note)
+                if let saveProblem { Text(saveProblem).font(Theme.small).foregroundStyle(Theme.danger).padding(.horizontal, 24).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading) }
+                #endif
+            } else if text.hasPrefix("# ") {
+                #if os(macOS)
+                MacHeader {
+                    if pushed { HeaderBackButton { if !router.path.isEmpty { router.path.removeLast() } } }
+                    tieBar(note)
+                } centre: {
+                    EmptyView()
+                } trailing: {
+                    headerActions(note)
+                    MacNewTaskButton()
+                }
+                #else
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) { tieBar(note).fixedSize(); Spacer(); headerActions(note) }
                     VStack(alignment: .leading, spacing: 10) {
@@ -307,6 +338,7 @@ struct NoteEditorScreen: View {
                     }
                 }
                 .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 8)
+                #endif
                 if let saveProblem { Text(saveProblem).font(Theme.small).foregroundStyle(Theme.danger).padding(.horizontal, 20).padding(.bottom, 6).frame(maxWidth: .infinity, alignment: .leading) }
             } else {
                 PageTitle(title: note.title, subtitle: saveProblem) { headerActions(note) }
@@ -343,7 +375,7 @@ struct NoteEditorScreen: View {
                 }
                 .padding(.horizontal, 20).padding(.vertical, 8).background(Theme.raised)
             }
-            Hairline()
+            if !designed { Hairline() }
             // A note with a client has its client's (or its project's) open tasks beside it, or folded above it on a narrow screen.
             // (On the Mac they are in the right-hand sidebar instead.)
             #if !os(macOS)
@@ -352,6 +384,11 @@ struct NoteEditorScreen: View {
                 Hairline()
             }
             #endif
+            if designed && !text.hasPrefix("# ") {
+                Text(note.title).font(BrandFont.sized(24, .title, weight: .semibold)).tracking(-0.4).foregroundStyle(Theme.primary)
+                    .frame(maxWidth: Self.calmColumn - 42, alignment: .leading).padding(.horizontal, 21).padding(.top, 24).frame(maxWidth: .infinity)
+                    .accessibilityAddTraits(.isHeader)
+            }
             HStack(spacing: 0) {
                 noteBody(note)
                 #if os(macOS)
@@ -386,11 +423,75 @@ struct NoteEditorScreen: View {
             session.show(.failure, "Not saved yet, so the note stays open")
             return
         }
-        dismiss()
+        close()
     }
 
 
     #if os(macOS)
+    private func calmHeader(_ note: PMNote) -> some View {
+        MacHeader {
+            if pushed { HeaderBackButton { if !router.path.isEmpty { router.path.removeLast() } } }
+            tieMenu(note)
+        } centre: {
+        } trailing: {
+            if preview {
+                Button { preview = false } label: { Lucide("eye", size: 16).foregroundStyle(Theme.accent).frame(width: 26, height: 26).contentShape(Rectangle()) }
+                    .buttonStyle(.hoverIcon).help("Back to writing").accessibilityLabel("Back to writing")
+            }
+            if note.followUp == "pending" {
+                Button("Follow up") { router.path.append(.followUp(id)) }.buttonStyle(.quiet).help("Go through this meeting's action items and draft a recap")
+            }
+            if router.noteHasTasks {
+                Button { relatedShown.toggle() } label: { Lucide("list-checks", size: 16).foregroundStyle(relatedShown ? Theme.accent : Theme.secondary).frame(width: 26, height: 26).contentShape(Rectangle()) }
+                    .buttonStyle(.hoverIcon).help(relatedShown ? "Hide the related tasks" : "Show the related tasks").accessibilityLabel("Related tasks")
+            }
+            Button { Task { await copyLink(note) } } label: { HeaderIcon("link") }
+                .buttonStyle(.hoverIcon).help("Copy link").accessibilityLabel("Copy link")
+            HeaderMenu(icon: "ellipsis", label: "More") {
+                Section {
+                    Toggle("Preview", isOn: $preview)
+                    Menu {
+                        ForEach(Array(NoteBlock.groups.enumerated()), id: \.offset) { _, group in
+                            Section { ForEach(group) { block in Button(block.title, icon: block.icon) { insert(block) } } }
+                        }
+                        Section { Button("Link to…", icon: "link-2") { linkingTo = true } }
+                    } label: { Label("Insert", icon: "plus") }
+                    .disabled(preview)
+                    if note.followUp != "pending" { Button("Follow up", icon: "list-checks") { router.path.append(.followUp(id)) } }
+                }
+                noteActions
+            }
+        }
+    }
+
+    private func copyLink(_ note: PMNote) async {
+        guard let web = await session.webURL() else {
+            session.show(.failure, "pm does not know the web app's address. Set PUBLIC_APP_URL on the server")
+            return
+        }
+        Pasteboard.copy(NoteLinkTarget(note: note).address(web: web))
+        session.show(.success, "Copied the link")
+    }
+
+    /// What it is tied to, as a quiet word that opens the choices.
+    private func tieMenu(_ note: PMNote) -> some View {
+        Menu {
+            Picker("Tied to", selection: Binding(get: { note.tieValue }, set: { value in Task { await retie(value) } })) {
+                ForEach(tieOptions(note).map { (value: $0.value, title: $0.title) }, id: \.value) { Text($0.title).tag($0.value) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 6) {
+                Text(tieOptions(note).first { $0.value == note.tieValue }?.title ?? note.tieText).lineLimit(1)
+                Lucide("chevron-down", size: 13)
+            }
+            .font(BrandFont.sized(13)).foregroundStyle(Theme.tertiary).contentShape(Rectangle())
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).disabled(retying)
+        .accessibilityLabel("Tied to").help("Tied to")
+        .task { await loadTies() }
+    }
+
     /// The menu bar's Format menu.
     private func format(_ action: NoteFormatActions.Action) {
         if action == .preview { preview.toggle(); return }
@@ -472,15 +573,16 @@ struct NoteEditorScreen: View {
                                    case .blocks: typedTrigger = "/"; insertingBlock = true
                                    case .link: typedTrigger = "@"; linkingTo = true
                                    }
-                               })
+                               }, roomy: designed)
                 .opacity(preview ? 0 : 1).allowsHitTesting(!preview).accessibilityHidden(preview)
                 // A comfortable column: long paragraphs do not run the width of a wide window.
-                .frame(maxWidth: Self.column).frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: designed ? Self.calmColumn : Self.column).frame(maxWidth: .infinity, alignment: designed ? .center : .leading)
+                .padding(.top, designed && text.hasPrefix("# ") ? 10 : 0)
             if preview {
                 // A box ticked here edits the text, which saves a second later like any other edit.
                 MarkdownPreview(source: text, onToggle: { line in text = MarkdownChecklist.toggled(text, line: line) }).padding(20)
-                    .frame(maxWidth: Self.column, maxHeight: .infinity, alignment: .topLeading)
-                    .frame(maxWidth: .infinity, alignment: .leading).background(Theme.canvas)
+                    .frame(maxWidth: designed ? Self.calmColumn : Self.column, maxHeight: .infinity, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, alignment: designed ? .center : .leading).background(Theme.canvas)
             }
         }
         // Open a note and type: the cursor is at its end. A phone opens its keyboard only for a note with nothing in it yet.
@@ -489,12 +591,14 @@ struct NoteEditorScreen: View {
             guard sideBySide || NoteChecklist.isUnwritten(text) else { return }
             #endif
             try? await Task.sleep(for: .milliseconds(150))
-            guard !Task.isCancelled, !preview, note.conflictCopy != true else { return }
+            guard !Task.isCancelled, focusOnOpen, !preview, note.conflictCopy != true else { return }
             editorHandle.focusAtEnd()
         }
     }
 
     private static let column: CGFloat = 760
+    /// The calm Mac column: 560 pt of text and the text view's own margins.
+    private static let calmColumn: CGFloat = 602
 
     #if os(macOS)
     private var sideBySide: Bool { true }
@@ -529,12 +633,14 @@ struct NoteEditorScreen: View {
                 .disabled(retying)
             if retying { ProgressView().controlSize(.small) }
         }
-        .task {
-            async let loadedClients = try? session.get("/clients") as [Client]
-            async let loadedProjects = try? session.get("/projects") as [Project]
-            clients = await loadedClients ?? []
-            projects = await loadedProjects ?? []
-        }
+        .task { await loadTies() }
+    }
+
+    private func loadTies() async {
+        async let loadedClients = try? session.get("/clients") as [Client]
+        async let loadedProjects = try? session.get("/projects") as [Project]
+        clients = await loadedClients ?? []
+        projects = await loadedProjects ?? []
     }
 
     /// Ties the note to something else (its file moves on the Mac at the next sync). Unsaved text is saved first.
@@ -741,7 +847,7 @@ struct NoteEditorScreen: View {
             note = nil
             session.didChangeData()
             session.show(.success, "Deleted the note")
-            dismiss()
+            close()
         } catch {
             session.show(.failure, error.localizedDescription)
         }
@@ -783,59 +889,5 @@ struct NoteEditorScreen: View {
         } catch {
             aiError = error.localizedDescription
         }
-    }
-}
-
-
-/// A note's file name: starts from the title (the text's first heading), so a note begun as "Untitled" and then headed "Call with Dana" is
-/// renamed to match in one step. `rename` answers whether it worked.
-struct NoteRenameView: View {
-    var note: PMNote
-    var rename: (String) async -> Bool
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var busy = false
-
-    private var ready: Bool { !busy && !name.trimmingCharacters(in: .whitespaces).isEmpty }
-
-    var body: some View {
-        #if os(macOS)
-        VStack(spacing: 0) {
-            form
-            Hairline()
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
-                Button(busy ? "Renaming…" : "Rename") { Task { await submit() } }.keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(!ready)
-            }
-            .padding(12)
-        }
-        .frame(width: 420)
-        #else
-        NavigationStack {
-            form
-                .navigationTitle("Rename note").navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) { Button(busy ? "Renaming…" : "Rename") { Task { await submit() } }.disabled(!ready) }
-                }
-        }
-        #endif
-    }
-
-    private var form: some View {
-        Form {
-            TextField("File name", text: $name)
-            Text("Changes the file name in ~/.pm/notes. Now: \(note.path)")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
-        }
-        .formStyle(.grouped)
-        .onAppear { name = note.title }
-    }
-
-    private func submit() async {
-        busy = true
-        if await rename(name.trimmingCharacters(in: .whitespaces)) { dismiss() }
-        busy = false
     }
 }

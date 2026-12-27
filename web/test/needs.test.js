@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keyAfter, needsRow, selectedItem, steppedKey } from '../lib/needs.js';
+import { keyAfter, needsLine, selectedItem, steppedKey } from '../lib/needs.js';
 
 const items = [{ key: 'a' }, { key: 'b' }, { key: 'c' }];
 
@@ -19,8 +19,12 @@ test('the arrows stop at the ends, and an item that has gone hands its place on'
   assert.equal(selectedItem([], 'a'), null);
 });
 
-test('a row names the client, or the pull request or mention', () => {
-  assert.equal(needsRow({ kind: 'task', section: 'agents', task: { title: 'T', client_slug: 'x', client_name: 'Acme', thread_since: 'then' } }).at, 'then');
-  assert.equal(needsRow({ kind: 'review_request', request: { title: 'R', repo: 'acme/site', number: 4 } }).ref, 'acme/site#4');
-  assert.equal(needsRow({ kind: 'mention', mention: { title: 'M', ref: 'ENG-1' } }).ref, 'ENG-1');
+test('a row leads with the question, else says what is wrong or who it is from', () => {
+  const task = (fields, section = 'agents', extra = {}) => needsLine({ kind: 'task', section, task: { title: 'T', project_name: 'P', ...fields }, ...extra });
+  assert.deepEqual(task({}, 'agents', { question: { title: 'Which?' } }), { title: 'Which?', detail: 'T', danger: false });
+  assert.deepEqual(task({ pr_status: { checks: 'failing' } }), { title: 'T', detail: 'CI failing', danger: true });
+  assert.equal(task({ assigned_by: 'Dana' }, 'assigned').detail, 'From Dana');
+  assert.equal(task({}).detail, 'P');
+  assert.equal(needsLine({ kind: 'review_request', request: { title: 'R', repo: 'acme/site', number: 4, author: 'sam' } }).detail, 'acme/site#4 by sam');
+  assert.equal(needsLine({ kind: 'mention', mention: { title: 'M', ref: 'ENG-1' } }).detail, 'ENG-1');
 });

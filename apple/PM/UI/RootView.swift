@@ -17,6 +17,9 @@ struct RootView: View {
     #endif
     /// The split view's columns. On an iPhone that has room for them (a Duo opened out) hiding the sidebar swaps to the iPhone's tabs.
     @State private var columns = NavigationSplitViewVisibility.automatic
+    #if os(macOS)
+    @AppStorage(MacSidebar.hiddenKey) private var sidebarHidden = false
+    #endif
 
     var body: some View {
         @Bindable var router = router
@@ -104,14 +107,38 @@ struct RootView: View {
         )
     }
 
-    private func window(router: AppRouter) -> some View {
+    /// The sidebar and the page. The Mac lays them out itself, with no line between them: the sidebar lies on the window's chrome and the
+    /// page is the sheet inset in it. There is no system toolbar (see `WindowButtons`).
+    @ViewBuilder private var columnsView: some View {
+        #if os(macOS)
+        HStack(spacing: 0) {
+            if !sidebarHidden {
+                // Under the window's buttons.
+                Sidebar().padding(.top, 49).background(Theme.chrome).frame(width: BrandLayout.navWidth)
+            }
+            Detail()
+                .environment(\.brandSheetLeading, sidebarHidden ? BrandLayout.sheetInset : 0)
+        }
+        .environment(\.sidebarShown, !sidebarHidden)
+        .ignoresSafeArea(edges: .top)
+        .onChange(of: sidebarHidden, initial: true) { SwipeBackController.shared.sidebarWidth = sidebarHidden ? 0 : BrandLayout.navWidth }
+        .background(WindowButtons(drop: sidebarHidden ? BrandLayout.sheetInset : 0))
+        .toolbar(removing: .title)
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        #else
         NavigationSplitView(columnVisibility: columnVisibility) {
             Sidebar()
-                .navigationSplitViewColumnWidth(min: 200, ideal: 244, max: 300)
+                .navigationSplitViewColumnWidth(min: 200, ideal: BrandLayout.navWidth, max: 300)
         } detail: {
             Detail()
         }
-        .background(Theme.canvas)
+        #endif
+    }
+
+    private func window(router: AppRouter) -> some View {
+        columnsView
+        .background(Theme.chrome.ignoresSafeArea())
+        .calmLook()
         #if os(macOS)
         .background(ClearsInitialFocus())
         #endif
@@ -146,10 +173,10 @@ private struct Detail: View {
             case .notes: page.taskPane()
             #endif
             // Every other page gets a stack so a task opened as a page is pushed, with the standard Back button.
-            default: PageStack { page.taskPane().newTaskToolbar(centered: [.today, .plan, .upcoming, .tasks].contains(router.route)) }
+            default: PageStack { page.pageSheet().taskPane().newTaskToolbar() }
             }
         }
-        .background(Theme.canvas)
+        .background(Theme.chrome)
         #if os(macOS)
         .swipeBack()
         #endif
@@ -198,6 +225,43 @@ private struct TaskPane: ViewModifier {
         #endif
     }
 
+    #if os(macOS)
+    @AppStorage(MacSidebar.paneWidthKey) private var paneWidth = 400.0
+    @State private var dragFrom: Double?
+
+    private func pane(_ content: Content) -> some View {
+        let tasks = router.taskOpening != .page
+        let open = (tasks && router.selectedTaskID != nil) || router.selectedEvent != nil || router.selectedPullRequest != nil
+        let shape = RoundedRectangle(cornerRadius: BrandLayout.radiusSheet)
+        return HStack(spacing: 0) {
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            if open {
+                paneContent(tasks: tasks)
+                    .frame(width: paneWidth)
+                    .frame(maxHeight: .infinity)
+                    .background(Theme.canvas)
+                    .clipShape(shape)
+                    .overlay(shape.strokeBorder(Theme.divider).allowsHitTesting(false))
+                    // Its leading edge drags it wider or narrower.
+                    .overlay(alignment: .leading) {
+                        Color.clear.frame(width: 8).contentShape(Rectangle())
+                            .pointerStyle(.columnResize)
+                            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                                .onChanged { drag in
+                                    let from = dragFrom ?? paneWidth
+                                    dragFrom = from
+                                    paneWidth = min(max(from - drag.translation.width, 320), 560)
+                                }
+                                .onEnded { _ in dragFrom = nil })
+                            .accessibilityHidden(true)
+                    }
+                    .padding([.top, .bottom, .trailing], BrandLayout.sheetInset)
+                    .ignoresSafeArea(edges: .top)
+            }
+        }
+        .background(Theme.chrome)
+    }
+    #else
     private func pane(_ content: Content) -> some View {
         let tasks = router.taskOpening != .page
         return content.inspector(isPresented: Binding(
@@ -205,19 +269,36 @@ private struct TaskPane: ViewModifier {
             // A pull request closes alone, leaving the task it was opened from.
             set: { if !$0 { if router.selectedPullRequest != nil { router.selectedPullRequest = nil } else { router.selectedTaskID = nil; router.selectedEvent = nil } } }
         )) {
-            if let ref = router.selectedPullRequest {
-                PullRequestView(ref: ref).id(ref.id).inspectorColumnWidth(min: 320, ideal: 400, max: 560)
-            } else if let entry = router.selectedEvent {
-                EventDetailView(entry: entry).id(entry.id).inspectorColumnWidth(min: 320, ideal: 400, max: 560)
-            } else if tasks, let id = router.selectedTaskID {
-                TaskDetailView(id: id).inspectorColumnWidth(min: 320, ideal: 400, max: 560)
-            }
+            paneContent(tasks: tasks).inspectorColumnWidth(min: 320, ideal: 400, max: 560)
+        }
+    }
+    #endif
+
+    @ViewBuilder private func paneContent(tasks: Bool) -> some View {
+        if let ref = router.selectedPullRequest {
+            PullRequestView(ref: ref).id(ref.id)
+        } else if let entry = router.selectedEvent {
+            EventDetailView(entry: entry).id(entry.id)
+        } else if tasks, let id = router.selectedTaskID {
+            TaskDetailView(id: id)
         }
     }
 }
 
 extension View {
     func taskPane() -> some View { modifier(TaskPane()) }
+
+    /// The page as the brand's inset sheet. Before `taskPane`, so the pane stands beside the sheet.
+    func pageSheet() -> some View { ContentSheet { self } }
+
+    /// On the Mac, a page with no `PageTitle` (a task) has no title in the toolbar, rather than the window's name.
+    @ViewBuilder func macNoTitle() -> some View {
+        #if os(macOS)
+        navigationTitle("")
+        #else
+        self
+        #endif
+    }
 }
 
 private struct Sidebar: View {
@@ -227,19 +308,27 @@ private struct Sidebar: View {
     var body: some View {
         @Bindable var router = router
         VStack(alignment: .leading, spacing: 0) {
-            // On the Mac Search (the launcher) is in the window's toolbar.
-            #if !os(macOS)
-            SidebarSearchField()
+            SidebarSearch(shortcut: searchShortcut) {
+                #if os(macOS)
+                LauncherPanel.shared.toggle()
+                #else
+                router.showLauncher = true
+                #endif
+            }
+            // The window does not open with a focus ring on it.
+            .focusable(false)
+            .padding(.horizontal, SidebarMetrics.calmPadding).padding(.bottom, 12)
+            #if os(macOS)
+            // Up to just under the window's buttons.
+            .padding(.top, -3)
             #endif
+            .help("Search and open the launcher")
 
-            // Two groups, apart by a gap alone.
             SidebarList {
-                items(Route.work)
-                Color.clear.frame(height: 14)
-                items(Route.library)
+                items(Route.focus)
+                SidebarSection("Library") { items(Route.work) }
                 if !session.pinnedProjects.isEmpty {
-                    Color.clear.frame(height: 14)
-                    ForEach(session.pinnedProjects) { PinnedProjectRow(project: $0) }
+                    SidebarSection("Pinned") { ForEach(session.pinnedProjects) { PinnedProjectRow(project: $0) } }
                 }
             }
 
@@ -263,11 +352,19 @@ private struct Sidebar: View {
                 Color.clear.frame(height: 8)
             }
         }
-        .background(Theme.sidebar)
+        .background(Theme.chrome)
         #if os(macOS)
         // The window opens with nothing in the sidebar focused (no ring on Today, Search or Sync): rows are clicked, not tabbed to.
         .focusable(false)
         .focusEffectDisabled()
+        #endif
+    }
+
+    private var searchShortcut: String? {
+        #if os(macOS)
+        ShortcutSettings.shared.shortcut(.launcherInApp)?.display
+        #else
+        nil
         #endif
     }
 
@@ -276,8 +373,7 @@ private struct Sidebar: View {
     private var viewItems: some View {
         ForEach(session.listedViews(open: router.route == .tasks ? router.taskViewID : nil)) { view in
             SidebarRow(view.name, isSelected: router.route == .tasks && router.taskViewID == view.id, isQuiet: true) { router.showView(view.id) } icon: {
-                // A row's height and the gap to the next, so the lines of neighboring views join.
-                Theme.divider.frame(width: 1, height: BrandLayout.touchHeight + 2)
+                SidebarGuide()
             }
         }
     }
@@ -296,7 +392,7 @@ private struct Sidebar: View {
         let onView = route == .tasks && session.savedViews.contains { $0.id == router.taskViewID }
         return SidebarRow(route.title, icon: route.icon, isSelected: router.route.sidebarItem == route && !onView,
                           isQuiet: route == .attention && !session.needsAttention,
-                          count: count, countLabel: "\(count) \(count == 1 ? "needs" : "need") you") { router.show(route) }
+                          count: count, isCountQuiet: true, countLabel: "\(count) \(count == 1 ? "needs" : "need") you") { router.show(route) }
     }
 }
 
@@ -319,48 +415,6 @@ private struct PinnedProjectRow: View {
             }
             .menuIcons()
         }
-    }
-}
-
-/// The sidebar's search field: it looks like one, but a click opens the launcher (a floating window on the Mac, a sheet on the iPad),
-/// which is where search happens.
-private struct SidebarSearchField: View {
-    @Environment(AppRouter.self) private var router
-    @State private var hovering = false
-
-    var body: some View {
-        #if os(macOS)
-        let shortcut = ShortcutSettings.shared.shortcut(.launcherInApp)?.display
-        #else
-        let shortcut: String? = nil
-        #endif
-        Button {
-            #if os(macOS)
-            LauncherPanel.shared.toggle()
-            #else
-            router.showLauncher = true
-            #endif
-        } label: {
-            HStack(spacing: 6) {
-                Lucide("search", size: 12 * Theme.scale)
-                Text("Search").font(Theme.small)
-                Spacer()
-                if let shortcut { Text(shortcut).font(Theme.tiny).foregroundStyle(Theme.tertiary) }
-            }
-            .foregroundStyle(Theme.secondary)
-            .padding(.horizontal, 8).frame(height: Theme.touchHeight > 30 ? Theme.touchHeight : 28 * Theme.scale)
-            .background(Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).fill(hovering ? Theme.hover : .clear))
-            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider, lineWidth: 1))
-            .contentShape(Rectangle())
-            .onHover { hovering = $0 }
-        }
-        .buttonStyle(.plain)
-        // The window does not open with the cursor (or a focus ring) on it.
-        .focusable(false)
-        .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
-        .help("Search and open the launcher (\(shortcut ?? "no shortcut"))")
-        .accessibilityLabel("Search")
     }
 }
 
@@ -467,7 +521,11 @@ struct PageStack<Content: View>: View {
         @Bindable var router = router
         if stacked {
             NavigationStack(path: $router.path) {
-                content.navigationDestination(for: AppRouter.Destination.self) { DestinationView(destination: $0) }
+                content
+                    #if os(macOS)
+                    .ignoresSafeArea(edges: .top)
+                    #endif
+                    .navigationDestination(for: AppRouter.Destination.self) { DestinationView(destination: $0) }
             }
         } else {
             content
@@ -478,21 +536,46 @@ struct PageStack<Content: View>: View {
 /// What a pushed `AppRouter.Destination` shows.
 struct DestinationView: View {
     var destination: AppRouter.Destination
+    #if os(macOS)
+    @Environment(AppRouter.self) private var router
+    #endif
 
     var body: some View {
+        page
+            #if os(macOS)
+            .overlayPreferenceValue(HasPageHeader.self, alignment: .top) { drawn in
+                if !drawn {
+                    MacHeader {
+                        HeaderBackButton { if !router.path.isEmpty { router.path.removeLast() } }
+                    } centre: {
+                        EmptyView()
+                    } trailing: {
+                        EmptyView()
+                    }
+                }
+            }
+            #endif
+            .environment(\.pagePushed, true)
+            #if os(macOS)
+            // The page's own header draws the way back, and runs up where the window's toolbar would be.
+            .navigationBarBackButtonHidden()
+            .ignoresSafeArea(edges: .top)
+            #endif
+    }
+
+    @ViewBuilder private var page: some View {
         switch destination {
-        case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
-        case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
-        // On the Mac New task stays in the toolbar on these too (the iPad and iPhone have their own).
-        case .followUp(let id): MeetingFollowUpView(noteID: id).id(id).macNewTaskToolbar()
-        case .note(let id): NoteEditorScreen(id: id).id(id).macNewTaskToolbar(relatedTasksToggle: true)
+        case .project(let ref): ProjectDetailScreen(ref: ref).pageSheet().taskPane()
+        case .client(let slug): ClientDetailScreen(slug: slug).pageSheet().taskPane()
+        case .followUp(let id): MeetingFollowUpView(noteID: id).id(id).pageSheet()
+        case .note(let id): NoteEditorScreen(id: id).id(id).pageSheet()
         // A task page holds only the pull request's pane: the task is the page.
-        case .task(let id): TaskDetailView(id: id, pushed: true).taskPane().macNewTaskToolbar()
+        case .task(let id): TaskDetailView(id: id, pushed: true).pageSheet().taskPane().macNoTitle()
         // Pages the sidebar does not list, opened from a button on another page (Onboard Client, New Meeting, Linear).
-        case .route(let route): RoutePage(route: route)
-        case .account(let id): AccountScreen(id: id).id(id).macNewTaskToolbar()
-        case .addAccount(let provider): AddAccountScreen(provider: provider).id(provider).macNewTaskToolbar()
-        case .source(let source): SourceScreen(source: source).id(source).macNewTaskToolbar()
+        case .route(let route): RoutePage(route: route).pageSheet()
+        case .account(let id): AccountScreen(id: id).id(id).pageSheet()
+        case .addAccount(let provider): AddAccountScreen(provider: provider).id(provider).pageSheet()
+        case .source(let source): SourceScreen(source: source).id(source).pageSheet()
         }
     }
 }

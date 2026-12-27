@@ -21,7 +21,7 @@ export default function PlanNav({ kind, date, today, holiday = null }) {
       </div>
       {(kind === 'week' ? mondayOf(date) === mondayOf(today) : date === today)
         ? null
-        : <Link href={href(kind, today)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>Today</Link>}
+        : <Link href={href(kind, today)} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>Today</Link>}
       <div className="ml-auto flex items-center gap-1">
         <Link href="/plan/settings" className={buttonVariants({ variant: 'ghost', size: 'sm' })}><Settings aria-hidden="true" /> Settings</Link>
       </div>

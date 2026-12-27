@@ -58,7 +58,7 @@ export default async function TasksView({ params: asked, view }) {
         {picked === 'waiting' ? <Button asChild size="sm" variant="outline"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Follow-ups</Link></Button> : null}
         {view ? <ViewMenu views={views} view={view} /> : Object.keys(current).length ? <SaveViewButton views={views} filters={current} /> : null}
         {!view && views.length ? <Button asChild size="sm" variant="outline"><Link href="/tasks/views"><Bookmark aria-hidden="true" /> Views</Link></Button> : null}
-        <NewTaskDialog />
+        <NewTaskDialog icon />
       </PageHeading>
       {/* Select is at the left of the filter bar and everything else at the right (on a phone the filters wrap under it). */}
       <FilterBar action="/tasks" formKey={JSON.stringify(current)} active={filtered} start={<SelectButton />} search={{ name: 'q', defaultValue: params.q }} submit={null}>

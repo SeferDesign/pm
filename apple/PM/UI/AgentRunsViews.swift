@@ -50,6 +50,7 @@ struct AgentRunRow: View {
 /// Artifacts section. Nothing for a task with none.
 struct TaskPullRequestsSection: View {
     @Environment(AppSession.self) private var session
+    @Environment(\.brandCalm) private var calm
     var task: PMTask
     var pulls: [TaskPullRequest]
 
@@ -67,7 +68,7 @@ struct TaskPullRequestsSection: View {
                 // What to do about a failing or reviewed pull request (re-running its checks is the menu's first item). Following checks and
                 // review comments is GitHub's; a Bitbucket pull request is only shown.
                 HStack {
-                    Text("Pull requests").font(Theme.heading)
+                    Text("Pull requests").font(calm ? BrandFont.sized(12, weight: .semibold) : Theme.heading).foregroundStyle(calm ? Theme.secondary : Theme.primary)
                     Spacer(minLength: 8)
                     if task.source == "github", let pr = task.prStatus {
                         Menu {
@@ -77,6 +78,7 @@ struct TaskPullRequestsSection: View {
                     }
                 }
                 ForEach(pulls) { pull in
+                    if calm { calmRow(pull) } else {
                     VStack(alignment: .leading, spacing: 6) {
                         ViewThatFits(in: .horizontal) {
                             HStack(spacing: 10) {
@@ -94,9 +96,26 @@ struct TaskPullRequestsSection: View {
                     }
                     .padding(.vertical, 6)
                     if pull.id != pulls.last?.id { Hairline() }
+                    }
                 }
             }
         }
+    }
+
+    /// Calm: one line, saying where the pull request stands.
+    private func calmRow(_ pull: TaskPullRequest) -> some View {
+        let look = look(pull.state)
+        return HStack(spacing: 12) {
+            Lucide(look.icon, size: 15).foregroundStyle(look.tint).accessibilityHidden(true)
+            PullRequestButton(taskId: task.id, url: pull.url) { Text(pull.number).font(BrandFont.sized(14)).foregroundStyle(Theme.primary) }
+            Text(pull.standing).font(BrandFont.sized(14)).foregroundStyle(Theme.primary).lineLimit(1)
+            Spacer(minLength: 8)
+            if let link = URL(string: pull.url) {
+                Link(destination: link) { Lucide("external-link", size: 15).foregroundStyle(Theme.tertiary).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel("Open pull request \(pull.number)").help("Open the pull request where it lives")
+            }
+        }
+        .frame(minHeight: 36)
     }
 
     @ViewBuilder private func facts(_ pull: TaskPullRequest) -> some View {
@@ -134,6 +153,9 @@ struct AgentStartButton: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
     var threads: [TaskThread]
+    /// Filled even with an agent already on the task (the calm task, where it is the page's one filled button), and as wide as it is given.
+    var filled = false
+    var wide = false
     /// Connecting a thread that already exists (see ConnectThreadView).
     @State private var connecting = false
 
@@ -149,7 +171,8 @@ struct AgentStartButton: View {
             help: type == .research ? "AI researches it, comments the answer and moves it to In Review"
                 : type == .design ? "AI designs it in your design tools, comments the result and moves it to In Review"
                 : canCode ? "\(threads.isEmpty ? "Starts an agent" : "Starts another agent") for this task in the app chosen in Settings or for the project" : noFolder,
-            prominent: threads.isEmpty,
+            prominent: filled || threads.isEmpty,
+            wide: wide,
             groups: [
                 [type != .coding ? code : nil, type != .research && task.canResearch ? research : nil, type != .design && task.canDesign ? design : nil].compactMap { $0 },
                 [.init(id: "connect", title: "Add existing thread…", icon: "link-2") { connecting = true }]
@@ -178,6 +201,8 @@ struct TaskThreadsSection: View {
     var runs: [BackgroundRun] = []
     /// Off where the page has the button elsewhere (the wide task page's column of actions).
     var showsStart = true
+    /// Off where the page asks an agent's question itself (the calm task).
+    var showsQuestions = true
     /// Where the screenshots come from; a row shows its own.
     /// The thread being written to (see ThreadMessageView).
     @State private var messaging: TaskThread?
@@ -240,7 +265,7 @@ struct TaskThreadsSection: View {
                             }
                         }
                         .font(Theme.small)
-                        DecisionRequestView(taskId: task.id, thread: thread)
+                        if showsQuestions { DecisionRequestView(taskId: task.id, thread: thread) }
                     }
                     .padding(.vertical, 6)
                     if thread.id != threads.last?.id { Hairline() }

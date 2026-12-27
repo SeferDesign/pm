@@ -205,6 +205,8 @@ struct TaskRowActions: View {
 struct MoveOverdueButton: View {
     @Environment(AppSession.self) private var session
     var tasks: [PMTask]
+    /// Quiet words rather than a button (the calm Upcoming).
+    var plain = false
     @State private var picking = false
     @State private var day = Date.now
 
@@ -217,8 +219,10 @@ struct MoveOverdueButton: View {
                 Button("Pick a day…", icon: "calendar") { picking = true }
             }
             .menuIcons()
-        } label: { Label("Move all", icon: "calendar-arrow-down") }
-        .menuStyle(.button).buttonStyle(.quiet).fixedSize()
+        } label: {
+            if plain { Text("Move all").font(BrandFont.sized(12)).foregroundStyle(Theme.accent).contentShape(Rectangle()) } else { Label("Move all", icon: "calendar-arrow-down") }
+        }
+        .menuStyle(.button).menuIndicator(plain ? .hidden : .automatic).modifier(MoveAllStyle(plain: plain)).fixedSize()
         .popover(isPresented: $picking) {
             VStack(alignment: .trailing, spacing: 8) {
                 DatePicker("Day", selection: $day, in: Date.now..., displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
@@ -250,5 +254,13 @@ struct LateChip: View {
         if let day, day < Day.lateBefore() {
             Chip(Day.short(day), icon: "calendar-x", tint: Theme.danger).accessibilityLabel("Late since \(Day.short(day))").help("Late since \(Day.short(day))")
         }
+    }
+}
+
+private struct MoveAllStyle: ViewModifier {
+    var plain: Bool
+
+    func body(content: Content) -> some View {
+        if plain { content.buttonStyle(.plain) } else { content.buttonStyle(.quiet) }
     }
 }

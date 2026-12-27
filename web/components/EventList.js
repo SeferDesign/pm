@@ -21,7 +21,7 @@ export function eventTime(event, day, clock) {
 }
 
 /** The time now as local text, kept current each minute; null until the page is in the browser (the server's clock is not yours). */
-function useNowLocal() {
+export function useNowLocal() {
   const [now, setNow] = useState(null);
   useEffect(() => {
     setNow(nowLocal());

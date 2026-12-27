@@ -16,8 +16,15 @@ struct DecisionRequestView: View {
     var pick: Recommendation?
     /// Decide scrolls the question and pins the choices and the box under it, as two of these views.
     var part = Part.whole
+    /// On Needs Me and in the calm Decide sheet: the question large, full-width choices and a box to answer in.
+    var card: ChoiceCardStyle?
     var answered: () -> Void = {}
     @State private var text = ""
+    @FocusState private var replyFocused: Bool
+    @Environment(\.brandCalm) private var calm
+
+    /// The calm card, on a task. Decide keeps its own.
+    private var tinted: Bool { calm && firstNumber == nil && part == .whole }
 
     enum Part { case whole, question, choices }
 
@@ -30,10 +37,14 @@ struct DecisionRequestView: View {
         if let mine, thread.openQuestion.map({ $0 == mine.question }) ?? (thread.status == "working") {
             if part != .choices { answeredNote(mine) }
         } else if let question = thread.openQuestion {
-            if part == .choices {
+            if let card {
+                plainCard(question, card)
+            } else if tinted {
+                tintedCard(question)
+            } else if part == .choices {
                 VStack(alignment: .leading, spacing: 10) { replies(question) }
             } else {
-                card(question)
+                boxed(question)
             }
         }
     }
@@ -63,7 +74,7 @@ struct DecisionRequestView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Your answer")
     }
-    private func card(_ question: TaskThread.Question) -> some View {
+    private func boxed(_ question: TaskThread.Question) -> some View {
         let pictures = (question.images ?? []).map { CaptionedPicture(url: $0.url, alt: $0.alt ?? "") }
         return VStack(alignment: .leading, spacing: 10) {
             Chip("Asked you", icon: "message-circle-question", tint: Theme.accent)
@@ -81,6 +92,91 @@ struct DecisionRequestView: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.divider))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("The agent asks")
+    }
+
+    private func plainCard(_ question: TaskThread.Question, _ style: ChoiceCardStyle) -> some View {
+        let pictures = (question.images ?? []).map { CaptionedPicture(url: $0.url, alt: $0.alt ?? "") }
+        let options = question.options ?? []
+        return VStack(alignment: .leading, spacing: 8) {
+            if named, let title = thread.title { Text(title).font(BrandFont.sized(12)).foregroundStyle(Theme.secondary) }
+            if let title = question.title, !title.isEmpty { ChoiceHeadline(text: title) }
+            if let body = question.body, !body.isEmpty { MarkdownView(source: body) }
+            if !pictures.isEmpty {
+                CaptionedPictures(pictures: pictures, box: nil).environment(\.pictureGallery, pictures.map { GalleryPicture(alt: $0.alt, url: $0.url) })
+            }
+            ChoiceGap(style: style)
+            ForEach(Array(options.enumerated()), id: \.offset) { index, option in
+                ChoiceOption(title: option.label + (option.recommended == true ? " (recommended)" : ""), detail: option.detail, index: index, style: style) {
+                    answer("\(index + 1). \(option.label)", question)
+                }
+            }
+            HStack(spacing: 8) {
+                TextField("Reply…", text: $text, axis: .vertical).lineLimit(1...5).textFieldStyle(.plain).font(BrandFont.sized(14))
+                    .focused($replyFocused)
+                    .onSubmit { if !reply.isEmpty { answer(reply, question) } }
+                    .accessibilityLabel("Reply")
+                if !reply.isEmpty {
+                    Button("Send") { answer(reply, question) }.buttonStyle(.plain).font(BrandFont.sized(14, weight: .medium)).foregroundStyle(Theme.accent)
+                } else if style.keys && !style.full {
+                    Text("R").font(BrandFont.sized(12)).foregroundStyle(Theme.tertiary).accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 15).padding(.vertical, 8)
+            .frame(minHeight: style.rowHeight)
+            .overlay(RoundedRectangle(cornerRadius: style.radius).strokeBorder(Theme.divider))
+        }
+        .plainKeys(style.keys) { key in
+            if key == "r" { replyFocused = true; return true }
+            guard let index = ChoiceOption.index(for: key, count: options.count) else { return false }
+            answer("\(index + 1). \(options[index].label)", question)
+            return true
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("The agent asks")
+    }
+
+    /// Calm: a tinted card, a white row per choice and a plain line to answer in.
+    private func tintedCard(_ question: TaskThread.Question) -> some View {
+        let pictures = (question.images ?? []).map { CaptionedPicture(url: $0.url, alt: $0.alt ?? "") }
+        return VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Agent is asking").font(BrandFont.sized(12, weight: .semibold)).foregroundStyle(Theme.accent)
+                if let title = question.title, !title.isEmpty {
+                    Text(title).font(BrandFont.sized(16, weight: .semibold)).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if let body = question.body, !body.isEmpty { MarkdownView(source: body) }
+            if !pictures.isEmpty {
+                CaptionedPictures(pictures: pictures, box: nil).environment(\.pictureGallery, pictures.map { GalleryPicture(alt: $0.alt, url: $0.url) })
+            }
+            ForEach(Array((question.options ?? []).enumerated()), id: \.offset) { index, option in
+                Button { answer("\(index + 1). \(option.label)", question) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(option.label + (option.recommended == true ? " (recommended)" : "")).font(BrandFont.sized(14)).foregroundStyle(Theme.primary)
+                        if let detail = option.detail, !detail.isEmpty { Text(detail).font(BrandFont.sized(12)).foregroundStyle(Theme.secondary) }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .background(Theme.canvas, in: RoundedRectangle(cornerRadius: BrandLayout.radiusMedium))
+                    .overlay(RoundedRectangle(cornerRadius: BrandLayout.radiusMedium).strokeBorder(Theme.divider))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            HStack(spacing: 8) {
+                TextField("Reply…", text: $text, axis: .vertical).lineLimit(1...5).textFieldStyle(.plain).font(BrandFont.sized(14))
+                    .onSubmit { if !reply.isEmpty { answer(reply, question) } }
+                    .accessibilityLabel("Reply")
+                if !reply.isEmpty { Button("Send") { answer(reply, question) }.buttonStyle(.plain).font(BrandFont.sized(14, weight: .medium)).foregroundStyle(Theme.accent) }
+            }
+            .padding(.top, 6)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("The agent asks")
     }
