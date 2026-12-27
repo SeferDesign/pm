@@ -70,7 +70,7 @@ export const tasksMethods = {
    * or `none`), `unplanned` (no day planned for it) and `sort` (due, updated, priority or title, which replaces the usual order).
    * `activeClients` keeps only the tasks of clients that are active (not paused): what planning and the capacity warnings read.
    */
-  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, finishedBefore, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, workLeft = false, assigned = false, attention = null, stale = null, due, today = localToday(), priority, assignee, unplanned = false, sort, limit = 500, activeClients = false, hidden = false } = {}) {
+  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, finishedBefore, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, workLeft = false, assigned = false, attention = null, stale = null, due, today = localToday(), lateBefore = today, priority, assignee, unplanned = false, sort, limit = 500, activeClients = false, hidden = false } = {}) {
     const where = ["c.status <> 'done'", "(p.id IS NULL OR p.status <> 'done')"];
     const values = [];
     // Planning leaves out the tasks of a client that is paused (a holiday, a handed-over or wound-down retainer).
@@ -103,7 +103,7 @@ export const tasksMethods = {
       values.push(notPlannedPattern);
     } else if (state && state !== 'all') { where.push('t.state = ?'); values.push(state); }
     if (focus) where.push('t.focus = TRUE');
-    if (due) { const found = dueSql(due, today); where.push(found.sql); values.push(...found.values); }
+    if (due) { const found = dueSql(due, today, lateBefore); where.push(found.sql); values.push(...found.values); }
     if (priority) { const found = prioritySql(priority); where.push(found.sql); values.push(...found.values); }
     if (assignee === 'none') where.push('(t.assignees IS NULL OR JSON_LENGTH(t.assignees) = 0)');
     else if (assignee) { where.push('JSON_CONTAINS(t.assignees, JSON_QUOTE(?))'); values.push(String(assignee)); }

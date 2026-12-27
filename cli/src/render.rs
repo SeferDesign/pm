@@ -27,7 +27,7 @@ pub(crate) fn task_line(task: &Value) -> String {
         (Some(client), None) => client.to_string(),
         _ => String::new(),
     };
-    let mut dates: String = task_dates(task, &today()).iter().map(|date| format!(", {date}")).collect();
+    let mut dates: String = task_dates(task, &today(), &late_before(chrono::Local::now().naive_local())).iter().map(|date| format!(", {date}")).collect();
     // What the agent is doing, and whether a pull request is open.
     match str_of(task, "thread_status") {
         "needs_you" => dates.push_str(", AGENT NEEDS YOU"),
@@ -82,9 +82,17 @@ pub(crate) fn today() -> String {
     chrono::Local::now().format("%F").to_string()
 }
 
+/// From this hour (local time) a day that has passed is late.
+const OVERDUE_HOUR: i64 = 6;
+
+/// The first day that is not late yet, as YYYY-MM-DD: days before it are overdue. Today, or yesterday until 6am.
+pub(crate) fn late_before(now: chrono::NaiveDateTime) -> String {
+    (now - chrono::Duration::hours(OVERDUE_HOUR)).format("%F").to_string()
+}
+
 /// The dates the web app shows: the start date ("starts" ahead, "started" since) or else the created date, and the
 /// due date ("overdue" once past, unless done).
-pub(crate) fn task_dates(task: &Value, today: &str) -> Vec<String> {
+pub(crate) fn task_dates(task: &Value, today: &str, late_before: &str) -> Vec<String> {
     let day = |field: &str| Some(str_of(task, field)).filter(|value| !value.is_empty()).map(|value| value.chars().take(10).collect::<String>());
     let mut dates = Vec::new();
     if let Some(start) = day("start_date") {
@@ -93,7 +101,7 @@ pub(crate) fn task_dates(task: &Value, today: &str) -> Vec<String> {
         dates.push(format!("created {created}"));
     }
     if let Some(due) = day("due_date") {
-        let overdue = str_of(task, "state") != "done" && str_of(task, "hold") != "waiting" && !today.is_empty() && due.as_str() < today;
+        let overdue = str_of(task, "state") != "done" && str_of(task, "hold") != "waiting" && due.as_str() < late_before;
         dates.push(format!("{} {due}", if overdue { "OVERDUE" } else { "due" }));
     }
     dates

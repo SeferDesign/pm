@@ -68,7 +68,7 @@ const urgency = (task) => (task.thread_status === 'needs_you' ? 2 : task.thread_
  * @-mentioned (mentions.js): `{ key, source, ref, title, url, by, excerpt, at }`. `email` is the inbox's conversations when the person includes
  * email (email.js, read from Gmail and never saved): `{ id, account_id, subject, from_name, snippet, at, unread, … }`.
  */
-export async function readAttention({ store, reviews = [], mentions = [], email = [], today, now = Date.now() }) {
+export async function readAttention({ store, reviews = [], mentions = [], email = [], today, lateBefore = today, now = Date.now() }) {
   const [agents, leftBehind, pulls, assigned, others, wrapUps, runs] = await Promise.all([
     store.listTasks({ agentsWaiting: true, limit: 200 }),
     store.listTasks({ workLeft: true, limit: 200 }),
@@ -99,7 +99,7 @@ export async function readAttention({ store, reviews = [], mentions = [], email 
     replies: [], woke: [], follow_up: [], overdue: [], in_review: []
   };
   for (const task of others) {
-    const why = attentionOf(task, today, now);
+    const why = attentionOf(task, today, now, lateBefore);
     if (why && fresh(task)) lists[why].push(taskItem(task));
   }
   // The earliest day first: what has waited longest.

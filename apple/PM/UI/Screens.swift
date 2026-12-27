@@ -241,12 +241,15 @@ struct TodayScreen: View {
         func entries(_ day: String, _ tasks: [PMTask]) -> [AgendaEntry] {
             DayAgenda.entries(day: day, today: today, tasks: tasks, events: withEvents ? content.events.filter { $0.days.contains(day) } : [], times: times)
         }
+        // Until 6am yesterday is not late yet: its tasks are still listed with today's.
+        let lateBefore = Day.lateBefore(today: today)
         func section(_ title: String, _ day: String, headerless: Bool = false, folded: Bool = false) -> TaskSection {
-            TaskSection(title: title, tasks: [], day: day, entries: entries(day, open.filter { $0.scheduledDay == day }), headerless: headerless, foldedAtStart: folded)
+            let listed = open.filter { task in task.scheduledDay == day || (day == today && task.scheduledDay.map { $0 >= lateBefore && $0 < today } == true) }
+            return TaskSection(title: title, tasks: [], day: day, entries: entries(day, listed), headerless: headerless, foldedAtStart: folded)
         }
         if combined { return content.day == today ? [section("Tomorrow", Day.adding(1, to: today), folded: true)] : [] }
         if content.day == today {
-            let late = open.filter { ($0.scheduledDay ?? today) < today }
+            let late = open.filter { ($0.scheduledDay ?? today) < lateBefore }
             var tomorrow = section("Tomorrow", Day.adding(1, to: today), folded: true)
             tomorrow.keepsEmpty = true
             return [TaskSection(title: "Overdue", tasks: [], limit: 5, entries: DayAgenda.entries(day: today, today: today, tasks: late, events: []), header: .moveOverdue),

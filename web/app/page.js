@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { getApiData, getLinks, query } from '../lib/api.js';
 import { dayAgenda } from '../lib/agenda.js';
 import { combinedRows, freeSpans, isPlanned } from '../lib/combined.js';
-import { nowLocal, today } from '../lib/format.js';
+import { lateBefore, nowLocal, today } from '../lib/format.js';
 import { contextLine, pickNextTask } from '../lib/next-task.js';
 import { pageTitle, pageTitleDate } from '../lib/plan.js';
 import { addDays, bucketLabels, scheduledDay } from '../lib/schedule.js';
@@ -47,8 +47,10 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
   const { events, problems, times } = calendar ? await calendar : { events: [], problems: [], times: {} };
   const isToday = day === now;
   const tomorrow = addDays(now, 1);
-  const agenda = (forDay, tasks) => dayAgenda({ day: forDay, today: now, tasks, events: showEvents ? events.filter((event) => event.days.includes(forDay)) : [], times });
-  const onDay = (forDay) => open.filter((task) => scheduledDay(task) === forDay);
+  const agenda = (forDay, tasks) => dayAgenda({ day: forDay, today: late, tasks, events: showEvents ? events.filter((event) => event.days.includes(forDay)) : [], times });
+  // Until 6am yesterday is not late yet: its tasks are still listed with today's.
+  const late = lateBefore();
+  const onDay = (forDay) => open.filter((task) => scheduledDay(task) === forDay || (forDay === now && scheduledDay(task) >= late && scheduledDay(task) < now));
 
   // Today: what is late, then today and tomorrow with their events among the tasks. Another day: that day alone, and what was finished on it.
   // The day itself has no heading (the day above the list says which it is), and tomorrow starts folded.
@@ -61,24 +63,24 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
     after: isToday ? Math.ceil(nowMinutes / 5) * 5 : 0
   }) : [];
   const combinedList = combined && !loading ? combinedRows({
-    day, today: now, events,
+    day, today: late, events,
     tasks: open.filter((task) => scheduledDay(task) === day || (isToday && scheduledDay(task) && scheduledDay(task) < now)).sort((left, right) => scheduledDay(left).localeCompare(scheduledDay(right))),
     blocks: plan.blocks,
     lunch,
     free
   }) : null;
-  const overdue = open.filter((task) => scheduledDay(task) && scheduledDay(task) < now);
+  const overdue = open.filter((task) => scheduledDay(task) && scheduledDay(task) < late);
   // The task in the card above the list is not listed again below it (Combined keeps every row).
   const listed = (tasks) => tasks.filter((task) => task.id !== carded);
   const sections = combinedList ? (isToday ? [{ name: 'tomorrow', title: bucketLabels.tomorrow, rows: agenda(tomorrow, onDay(tomorrow)), day: tomorrow, folded: true }] : []) : isToday ? [
-    { name: 'overdue', title: bucketLabels.overdue, rows: dayAgenda({ day: now, today: now, tasks: listed(overdue) }), danger: true, move: overdue },
+    { name: 'overdue', title: bucketLabels.overdue, rows: dayAgenda({ day: now, today: late, tasks: listed(overdue) }), danger: true, move: overdue },
     { name: 'today', title: bucketLabels.today, rows: agenda(now, listed(onDay(now))), day: now },
     { name: 'tomorrow', title: bucketLabels.tomorrow, rows: agenda(tomorrow, listed(onDay(tomorrow))), day: tomorrow, folded: true }
   ] : [{ name: 'day', rows: agenda(day, onDay(day)), day, bare: true }];
   const empty = !loading && !combinedList && !carded && sections.every((section) => !section.rows.length) && !held.length && !finished.length;
   // Today's own list needs a heading only when the overdue one is above it: alone, the day in the page's title says which it is.
   // The late list shows five at first.
-  const late = sections.some((section) => section.name === 'overdue' && section.rows.length);
+  const anyLate = sections.some((section) => section.name === 'overdue' && section.rows.length);
   // One Select button for every list on the page.
   const selectable = [...sections.flatMap((section) => section.rows.filter((row) => row.kind !== 'event').map((row) => row.task)), ...held];
   return (
@@ -98,7 +100,7 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
       ) : null}
       {/* Tomorrow is listed even with nothing on it, so a task can be dragged there. */}
       {sections.filter((section) => section.rows.length || (section.name === 'tomorrow' && !empty)).map((section) => {
-        const bare = section.bare || (section.name === 'today' && !late);
+        const bare = section.bare || (section.name === 'today' && !anyLate);
         return (
           <DaySection key={section.name} day={section.day} late={section.move} header={!bare} id={`today.${section.name}`} title={section.title} titleClassName={section.danger ? 'text-danger' : undefined} defaultCollapsed={section.folded}>
             <Agenda rows={section.rows} day={section.day || now} links={links} limit={section.name === 'overdue' ? 5 : 0} />
@@ -159,10 +161,12 @@ export default async function TodayPage({ searchParams }) {
   let next = null;
   if (isToday && !canCombine) {
     const { times } = await planned;
-    const inOrder = (forDay, tasks) => dayAgenda({ day: forDay, today: now, tasks, times }).map((row) => row.task);
+    const late = lateBefore();
+    const inOrder = (forDay, tasks) => dayAgenda({ day: forDay, today: late, tasks, times }).map((row) => row.task);
     const tomorrow = addDays(now, 1);
     const on = (forDay) => open.filter((task) => scheduledDay(task) === forDay);
-    const task = pickNextTask(inOrder(now, open.filter((item) => scheduledDay(item) && scheduledDay(item) < now)), inOrder(now, on(now)), inOrder(tomorrow, on(tomorrow)));
+    const dueNow = open.filter((item) => scheduledDay(item) >= late && scheduledDay(item) <= now);
+    const task = pickNextTask(inOrder(now, open.filter((item) => scheduledDay(item) && scheduledDay(item) < late)), inOrder(now, dueNow), inOrder(tomorrow, on(tomorrow)));
     // The list does not carry the description.
     if (task) next = { task, context: contextLine(task, (await getApiData(`/tasks/${task.id}`)).data?.body) };
   }

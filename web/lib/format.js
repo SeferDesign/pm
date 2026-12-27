@@ -69,6 +69,16 @@ export const today = () => todayFormat().format(new Date());
 /** The day (YYYY-MM-DD) a moment falls on, where you are. */
 export const dayIn = (value) => todayFormat().format(new Date(value));
 
+/** From this hour (local time) a day that has passed is late. */
+const overdueHour = 6;
+
+/** The first day that is not late yet: days before it are overdue. Today, or yesterday until 6am. */
+export function lateBefore(now = new Date()) {
+  const day = dayIn(now);
+  if (Number(nowLocal(now).slice(11, 13)) >= overdueHour) return day;
+  return new Date(Date.parse(`${day}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+}
+
 const nowFormat = once(() => new Intl.DateTimeFormat('sv-SE', { timeZone: zone(), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
 
 /** The moment as local text in your timezone, "2026-12-14T09:30", the way events give their times (so the two compare as text). */
@@ -139,18 +149,19 @@ export function assignedLabel(task) {
 export function taskDates(task) {
   const dates = [];
   const now = today();
+  const late = lateBefore();
   if (task.start_date) dates.push({ kind: 'start', text: `${task.start_date > now ? 'Starts' : 'Started'} ${shortDay(task.start_date)}` });
   else if (task.source_created_at) dates.push({ kind: 'created', text: `Created ${shortDay(task.source_created_at)}` });
   // A waiting task is with someone else: its dates are not late.
   const waiting = task.hold === 'waiting';
   if (task.due_date) {
-    const overdue = task.state !== 'done' && !waiting && task.due_date < now;
+    const overdue = task.state !== 'done' && !waiting && task.due_date < late;
     // Late is said by the red date alone.
     dates.push({ kind: overdue ? 'overdue' : 'due', day: task.due_date, text: overdue ? shortDay(task.due_date) : `Due ${shortDay(task.due_date)}` });
   }
   // The day you planned it for (pm's own); one that has passed without the task being done is flagged.
   if (task.planned_for) {
-    const missed = task.state !== 'done' && !waiting && task.planned_for < now;
+    const missed = task.state !== 'done' && !waiting && task.planned_for < late;
     // A missed plan is a red date too; when the task is already late, its due date says so.
     if (!(missed && dates.some((date) => date.kind === 'overdue'))) dates.push({ kind: missed ? 'missed' : 'planned', day: task.planned_for, text: missed ? shortDay(task.planned_for) : `Planned ${shortDay(task.planned_for)}` });
   }

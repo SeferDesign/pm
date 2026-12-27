@@ -15,7 +15,7 @@ import NewTaskDialog from '../../../components/NewTaskDialog.js';
 import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '@seferdesign/ui';
 import ProjectCard from '../../../components/ProjectCard.js';
 import ProjectTimeline from '../../../components/ProjectTimeline.js';
-import { asleep, today } from '../../../lib/format.js';
+import { asleep, lateBefore, today } from '../../../lib/format.js';
 import { hasTimeline } from '../../../lib/timeline.js';
 import ClientUsagePanel from '../../../components/ClientUsagePanel.js';
 import RetainerPanel from '../../../components/RetainerPanel.js';
@@ -36,7 +36,7 @@ export default async function ClientPage({ params, searchParams }) {
   const timelined = client.projects.filter((project) => project.status !== 'done' && hasTimeline(project));
   // Where things stand, across every project: what is in progress and what is late.
   const now = today();
-  const current = (open.data || []).filter((task) => task.project_id && (!asleep(task, now) && (task.state === 'active' || (task.hold !== 'waiting' && scheduledDay(task) && scheduledDay(task) < now))));
+  const current = (open.data || []).filter((task) => task.project_id && (!asleep(task, now) && (task.state === 'active' || (task.hold !== 'waiting' && scheduledDay(task) && scheduledDay(task) < lateBefore()))));
   const rank = { active: 0, paused: 1 };
   const projects = client.projects.filter((project) => project.status !== 'done').sort((left, right) => (rank[left.status] ?? 0) - (rank[right.status] ?? 0));
   const finished = client.projects.filter((project) => project.status === 'done');

@@ -12,6 +12,15 @@ struct LogicTests {
         #expect(Day.planning(now: at(23)) == "2027-01-01")
     }
 
+    @Test func aDayIsNotOverdueUntilSixTheNextMorning() {
+        let calendar = Calendar.current
+        func at(_ hour: Int, _ minute: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: hour, minute: minute))! }
+        #expect(Day.lateBefore(now: at(5, 59)) == "2026-12-08")
+        #expect(Day.lateBefore(now: at(6, 0)) == "2026-12-09")
+        // A day that is not the current one is taken as it is.
+        #expect(Day.lateBefore(today: "2026-12-20", now: at(3, 0)) == "2026-12-20")
+    }
+
     @Test func dayArithmetic() {
         #expect(Day.adding(1, to: "2026-12-31") == "2027-01-01")
         #expect(Day.adding(-1, to: "2026-12-09") == "2026-12-08")
