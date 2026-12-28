@@ -162,6 +162,8 @@ nonisolated struct Plan: Codable, Hashable, Identifiable, Sendable {
     var problems: [String]
     /// Set while the plan waits on the AI model of the device that asked for it (see `DevicePlanner`).
     var deviceRequest: DeviceRequest? = nil
+    /// The AI is changing the plan as it is (rather than making one): its blocks stay on screen.
+    var revising: Bool? = nil
 
     var isLocked: Bool { status == "locked" }
     var isDrafting: Bool { status == "drafting" }

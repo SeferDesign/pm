@@ -7,7 +7,8 @@ import { weekKickoff } from './kickoff.js';
 import { calendarsFor, loadPlanning, planningZone, savePlanning } from './settings.js';
 import { capacityReport, capacityTasks, relieve } from './capacity.js';
 import { fail } from '../http-error.js';
-import { birthdayContact, addProjectToPlan, addTaskToPlan, applyProposal, settleDrafting, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, calendarEvents, daysOff } from './service.js';
+import { birthdayContact, addProjectToPlan, addTaskToPlan, applyProposal, settleDrafting, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, syncCalendars, unlockPlan, clearEventCache, calendarEvents, daysOff } from './service.js';
+import { revisePlan } from './revise.js';
 import { completedTasks, pastAttendees, upcomingMeetings } from './meetings.js';
 
 
@@ -235,7 +236,7 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
     const plan = await findPlan(req.params.id);
     const instruction = typeof req.body?.instruction === 'string' ? req.body.instruction.trim().slice(0, 2000) : '';
     if (!instruction) fail(400, 'Say what to change');
-    res.json(await describePlan(await deps(req, plan), await revisePlan(await deps(req, plan), plan, instruction, { device: req.body?.engine === 'device' })));
+    res.json(await describePlan(await deps(req, plan), await revisePlan(await deps(req, plan), plan, instruction, { device: req.body?.engine === 'device' && req.body?.changes === true })));
   });
 
   router.post('/plans/:id/lock', async (req, res) => {

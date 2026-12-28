@@ -38,7 +38,7 @@ export default function PlanView({ initial, past = false }) {
   const blocks = useMemo(() => applyEdits(plan.blocks, edits), [plan.blocks, edits]);
   // The quick plan that stands in while AI works is not shown: its blocks and what did not fit appear once the plan is made.
   // Locked blocks are not part of it: they stay where they are, so they stay on screen.
-  const shown = drafting ? blocks.filter((block) => block.pinned) : blocks;
+  const shown = drafting && !plan.revising ? blocks.filter((block) => block.pinned) : blocks;
 
   // While the AI works, look every few seconds. The API settles a plan that waits too long on its own.
   useEffect(() => {
@@ -47,11 +47,11 @@ export default function PlanView({ initial, past = false }) {
       if (document.visibilityState !== 'visible') return;
       try {
         const next = await apiFetch(`/plans/${plan.id}`);
-        if (next.status !== 'drafting') { setPlan(next); toast.success('AI proposed a plan'); }
+        if (next.status !== 'drafting') { setPlan(next); toast.success(plan.revising ? 'AI is done' : 'AI proposed a plan'); }
       } catch { /* try again on the next tick */ }
     }, 3000);
     return () => clearInterval(timer);
-  }, [drafting, plan.id]);
+  }, [drafting, plan.id, plan.revising]);
 
   const edit = (id, change) => setEdits((previous) => ({ ...previous, [id]: { ...previous[id], ...change } }));
 
@@ -110,18 +110,19 @@ export default function PlanView({ initial, past = false }) {
   const byDay = (list, day) => list.filter((item) => dayOfLocal(item.start_local) === day);
   const emptyPlan = !blocks.length && !drafting;
 
-  // What can be added: in a plan by project, any project with work that has no block yet (ranked or not, so one that was not weighed can
-  // still be put in); in a plan by task, the tasks worth planning that it has no block for.
+  // What can be added: any active client or project with no block yet, and in a plan by task the tasks worth planning too.
   const byProject = plan.by === 'project';
-  const addable = byProject
-    ? (plan.projects || []).map((project) => ({
-      value: project.key, label: project.title, description: project.open === 1 ? '1 open task' : `${project.open} open tasks`, icon: <ColorDot color={project.client_color} />
-    }))
-    : plan.candidates.filter((task) => !blocks.some((block) => block.task_id === task.id)).map((task) => ({
+  const addable = [
+    ...(byProject ? [] : plan.candidates.filter((task) => !blocks.some((block) => block.task_id === task.id)).map((task) => ({
       value: String(task.id), label: task.title, description: task.client || undefined,
       icon: task.source ? <BrandIcon source={task.source} /> : <ColorDot color={task.client_color} />
-    }));
-  const addBody = (value) => (byProject ? (value.startsWith('p') ? { project_id: Number(value.slice(1)) } : { client_id: Number(value.slice(1)) }) : { task_id: Number(value) });
+    }))),
+    ...(plan.projects || []).map((project) => ({
+      value: project.key, label: project.title, description: project.open === 1 ? '1 open task' : project.open ? `${project.open} open tasks` : undefined, icon: <ColorDot color={project.client_color} />
+    }))
+  ];
+  const addBody = (value) => (value.startsWith('p') ? { project_id: Number(value.slice(1)) } : value.startsWith('c') ? { client_id: Number(value.slice(1)) } : { task_id: Number(value) });
+  const addLabel = byProject ? 'Add a project' : 'Add a task or project';
 
   const week = plan.kind === 'week';
   const add = (body) => run('add', afterSaving(() => apiFetch(`/plans/${plan.id}/tasks`, { method: 'POST', body })), 'Added');
@@ -214,8 +215,9 @@ export default function PlanView({ initial, past = false }) {
         </ul>
       ) : null}
 
-      {drafting ? <p className="text-sm text-muted-foreground">AI is planning: {shown.length ? 'the other blocks' : 'the blocks'} appear when it is done.{plan.device_request ? '' : <> It needs the Mac helper running.</>}</p> : null}
+      {drafting ? <p className="text-sm text-muted-foreground">{plan.revising ? 'AI is changing the plan.' : <>AI is planning: {shown.length ? 'the other blocks' : 'the blocks'} appear when it is done.</>}{plan.device_request ? '' : <> It needs the Mac helper running.</>}</p> : null}
       {!locked && ignoredCount ? <p className="text-sm text-muted-foreground">Ignoring {ignoredCount} {ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time.</p> : null}
+      {plan.note && !drafting ? <p className="text-sm text-muted-foreground">{said(plan.note)}</p> : null}
       {emptyPlan ? <p className="text-sm text-muted-foreground">Nothing fits. Add a task, or free up time and re-run.</p> : null}
 
       <PlanRules rules={plan.rules} />
@@ -317,10 +319,10 @@ export default function PlanView({ initial, past = false }) {
             </form>
           ) : null}
 
-          {!week && !locked && !drafting && addable.length ? (
+          {!locked && !drafting && addable.length ? (
             <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (addId) run('add', afterSaving(() => apiFetch(`/plans/${plan.id}/tasks`, { method: 'POST', body: addBody(addId) })), 'Added'); setAddId(''); }}>
-              <RichSelect className="min-w-0 flex-1" aria-label={byProject ? 'Add a project' : 'Add a task'} value={addId} onValueChange={setAddId}
-                placeholder={byProject ? 'Add a project…' : 'Add a task…'} options={addable} />
+              <RichSelect className="min-w-0 flex-1" aria-label={addLabel} value={addId} onValueChange={setAddId}
+                placeholder={`${addLabel}…`} options={addable} />
               <Button type="submit" variant="outline" size="sm" disabled={!addId || busy}><Plus aria-hidden="true" /> Add</Button>
             </form>
           ) : null}

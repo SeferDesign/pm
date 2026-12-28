@@ -18,7 +18,8 @@ nonisolated struct PlanPatch: Encodable, Sendable {
     var blocks: [BlockEdit]
 }
 
-nonisolated struct InstructionBody: Encodable, Sendable { var instruction: String; var engine: String? = nil }
+/// `changes`: this app's device model can answer with changes to the plan.
+nonisolated struct InstructionBody: Encodable, Sendable { var instruction: String; var engine: String? = nil; var changes = true }
 /// Adds one task, or (in a plan by project) a project, or a client's work with no project, to a plan: only the one that is set is sent.
 nonisolated struct TaskBody: Encodable, Sendable {
     var taskId: Int? = nil
@@ -281,10 +282,11 @@ struct PlanBody: View {
         let current = blocks
         // The quick plan that stands in while the AI works is not shown: its blocks and what did not fit appear once the plan is made.
         // Locked blocks are not part of it: they stay where they are, so they stay on screen.
-        let shown = plan.isDrafting ? current.filter { $0.pinned == true } : current
+        let shown = plan.isDrafting && plan.revising != true ? current.filter { $0.pinned == true } : current
         VStack(alignment: .leading, spacing: 14) {
             header(current)
             if let summary = plan.summary, !plan.isDrafting { Text(Clock.localize(summary)).font(Theme.body) }
+            if let note = plan.note, !plan.isDrafting { Text(Clock.localize(note)).font(Theme.small).foregroundStyle(Theme.secondary) }
             if !plan.problems.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(plan.problems, id: \.self) { Text(Clock.localize($0)).font(Theme.small).foregroundStyle(Theme.secondary) }
@@ -327,7 +329,7 @@ struct PlanBody: View {
                 }
                 .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
             }
-            if plan.isDrafting { Text(plan.deviceRequest == nil ? "AI is planning: \(shown.isEmpty ? "the blocks" : "the other blocks") appear when it is done. It needs the Mac helper running." : "The AI model on this device is planning: \(shown.isEmpty ? "the blocks" : "the other blocks") appear when it is done.").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if plan.isDrafting { Text(plan.revising == true ? "AI is changing the plan." : plan.deviceRequest == nil ? "AI is planning: \(shown.isEmpty ? "the blocks" : "the other blocks") appear when it is done. It needs the Mac helper running." : "The AI model on this device is planning: \(shown.isEmpty ? "the blocks" : "the other blocks") appear when it is done.").font(Theme.small).foregroundStyle(Theme.secondary) }
             if current.isEmpty && !plan.isDrafting { Text("Nothing fits. Add a task, or free up time and re-run.").font(Theme.body).foregroundStyle(Theme.secondary) }
 
             if phone {
@@ -363,7 +365,7 @@ struct PlanBody: View {
 
     private func calmBody(_ top: (AnyView) -> AnyView) -> some View {
         let current = blocks
-        let shown = plan.isDrafting ? current.filter { $0.pinned == true } : current
+        let shown = plan.isDrafting && plan.revising != true ? current.filter { $0.pinned == true } : current
         return VStack(spacing: 0) {
             top(AnyView(calmActions(current).disabled(busy != nil)))
             HStack(spacing: 0) {
@@ -444,7 +446,7 @@ struct PlanBody: View {
                         Menu {
                             ForEach(addable, id: \.value) { option in Button(option.title, icon: "plus") { if let key = option.value { Task { await add(key) } } } }
                                 .menuIcons()
-                        } label: { Label(plan.by == "project" ? "Add a project" : "Add a task", icon: "plus") }
+                        } label: { Label(addLabel, icon: "plus") }
                     }
                 }
                 if let calmMenu { calmMenu }
@@ -482,7 +484,7 @@ struct PlanBody: View {
                 }
                 .padding(.top, 20)
             }
-            ForEach(Array((plan.problems + current.compactMap { block in placementNote(block, current).map { "\(block.title): \($0)" } }).enumerated()), id: \.offset) { _, problem in
+            ForEach(Array(([plan.isDrafting ? nil : plan.note].compactMap(\.self) + plan.problems + current.compactMap { block in placementNote(block, current).map { "\(block.title): \($0)" } }).enumerated()), id: \.offset) { _, problem in
                 Text(Clock.localize(problem)).font(BrandFont.sized(12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 12)
             }
             if !plan.isLocked && !past {
@@ -545,7 +547,7 @@ struct PlanBody: View {
     }
 
     private func unplanned(_ current: [PlanBlock]) -> [(key: String, title: String, color: Color?)] {
-        if plan.by == "project" { return (plan.projects ?? []).map { ($0.key, $0.title, Color(hex: $0.clientColor)) } }
+        if plan.by == "project" { return (plan.projects ?? []).filter { $0.open > 0 }.map { ($0.key, $0.title, Color(hex: $0.clientColor)) } }
         return plan.candidates.filter { candidate in !current.contains { $0.taskId == candidate.id } }.map { (String($0.id), $0.title, Color(hex: $0.clientColor)) }
     }
 
@@ -696,8 +698,8 @@ struct PlanBody: View {
             let inTray = plan.kind == "week" && !phone && addable.count <= Self.trayLimit
             if !plan.isLocked, !plan.isDrafting, !addable.isEmpty, !inTray {
                 HStack {
-                    RichMenuPicker(selection: $addKey, options: addable, placeholder: plan.by == "project" ? "Add a project…" : "Add a task…")
-                        .accessibilityLabel(plan.by == "project" ? "Add a project" : "Add a task")
+                    RichMenuPicker(selection: $addKey, options: addable, placeholder: "\(addLabel)…")
+                        .accessibilityLabel(addLabel)
                     Button("Add") { if let key = addKey { addKey = nil; Task { await add(key) } } }.buttonStyle(.quiet).disabled(addKey == nil || busy != nil)
                 }
             }
@@ -739,13 +741,12 @@ struct PlanBody: View {
         }
     }
 
-    /// What can be added: in a plan by project, any project with work that has no block yet (ranked or not, so one the plan did not weigh can
-    /// still be put in); in a plan by task, the tasks worth planning that it has no block for.
+    private var addLabel: String { plan.by == "project" ? "Add a project" : "Add a task or project" }
+
+    /// What can be added: any active client or project with no block yet, and in a plan by task the tasks worth planning too.
     private func addOptions(_ current: [PlanBlock]) -> [RichMenuPicker<String?>.Option] {
-        if plan.by == "project" {
-            return (plan.projects ?? []).map { .init(String?.some($0.key), $0.title, detail: $0.open == 1 ? "1 open task" : "\($0.open) open tasks", mark: .color(Color(hex: $0.clientColor))) }
-        }
-        return plan.candidates.filter { candidate in !current.contains { $0.taskId == candidate.id } }.map { .init(String?.some(String($0.id)), $0.title) }
+        let tasks: [RichMenuPicker<String?>.Option] = plan.by == "project" ? [] : plan.candidates.filter { candidate in !current.contains { $0.taskId == candidate.id } }.map { .init(String?.some(String($0.id)), $0.title) }
+        return tasks + (plan.projects ?? []).map { .init(String?.some($0.key), $0.title, detail: $0.open == 1 ? "1 open task" : $0.open > 0 ? "\($0.open) open tasks" : nil, mark: .color(Color(hex: $0.clientColor))) }
     }
 
     // MARK: Actions
@@ -811,8 +812,7 @@ struct PlanBody: View {
 
     private func add(_ key: String) async {
         let current = blocks
-        let number = Int(key.dropFirst(plan.by == "project" ? 1 : 0))
-        let body = plan.by != "project" ? TaskBody(taskId: number) : key.hasPrefix("p") ? TaskBody(projectId: number) : TaskBody(clientId: number)
+        let body = key.hasPrefix("p") ? TaskBody(projectId: Int(key.dropFirst())) : key.hasPrefix("c") ? TaskBody(clientId: Int(key.dropFirst())) : TaskBody(taskId: Int(key))
         await run("add") {
             if dirty { _ = try await save(current) }
             return try await session.client().send("POST", "/plans/\(plan.id)/tasks", body: body)
