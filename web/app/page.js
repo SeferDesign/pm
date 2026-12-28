@@ -149,7 +149,7 @@ export default async function TodayPage({ searchParams }) {
   // Today's next task: picked from the lists in the order they show (the plan's times decide it), with a line about it.
   let next = null;
   // Nothing due soon: no task is pushed forward (see `hasFeaturedTask`).
-  const quiet = !hasFeaturedTask(open, { today: now, lateBefore: lateBefore(), workdays: planningSettings.data?.workdays });
+  const quiet = !hasFeaturedTask(open, { today: now, workdays: planningSettings.data?.workdays });
   if (isToday && !hasPlan && !quiet) {
     const { times } = await planned;
     const late = lateBefore();

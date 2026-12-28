@@ -142,7 +142,8 @@ struct LogicTests {
         // 2026-12-14 is a Monday, 2026-12-13 a Sunday.
         #expect(NextTask.isFeatured(due("2026-12-15"), today: "2026-12-14"))
         #expect(!NextTask.isFeatured(due("2026-12-16"), today: "2026-12-14"))
-        #expect(!NextTask.isFeatured(due("2026-12-01"), today: "2026-12-14"))
+        #expect(NextTask.isFeatured(due("2026-12-01"), today: "2026-12-14"))
+        #expect(NextTask.isFeatured(due("2026-12-01"), today: "2026-12-13"))
         #expect(!NextTask.isFeatured(due("2026-12-14"), today: "2026-12-13"))
         #expect(NextTask.isFeatured(due("2026-12-13"), today: "2026-12-13"))
         #expect(NextTask.isFeatured(due("2026-12-14"), today: "2026-12-13", workdays: [0, 1]))

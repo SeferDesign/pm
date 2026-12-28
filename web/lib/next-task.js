@@ -13,13 +13,13 @@ export function pickNextTask(...lists) {
 
 /**
  * Whether Today features a task at all: on a working day something is due (or planned) today or tomorrow, on any other day today.
- * What is late does not count. `lateBefore` is the first day that is not late yet; `workdays` are Planning Settings' (0 is Sunday).
+ * What is late counts too. `workdays` are Planning Settings' (0 is Sunday).
  */
-export function hasFeaturedTask(tasks, { today, lateBefore = today, workdays = [1, 2, 3, 4, 5] }) {
+export function hasFeaturedTask(tasks, { today, workdays = [1, 2, 3, 4, 5] }) {
   const last = workdays.includes(new Date(`${today}T12:00:00Z`).getUTCDay()) ? addDays(today, 1) : today;
   return tasks.some((task) => {
     const day = scheduledDay(task);
-    return task.state !== 'done' && Boolean(day) && day >= lateBefore && day <= last;
+    return task.state !== 'done' && Boolean(day) && day <= last;
   });
 }
 

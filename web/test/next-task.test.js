@@ -34,8 +34,8 @@ test('a task is featured only when something is due soon', () => {
   assert.equal(hasFeaturedTask(due(monday), { today: monday }), true);
   assert.equal(hasFeaturedTask(due('2026-12-15'), { today: monday }), true);
   assert.equal(hasFeaturedTask(due('2026-12-16'), { today: monday }), false);
-  assert.equal(hasFeaturedTask(due(sunday), { today: monday }), false);
-  assert.equal(hasFeaturedTask(due(sunday), { today: monday, lateBefore: sunday }), true);
+  assert.equal(hasFeaturedTask(due('2026-12-01'), { today: monday }), true);
+  assert.equal(hasFeaturedTask(due('2026-12-01'), { today: sunday }), true);
   assert.equal(hasFeaturedTask(due(monday), { today: sunday }), false);
   assert.equal(hasFeaturedTask(due(sunday), { today: sunday }), true);
   assert.equal(hasFeaturedTask(due(monday), { today: sunday, workdays: [0, 1] }), true);
