@@ -40,6 +40,8 @@ struct TaskSections: View {
     var empty = "Nothing here."
     /// Whether the list carries its own Select button above the rows (the Tasks page puts it in its filter row instead).
     var selectButton = true
+    /// Whether its tasks can be ticked at all: Today's cannot (SDC-360).
+    var selects = true
     /// Remember which groups are folded, under this name.
     var remember: String?
     /// What goes under a task's row, inside the list: a question to answer, what an agent said.
@@ -99,9 +101,12 @@ struct TaskSections: View {
             if selecting { session.bulk.toggle(task) } else { router.select(task) }
         }
         .modifierTaps {
+            guard selects else { return router.select(task) }
             if selecting { session.bulk.toggle(task) } else { session.bulk.begin(sections.flatMap(\.allTasks), ticking: task) }
             cursor.wrappedValue = id
-        } shift: { tickRange(to: id, task: task) }
+        } shift: {
+            if selects { tickRange(to: id, task: task) } else { router.select(task) }
+        }
         .draggable(TaskDrag(id: task.id, waiting: task.isWaiting))
         .contextMenu { if !selecting { TaskMenu(task: task) } }
         .accessibilityAddTraits(selecting && session.bulk.contains(task.id) ? .isSelected : [])
@@ -117,7 +122,7 @@ struct TaskSections: View {
             VStack(spacing: 0) {
                 // Select mode: tick tasks and change them together (the bar is the window's, above the page).
                 // The button is above the rows, outlined, and filled in while select mode is on; pressing it again ends it.
-                if selectButton, selectable.filter({ !$0.isDone }).count > 1 {
+                if selects, selectButton, selectable.filter({ !$0.isDone }).count > 1 {
                     HStack {
                         SelectModeButton(on: session.bulk.selecting) { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(selectable) } }
                         Spacer()

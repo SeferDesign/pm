@@ -10,8 +10,6 @@ struct CombinedDayView: View {
     var rows: [CombinedRow]
     var day = Day.today()
     var plan: Plan?
-    /// Every task of the page, which select mode ticks.
-    var selectable: [PMTask] = []
     @State private var width: CGFloat = 1000
 
     // An open iPhone Duo splits the two at the fold.
@@ -114,43 +112,31 @@ struct CombinedDayView: View {
 
     private func tasks(_ tasks: [PMTask]) -> some View {
         VStack(spacing: 0) {
-            ForEach(tasks) { DayTaskRow(task: $0, showProject: !hasPlan, selectable: selectable) }
+            ForEach(tasks) { DayTaskRow(task: $0, showProject: !hasPlan) }
         }
         .rowsLeaving(tasks.map(\.id))
     }
 }
 
-/// A task on a day of Today: opened by a click, ticked in select mode, moved through with the keyboard and dragged to another day.
+/// A task on a day of Today: opened by a click, moved through with the keyboard and dragged to another day.
 private struct DayTaskRow: View {
-    @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
     @Environment(\.listCursor) private var cursor
     var task: PMTask
     var showProject: Bool
-    var selectable: [PMTask]
 
     var body: some View {
-        let selecting = session.bulk.selecting
         let id = "agenda/\(task.id)"
-        HStack(alignment: .top, spacing: 0) {
-            if selecting { SelectionBox(checked: session.bulk.contains(task.id)).padding(.leading, 6).padding(.top, 12) }
-            TaskRow(task: task, showClient: false, showProject: showProject, isSelected: !selecting && router.selectedTaskID == task.id, highlight: true)
-        }
-        .contentShape(Rectangle())
-        .hoverActions { if !selecting && !task.isDone { TaskRowActions(task: task) } }
-        .listSelected(cursor.wrappedValue == id)
-        .onTapGesture {
-            cursor.wrappedValue = id
-            if selecting { session.bulk.toggle(task) } else { router.select(task) }
-        }
-        .modifierTaps(command: tick, shift: tick)
-        .draggable(TaskDrag(id: task.id, waiting: task.isWaiting))
-        .contextMenu { if !selecting { TaskMenu(task: task) } }
-        .accessibilityAddTraits(selecting && session.bulk.contains(task.id) ? .isSelected : [])
-    }
-
-    private func tick() {
-        if session.bulk.selecting { session.bulk.toggle(task) } else { session.bulk.begin(selectable, ticking: task) }
+        TaskRow(task: task, showClient: false, showProject: showProject, isSelected: router.selectedTaskID == task.id, highlight: true)
+            .contentShape(Rectangle())
+            .hoverActions { if !task.isDone { TaskRowActions(task: task) } }
+            .listSelected(cursor.wrappedValue == id)
+            .onTapGesture {
+                cursor.wrappedValue = id
+                router.select(task)
+            }
+            .draggable(TaskDrag(id: task.id, waiting: task.isWaiting))
+            .contextMenu { TaskMenu(task: task) }
     }
 }
 
@@ -159,7 +145,6 @@ struct AgendaDayView: View {
     @Environment(AppRouter.self) private var router
     var rows: [CombinedRow]
     var day = Day.today()
-    var selectable: [PMTask] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -212,7 +197,7 @@ struct AgendaDayView: View {
     private var hasPlan: Bool { rows.contains { if case .slot = $0 { true } else { false } } }
 
     private func taskRow(_ task: PMTask) -> some View {
-        DayTaskRow(task: task, showProject: !hasPlan, selectable: selectable).padding(.horizontal, 10)
+        DayTaskRow(task: task, showProject: !hasPlan).padding(.horizontal, 10)
     }
 
     private func heading(_ text: String, isNow: Bool = false, trailing: String? = nil, join: URL? = nil, action: (() -> Void)? = nil) -> some View {

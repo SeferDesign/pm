@@ -11,7 +11,6 @@ import BirthdayStrip from './BirthdayStrip.js';
 import EventDetails from './EventDetails.js';
 import { useNowLocal } from './EventList.js';
 import TaskRows from './TaskRows.js';
-import { useListSelection } from './BulkBar.js';
 import { MoveOverdue } from './DaySections.js';
 import { cn } from '@seferdesign/ui';
 import { Fold, useLeaving } from './useLeaving.js';
@@ -118,7 +117,6 @@ export default function CombinedDay({ rows: all, day, late = day, links, planned
   // Kept from render to render: useLeaving takes a new list as a change.
   const rows = useMemo(() => all.filter((row) => !(row.kind === 'event' && isBirthday(row.event))), [all]);
   const tasksOf = (row) => (row.kind === 'task' ? [row.task] : row.kind === 'slot' ? row.tasks : []);
-  const { selecting, pick, lead } = useListSelection(rows.flatMap(tasksOf));
   // A task on its own (no block beside it) takes its whole row with it when it goes; one in a block leaves its block where it is.
   const shown = useLeaving(rows, { key: rowKey, tasks: (row) => (row.kind === 'task' ? [row.task.id] : []) });
   const isLate = (row) => row.kind === 'task' && scheduledDay(row.task) !== null && scheduledDay(row.task) < late;
@@ -151,7 +149,7 @@ export default function CombinedDay({ rows: all, day, late = day, links, planned
               {headsLate ? <span className="@2xl:hidden">{moveAll}</span> : null}
             </div>
             <div className="min-w-0 py-[3px] @2xl:pr-3">
-              {tasks.length ? <TaskRows tasks={tasks} links={links} highlight compact showClient={false} showProject={!hasPlan} selecting={selecting} onPick={pick} extra={(task) => ({ lead: lead(task) })} /> : null}
+              {tasks.length ? <TaskRows tasks={tasks} links={links} highlight compact showClient={false} showProject={!hasPlan} /> : null}
               {hasPlan ? null : cell}
             </div>
             {hasPlan ? <div className={cn(planColumn, row.kind === 'task' && '@max-2xl:hidden')}>{cell}</div> : null}

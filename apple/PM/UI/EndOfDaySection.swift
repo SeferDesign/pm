@@ -58,7 +58,7 @@ struct WrapupContent: View {
             if wrapup.done.isEmpty {
                 EmptyNote(text: "Nothing finished today yet.")
             } else {
-                TaskSections(sections: [TaskSection(title: "Done", tasks: wrapup.done, icon: "circle-check")])
+                TaskSections(sections: [TaskSection(title: "Done", tasks: wrapup.done, icon: "circle-check")], selects: false)
             }
             HStack(spacing: 8) {
                 Text("Still open").font(Theme.heading).foregroundStyle(Theme.primary)
