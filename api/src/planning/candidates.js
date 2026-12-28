@@ -149,3 +149,30 @@ export function blockClient(tasks, taskId) {
   const task = tasks.find((item) => item.id === taskId);
   return { client: task?.client_name ?? null, client_color: task?.client_color ?? null };
 }
+
+// A block for a project or client with no task to hang it on has an id below zero that names which: even for a project, odd for a client.
+export const projectBlockId = (projectId) => -2 * projectId;
+export const clientBlockId = (clientId) => -(2 * clientId + 1);
+export const projectOfBlockId = (id) => (id < 0 && id % 2 === 0 ? -id / 2 : null);
+
+/**
+ * Every active client and active project, whether or not it has work: what can be put in a plan by hand, or asked of the AI. Planned
+ * by project, one with open work is that work (as `projectUnits` makes it); one without, and any in a plan by task, is time on its name.
+ */
+export function addableUnits({ clients, projects, tasks, by, defaultMinutes, maxMinutes }) {
+  const work = new Map((by === 'project' ? projectUnits(tasks, { defaultMinutes, maxMinutes }) : []).map((unit) => [unit.project_id ? `p${unit.project_id}` : `c${unit.client_id ?? 0}`, unit]));
+  const active = new Map(clients.filter((client) => client.status === 'active').map((client) => [client.id, client]));
+  const units = [
+    ...[...active.values()].map((client) => ({ key: `c${client.id}`, id: clientBlockId(client.id), client, project: null })),
+    ...projects.filter((project) => project.status === 'active' && active.has(project.client_id))
+      .map((project) => ({ key: `p${project.id}`, id: projectBlockId(project.id), client: active.get(project.client_id), project }))
+  ].map(({ key, id, client, project }) => {
+    const found = work.get(key);
+    return {
+      key, blockId: id, client_id: client.id, project_id: project?.id ?? null, client: client.name, project: project?.name ?? null, client_color: client.color ?? null,
+      id: found?.id ?? id, title: projectLabel({ client: client.name, project: project?.name }), tasks: found?.tasks, task_ids: found?.task_ids ?? [],
+      estimate: found?.estimate ?? defaultMinutes
+    };
+  });
+  return units.sort((a, b) => a.title.localeCompare(b.title));
+}

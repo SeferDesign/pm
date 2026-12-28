@@ -40,7 +40,7 @@ test('an Apple app that asked with engine "device" answers the request itself: n
   assert.equal(again.status, 'drafting');
   assert.ok(again.device_request);
   await call('POST', `/plans/${done.id}/proposal`, { error: 'the model could not' });
-  const revised = (await call('POST', `/plans/${done.id}/revise`, { instruction: 'Keep the afternoon clear', engine: 'device' })).json();
+  const revised = (await call('POST', `/plans/${done.id}/revise`, { instruction: 'Keep the afternoon clear', engine: 'device', changes: true })).json();
   assert.equal(revised.status, 'drafting');
   assert.match(revised.device_request.prompt, /Keep the afternoon clear/);
   await call('POST', `/plans/${done.id}/proposal`, { error: 'the model could not' });
@@ -445,25 +445,87 @@ test('a project that did not rank can be added to a plan by project, once', asyn
   const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
   assert.equal(plan.blocks.some((block) => block.title.startsWith('Globex')), false);
   assert.deepEqual(plan.candidates.map((item) => item.title).sort(), ['Acme Co - Site']);
-  // Offered: every project with work that has no block, not only the ranked ones.
-  assert.deepEqual(plan.projects.map((item) => [item.title, item.open]), [['Globex', 1], ['Globex - App', 2]]);
+  // Offered: every active client and project that has no block, ranked or not.
+  assert.deepEqual(plan.projects.map((item) => [item.title, item.open]), [['Acme Co', 0], ['Globex', 1], ['Globex - App', 2]]);
 
   const added = await call('POST', `/plans/${plan.id}/tasks`, { project_id: project.id });
   assert.equal(added.statusCode, 200);
   const block = added.json().blocks.find((item) => item.title === 'Globex - App');
   assert.deepEqual(block.tasks.map((task) => task.title).sort(), ['Ship the app', 'Write the docs']);
-  assert.deepEqual(added.json().projects.map((item) => item.title), ['Globex']);
+  assert.deepEqual(added.json().projects.map((item) => item.title), ['Acme Co', 'Globex']);
   assert.equal((await call('POST', `/plans/${plan.id}/tasks`, { project_id: project.id })).statusCode, 409);
   assert.equal((await call('POST', `/plans/${plan.id}/tasks`, { project_id: 999 })).statusCode, 400);
   // Work with no project is added under its client.
   const bare = await call('POST', `/plans/${plan.id}/tasks`, { client_id: other.id });
   assert.deepEqual([...new Set(bare.json().blocks.map((item) => item.title))].sort(), ['Acme Co - Site', 'Globex', 'Globex - App']);
-  assert.deepEqual(bare.json().projects, []);
+  assert.deepEqual(bare.json().projects.map((item) => item.title), ['Acme Co']);
 
-  // A plan by task has tasks to add, not projects.
+  // A plan by task takes a project too: time on its name, with no task behind it.
   const byTask = (await call('POST', '/plans', { kind: 'day', date: DAY, by: 'task', claude: false })).json();
-  assert.deepEqual(byTask.projects, []);
-  assert.equal((await call('POST', `/plans/${byTask.id}/tasks`, { project_id: project.id })).statusCode, 409);
+  const onName = (await call('POST', `/plans/${byTask.id}/tasks`, { project_id: project.id })).json();
+  assert.equal(onName.blocks.find((item) => item.title === 'Globex - App').task_id, null);
+});
+
+test('a client with nothing to do can be added, stays through a save and a re-run, and goes on the calendar', async () => {
+  const { call, store, written } = await setup([meeting], { by: 'project' });
+  await store.createClient({ slug: 'idle', name: 'Initech' });
+  const paused = await store.createClient({ slug: 'off', name: 'Paused Co' });
+  Object.assign(store.clients.find((item) => item.id === paused.id), { status: 'paused' });
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  assert.equal(plan.projects.some((item) => item.title === 'Paused Co'), false);
+  const idle = plan.projects.find((item) => item.title === 'Initech');
+  const added = (await call('POST', `/plans/${plan.id}/tasks`, { client_id: idle.client_id })).json();
+  const block = added.blocks.find((item) => item.title === 'Initech');
+  assert.deepEqual([block.task_id, block.client, block.tasks], [null, 'Initech', []]);
+  const saved = await call('PATCH', `/plans/${plan.id}`, { blocks: added.blocks });
+  assert.equal(saved.statusCode, 200, saved.body);
+  const again = (await call('POST', `/plans/${plan.id}/rerun`, { claude: false })).json();
+  assert.ok(again.blocks.some((item) => item.title === 'Initech'));
+  assert.equal((await call('POST', `/plans/${plan.id}/lock`)).statusCode, 200);
+  assert.ok(written.created.some((item) => item.body.summary.endsWith('Initech')));
+});
+
+test('adding by hand works when the day is full: it goes after working hours', async () => {
+  const full = { ...meeting, start: at('08:00'), end: at('17:00') };
+  const { call, store } = await setup([full], { by: 'project' });
+  const client = await store.createClient({ slug: 'idle', name: 'Initech' });
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  const added = (await call('POST', `/plans/${plan.id}/tasks`, { client_id: client.id })).json();
+  assert.deepEqual(added.blocks.map((item) => [item.title, item.start_local]), [['Initech', `${DAY}T17:00`]]);
+});
+
+test('asking the AI to change a plan changes only what it names, and adds what was asked for even with no room', async () => {
+  const { call, store } = await setup([meeting], { by: 'project' });
+  const client = await store.createClient({ slug: 'idle', name: 'Initech' });
+  await store.createProject({ client_id: client.id, slug: 'xyz', name: 'XYZ' });
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  const before = plan.blocks.map((block) => [block.id, block.title, block.start_local, block.end_local]);
+
+  const revising = (await call('POST', `/plans/${plan.id}/revise`, { instruction: 'Add XYZ' })).json();
+  assert.equal(revising.revising, true);
+  assert.deepEqual(revising.blocks.map((block) => [block.id, block.title, block.start_local, block.end_local]), before);
+  const { request } = store.plans[0];
+  assert.match(request.prompt, /## The plan as it is/);
+  const id = Number(request.prompt.match(/- (-\d+) \| Initech - XYZ/)[1]);
+
+  // Its time clashes with the meeting, so it goes in free time instead of being dropped.
+  const output = { summary: 'Added XYZ.', changes: [{ action: 'add', task_id: id, start: `${DAY}T10:00`, end: `${DAY}T10:30` }] };
+  const done = (await call('POST', `/plans/${plan.id}/proposal`, { output })).json();
+  assert.deepEqual([done.status, done.source, done.summary, done.revising], ['proposed', 'claude', 'Added XYZ.', false]);
+  assert.deepEqual(done.blocks.filter((block) => block.title !== 'Initech - XYZ').map((block) => [block.id, block.title, block.start_local, block.end_local]), before);
+  assert.equal(done.blocks.filter((block) => block.title === 'Initech - XYZ').length, 1);
+
+  // A locked block stays whatever the AI says, and a failed answer leaves the plan alone.
+  const [first] = done.blocks;
+  await call('PATCH', `/plans/${plan.id}`, { blocks: done.blocks.map((block) => ({ ...block, pinned: block.id === first.id })) });
+  await call('POST', `/plans/${plan.id}/revise`, { instruction: 'Drop the first' });
+  const kept = (await call('POST', `/plans/${plan.id}/proposal`, { output: { summary: 'x', changes: [{ action: 'remove', block: first.id }] } })).json();
+  assert.equal(kept.blocks.length, done.blocks.length);
+  assert.match(kept.note, /is locked/);
+  await call('POST', `/plans/${plan.id}/revise`, { instruction: 'Again' });
+  const failed = (await call('POST', `/plans/${plan.id}/proposal`, { error: 'nope' })).json();
+  assert.equal(failed.blocks.length, done.blocks.length);
+  assert.match(failed.note, /unchanged/);
 });
 
 test('planning is by project unless you say otherwise: blocks are called "Client - project" and carry their tasks to the calendar', async () => {
