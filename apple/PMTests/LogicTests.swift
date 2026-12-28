@@ -137,6 +137,25 @@ struct LogicTests {
         #expect(AppEnvironment.isTest("test") && !AppEnvironment.isTest("") && !AppEnvironment.isTest(nil))
     }
 
+    @Test func aTaskIsFeaturedOnlyWhenSomethingIsDueSoon() {
+        func due(_ day: String) -> [PMTask] { [PMTask(id: 1, title: "T", source: "github", state: "open", dueDate: day, focus: false)] }
+        // 2026-12-14 is a Monday, 2026-12-13 a Sunday.
+        #expect(NextTask.isFeatured(due("2026-12-15"), today: "2026-12-14"))
+        #expect(!NextTask.isFeatured(due("2026-12-16"), today: "2026-12-14"))
+        #expect(NextTask.isFeatured(due("2026-12-01"), today: "2026-12-14"))
+        #expect(NextTask.isFeatured(due("2026-12-01"), today: "2026-12-13"))
+        #expect(!NextTask.isFeatured(due("2026-12-14"), today: "2026-12-13"))
+        #expect(NextTask.isFeatured(due("2026-12-13"), today: "2026-12-13"))
+        #expect(NextTask.isFeatured(due("2026-12-14"), today: "2026-12-13", workdays: [0, 1]))
+    }
+
+    @Test func theDayHeadsItsLateTasksAndTheRest() {
+        func task(_ id: Int, _ planned: String) -> PMTask { PMTask(id: id, title: "T\(id)", source: "github", state: "open", plannedFor: planned, focus: false) }
+        let rows = CombinedDay.rows(day: "2026-12-14", today: "2026-12-14", tasks: [task(1, "2026-12-11"), task(2, "2026-12-14")], events: [], blocks: [])
+        #expect(CombinedDay.labels(rows, day: "2026-12-14", today: "2026-12-14") == ["task-1": "Late", "task-2": "Today"])
+        #expect(CombinedDay.labels(Array(rows.suffix(1)), day: "2026-12-14", today: "2026-12-14").isEmpty)
+    }
+
     @Test func todayKeepsOverdueTodayAndTomorrow() {
         func task(_ id: Int, due: String?, planned: String? = nil) -> PMTask {
             PMTask(id: id, title: "T\(id)", source: "github", state: "open", dueDate: due, plannedFor: planned, focus: false)

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { contextLine, dueText, firstPlainLine, pickNextTask } from '../lib/next-task.js';
+import { contextLine, dueText, firstPlainLine, hasFeaturedTask, pickNextTask } from '../lib/next-task.js';
 
 const task = (id, extra = {}) => ({ id, state: 'open', kind: 'task', ...extra });
 
@@ -25,4 +25,19 @@ test("the context line is someone else's reply, else the description's first lin
   assert.equal(contextLine({ ...replied, last_comment_mine: true }, '## The [job](https://example.com) reads **UTC**', now), 'The job reads UTC');
   assert.equal(contextLine({}, '', now), null);
   assert.equal(firstPlainLine('\n```\ncode\n```\n- [ ] Trim the code'), 'Trim the code');
+});
+
+test('a task is featured only when something is due soon', () => {
+  const monday = '2026-12-14';
+  const sunday = '2026-12-13';
+  const due = (day, extra = {}) => [{ due_date: day, state: 'open', ...extra }];
+  assert.equal(hasFeaturedTask(due(monday), { today: monday }), true);
+  assert.equal(hasFeaturedTask(due('2026-12-15'), { today: monday }), true);
+  assert.equal(hasFeaturedTask(due('2026-12-16'), { today: monday }), false);
+  assert.equal(hasFeaturedTask(due('2026-12-01'), { today: monday }), true);
+  assert.equal(hasFeaturedTask(due('2026-12-01'), { today: sunday }), true);
+  assert.equal(hasFeaturedTask(due(monday), { today: sunday }), false);
+  assert.equal(hasFeaturedTask(due(sunday), { today: sunday }), true);
+  assert.equal(hasFeaturedTask(due(monday), { today: sunday, workdays: [0, 1] }), true);
+  assert.equal(hasFeaturedTask(due(monday, { state: 'done' }), { today: monday }), false);
 });

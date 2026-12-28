@@ -581,7 +581,7 @@ struct PageTitle<Actions: View>: View {
     var newTask = true
     /// On the Mac, a chevron before the title that goes back to the page this one was reached from (a pushed page has one already).
     var back: (() -> Void)?
-    /// On the Mac, a control in the middle of the header (Today's Combined | Separate).
+    /// On the Mac, a control in the middle of the header (Upcoming's view switch).
     var centre: AnyView?
     @ViewBuilder var actions: Actions
 
