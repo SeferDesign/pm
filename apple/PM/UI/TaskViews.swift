@@ -620,8 +620,7 @@ struct TaskDetailBody: View {
     private func calmColumn(sidebar: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             assignedBanner.padding(.bottom, task.isNewlyAssigned ? 20 : 0)
-            // On a page the toolbar names the parent.
-            if !asPage, task.parentTitle != nil { ParentLink(task: task).padding(.bottom, 8) }
+            if task.parentTitle != nil { boxed { ParentLink(task: task).padding(.bottom, 8) } }
             // The iPhone's sheet says whose task it is, with the rest of what can be done at the end of that line.
             if phone {
                 HStack(spacing: 8) {
@@ -776,7 +775,7 @@ struct TaskDetailBody: View {
     /// The task page's header: back to where it was opened from, and what can be done with it.
     private var pageHeader: some View {
         MacHeader {
-            HeaderBackButton(label: designed ? task.parentTitle ?? task.projectName ?? "Back" : nil) { if !router.path.isEmpty { router.path.removeLast() } }
+            HeaderBackButton(label: designed ? task.projectName ?? "Back" : nil) { if !router.path.isEmpty { router.path.removeLast() } }
         } centre: {
             EmptyView()
         } trailing: {
