@@ -117,8 +117,9 @@ is skipped altogether when you have planned every working day.
 
 **A day or week pm planned earlier is adjusted, not replaced**, booked or not. The automatic run keeps every block that still works, and changes only what has to change:
 
-- a block whose task is done, waiting or no longer needs planning is **removed**;
-- a block that no longer fits (a meeting now sits on it, or your free time changed) is **moved** into the time that is left, or removed when there is none;
+- a block **you added or asked the AI for** stays where it is, even after hours or under a new meeting, and is removed only once its task is done;
+- any other block whose task is done, waiting or no longer needs planning is **removed**;
+- any other block that no longer fits (a meeting now sits on it, or your free time changed) is **moved** into the time that is left, or removed when there is none;
 - a task that is **new since the plan was made** (it was not among the tasks the plan weighed) is **added** where there is room, or listed under *did not fit*;
 - what you took out of a plan by hand is **not put back**, and nothing you moved is moved again. The AI is not asked again: **Re-run** or *ask the AI to revise* on the plan when you want that.
 

@@ -455,7 +455,9 @@ export async function editBlocks(deps, plan, edited, { now = Date.now(), extra =
   }));
   // Where a block goes is up to you: over a meeting, outside working hours or on another block is allowed (the screen warns), but it has to be on a day the plan covers.
   const planDayList = context.days.map((day) => day.day);
-  const offPlan = candidate.find((block) => Number.isFinite(block.start) && Number.isFinite(block.end) && block.end > block.start && !(planDayList.includes(dayOf(block.start, context.zone)) && planDayList.includes(dayOf(block.end - 1, context.zone))));
+  // A block left where it was may be on a day of the week that has passed since.
+  const unmoved = (block) => known.get(block.id)?.start === block.start && known.get(block.id)?.end === block.end;
+  const offPlan = candidate.find((block) => !unmoved(block) && Number.isFinite(block.start) && Number.isFinite(block.end) && block.end > block.start && !(planDayList.includes(dayOf(block.start, context.zone)) && planDayList.includes(dayOf(block.end - 1, context.zone))));
   if (offPlan) fail(400, `Not saved: ${offPlan.title || `task ${offPlan.task_id}`} is not on a day this plan covers`);
   const { valid, problems } = validateBlocks(candidate, { slotsByDay: context.days, taskIds: new Set(tasks.keys()), minMinutes: 5, freeTime: false, overlap: true });
   if (problems.length) fail(400, `Not saved: ${problems.slice(0, 2).map((item) => `${item.block.title || `task ${item.block.task_id}`} ${item.reason}`).join('; ')}`);
@@ -504,7 +506,7 @@ export async function addProjectToPlan(deps, plan, { projectId = null, clientId 
  * Brings a plan that already exists up to date, for planning ahead: what still works stays where it is (booked or not), what no longer
  * works goes (the task is done, waiting or blocked, or a meeting now sits on its time), and what is new since the plan was made
  * (tasks it never weighed) or no longer fits is placed in the time that is left. It never starts over, so nothing you moved or
- * took out by hand comes back. Returns `{ plan, changes }`, `changes` being null when nothing needed to change. A booked plan whose
+ * took out by hand comes back. A block you added or asked the AI for stays where it is, and goes only once its task is done. Returns `{ plan, changes }`, `changes` being null when nothing needed to change. A booked plan whose
  * blocks change is a proposal again (as after any edit): its events stay on the calendar until it is booked again. On the days of `own`
  * (planned by the person themselves) its blocks are left exactly as they are and nothing is added.
  */
@@ -520,14 +522,30 @@ export async function adjustPlan(deps, plan, { now = Date.now(), own = null } = 
   const renamed = new Set();
   const all = plan.blocks.filter((block) => !block.removed);
   const aside = all.filter((block) => own?.days.includes(dayOf(block.start, context.zone)));
-  const live = all.filter((block) => !aside.includes(block)).map((block) => {
+  const rename = (block) => {
     const lead = wanted.has(block.task_id) ? null : (block.tasks || []).map((item) => leadOf.get(item.id)).find(Boolean);
     if (lead) renamed.add(lead);
     return lead ? { ...block, task_id: lead } : block;
-  });
+  };
+  // What you added or asked for is not checked against free time or the ranking: it stays unless all its work is done.
+  const held = [];
+  const finished = [];
+  for (const block of all.filter((item) => item.added && !aside.includes(item))) {
+    const named = rename(block);
+    let open = named.task_id < 0 || wanted.has(named.task_id) ? named.task_id : null;
+    for (const id of open === null ? [named.task_id, ...(named.tasks || []).map((item) => item.id)] : []) {
+      const task = await deps.store.getTask(id);
+      if (task && task.state !== 'done') { open = id; break; }
+    }
+    if (open === null) finished.push(block);
+    else held.push({ ...named, task_id: open });
+  }
+  const live = all.filter((block) => !aside.includes(block) && !block.added).map(rename);
   const { valid, problems } = validateBlocks(live, { slotsByDay: context.days, taskIds: new Set(wanted.keys()), minMinutes: 5 });
   const weighed = new Set([...(plan.considered ?? [...all.map((block) => block.task_id), ...plan.deferred.map((item) => item.task_id)]), ...renamed]);
-  const kept = new Set([...aside, ...valid].map((block) => block.task_id));
+  const standing = [...valid, ...held];
+  const heldIds = new Set(held.flatMap((block) => [block.task_id, ...(block.tasks || []).map((item) => item.id)]));
+  const kept = new Set([...aside, ...standing].map((block) => block.task_id));
   // What is lost: blocks that no longer work. Still wanted ones are placed again; the rest are gone.
   const lost = problems.map((item) => item.block);
   const gone = lost.filter((block) => !wanted.has(block.task_id));
@@ -537,7 +555,7 @@ export async function adjustPlan(deps, plan, { now = Date.now(), own = null } = 
   });
   const fresh = context.candidates.filter((task) => !weighed.has(task.id) && !kept.has(task.id) && !displaced.some((item) => item.id === task.id));
   const { blocks: placed, deferred: unplaced } = proposeBlocks({
-    days: leftoverSlots(context, valid), candidates: [...displaced, ...fresh], settings: context.settings, zone: context.zone
+    days: leftoverSlots(context, standing), candidates: [...displaced, ...fresh], settings: context.settings, zone: context.zone
   });
   const week = plan.kind === 'week';
   const placedFor = (id) => placed.filter((block) => block.task_id === id);
@@ -545,6 +563,7 @@ export async function adjustPlan(deps, plan, { now = Date.now(), own = null } = 
     added: fresh.filter((task) => placedFor(task.id).length).map((task) => ({ title: task.title, start: placedFor(task.id)[0].start })),
     moved: displaced.filter((task) => placedFor(task.id).length).map((task) => ({ title: task.title, start: placedFor(task.id)[0].start })),
     removed: [
+      ...finished.map((block) => ({ title: block.title, reason: 'it is done' })),
       ...gone.map((block) => ({ title: block.title, reason: own?.tasks.includes(block.task_id) ? 'it is in your own plan' : 'it is done, waiting or no longer needs planning' })),
       ...displaced.filter((task) => !placedFor(task.id).length).map((task) => ({ title: task.title, reason: 'it no longer fits (a meeting or a change to your free time)' }))
     ],
@@ -553,12 +572,13 @@ export async function adjustPlan(deps, plan, { now = Date.now(), own = null } = 
   const none = !Object.values(changes).some((list) => list.length);
   if (none) return { plan, changes: null };
   const deferred = [
-    ...plan.deferred.filter((item) => wanted.has(item.task_id) && !placedFor(item.task_id).length),
+    ...plan.deferred.filter((item) => wanted.has(item.task_id) && !heldIds.has(item.task_id) && !placedFor(item.task_id).length),
     ...unplaced.filter((item) => !displaced.some((task) => task.id === item.task_id) || !placedFor(item.task_id).length).map((item) => ({ task_id: item.task_id, reason: item.reason }))
   ].filter((item, index, all) => all.findIndex((other) => other.task_id === item.task_id) === index);
   const note = adjustmentNote(changes, { zone: context.zone, week });
-  const updated = await editBlocks(deps, plan, [...aside, ...valid, ...placed.map((block) => ({ ...block, id: null }))], {
-    now, extra: { deferred, considered: context.candidates.map((task) => task.id), note }
+  const updated = await editBlocks(deps, plan, [...aside, ...standing, ...placed.map((block) => ({ ...block, id: null }))], {
+    // A held task counts as weighed, so taking its block out by hand is not undone by a later run.
+    now, extra: { deferred, considered: [...new Set([...context.candidates.map((task) => task.id), ...heldIds])], note }
   });
   return { plan: updated, changes: { ...changes, zone: context.zone, week } };
 }
