@@ -21,9 +21,6 @@ export function snoozedUntilBrief(day, at) {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }), hour: 'numeric', minute: '2-digit', timeZone: process.env.NEXT_PUBLIC_TIMEZONE || undefined }).format(date);
 }
 
-/** Whether a snooze has ended: its moment has come, or (with no time) its day. */
-export const snoozeOver = (day, at) => (at ? Date.parse(at) <= Date.now() : Boolean(day) && day <= today());
-
 /** The choices of a snooze, as menu items: for a menu of its own (`SnoozeDropdown`) or a submenu of a task's More menu. `onPickTime` asks for a picker. */
 export function SnoozeItems({ hint, sleeping = false, onSnooze, onPickTime, timeless = false }) {
   const now = new Date();

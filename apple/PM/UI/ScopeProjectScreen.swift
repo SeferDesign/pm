@@ -64,7 +64,6 @@ struct ScopeProjectScreen: View {
     private var made: (id: Int, name: String, address: String, destinations: [TaskDestination])? { get { store.made } nonmutating set { store.made = newValue } }
     private var error: String? { get { store.error } nonmutating set { store.error = newValue } }
 
-    private var chosenClient: Client? { clients.first { $0.slug == client } }
     private var existing: Project? { project == Self.newProject ? nil : projects.first { $0.id == project } }
     private var clientProjects: [Project] { projects.filter { $0.clientSlug == client && $0.status != "done" } }
     private var siblings: [Project] { clientProjects.filter(\.hasPlace) }

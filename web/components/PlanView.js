@@ -85,7 +85,7 @@ export default function PlanView({ initial, past = false }) {
   };
 
   // Anything that asks the server to change the plan (re-run, revise, add a task) works from what is saved, so what you changed so far is saved first.
-  // Re-running replaces every block that is not locked; locked ones stay as you left them.
+  // Re-running keeps the locked blocks and the added ones; the rest are planned again.
   const afterSaving = (action) => async () => {
     if (dirty) await save();
     return action();
@@ -194,8 +194,8 @@ export default function PlanView({ initial, past = false }) {
               {dirty ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEdits({})}><Undo2 aria-hidden="true" /> Undo</Button> : null}
               {dirty ? <Button variant="outline" size="sm" disabled={busy || drafting} onClick={() => run('save', save, 'Saved')}><Save aria-hidden="true" /> Save</Button> : null}
               <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={busy || drafting || past}
-                title={past ? 'This plan is for days before today' : 'Re-plan with ignored events free. Replaces unlocked blocks.'}
-                onClick={() => { if (dirty && !window.confirm('Re-run? Unlocked blocks, including moved ones, are replaced.')) return; run('rerun', rerun, 'Planning again', { inProgress: true }); }}>
+                title={past ? 'This plan is for days before today' : 'Re-plan with ignored events free. Keeps locked and added blocks.'}
+                onClick={() => { if (dirty && !window.confirm('Re-run? Only locked and added blocks are kept.')) return; run('rerun', rerun, 'Planning again', { inProgress: true }); }}>
                 <RotateCw aria-hidden="true" /> {busy === 'rerun' ? 'Planning…' : 'Re-run'}
               </Button>
             </>

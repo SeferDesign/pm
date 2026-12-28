@@ -118,14 +118,15 @@ nonisolated enum DueGroups {
     static let titles = ["Overdue", "Today", "This week", "Later"]
 
     /// Which group a day falls in: "This week" is the six days after today; a task with no day is Later.
-    static func title(_ day: String?, today: String) -> String {
+    static func title(_ day: String?, today: String, now: Date = .now) -> String {
         guard let day else { return "Later" }
-        return day < today ? "Overdue" : day == today ? "Today" : day <= Day.adding(6, to: today) ? "This week" : "Later"
+        // Until 6am, yesterday's tasks are listed with today's.
+        return day < Day.lateBefore(today: today, now: now) ? "Overdue" : day <= today ? "Today" : day <= Day.adding(6, to: today) ? "This week" : "Later"
     }
 
     /// The groups that hold something, each by day, then the most important first.
-    static func groups(_ tasks: [PMTask], today: String) -> [(title: String, tasks: [PMTask])] {
-        let found = Dictionary(grouping: tasks) { title($0.scheduledDay, today: today) }
+    static func groups(_ tasks: [PMTask], today: String, now: Date = .now) -> [(title: String, tasks: [PMTask])] {
+        let found = Dictionary(grouping: tasks) { title($0.scheduledDay, today: today, now: now) }
         return titles.compactMap { name in
             found[name].map { (name, $0.sorted(by: comesFirst)) }
         }

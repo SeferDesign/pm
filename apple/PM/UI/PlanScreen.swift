@@ -435,7 +435,7 @@ struct PlanBody: View {
                     .buttonStyle(.plain).font(BrandFont.sized(14)).foregroundStyle(Theme.secondary)
                 }
                 Button { Task { await rerun() } } label: { Lucide("refresh-cw", size: 15).foregroundStyle(Theme.secondary) }
-                    .buttonStyle(.hoverIcon).disabled(plan.isDrafting || past).help("Re-run: re-plan, keeping locked blocks").accessibilityLabel("Re-run")
+                    .buttonStyle(.hoverIcon).disabled(plan.isDrafting || past).help("Re-run: re-plan, keeping locked and added blocks").accessibilityLabel("Re-run")
                 Button(busy == "lock" ? "Booking…" : dirty ? "Save & book" : "Approve & book") { Task { await lock(current) } }
                     .buttonStyle(.prominent).keyboardShortcut(.return, modifiers: .command).disabled(plan.isDrafting || current.isEmpty)
             }
@@ -596,7 +596,7 @@ struct PlanBody: View {
             }
             Button { Task { await rerun() } } label: { Label(busy == "rerun" ? "Planning…" : "Re-run", icon: "rotate-cw") }.buttonStyle(.quiet)
                 .disabled(plan.isDrafting || past)
-                .help("Re-plan with ignored events free. Replaces unlocked blocks.")
+                .help("Re-plan with ignored events free. Keeps locked and added blocks.")
             if !primaryFirst { bookButton(current) }
         }
         Button { Task { await discard() } } label: { Lucide("trash-2") }.buttonStyle(.quiet)

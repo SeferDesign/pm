@@ -147,18 +147,3 @@ nonisolated struct AnyEncodable: Encodable, Sendable {
     init(_ value: some Encodable & Sendable) { encodeTo = { try value.encode(to: $0) } }
     func encode(to encoder: Encoder) throws { try encodeTo(encoder) }
 }
-
-/// A date chosen with a switch: "Due" off means none. Used by the rows that take an optional day.
-struct OptionalDay: View {
-    var title: String
-    @Binding var day: Date?
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Toggle(title, isOn: Binding(get: { day != nil }, set: { day = $0 ? (day ?? .now) : nil })).toggleStyle(.switch).labelsHidden()
-                .accessibilityLabel(title)
-            if day != nil { DatePicker(title, selection: Binding(get: { day ?? .now }, set: { day = $0 }), displayedComponents: .date).labelsHidden() }
-            else { Text(title).font(Theme.small).foregroundStyle(Theme.secondary) }
-        }
-    }
-}
