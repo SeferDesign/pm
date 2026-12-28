@@ -145,6 +145,9 @@ struct PullRequestBody: View {
                     }
                     .font(Theme.body)
                 }
+                if let url = details.dispatchUrl.flatMap(URL.init(string:)) {
+                    Link(destination: url) { Label(details.prChecks == "pending" ? "Watch in Dispatch" : "Open in Dispatch", icon: "rocket").labelStyle(.titleAndIcon) }.buttonStyle(.quiet)
+                }
             }
         }
     }

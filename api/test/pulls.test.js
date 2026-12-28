@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { encryptToken } from '../src/accounts.js';
-import { addPullRequestStatus, followUpPrompt, pullRequestDetails, rerunFailedChecks, statusFields } from '../src/pulls.js';
+import { addPullRequestStatus, dispatchRunUrl, followUpPrompt, pullRequestDetails, rerunFailedChecks, statusFields } from '../src/pulls.js';
 import { externalKey } from '../src/db/store.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
@@ -75,6 +75,15 @@ test('the details name each failing check and open thread, and only failing suit
   assert.equal(await rerunFailedChecks(details, { token: 't', fetch }), 1);
   const rerun = calls.filter((call) => call.method === 'POST' && call.url.includes('/rerequest'));
   assert.deepEqual(rerun.map((call) => call.url), ['https://api.github.com/repos/acme/site/check-suites/22/rerequest']);
+});
+
+test('Dispatch is linked to the run that most needs a look', () => {
+  const check = (state, run) => ({ state, url: `https://github.com/acme/site/actions/runs/${run}/job/1` });
+  const checks = [check('passing', 1), check('pending', 2), check('failing', 3), { state: 'failing', url: 'https://ci.example.com/9' }];
+  assert.equal(dispatchRunUrl(checks, 'https://dispatch.example.com/'), 'https://dispatch.example.com/runs/3');
+  assert.equal(dispatchRunUrl(checks.slice(0, 2), 'https://dispatch.example.com'), 'https://dispatch.example.com/runs/2');
+  assert.equal(dispatchRunUrl(checks, ''), null);
+  assert.equal(dispatchRunUrl(checks.slice(3), 'https://dispatch.example.com'), null);
 });
 
 test('the details say what the pull request is: who wrote it, where it is, how big, and who has weighed in', async () => {

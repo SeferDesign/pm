@@ -17,6 +17,23 @@ const checkStates = { SUCCESS: 'passing', FAILURE: 'failing', ERROR: 'failing', 
 const reviewerStates = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes_requested', COMMENTED: 'commented' };
 const reviewStates = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes_requested', REVIEW_REQUIRED: 'review_required' };
 
+/**
+ * Where Dispatch (the sibling app for deploys, `DISPATCH_WEB_URL`) shows the GitHub Actions run of these checks: a run has GitHub's
+ * id there. Of several, the one that most needs a look: failing, then running. Null without Dispatch or a run. Dispatch only knows
+ * the repositories it watches.
+ */
+export function dispatchRunUrl(checks, webUrl) {
+  const base = String(webUrl || '').trim().replace(/\/+$/, '');
+  if (!base) return null;
+  for (const state of ['failing', 'pending', 'passing']) {
+    for (const check of checks) {
+      const run = check.state === state && /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/(\d+)/.exec(check.url || '');
+      if (run) return `${base}/runs/${run[1]}`;
+    }
+  }
+  return null;
+}
+
 /** What a pull request's GraphQL node says, as the fields pm keeps on its task. */
 export function statusFields(node) {
   const rollup = node?.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state;
@@ -89,7 +106,7 @@ export async function addPullRequestStatus(repo, tasks, { token, fetch = globalT
  * What is going on with one pull request right now: its head branch, the checks that are not passing, and the review threads
  * still open (where, who, what they say). Read live, since an agent needs the actual words.
  */
-export async function pullRequestDetails(repo, number, { token, fetch = globalThis.fetch }) {
+export async function pullRequestDetails(repo, number, { token, fetch = globalThis.fetch, dispatchWebUrl = process.env.DISPATCH_WEB_URL }) {
   const [owner, name] = repo.split('/');
   const data = await graphql(`query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) {
       number title url body state merged isDraft headRefName baseRefName reviewDecision mergeable createdAt updatedAt mergedAt closedAt additions deletions changedFiles
@@ -128,7 +145,7 @@ export async function pullRequestDetails(repo, number, { token, fetch = globalTh
     created_at: pull.createdAt || null, updated_at: pull.updatedAt || null, merged_at: pull.mergedAt || null, closed_at: pull.closedAt || null,
     additions: Number(pull.additions) || 0, deletions: Number(pull.deletions) || 0, changed_files: Number(pull.changedFiles) || 0, commit_count: Number(pull.commits?.totalCount) || 0,
     labels: (pull.labels?.nodes || []).map((label) => label.name), reviewers: [...reviewed, ...requested],
-    ...statusFields({ ...pull, commits: { nodes: [{ commit }] } }), checks, threads, requested_changes: asked
+    ...statusFields({ ...pull, commits: { nodes: [{ commit }] } }), checks, dispatch_url: dispatchRunUrl(checks, dispatchWebUrl), threads, requested_changes: asked
   };
 }
 

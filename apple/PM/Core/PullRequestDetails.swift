@@ -44,6 +44,8 @@ nonisolated struct PullRequestDetails: Decodable, Hashable, Sendable {
     var labels: [String]?
     var reviewers: [Reviewer]?
     var checks: [Check]?
+    /// Where Dispatch shows the run of these checks, when the server knows Dispatch.
+    var dispatchUrl: String?
     var threads: [ReviewThread]?
     var prChecks: String?
     var prReview: String?
