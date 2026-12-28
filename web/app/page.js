@@ -7,7 +7,6 @@ import { contextLine, hasFeaturedTask, pickNextTask } from '../lib/next-task.js'
 import { pageTitle, pageTitleDate } from '../lib/plan.js';
 import { addDays, bucketLabels, scheduledDay } from '../lib/schedule.js';
 import Agenda from '../components/Agenda.js';
-import { SelectButton, SelectionBar, TaskSelection } from '../components/BulkBar.js';
 import CombinedDay from '../components/CombinedDay.js';
 import Notice from '../components/Notice.js';
 import NewTaskDialog from '../components/NewTaskDialog.js';
@@ -73,16 +72,13 @@ async function Listing({ day, now, open, held, finished, links, plan = null, sho
   // Tomorrow starts folded, and is listed even with nothing on it, so a task can be dragged there.
   const next = isToday ? agenda(tomorrow, listed(onDay(tomorrow))) : [];
   const empty = !loading && !rows.length && !next.length && !carded && !held.length && !finished.length;
-  // One Select button for every list on the page.
-  const selectable = [...rows.flatMap((row) => (row.kind === 'task' ? [row.task] : row.kind === 'slot' ? row.tasks : [])), ...next.filter((row) => row.kind !== 'event').map((row) => row.task), ...held];
   return (
-    <TaskSelection tasks={selectable} barAtPage>
+    <>
       {loading ? <p className="text-sm text-muted-foreground" role="status">Reading your calendar…</p> : null}
       {problems.map((problem) => <p key={problem} className="text-sm text-danger">{problem}</p>)}
       {empty ? (
         <p className="text-sm text-muted-foreground">Nothing due.</p>
       ) : null}
-      <div className="empty:hidden"><SelectButton /></div>
       {/* A planned day has its meetings in the plan's column. With a card above, or nothing to feature, this line is for meetings only. */}
       {isToday && !loading && !plan ? (
         <NextUp day={now} events={events.filter((event) => !event.all_day && event.days.includes(now))}
@@ -101,16 +97,15 @@ async function Listing({ day, now, open, held, finished, links, plan = null, sho
       ) : null}
       {finished.length ? (
         <CollapsibleSection id="today.completed" title="Completed" titleClassName="text-success">
-          <TaskList tasks={finished} links={links} />
+          <TaskList tasks={finished} links={links} selectable={false} />
         </CollapsibleSection>
       ) : null}
       {held.length ? (
         <CollapsibleSection id="today.waiting" title="Waiting">
-          <TaskList tasks={held} links={links} />
+          <TaskList tasks={held} links={links} selectable={false} />
         </CollapsibleSection>
       ) : null}
-      <SelectionBar />
-    </TaskSelection>
+    </>
   );
 }
 

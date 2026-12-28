@@ -78,6 +78,7 @@ private struct TaskKeys: ViewModifier {
     @Environment(AppRouter.self) private var router
     @State private var cursor: String?
     @State private var rows: [ListRow] = []
+    var selects = true
 
     private func task(_ id: String?) -> PMTask? { rows.first { $0.id == id }?.task }
 
@@ -88,7 +89,7 @@ private struct TaskKeys: ViewModifier {
     }
 
     private func tick(_ id: String) {
-        guard let task = task(id) else { return }
+        guard selects, let task = task(id) else { return }
         if session.bulk.selecting { session.bulk.toggle(task) } else { session.bulk.begin(rows.map(\.task), ticking: task) }
     }
 
@@ -125,8 +126,9 @@ private struct TaskKeys: ViewModifier {
 }
 
 extension View {
-    /// ↑↓ to move through the task rows below, Return to open, E done, D due date, S snooze, Space or X to tick. Put it on the scrolling list.
-    func taskKeys() -> some View { modifier(TaskKeys()) }
+    /// ↑↓ to move through the task rows below, Return to open, E done, D due date, S snooze, Space or X to tick (unless `selects` is off).
+    /// Put it on the scrolling list.
+    func taskKeys(selects: Bool = true) -> some View { modifier(TaskKeys(selects: selects)) }
 }
 
 // MARK: Row controls

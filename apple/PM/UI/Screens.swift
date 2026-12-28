@@ -137,7 +137,6 @@ struct TodayScreen: View {
         // What follows the day: tomorrow (folded) or what was finished, and the tasks waiting on someone else.
         let later = Self.laterSections(shown) + Self.waitingSections(content.waiting)
         let empty = rows.isEmpty && next == nil && !later.contains { $0.count > 0 }
-        let selectable = rows.flatMap(\.tasks) + later.flatMap(\.allTasks)
         VStack(spacing: 0) {
             CapacityBannerLoader(from: content.day, to: content.day == today ? Day.adding(1, to: content.day) : content.day)
             // A planned day has its meetings in the plan. With a card, or nothing to feature, this line is for meetings only.
@@ -153,27 +152,23 @@ struct TodayScreen: View {
                             ? "Nothing overdue or due by tomorrow. See Upcoming."
                             : "Nothing is planned, due or on your calendar for \(Day.label(content.day)).")
                     } else {
-                        if selectable.filter({ !$0.isDone }).count > 1 {
-                            SelectModeButton(on: session.bulk.selecting) { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(selectable) } }
-                                .padding(.leading, Theme.listInset).padding(.top, Theme.listGap / 2)
-                        }
                         if !rows.isEmpty {
                             Group {
                                 if phone {
-                                    AgendaDayView(rows: rows, day: content.day, selectable: selectable)
+                                    AgendaDayView(rows: rows, day: content.day)
                                 } else {
-                                    CombinedDayView(rows: rows, day: content.day, plan: shown.plan, selectable: selectable)
+                                    CombinedDayView(rows: rows, day: content.day, plan: shown.plan)
                                 }
                             }
                             .dayDrop(content.day >= today ? content.day : nil)
                         }
-                        if later.contains(where: { $0.count > 0 }) { TaskSections(sections: later, selectButton: false) }
+                        if later.contains(where: { $0.count > 0 }) { TaskSections(sections: later, selects: false) }
                     }
                     if phone, planned { PlanActions(day: content.day, plan: content.plan).padding(16) }
                     if content.day == today { EndOfDaySection() }
                 }
             }
-            .taskKeys()
+            .taskKeys(selects: false)
         }
         .onChange(of: planned, initial: true) { showsPlan = planned }
         .onChange(of: !phone && content.day >= today, initial: true) { showsPlanInTitle = !phone && content.day >= today }
