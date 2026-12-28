@@ -440,15 +440,6 @@ struct PlanBody: View {
                     .buttonStyle(.prominent).keyboardShortcut(.return, modifiers: .command).disabled(plan.isDrafting || current.isEmpty)
             }
             Menu {
-                if !plan.isLocked, !plan.isDrafting {
-                    let addable = addOptions(current)
-                    if !addable.isEmpty {
-                        Menu {
-                            ForEach(addable, id: \.value) { option in Button(option.title, icon: "plus") { if let key = option.value { Task { await add(key) } } } }
-                                .menuIcons()
-                        } label: { Label(addLabel, icon: "plus") }
-                    }
-                }
                 if let calmMenu { calmMenu }
                 Section { Button("Discard plan", icon: "trash-2", role: .destructive) { Task { await discard() } } }
             } label: {
@@ -475,6 +466,7 @@ struct PlanBody: View {
                 .padding(.vertical, 9)
                 .accessibilityElement(children: .combine)
             }
+            calmAdd(current)
             if !plan.deferred.isEmpty && !plan.isDrafting {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Did not fit").font(BrandFont.sized(12, weight: .semibold)).foregroundStyle(Theme.inProgress)
@@ -510,6 +502,17 @@ struct PlanBody: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Under what is planned, since that is where an addition shows up. Choosing adds it.
+    @ViewBuilder private func calmAdd(_ current: [PlanBlock]) -> some View {
+        let addable = addOptions(current)
+        if !plan.isLocked, !plan.isDrafting, !addable.isEmpty {
+            RichMenuPicker(selection: Binding<String?>(get: { nil }, set: { if let key = $0 { Task { await add(key) } } }), options: addable, placeholder: addLabel, quiet: true)
+                .disabled(busy != nil)
+                // The field's own padding would set its words in from the rows above.
+                .padding(.horizontal, -8).padding(.top, 6)
+        }
     }
 
     // MARK: Unplanned

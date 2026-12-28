@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowUp, LoaderCircle, CalendarClock, CalendarPlus, CalendarX, Lock, LockOpen, Plus, Save, Trash2, Undo2, X, RotateCw } from 'lucide-react';
+import { ArrowUp, LoaderCircle, CalendarClock, CalendarPlus, CalendarX, Lock, LockOpen, Save, Trash2, Undo2, X, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { useClock, useLocalized } from './LocaleProvider.js';
@@ -31,7 +31,6 @@ export default function PlanView({ initial, past = false }) {
   const [edits, setEdits] = useState({});
   const [busy, setBusy] = useState(null);
   const [instruction, setInstruction] = useState('');
-  const [addId, setAddId] = useState('');
   const locked = plan.status === 'locked';
   const drafting = plan.status === 'drafting';
   const dirty = Object.keys(edits).length > 0;
@@ -302,6 +301,11 @@ export default function PlanView({ initial, past = false }) {
             </div>
           ) : null}
 
+          {!locked && !drafting && addable.length ? (
+            <RichSelect className="w-full" aria-label={addLabel} value="" disabled={Boolean(busy)} onValueChange={(value) => value && add(addBody(value))}
+              placeholder={`${addLabel}…`} options={addable} />
+          ) : null}
+
           {/* A week that can still change lists these in the Unplanned tray under its days. */}
           {plan.deferred.length && !drafting && !(week && !locked) ? (
             <div className="grid gap-1 text-sm">
@@ -316,14 +320,6 @@ export default function PlanView({ initial, past = false }) {
             <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (instruction.trim()) run('revise', afterSaving(() => apiFetch(`/plans/${plan.id}/revise`, { method: 'POST', body: { instruction } })), 'Asked AI to revise it', { inProgress: true }).then(() => setInstruction('')); }}>
               <Input className="min-w-0 flex-1 border-0 bg-muted" aria-label="Ask AI to change the plan (locked blocks stay)" value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Ask AI to change the plan" />
               <Button type="submit" variant="ghost" size="icon" aria-label="Revise" title="Revise" disabled={!instruction.trim() || busy || drafting || past}>{busy === 'revise' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}</Button>
-            </form>
-          ) : null}
-
-          {!locked && !drafting && addable.length ? (
-            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (addId) run('add', afterSaving(() => apiFetch(`/plans/${plan.id}/tasks`, { method: 'POST', body: addBody(addId) })), 'Added'); setAddId(''); }}>
-              <RichSelect className="min-w-0 flex-1" aria-label={addLabel} value={addId} onValueChange={setAddId}
-                placeholder={`${addLabel}…`} options={addable} />
-              <Button type="submit" variant="outline" size="sm" disabled={!addId || busy}><Plus aria-hidden="true" /> Add</Button>
             </form>
           ) : null}
 
