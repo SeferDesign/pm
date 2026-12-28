@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CircleCheck, CircleDashed, CircleX, ExternalLink, GitBranch, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Hourglass, MessageSquare, MessageSquareWarning } from 'lucide-react';
+import { CircleCheck, CircleDashed, CircleX, ExternalLink, GitBranch, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Hourglass, MessageSquare, MessageSquareWarning, Rocket } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { formatDate, linkTarget, plural, pullRequestLabel, timeAgo } from '../lib/format.js';
 import { checkSummary, checksByNeed, pullState, readsLive, reviewerState } from '../lib/pullrequest.js';
@@ -110,6 +110,11 @@ function PullRequestDetails({ task, url }) {
               );
             })}
           </ul>
+          {details.dispatch_url ? (
+            <Button asChild variant="outline" size="sm" className="justify-self-start">
+              <a href={details.dispatch_url} {...linkTarget(details.dispatch_url)}><Rocket aria-hidden="true" />{details.pr_checks === 'pending' ? 'Watch' : 'Open'} in Dispatch</a>
+            </Button>
+          ) : null}
         </Section>
       ) : null}
 
