@@ -21,6 +21,14 @@ struct LogicTests {
         #expect(Day.lateBefore(today: "2026-12-20", now: at(3, 0)) == "2026-12-20")
     }
 
+    @Test func yesterdayIsListedWithTodayUntilSix() {
+        let calendar = Calendar.current
+        func at(_ hour: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: hour))! }
+        #expect(DueGroups.title("2026-12-08", today: "2026-12-09", now: at(1)) == "Today")
+        #expect(DueGroups.title("2026-12-07", today: "2026-12-09", now: at(1)) == "Overdue")
+        #expect(DueGroups.title("2026-12-08", today: "2026-12-09", now: at(6)) == "Overdue")
+    }
+
     @Test func dayArithmetic() {
         #expect(Day.adding(1, to: "2026-12-31") == "2027-01-01")
         #expect(Day.adding(-1, to: "2026-12-09") == "2026-12-08")

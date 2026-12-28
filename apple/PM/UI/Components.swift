@@ -313,8 +313,9 @@ struct TaskRow: View {
         let today = Day.today()
         if let day = task.scheduledDay, day != today, !task.isDone {
             let soon = day > today && day <= Day.adding(6, to: today)
-            MetaText(soon ? String(Day.weekday(day).prefix(3)) : Day.short(day), isDanger: day < today)
-                .accessibilityLabel(day < today ? "Overdue \(Day.short(day))" : Day.short(day))
+            let late = day < Day.lateBefore()
+            MetaText(soon ? String(Day.weekday(day).prefix(3)) : Day.short(day), isDanger: late)
+                .accessibilityLabel(late ? "Overdue \(Day.short(day))" : Day.short(day))
         }
     }
 

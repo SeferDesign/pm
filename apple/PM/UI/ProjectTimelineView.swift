@@ -2,23 +2,6 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
-/// How far along a project is: a bar and "7 of 12 done · 58%". Says nothing for a project with no tasks.
-struct ProjectProgressView: View {
-    var progress: ProjectProgress?
-
-    var body: some View {
-        if let text = Timeline.progressText(progress), let progress, let percent = progress.percent {
-            VStack(alignment: .leading, spacing: 4) {
-                ProgressBar(value: Double(percent) / 100, tint: Theme.success)
-                Text("\(text), \(percent)%").font(Theme.small).foregroundStyle(Theme.secondary)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Progress")
-            .accessibilityValue("\(text), \(percent)%")
-        }
-    }
-}
-
 /// Projects on one shared timeline: a line from where each started to its target, with its milestones marked (pm's own and the ones GitHub and
 /// Linear report) and today. The marks are listed under each line with their days, so nothing depends on how wide the screen is. A project with
 /// no target date or milestones is left off. With `showNames` each line says whose it is (a client's page); alone it is the project's own.
