@@ -20,7 +20,7 @@ const rules = [
   rule('POST', '/(launches|updates|picks)', 'run'),
   rule('PUT', '/tasks/[^/]+/schedule', 'run', (body) => Boolean(body?.agent)),
   rule('POST', '/tasks', 'run', (body) => Boolean(body?.schedule?.agent)),
-  rule('PATCH', '/settings', 'run', (body) => has(body, 'pm_repo', 'design_tools')),
+  rule('PATCH', '/settings', 'run', (body) => has(body, 'pm_repo', 'design_tools', 'agent_app', 'research_app')),
   rule('POST PATCH', '/projects(/[^/]+)?', 'run', (body) => has(body, 'repos', 'repo_path', ...agentFields)),
   rule('POST PATCH', '/clients(/[^/]+)?', 'run', (body) => has(body, ...agentFields)),
   rule('POST', '/tasks/[^/]+/comments', 'run', (body) => startsAi(body?.body)),

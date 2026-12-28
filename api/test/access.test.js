@@ -12,7 +12,8 @@ test('write alone does not reach email or the Mac', async () => {
   const app = createApp({ store, apiAccessToken: 't', settings: {}, sync: async () => ({}) });
   const as = (key) => async (method, url, payload) => (await inject(app, { method, url: `/v1${url}`, headers: { authorization: `Bearer ${key}` }, payload })).statusCode;
   const refused = [['GET', '/email/1/t1'], ['GET', '/Email/1/t1/'], ['POST', '/launches', {}], ['POST', '/Launches/', {}], ['POST', '/updates', {}], ['POST', '/picks', {}],
-    ['PATCH', '/settings', { pm_repo: '/tmp/x' }], ['POST', '/projects', { repos: ['/tmp/x'] }], ['PATCH', '/projects/site', { repo_path: '/tmp/x' }],
+    ['PATCH', '/settings', { pm_repo: '/tmp/x' }], ['PATCH', '/settings', { agent_app: 't3' }], ['PATCH', '/settings', { research_app: 'claude' }],
+    ['POST', '/projects', { repos: ['/tmp/x'] }], ['PATCH', '/projects/site', { repo_path: '/tmp/x' }],
     ['PUT', '/tasks/1/schedule', { agent: { type: 'coding' } }], ['POST', '/tasks', { schedule: { agent: { type: 'coding' } } }]];
   for (const [method, url, payload] of refused) {
     assert.equal(await as('writer')(method, url, payload), 403, `${method} ${url}`);
