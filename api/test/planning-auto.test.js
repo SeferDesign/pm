@@ -7,7 +7,7 @@ import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { encryptToken } from '../src/accounts.js';
 import * as realGoogle from '../src/google.js';
-import { clearEventCache } from '../src/planning/service.js';
+import { adjustPlan, clearEventCache } from '../src/planning/service.js';
 import { dueRuns, nextWorkingDay } from '../src/planning/auto.js';
 import { normalizePlanning } from '../src/planning/settings.js';
 import { wanted } from '../src/notifications/deliver.js';
@@ -180,6 +180,43 @@ test('what you took out of a plan by hand is not put back by a later automatic r
   store.autoPlanRuns.length = 0;
   assert.equal(await tick(at('17:30', EVE)), 1);
   assert.deepEqual(store.plans[0].blocks.map((block) => block.title), ['Fix the footer']);
+});
+
+test('what you added stays where it is, after hours and under a meeting, until its task is done', async () => {
+  const { call, tick, store, meeting, base } = await setup();
+  meeting('Workshop', at('09:00'), at('17:00'));
+  await call('POST', '/calendars/sync');
+  const made = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  store.plans[0].origin = 'auto';
+  // It does not rank (no date, not started), and the day is full.
+  await store.upsertTask({ ...base, external_id: 'A-9', title: 'Send the invoice', state: 'open', estimate_minutes: 30 });
+  assert.equal((await call('POST', `/plans/${made.id}/tasks`, { task_id: 3 })).statusCode, 200);
+  const added = () => store.plans[0].blocks.filter((block) => block.title === 'Send the invoice' && !block.removed);
+  const [before] = added();
+  assert.ok(before.added && before.start >= at('17:00'));
+  meeting('Dinner', before.start, before.end);
+  await store.upsertTask({ ...base, external_id: 'A-3', title: 'Reply to the client', state: 'open', planned_for: DAY, estimate_minutes: 30 });
+  await tick(at('17:05', EVE));
+  assert.match(store.plans[0].note, /^Adjusted automatically: /);
+  assert.doesNotMatch(store.plans[0].note, /Send the invoice/);
+  assert.deepEqual(added().map((block) => [block.start, block.end, block.added]), [[before.start, before.end, true]]);
+  await store.updateTask(3, { state: 'done' });
+  store.autoPlanRuns.length = 0;
+  await tick(at('17:20', EVE));
+  assert.deepEqual(added(), []);
+  assert.match(store.plans[0].note, /Removed Send the invoice \(it is done\)/);
+});
+
+test('a week is adjusted around what you added on a day that has passed', async () => {
+  const { call, store, base } = await setup();
+  const made = (await call('POST', '/plans', { kind: 'week', date: DAY, claude: false })).json();
+  await store.upsertTask({ ...base, external_id: 'A-9', title: 'Send the invoice', state: 'open', estimate_minutes: 30 });
+  const invoice = { id: 'mine', task_id: 3, title: 'Send the invoice', start: at('09:00', '2030-06-10'), end: at('09:30', '2030-06-10'), added: true };
+  store.plans[0].blocks = [invoice];
+  await store.upsertTask({ ...base, external_id: 'A-3', title: 'Reply to the client', state: 'open', planned_for: DAY, estimate_minutes: 30 });
+  const deps = { store, userId: 1, locale: 'en-US', credentials: { google: [] }, fetch, google: realGoogle, agentOnline: async () => false };
+  const { plan } = await adjustPlan(deps, await store.getPlan(made.id), { now: at('08:00') });
+  assert.deepEqual(plan.blocks.filter((block) => block.id === 'mine').map((block) => [block.start, block.added]), [[invoice.start, true]]);
 });
 
 test('with the AI on, the person is told when its plan has come back, not before', async () => {
