@@ -100,6 +100,68 @@ export function planningRequest({ days, candidates, settings, zone, now, instruc
   return { system: projects ? `${system}\n${projectRules}` : system, prompt: lines.join('\n'), schema: planSchema, model: settings.claude_model || null };
 }
 
+export const revisionSchema = {
+  type: 'object',
+  required: ['summary', 'changes'],
+  additionalProperties: false,
+  properties: {
+    summary: { type: 'string', description: 'One sentence on what changed.' },
+    changes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['action'],
+        additionalProperties: false,
+        properties: {
+          action: { type: 'string', enum: ['add', 'move', 'remove'] },
+          block: { type: 'string', description: 'For move and remove: the id of the block, like b2.' },
+          task_id: { type: 'integer', description: 'For add: the id of what to add.' },
+          start: { type: 'string', description: 'For add and move: local start, like 2026-12-09T09:00.' },
+          end: { type: 'string', description: 'For add and move: local end, like 2026-12-09T10:00.' },
+          reason: { type: 'string', description: 'Why, in a dozen words or fewer.' }
+        }
+      }
+    }
+  }
+};
+
+const reviseSystem = `You change a freelancer's existing plan in the one way they ask. The plan is theirs: it is not yours to redo.
+
+Rules:
+- Answer only with changes: "add" a block, "move" a block (a new start and end, which also resizes it) or "remove" one. Every block you do not name stays exactly as it is.
+- Make the fewest changes that do what was asked. Never reorder, resize, swap or "improve" anything that was not asked about.
+- If they ask for something to be added, add it. What they ask for wins over the daily limit. When there is no free slot for it, shorten or move only as many unlocked blocks as it takes to make room; if it still cannot fit inside working hours, put it after them. Never leave it out.
+- Do not add anything they did not ask for. Time that a removed block leaves stays free unless they ask to fill it.
+- Locked blocks cannot be moved, resized or removed.
+- Never put a block on a meeting or on another block, and nothing before now. Lunch is kept clear unless they ask otherwise.
+- Use only the ids listed. Times are local, like 2026-12-09T09:00, in the time zone given.
+- Leave times of day out of reasons; if you must name a time in the summary, write it like 9:30pm.`;
+
+/**
+ * The request for a change to a plan: the same facts as `planningRequest`, the plan's blocks by id, and what can be added.
+ * `addable` is [{ id, title }] beyond the candidates. The answer is changes only, so the rest of the plan cannot move.
+ */
+export function revisionRequest({ days, candidates, addable = [], settings, zone, now, instruction, blocks, by = 'task' }) {
+  const base = planningRequest({ days, candidates, settings, zone, now, by });
+  const lines = base.prompt.split('\n').slice(0, -2);
+  if (addable.length) lines.push('', '## Also available to add (id | name)', ...addable.map((item) => `- ${item.id} | ${item.title}`));
+  lines.push('', '## The plan as it is (block id: when, what)');
+  lines.push(...(blocks.length ? blocks.map((block) => `- ${block.id}: ${fmt(block.start, zone)} to ${fmt(block.end, zone).slice(11)}, ${block.title}${block.pinned ? ' (locked)' : ''}`) : ['- (nothing)']));
+  lines.push('', `## Change asked for\n${instruction}`, '', 'Answer with the changes only.');
+  return { system: reviseSystem, prompt: lines.join('\n'), schema: revisionSchema, model: settings.claude_model || null, revise: true };
+}
+
+/** Reads a revision's answer: `changes` with times in ms (null when unusable). Whether each can be done is the caller's to say. */
+export function parseRevisionOutput(output, { zone }) {
+  const data = typeof output === 'string' ? safeJson(output) : output;
+  if (!data || !Array.isArray(data.changes)) return { ok: false, error: 'the AI did not answer in the expected shape' };
+  const time = (text) => parseLocal(text, zone)?.getTime() ?? null;
+  const changes = data.changes.filter((item) => ['add', 'move', 'remove'].includes(item?.action)).map((item) => ({
+    action: item.action, block: String(item.block || ''), task_id: Number(item.task_id ?? item.taskId), start: time(item.start), end: time(item.end), reason: String(item.reason || '').slice(0, 200)
+  }));
+  return { ok: true, summary: String(data.summary || '').slice(0, 1000), changes };
+}
+
 /**
  * Turns Claude's answer into blocks (ms), and says what it dropped. Anything malformed is dropped, not guessed at.
  * `titles` maps a task id to its title.

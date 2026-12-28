@@ -23,7 +23,7 @@ struct DayTimeline: View {
     /// How a block fares starting at a time: held so it would run past midnight it shows red (and the drop is refused); over time that is not free, or
     /// on another block, it is only outlined in amber with a note, and the drop is allowed (overlapping blocks are drawn side by side).
     var placement: ((PlanBlock, Int) -> PlanDrag.Placement)? = nil
-    /// The calm Plan page: taller hours, blocks in the accent's wash with their times, events as gray, and no lunch outline.
+    /// The calm Plan page: taller hours, blocks in the accent's wash with their times, events as gray.
     var calm = false
     /// A block's context menu.
     var menu: ((PlanBlock) -> AnyView)? = nil
@@ -58,7 +58,7 @@ struct DayTimeline: View {
             let place = span(event.startLocal, event.endLocal)
             return ("f\(event.id)", "\(event.title), free", place.top, place.height)
         }
-        if !calm, let lunch, span(lunch.startLocal, lunch.endLocal).visible {
+        if let lunch, span(lunch.startLocal, lunch.endLocal).visible {
             let place = span(lunch.startLocal, lunch.endLocal)
             freeSpans.append(("lunch", "Lunch", place.top, place.height))
         }

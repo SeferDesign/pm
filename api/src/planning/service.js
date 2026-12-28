@@ -1,8 +1,8 @@
 // Planning, end to end: read the calendars, work out the free time, propose a plan, check it, and on approval write it to
 // the calendar. Everything that talks to Google goes through `deps.google` (the real one in the app, a stand-in in tests).
 import * as realGoogle from '../google.js';
-import { freeSlotsByDay, isLunch } from './availability.js';
-import { blockClient, groupByProject, projectLabel, projectUnits, rankCandidates } from './candidates.js';
+import { dayTime, freeSlotsByDay, isLunch } from './availability.js';
+import { blockClient, groupByProject, projectOfBlockId, rankCandidates } from './candidates.js';
 import { parsePlanOutput, planningRequest } from './claude.js';
 import { proposeBlocks } from './rules.js';
 import { googleUse } from '../preferences.js';
@@ -12,6 +12,8 @@ import { addDays, dayOf, formatLocal, instantAt, localizeTimes, mondayOf, toMinu
 import { daysAway } from './days-off.js';
 import { adjustmentNote } from './adjustments.js';
 import { validateBlocks } from './validate.js';
+import { applyRevision } from './revise.js';
+import { absentFrom, leftoverSlots, placement, unitOf, unitsFor } from './units.js';
 import { fail } from '../http-error.js';
 import { placeFor } from '../meeting-place.js';
 
@@ -245,7 +247,9 @@ export async function buildContext(deps, { kind, date, by = null, now = Date.now
   const slots = freeSlotsByDay(dayList, settings, [...events.filter((event) => event.busy), ...pinned.map((block) => ({ start: block.start, end: block.end }))], zone, { now, hasLunch });
   const days = slots.map(({ day, slots: free, lunch }) => {
     const locked = pinned.filter((block) => dayOf(block.start, zone) === day);
-    return { day, slots: own?.days.includes(day) ? [] : free, lunch, events: eventsOn(day), locked, used: Math.round(locked.reduce((sum, block) => sum + (block.end - block.start), 0) / MINUTE) };
+    // Today, once nothing is left of the lunch window, the plan still shows where lunch was.
+    const shownLunch = lunch ?? (day === today ? dayTime(day, settings, events.filter((event) => event.busy && event.end > instantAt(day, 0, zone).getTime() && event.start < instantAt(addDays(day, 1), 0, zone).getTime()), zone, { hasLunch: hasLunch(day) }).lunch : null);
+    return { day, slots: own?.days.includes(day) ? [] : free, lunch, shownLunch, events: eventsOn(day), locked, used: Math.round(locked.reduce((sum, block) => sum + (block.end - block.start), 0) / MINUTE) };
   });
   // A paused client's work is not planned (Hand off / pause a client).
   const taken = new Set(own?.tasks);
@@ -271,8 +275,8 @@ function afterPinned(candidates, pinned, minBlock) {
   });
 }
 
-/** The blocks of a plan that are locked: they keep their time through a re-run or a revision. */
-const pinnedOf = (plan) => plan.blocks.filter((block) => block.pinned && !block.removed);
+/** What planning again leaves where it is: the locked blocks, and the ones put in by hand or asked for. */
+const keptOf = (plan) => plan.blocks.filter((block) => (block.pinned || block.added) && !block.removed);
 
 // ------------------------------------------------------------------------------------------------------------ plans
 
@@ -282,15 +286,10 @@ export const draftingTimeoutMs = 3 * 60_000;
 /** A plan that has waited too long for the AI is settled as the rule-based plan, so nobody waits forever. */
 export async function settleDrafting(store, plan) {
   if (plan.status === 'drafting' && Date.now() - Date.parse(`${plan.updated_at || plan.created_at || new Date().toISOString()}`.replace(' ', 'T').replace(/Z?$/, 'Z')) > draftingTimeoutMs) {
-    return store.updatePlan(plan.id, { status: 'proposed', request: null, note: 'The AI did not answer in time, so this is the rule-based plan.' });
+    return store.updatePlan(plan.id, { status: 'proposed', request: null, note: plan.request?.revise ? 'The AI did not answer in time, so the plan is unchanged.' : 'The AI did not answer in time, so this is the rule-based plan.' });
   }
   return plan;
 }
-
-/** A task as a plan by `by` sees it: its own title, or "Client - project" with the task listed under it. */
-const unitOf = (task, by) => (by === 'project'
-  ? { title: projectLabel({ client: task.client_name, project: task.project_name }), tasks: [{ id: task.id, title: task.title, url: task.url || null }] }
-  : { title: task.title, tasks: undefined });
 
 /** Gives every block an id, keeping the ones it has (a locked block's id stays what it was, and no new id repeats one). */
 const withIds = (blocks) => {
@@ -389,7 +388,7 @@ export async function ignoreEvents(deps, plan, ignored, { now = Date.now() } = {
 export async function rerunPlan(deps, plan, { claude = true, device = false, now = Date.now() } = {}) {
   const { store } = deps;
   if (plan.status === 'locked') fail(409, 'Unbook the plan first: its blocks are on your calendar');
-  const pinned = pinnedOf(plan);
+  const pinned = keptOf(plan);
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events, pinned });
   if (plan.end_date < context.today) fail(409, 'That plan is for days before today, so it cannot be planned again');
   const drafted = await draftPlan(deps, context, { instruction: plan.instruction, claude, device, now, pinned });
@@ -402,8 +401,12 @@ export async function rerunPlan(deps, plan, { claude = true, device = false, now
 export async function applyProposal(deps, plan, { output, error }) {
   const { store } = deps;
   const settled = (changes) => store.updatePlan(plan.id, { status: 'proposed', request: null, ...changes });
+  if (plan.request?.revise) {
+    if (error) return settled({ note: `The AI could not change this (${String(error).slice(0, 200)}), so the plan is unchanged.` });
+    return applyRevision(deps, plan, output);
+  }
   if (error) return settled({ note: `The AI could not plan this (${String(error).slice(0, 200)}), so this is the rule-based plan.` });
-  const pinned = pinnedOf(plan);
+  const pinned = keptOf(plan);
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, ignored: plan.ignored_events, pinned, own: plan.request?.own });
   const titles = new Map(context.candidates.map((task) => [task.id, task.title]));
   const parsed = parsePlanOutput(output, { zone: context.zone, titles });
@@ -422,24 +425,6 @@ export async function applyProposal(deps, plan, { output, error }) {
   });
 }
 
-/** Asks the AI to change the plan the way you said. Needs the agent, unless an Apple app answers with the model on its device. */
-export async function revisePlan(deps, plan, instruction, { device = false, now = Date.now() } = {}) {
-  const { store } = deps;
-  const pinned = pinnedOf(plan);
-  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events, pinned });
-  if (plan.end_date < context.today) fail(409, 'That plan is for days before today, so it cannot be revised');
-  if (!context.settings.use_claude) fail(409, 'AI is switched off in the planning settings');
-  if (!device && !(await deps.agentOnline())) fail(409, 'Mac helper offline. Start it with `pm agent install`');
-  const request = planningRequest({
-    days: context.days, candidates: context.candidates, settings: context.settings, zone: context.zone, now, instruction, by: context.by,
-    previous: { blocks: plan.blocks.filter((block) => !block.removed && !block.pinned) }
-  });
-  if (device) request.via = 'device';
-  const updated = await store.updatePlan(plan.id, { status: 'drafting', request, instruction, note: null });
-  if (!device) await store.createLaunch({ action: 'plan', title: `Revise plan ${plan.start_date}`, options: { plan_id: plan.id } });
-  return updated;
-}
-
 /**
  * Saves blocks you edited by hand. They have to be possible (free time, no overlaps); otherwise nothing is saved. Blocks
  * that were already on the calendar and are now gone are kept, marked removed, until the next booking deletes their events.
@@ -453,18 +438,20 @@ export async function editBlocks(deps, plan, edited, { now = Date.now(), extra =
   for (const block of known.values()) tasks.set(block.task_id, { title: block.title, tasks: block.tasks });
   // A project put in by hand comes with the tasks it is time for.
   for (const [id, unit] of units || []) tasks.set(id, unit);
-  const added = [];
-  for (const item of edited) if (!tasks.has(Number(item.task_id))) added.push(Number(item.task_id));
-  for (const id of added) {
+  // A block for a project with no task is sent back without an id of its own: it keeps the one it has.
+  const items = edited.map((item) => ({ ...item, task_id: Number(item.task_id ?? known.get(item.id)?.task_id) }));
+  const unknown = items.filter((item) => !tasks.has(item.task_id)).map((item) => item.task_id);
+  for (const id of unknown) {
     const task = await store.getTask(id);
     if (!task || task.state === 'done') fail(400, `Task ${id} cannot be planned`);
     tasks.set(id, unitOf(task, plan.plan_by));
   }
-  const candidate = edited.map((item) => ({
-    id: item.id || null, task_id: Number(item.task_id), title: tasks.get(Number(item.task_id))?.title, tasks: tasks.get(Number(item.task_id))?.tasks, start: Number(item.start), end: Number(item.end),
+  const candidate = items.map((item) => ({
+    id: item.id || null, task_id: item.task_id, title: tasks.get(item.task_id)?.title, tasks: tasks.get(item.task_id)?.tasks, start: Number(item.start), end: Number(item.end),
     reason: String(item.reason || '').slice(0, 200), event: known.get(item.id)?.event,
     // A client that does not say keeps the lock a block already had, and a block that is on the calendar is locked until you say otherwise.
-    pinned: (item.pinned ?? known.get(item.id)?.pinned ?? Boolean(known.get(item.id)?.event)) ? true : undefined
+    pinned: (item.pinned ?? known.get(item.id)?.pinned ?? Boolean(known.get(item.id)?.event)) ? true : undefined,
+    added: (item.added ?? known.get(item.id)?.added) || undefined
   }));
   // Where a block goes is up to you: over a meeting, outside working hours or on another block is allowed (the screen warns), but it has to be on a day the plan covers.
   const planDayList = context.days.map((day) => day.day);
@@ -483,32 +470,10 @@ export async function editBlocks(deps, plan, edited, { now = Date.now(), extra =
   });
 }
 
-/** Free time a plan's own blocks have not used, by day, with the minutes the blocks already take (they count against the day's most). */
-function leftoverSlots(context, live) {
-  return context.days.map((day) => ({
-    day: day.day,
-    used: Math.round(live.filter((block) => dayOf(block.start, context.zone) === day.day).reduce((sum, block) => sum + (block.end - block.start), 0) / MINUTE),
-    slots: day.slots.flatMap((slot) => {
-      const inside = live.filter((block) => block.start < slot.end && block.end > slot.start).sort((a, b) => a.start - b.start);
-      const pieces = [];
-      let cursor = slot.start;
-      for (const block of inside) {
-        if (block.start > cursor) pieces.push({ start: cursor, end: block.start });
-        cursor = Math.max(cursor, block.end + context.settings.buffer_minutes * MINUTE);
-      }
-      if (cursor < slot.end) pieces.push({ start: cursor, end: slot.end });
-      return pieces.filter((piece) => piece.end - piece.start >= context.settings.min_block_minutes * MINUTE);
-    })
-  }));
-}
-
-/** Puts one unit (a task, or a project with its tasks) in the first free time the plan has left, `minutes` long (capped at the longest block). */
+/** Puts one unit (a task, or a project with its tasks) in the plan, `minutes` long: in free time, else after hours. */
 async function placeUnit(deps, plan, context, unit, minutes, now) {
   const live = plan.blocks.filter((block) => !block.removed);
-  const { blocks } = proposeBlocks({
-    days: leftoverSlots(context, live), settings: { ...context.settings, max_focus_minutes: 1440 },
-    candidates: [{ id: unit.id, title: unit.title, tasks: unit.tasks, estimate: Math.min(minutes, context.settings.max_block_minutes), due: null, planned: null, why: ['added by you'] }]
-  });
+  const blocks = placement(context, live, unit, minutes);
   if (!blocks.length) fail(409, 'There is no free time left for that');
   return editBlocks(deps, plan, [...live, ...blocks.map((block) => ({ ...block, id: null }))], { now, units: new Map([[unit.id, { title: unit.title, tasks: unit.tasks }]]) });
 }
@@ -521,24 +486,17 @@ export async function addTaskToPlan(deps, plan, taskId, { minutes = null, now = 
   return placeUnit(deps, plan, context, { id: task.id, ...unitOf(task, plan.plan_by) }, minutes || task.estimate_minutes || task.source_estimate_minutes || context.settings.default_task_minutes, now);
 }
 
-/** The projects with work to plan that the plan has no block for yet (a plan by project; a client's own work stands in for a task with no project). */
-function projectsOf(context, plan) {
-  const planned = new Set(plan.blocks.filter((block) => !block.removed).flatMap((block) => [block.task_id, ...(block.tasks || []).map((task) => task.id)]));
-  const units = projectUnits(context.tasks, { defaultMinutes: context.settings.default_task_minutes, maxMinutes: context.settings.max_block_minutes * 2 });
-  return units.map((unit) => ({ unit, absent: !unit.task_ids.some((id) => planned.has(id)) }));
-}
-
 /**
- * Adds a project to a plan by project, whether or not it ranked: a block of time on it, with the tasks it is time for, in the first free
- * time left. `projectId` names it, or `clientId` for a client's work that has no project. A project the plan already has a block for is refused.
+ * Adds any active project (`projectId`) or client (`clientId`) to a plan, with or without open work: a block of time on it, with the
+ * tasks it is time for (in a plan by project). One the plan already has a block for is refused.
  */
 export async function addProjectToPlan(deps, plan, { projectId = null, clientId = null }, { minutes = null, now = Date.now() } = {}) {
-  if (plan.plan_by !== 'project') fail(409, 'This plan is by task: add a task');
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
-  const found = projectsOf(context, plan).find(({ unit: item }) => (projectId ? item.project_id === projectId : !item.project_id && item.client_id === clientId));
-  if (!found) fail(400, 'That project has nothing to plan');
-  if (!found.absent) fail(409, 'That project is already in the plan');
-  return placeUnit(deps, plan, context, found.unit, minutes || found.unit.estimate, now);
+  const units = await unitsFor(deps, context);
+  const found = units.find((unit) => unit.key === (projectId ? `p${projectId}` : `c${clientId}`));
+  if (!found) fail(400, 'That is not an active client or project');
+  if (!absentFrom([found], plan.blocks.filter((block) => !block.removed)).length) fail(409, 'That is already in the plan');
+  return placeUnit(deps, plan, context, found, minutes || found.estimate, now);
 }
 
 
@@ -553,7 +511,10 @@ export async function addProjectToPlan(deps, plan, { projectId = null, clientId 
 export async function adjustPlan(deps, plan, { now = Date.now(), own = null } = {}) {
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events, own });
   if (plan.end_date < context.today) fail(409, 'That plan is for days before today, so it cannot be adjusted');
-  const wanted = new Map(context.candidates.map((task) => [task.id, task]));
+  const wanted = new Map([
+    ...plan.blocks.filter((block) => block.task_id < 0 && !block.removed).map((block) => [block.task_id, { id: block.task_id, title: block.title, why: ['added by you'] }]),
+    ...context.candidates.map((task) => [task.id, task])
+  ]);
   // Planned by project, a block is named after the project's best task; when that one is finished the project's next best is its name.
   const leadOf = new Map(context.candidates.flatMap((task) => (task.tasks || []).map((item) => [item.id, task.id])));
   const renamed = new Set();
@@ -692,7 +653,8 @@ export async function lockPlan(deps, plan, { origin } = {}) {
   const done = [];
   for (const block of live) {
     const task = await store.getTask(block.task_id);
-    const body = google.eventBody(block, { plan, timeZone: zone, description: eventDescription(task, block, block.tasks || [], { links: plan.plan_by === 'project' && task?.project_id ? await projectLinks(store, task, appBase(settings, origin)) : null, locale: deps.locale, zone }), prefix: settings.event_prefix });
+    const projectId = task?.project_id ?? projectOfBlockId(block.task_id);
+    const body = google.eventBody(block, { plan, timeZone: zone, description: eventDescription(task, block, block.tasks || [], { links: plan.plan_by === 'project' && projectId ? await projectLinks(store, { ...task, project_id: projectId }, appBase(settings, origin)) : null, locale: deps.locale, zone }), prefix: settings.event_prefix });
     let event = block.event;
     if (event && event.account_id === calendar.account_id && event.calendar_id === calendar.google_id) {
       try {
@@ -755,22 +717,26 @@ const when = (ms, zone, name) => ({ [name]: iso(ms), [`${name}_local`]: formatLo
 export async function describePlan(deps, plan, { now = Date.now() } = {}) {
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
   const live = plan.blocks.filter((block) => !block.removed);
+  const units = await unitsFor(deps, context);
+  const unitColor = (id) => { const unit = units.find((item) => item.blockId === id); return { client: unit?.client ?? null, client_color: unit?.client_color ?? null }; };
+  const revising = plan.status === 'drafting' && Boolean(plan.request?.revise);
   return {
     id: plan.id, kind: plan.kind, by: plan.plan_by || 'task', origin: plan.origin || null, start_date: plan.start_date, end_date: plan.end_date, status: plan.status, source: plan.source, summary: localizeTimes(plan.summary, deps.locale),
-    note: localizeTimes(plan.note, deps.locale), device_request: plan.status === 'drafting' && plan.request?.via === 'device' ? { system: plan.request.system, prompt: plan.request.prompt } : null, instruction: plan.instruction, revision: plan.revision, locked_at: plan.locked_at, zone: context.zone,
+    note: localizeTimes(plan.note, deps.locale), device_request: plan.status === 'drafting' && plan.request?.via === 'device' ? { system: plan.request.system, prompt: plan.request.prompt, revise: revising } : null, revising, instruction: plan.instruction, revision: plan.revision, locked_at: plan.locked_at, zone: context.zone,
     settings: { work_start: context.settings.work_start, work_end: context.settings.work_end },
     rules: describeRules(context.settings, deps.locale),
-    blocks: live.map((block) => ({ id: block.id, task_id: block.task_id, title: block.title, ...blockClient(context.tasks, block.task_id), tasks: (block.tasks || []).map(({ id, title }) => ({ id, title })), ...when(block.start, context.zone, 'start'), ...when(block.end, context.zone, 'end'), minutes: Math.round((block.end - block.start) / MINUTE), reason: localizeTimes(block.reason, deps.locale), on_calendar: Boolean(block.event), pinned: Boolean(block.pinned) })),
+    // A block for a project with no task has no task to open.
+    blocks: live.map((block) => ({ id: block.id, task_id: block.task_id > 0 ? block.task_id : null, title: block.title, ...(block.task_id > 0 ? blockClient(context.tasks, block.task_id) : unitColor(block.task_id)), tasks: (block.tasks || []).map(({ id, title }) => ({ id, title })), ...when(block.start, context.zone, 'start'), ...when(block.end, context.zone, 'end'), minutes: Math.round((block.end - block.start) / MINUTE), reason: localizeTimes(block.reason, deps.locale), on_calendar: Boolean(block.event), pinned: Boolean(block.pinned) })),
     deferred: plan.deferred.map((item) => ({ ...item, reason: localizeTimes(item.reason, deps.locale), title: item.title || context.candidates.find((task) => task.id === item.task_id)?.title || null })),
     days: context.days.map((day) => ({
       day: day.day,
       events: day.events.map((event) => ({ id: event.id, key: event.key, ignored: Boolean(event.ignored), title: event.title, ...when(event.start, context.zone, 'start'), ...when(event.end, context.zone, 'end'), busy: event.busy, free: Boolean(event.free), all_day: event.all_day, calendar: event.calendar_name, color: event.color, pm: event.pm })),
-      lunch: day.lunch ? { ...when(day.lunch.start, context.zone, 'start'), ...when(day.lunch.end, context.zone, 'end') } : null,
+      lunch: day.shownLunch ? { ...when(day.shownLunch.start, context.zone, 'start'), ...when(day.shownLunch.end, context.zone, 'end') } : null,
       free: day.slots.map((slot) => ({ ...when(slot.start, context.zone, 'start'), ...when(slot.end, context.zone, 'end') }))
     })),
     candidates: context.candidates.map(({ id, title, client, project, client_color: clientColor, why, estimate, due, tasks }) => ({ id, title, client, project, client_color: clientColor ?? null, why, estimate, due, tasks: tasks?.map(({ id: taskId, title: taskTitle }) => ({ id: taskId, title: taskTitle })) })),
-    // Every project with work to plan that has no block yet, ranked or not: what "Add a project" offers (empty in a plan by task).
-    projects: plan.plan_by === 'project' ? projectsOf(context, plan).filter(({ absent }) => absent).map(({ unit }) => ({ key: unit.project_id ? `p${unit.project_id}` : `c${unit.client_id ?? 0}`, project_id: unit.project_id ?? null, client_id: unit.client_id ?? null, title: unit.title, client: unit.client, project: unit.project, client_color: unit.client_color ?? null, open: unit.task_ids.length })) : [],
+    // Every active client and project with no block yet, with work or not: what "Add" offers.
+    projects: absentFrom(units, live).map((unit) => ({ key: unit.key, project_id: unit.project_id, client_id: unit.client_id, title: unit.title, client: unit.client, project: unit.project, client_color: unit.client_color, open: unit.project_id ? context.tasks.filter((task) => task.project_id === unit.project_id && task.state !== 'done' && task.kind !== 'pr').length : context.tasks.filter((task) => !task.project_id && task.client_id === unit.client_id && task.state !== 'done' && task.kind !== 'pr').length })),
     problems: context.problems
   };
 }

@@ -200,7 +200,7 @@ export function unplanned(plan, blocks) {
   const byProject = plan.by === 'project';
   const planned = new Set(blocks.flatMap((block) => [block.task_id, ...(block.tasks || []).map((task) => task.id)]));
   const offered = byProject
-    ? (plan.projects || []).map((project) => ({ key: project.key, title: project.title, client: project.client, project: project.project, color: project.client_color, minutes: null, reason: null, body: project.key.startsWith('p') ? { project_id: Number(project.key.slice(1)) } : { client_id: Number(project.key.slice(1)) } }))
+    ? (plan.projects || []).filter((project) => project.open !== 0).map((project) => ({ key: project.key, title: project.title, client: project.client, project: project.project, color: project.client_color, minutes: null, reason: null, body: project.key.startsWith('p') ? { project_id: Number(project.key.slice(1)) } : { client_id: Number(project.key.slice(1)) } }))
     : plan.candidates.filter((task) => !planned.has(task.id)).map((task) => ({ key: `t${task.id}`, taskId: task.id, title: task.title, color: task.client_color, minutes: task.estimate ?? null, reason: null, body: { task_id: task.id } }));
   const late = [];
   for (const item of plan.deferred) {

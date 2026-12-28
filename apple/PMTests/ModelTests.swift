@@ -640,7 +640,7 @@ struct ModelTests {
         let answer = DevicePlanAnswer(summary: "Footer first.", blocks: [DevicePlanBlock(taskId: 7, start: "2026-12-09T09:00", end: "2026-12-09T10:00", reason: "overdue")], deferred: [DevicePlanDeferral(taskId: 9, reason: "no room")])
         let text = String(decoding: try encoder.encode(PlanProposal(output: answer)), as: UTF8.self)
         #expect(text.contains("\"task_id\":7") && text.contains("\"start\":\"2026-12-09T09:00\"") && !text.contains("\"error\""))
-        #expect(String(decoding: try encoder.encode(PlanProposal(error: "too big")), as: UTF8.self) == #"{"error":"too big"}"#)
+        #expect(String(decoding: try encoder.encode(PlanProposal<DevicePlanAnswer>(error: "too big")), as: UTF8.self) == #"{"error":"too big"}"#)
         #expect(String(decoding: try encoder.encode(PlanCreate(kind: "day", date: "2026-12-09", instruction: nil, claude: true, engine: "device")), as: UTF8.self).contains("\"engine\":\"device\""))
     }
 

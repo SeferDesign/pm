@@ -521,14 +521,16 @@ struct SnapshotTests {
          "settings":{"work_start":"08:30","work_end":"16:30"},
          "blocks":[{"id":"b1","task_id":7,"title":"Fix the footer","start_local":"2026-12-14T08:30","end_local":"2026-12-14T09:30","minutes":60,"reason":"overdue","on_calendar":false,"pinned":true},
                    {"id":"b2","task_id":8,"title":"Write the launch copy","start_local":"2026-12-14T13:00","end_local":"2026-12-14T14:15","minutes":75,"reason":"planned for today","on_calendar":false}],
-         "deferred":[{"task_id":9,"title":"Review the invoice export","reason":"no free time left in this range"},{"task_id":10,"title":"Reply to Initech","reason":"only part of it fits (25 min left over)"}],"days":[{"day":"2026-12-14","events":[{"id":"e1","title":"Call with Globex","start_local":"2026-12-14T10:00","end_local":"2026-12-14T11:00","busy":true,"all_day":false}],"free":[{"start_local":"2026-12-14T08:30","end_local":"2026-12-14T09:50"},{"start_local":"2026-12-14T11:10","end_local":"2026-12-14T16:30"}]}],
-         "candidates":[],"problems":[]}
+         "deferred":[{"task_id":9,"title":"Review the invoice export","reason":"no free time left in this range"},{"task_id":10,"title":"Reply to Initech","reason":"only part of it fits (25 min left over)"}],"days":[{"day":"2026-12-14","lunch":{"start_local":"2026-12-14T12:00","end_local":"2026-12-14T12:30"},"events":[{"id":"e1","title":"Call with Globex","start_local":"2026-12-14T10:00","end_local":"2026-12-14T11:00","busy":true,"all_day":false}],"free":[{"start_local":"2026-12-14T08:30","end_local":"2026-12-14T09:50"},{"start_local":"2026-12-14T11:10","end_local":"2026-12-14T16:30"}]}],
+         "candidates":[],"projects":[{"key":"c4","client_id":4,"title":"Initech","client_color":"#c0392b","open":0}],"problems":[]}
         """#
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let plan = try decoder.decode(Plan.self, from: Data(json.utf8))
         for dark in [true, false] {
             await renderInWindow(ScrollView { PlanBody(plan: plan, onChange: { _ in }, onDiscard: {}) }, name: "plan-proposed", dark: dark, size: CGSize(width: 1000, height: 760))
+            let calm = PlanBody(plan: plan, onChange: { _ in }, onDiscard: {}, top: { actions in AnyView(PageTitle(title: "Plan", detail: "Mon, Dec 14", newTask: false) { actions }) }, calm: true)
+            await renderInWindow(calm.calmLook(), name: "plan-calm", dark: dark, size: CGSize(width: 1000, height: 760))
         }
     }
 

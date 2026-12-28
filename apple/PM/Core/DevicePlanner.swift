@@ -12,6 +12,8 @@ import FoundationModels
 nonisolated struct DeviceRequest: Codable, Hashable, Sendable {
     var system: String
     var prompt: String
+    /// Asks for changes to the plan (`DeviceRevisionAnswer`) rather than a plan.
+    var revise: Bool? = nil
 }
 
 // The answer, in the shape POST /plans/:id/proposal reads (see `planSchema` in api/src/planning/claude.js).
@@ -46,9 +48,35 @@ nonisolated struct DevicePlanDeferral: Encodable, Sendable {
     var reason: String
 }
 
+// A change to a plan, in the shape of `revisionSchema` there.
+
+@Generable
+nonisolated struct DeviceRevisionAnswer: Encodable, Sendable {
+    @Guide(description: "One sentence on what changed.")
+    var summary: String
+    @Guide(description: "Only the changes asked for. Blocks not named stay as they are.")
+    var changes: [DevicePlanChange]
+}
+
+@Generable
+nonisolated struct DevicePlanChange: Encodable, Sendable {
+    @Guide(.anyOf(["add", "move", "remove"]))
+    var action: String
+    @Guide(description: "For move and remove: the id of the block, like b2.")
+    var block: String?
+    @Guide(description: "For add: the id of what to add.")
+    var taskId: Int?
+    @Guide(description: "For add and move: local start, like 2026-12-09T09:00.")
+    var start: String?
+    @Guide(description: "For add and move: local end, like 2026-12-09T10:00.")
+    var end: String?
+    @Guide(description: "Why, in a dozen words or fewer.")
+    var reason: String?
+}
+
 /// What goes back to the API: the model's answer, or why there is none.
-nonisolated struct PlanProposal: Encodable, Sendable {
-    var output: DevicePlanAnswer? = nil
+nonisolated struct PlanProposal<Output: Encodable & Sendable>: Encodable, Sendable {
+    var output: Output? = nil
     var error: String? = nil
 }
 
@@ -78,13 +106,13 @@ nonisolated enum DevicePlanner {
     static var engine: String? { isAvailable ? "device" : nil }
 
     /// Answers the request with the model on this device.
-    nonisolated static func answer(_ request: DeviceRequest) async throws -> DevicePlanAnswer {
+    nonisolated static func answer<Answer: Generable & Sendable>(_ request: DeviceRequest, as type: Answer.Type) async throws -> Answer {
         let model = SystemLanguageModel.default
         let instructions = Instructions(request.system)
         let used = try await model.tokenCount(for: instructions) + model.tokenCount(for: Prompt(request.prompt))
         if used + reserved > model.contextSize { throw DevicePlannerError.tooLarge(tokens: used + reserved, limit: model.contextSize) }
         let session = LanguageModelSession(model: model, instructions: instructions)
-        return try await session.respond(to: request.prompt, generating: DevicePlanAnswer.self, options: GenerationOptions(temperature: 0.2)).content
+        return try await session.respond(to: request.prompt, generating: type, options: GenerationOptions(temperature: 0.2)).content
     }
 
     /// If `plan` is waiting on this device (an API call made with `engine: "device"` leaves it so), answers it in the background.
@@ -98,12 +126,19 @@ nonisolated enum DevicePlanner {
     @MainActor
     private static func fulfil(_ id: Int, _ request: DeviceRequest, client: APIClient, session: AppSession) async {
         do {
-            let answer = try await answer(request)
-            let _: Plan = try await client.send("POST", "/plans/\(id)/proposal", body: PlanProposal(output: answer))
+            if request.revise == true {
+                let changes = try await answer(request, as: DeviceRevisionAnswer.self)
+                let _: Plan = try await client.send("POST", "/plans/\(id)/proposal", body: PlanProposal(output: changes))
+            } else {
+                let plan = try await answer(request, as: DevicePlanAnswer.self)
+                let _: Plan = try await client.send("POST", "/plans/\(id)/proposal", body: PlanProposal(output: plan))
+            }
         } catch {
             // The model could not: settle the plan on the rules (saying why), then ask the AI through the agent instead.
             let reason = error.localizedDescription
-            if let _: Plan = try? await client.send("POST", "/plans/\(id)/proposal", body: PlanProposal(error: reason)),
+            // A change is left undone instead: planning again would redo the whole plan.
+            if let _: Plan = try? await client.send("POST", "/plans/\(id)/proposal", body: PlanProposal<DevicePlanAnswer>(error: reason)),
+               request.revise != true,
                let _: Plan = try? await client.send("POST", "/plans/\(id)/rerun", body: EngineBody()) {
                 session.show(.progress, "The model on this device could not plan it (\(reason)), so AI is planning through the Mac helper.")
             }
