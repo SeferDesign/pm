@@ -265,13 +265,15 @@ struct TaskRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Group { if calm { calmBody } else if isNarrow { phoneBody } else { wideBody } }
+            Group { if calm { boxed { calmBody } } else if isNarrow { boxed { phoneBody } } else { boxed { wideBody } } }
                 // A snoozed task stays in the list, dimmed, until its day.
                 .opacity(task.isAsleep ? 0.55 : 1)
             // A reply to what a task was waiting on: its outcomes under the row (outside the row's combined VoiceOver element, so each is its own button).
             if ReplyOutcomes.applies(to: task) {
-                ReplyOutcomes(task: task)
-                    .padding(.leading, Theme.rowInset + (isNarrow ? 22 : TaskRow.leadingInset(source: preview.shows(.source)))).padding(.trailing, Theme.rowInset).padding(.bottom, 8)
+                boxed {
+                    ReplyOutcomes(task: task)
+                        .padding(.leading, Theme.rowInset + (isNarrow ? 22 : TaskRow.leadingInset(source: preview.shows(.source)))).padding(.trailing, Theme.rowInset).padding(.bottom, 8)
+                }
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -281,17 +283,17 @@ struct TaskRow: View {
     private var calmBody: some View {
         HStack(spacing: 12) {
             if preview.shows(.source) { SourceMark(task: task, plain: !preview.shows(.sourceLogo), size: 12).frame(width: 12).help(task.sourceName) }
-            StatusMenu(task: task)
+            boxed { StatusMenu(task: task) }
             // In a narrow column the title wraps and only when it is stays at the end; the rest is a line under the title.
             VStack(alignment: .leading, spacing: 2) {
                 title.fixedSize(horizontal: false, vertical: true)
-                if isNarrow { FlowLayout(spacing: 10) { calmContext } }
+                if isNarrow { boxed { FlowLayout(spacing: 10) { calmContext } } }
             }
             Spacer(minLength: 8)
             if isNarrow {
-                HStack(spacing: 10) { calmWhen }.lineLimit(1).fixedSize()
+                boxed { HStack(spacing: 10) { calmWhen }.lineLimit(1).fixedSize() }
             } else {
-                HStack(spacing: 10) { calmContext; calmWhen }.lineLimit(1).layoutPriority(-1)
+                boxed { HStack(spacing: 10) { calmContext; calmWhen }.lineLimit(1) }.layoutPriority(-1)
             }
             if inColumns {
                 if showProject, preview.shows(.project) {
@@ -476,6 +478,11 @@ struct TaskRow: View {
             .accessibilityElement(children: .combine)
     }
 }
+
+/// A part of a large view, held on the heap. A real iPhone's main thread has 1 MB of stack and `make install-iphone` builds Debug,
+/// which keeps several copies of every view value on it, each as large as all it holds (a task is over 1 KB): with every part in one
+/// type, opening a task overflowed it and the app closed (SDC-362, `StackDepthTests`). Box a new part of a task's page or row too.
+func boxed(@ViewBuilder _ part: () -> some View) -> AnyView { AnyView(part()) }
 
 /// A group header in a list, with a hairline under it.
 struct GroupHeader<Accessory: View>: View {
