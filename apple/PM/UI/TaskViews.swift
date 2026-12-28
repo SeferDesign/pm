@@ -575,7 +575,7 @@ struct TaskDetailBody: View {
     private func column(sidebar: Bool) -> some View {
         VStack(alignment: .leading, spacing: 22) {
             assignedBanner
-            VStack(alignment: .leading, spacing: 12) {
+            boxed { VStack(alignment: .leading, spacing: 12) {
                 ParentLink(task: task)
                 // With the column of actions beside it, the text is a page to read: the title is a page's title.
                 Text(task.title).font(sidebar ? Theme.title : BrandFont.sized(20, .title3, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
@@ -583,12 +583,12 @@ struct TaskDetailBody: View {
                 if task.isWaiting && !task.isSnoozed { WaitingBanner(task: task) }
                 if !sidebar { summary; actionBar }
                 ReplyOutcomes(task: task)
-            }
+            } }
 
-            if task.canEditBody || !(task.body ?? "").isEmpty { TaskDescription(task: task) }
+            if task.canEditBody || !(task.body ?? "").isEmpty { boxed { TaskDescription(task: task) } }
 
             if !detail.subtasks.isEmpty {
-                subtasks(detail.subtasks)
+                boxed { subtasks(detail.subtasks) }
             } else if task.canHaveSubtasks {
                 // A line to start from, like an empty description's.
                 Button { session.subtaskParent = task } label: { Text("Add subtask").font(Theme.body).foregroundStyle(Theme.tertiary).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
@@ -596,8 +596,8 @@ struct TaskDetailBody: View {
             }
 
             // Its pull requests first, then its agents, then what they left (artifacts).
-            if !detail.pulls.isEmpty { TaskPullRequestsSection(task: task, pulls: detail.pulls) }
-            if !(task.isDone && detail.threadStates.isEmpty && detail.backgroundRuns.isEmpty) { TaskThreadsSection(task: task, threads: detail.threadStates, runs: detail.backgroundRuns, showsStart: !sidebar) }
+            if !detail.pulls.isEmpty { boxed { TaskPullRequestsSection(task: task, pulls: detail.pulls) } }
+            if !(task.isDone && detail.threadStates.isEmpty && detail.backgroundRuns.isEmpty) { boxed { TaskThreadsSection(task: task, threads: detail.threadStates, runs: detail.backgroundRuns, showsStart: !sidebar) } }
             // What the work left to look at (screenshots, links to other sites), all in one place.
             TaskArtifactsSection(loader: artifacts)
             TaskArtifactsNote(loader: artifacts)
@@ -608,10 +608,10 @@ struct TaskDetailBody: View {
 
             if task.canComment {
                 Hairline()
-                TaskCommentsSection(task: task)
+                boxed { TaskCommentsSection(task: task) }
             }
 
-            if !sidebar { TaskProperties(task: task, summaryShown: true) }
+            if !sidebar { boxed { TaskProperties(task: task, summaryShown: true) } }
         }
     }
 
@@ -643,32 +643,32 @@ struct TaskDetailBody: View {
                 if !asPage && !phone { calmMore.padding(.top, 3) }
             }
             if phone { phoneFacts.padding(.top, 8) }
-            if task.isWaiting && !task.isSnoozed { WaitingBanner(task: task).padding(.top, 12) }
-            ReplyOutcomes(task: task)
-            if task.canEditBody || !(task.body ?? "").isEmpty { TaskDescription(task: task).padding(.top, 16) }
+            if task.isWaiting && !task.isSnoozed { boxed { WaitingBanner(task: task).padding(.top, 12) } }
+            boxed { ReplyOutcomes(task: task) }
+            if task.canEditBody || !(task.body ?? "").isEmpty { boxed { TaskDescription(task: task).padding(.top, 16) } }
             ForEach(detail.threadStates) { thread in
                 if thread.openQuestion != nil || session.sentAnswers[thread.id] != nil {
-                    DecisionRequestView(taskId: task.id, thread: thread).padding(.top, 28)
+                    boxed { DecisionRequestView(taskId: task.id, thread: thread).padding(.top, 28) }
                 }
             }
             if !sidebar && !phone {
-                CalmProperties(task: task, short: true).padding(.top, 24)
+                boxed { CalmProperties(task: task, short: true).padding(.top, 24) }
                 if !asPage { paneButtons.padding(.top, 20) }
             }
             VStack(alignment: .leading, spacing: 24) {
                 if !detail.subtasks.isEmpty {
-                    subtasks(detail.subtasks)
+                    boxed { subtasks(detail.subtasks) }
                 } else if task.canHaveSubtasks && !asPage {
                     Button { session.subtaskParent = task } label: { Text("Add subtask").font(Theme.body).foregroundStyle(Theme.tertiary) }.buttonStyle(.plain)
                 }
-                if !detail.pulls.isEmpty { TaskPullRequestsSection(task: task, pulls: detail.pulls) }
-                earlierWork
+                if !detail.pulls.isEmpty { boxed { TaskPullRequestsSection(task: task, pulls: detail.pulls) } }
+                boxed { earlierWork }
                 TaskArtifactsSection(loader: artifacts)
                 TaskArtifactsNote(loader: artifacts)
                 if !detail.emails.isEmpty { TaskEmailsSection(emails: detail.emails) }
                 NotesSection(taskId: task.id)
-                if task.canComment { TaskCommentsSection(task: task).id(Self.comments) }
-                if !sidebar { TaskProperties(task: task, summaryShown: true) }
+                if task.canComment { boxed { TaskCommentsSection(task: task).id(Self.comments) } }
+                if !sidebar { boxed { TaskProperties(task: task, summaryShown: true) } }
             }
             .padding(.top, 32)
         }
@@ -809,23 +809,23 @@ struct TaskDetailBody: View {
             Group {
                 if designed {
                     HStack(alignment: .top, spacing: 56) {
-                        calmColumn(sidebar: sidebar).frame(maxWidth: 640, alignment: .leading)
-                        if sidebar { CalmProperties(task: task, short: false).frame(width: 220, alignment: .leading).padding(.top, 4) }
+                        boxed { calmColumn(sidebar: sidebar).frame(maxWidth: 640, alignment: .leading) }
+                        if sidebar { boxed { CalmProperties(task: task, short: false).frame(width: 220, alignment: .leading).padding(.top, 4) } }
                     }
                     .padding(.horizontal, sidebar ? 38 : 6).padding(.vertical, sidebar ? 25 : 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else if sidebar {
                     HStack(alignment: .top, spacing: 40) {
-                        column(sidebar: true).frame(maxWidth: 660, alignment: .leading)
+                        boxed { column(sidebar: true).frame(maxWidth: 660, alignment: .leading) }
                         VStack(alignment: .leading, spacing: 20) {
-                            sideActions
-                            TaskProperties(task: task, summaryShown: false)
+                            boxed { sideActions }
+                            boxed { TaskProperties(task: task, summaryShown: false) }
                         }
                         .frame(width: 236, alignment: .leading)
                     }
                     .frame(maxWidth: .infinity)
                 } else {
-                    column(sidebar: false)
+                    boxed { column(sidebar: false) }
                 }
             }
             .padding(18)
