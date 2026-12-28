@@ -248,7 +248,7 @@ minutes, and forgotten at once after a calendar sync, a change of which calendar
 and it is read again behind the answer: the next visit is current, and an event added at Google shows up on the visit after the one that
 asked. Making or revising a plan always reads fresh. The web Today page does not wait for the events: it shows the tasks first
 ("Reading your calendar…") and the events arrive among them. `GET /plans` also gives each plan's
-`task_times` (task id to the time it is planned for, `2026-12-14T09:30`), which is what Today needs, without reading the whole plan. A planned day's **Combined** layout (the web Today page's default, `?layout=separate` for the tasks alone, with no events among them) reads the plan itself for its blocks, beside the tasks they are for.
+`task_times` (task id to the time it is planned for, `2026-12-14T09:30`), which is what Today needs, without reading the whole plan. A planned day on Today reads the plan itself for its blocks, shown in a column beside the tasks they are for.
 
 Upcoming has a filter, **All** (the default: tasks and events), **Tasks** or **Events**, for both the list and the calendar. The list looks
 from today to 90 days ahead for events (an event that is over is not listed, and is not "overdue"; one
@@ -256,7 +256,7 @@ still going on today is today's); the calendar reads the days its month grid sho
 filter in the address (`?show=events`), and the Mac, iPhone and iPad apps have it beside
 List | Calendar.
 
-**Opening an event** (click or tap its row, anywhere events are listed: Today, Upcoming and the combined day, or its chip on the web calendar) shows what it holds: the calendar, date and time, location, guests and the invitation's text, with **Join** when it has a video call. On the web that is a pane down the right-hand side on a wide screen and a sheet from the bottom on a narrow one; in the Mac and iPad apps it is the inspector a task opens in (beside the page, even when Settings makes tasks open as pages), and on the iPhone a sheet. pm only reads events, so the pane changes nothing.
+**Opening an event** (click or tap its row, anywhere events are listed: Today and Upcoming, or its chip on the web calendar) shows what it holds: the calendar, date and time, location, guests and the invitation's text, with **Join** when it has a video call. On the web that is a pane down the right-hand side on a wide screen and a sheet from the bottom on a narrow one; in the Mac and iPad apps it is the inspector a task opens in (beside the page, even when Settings makes tasks open as pages), and on the iPhone a sheet. pm only reads events, so the pane changes nothing.
 
 ## Finished tasks on the Upcoming calendar
 
@@ -301,7 +301,7 @@ choice on the calendar itself (on, except for read-only ones such as holidays).
 | Work day | 8:30am to 4:30pm |
 | Work days | Monday to Friday |
 | Breaks | none (for example `12pm-12:45pm`) |
-| Show free time | On: Today's combined view fills in the stretches of the working day with nothing scheduled (not drawn to scale). A display choice: the planner does not read it. Yours, like every setting here |
+| Show free time | On: Today's plan column fills in the stretches of the working day with nothing scheduled (not drawn to scale). A display choice: the planner does not read it. Yours, like every setting here |
 | Lunch | 30 minutes kept clear when no event says lunch, in a window of 10am to 2pm (0 turns it off). Yours, like every setting here: on the web under Plan → Planning settings, in the Apple apps under Settings → Planning → Lunch. A plan already made keeps the lunch it was made with |
 | Plan by | project ("Client - project" events); or task. Pick the other when you make a plan, or change the default here |
 | Gap between blocks and around meetings | 10 minutes |

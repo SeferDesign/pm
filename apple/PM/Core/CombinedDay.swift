@@ -13,6 +13,15 @@ nonisolated enum CombinedRow: Identifiable, Hashable, Sendable {
     /// A stretch of the working day with nothing in it (Settings → Appearance → Show free time): across both columns, as long as it is, not drawn to scale.
     case free(PlanSpan)
 
+    /// The tasks in the row.
+    var tasks: [PMTask] {
+        switch self {
+        case .task(let task): [task]
+        case .slot(_, let tasks): tasks
+        default: []
+        }
+    }
+
     var id: String {
         switch self {
         case .event(let entry): "event-\(entry.id)"
@@ -102,6 +111,22 @@ nonisolated enum CombinedDay {
         }
         close(end)
         return spans
+    }
+
+    /// The late tasks among the rows: those for a day before `day` (until 6am yesterday is not late yet).
+    static func late(_ rows: [CombinedRow], day: String, today: String = Day.today()) -> [PMTask] {
+        let before = min(day, Day.lateBefore(today: today))
+        return rows.flatMap(\.tasks).filter { ($0.scheduledDay ?? before) < before }
+    }
+
+    /// The words that head the late tasks and, where they end, the rest ("Late", "Today"), by row id.
+    static func labels(_ rows: [CombinedRow], day: String, today: String = Day.today()) -> [String: String] {
+        let late = Set(late(rows, day: day, today: today).map(\.id))
+        let loose = rows.compactMap { row -> PMTask? in if case .task(let task) = row { task } else { nil } }
+        guard let first = loose.first(where: { late.contains($0.id) }) else { return [:] }
+        var labels = [CombinedRow.task(first).id: "Late"]
+        if let current = loose.first(where: { !late.contains($0.id) }) { labels[CombinedRow.task(current).id] = "Today" }
+        return labels
     }
 
     /// All-day events first, then the tasks that have no block (late and important first, as on Today), then by the clock the day's timed

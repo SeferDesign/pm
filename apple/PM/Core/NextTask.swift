@@ -10,6 +10,15 @@ enum NextTask {
         }
     }
 
+    /// Whether Today features a task at all: on a working day something is due (or planned) today or tomorrow, on any other day today.
+    /// What is late does not count. `workdays` are Planning Settings' (0 is Sunday).
+    static func isFeatured(_ tasks: [PMTask], today: String = Day.today(), workdays: [Int] = TodayViewSettings.workweek) -> Bool {
+        guard let date = Day.date(today) else { return false }
+        let working = workdays.contains(Calendar(identifier: .gregorian).component(.weekday, from: date) - 1)
+        let days = Day.lateBefore(today: today)...(working ? Day.adding(1, to: today) : today)
+        return tasks.contains { task in !task.isDone && !task.isWaiting && task.scheduledDay.map(days.contains) == true }
+    }
+
     /// What the menu bar shows first: the task an agent is on, else one that is in progress, else the next one to start.
     static func current(overview: Overview?, today: [PMTask]) -> (task: PMTask, started: Bool)? {
         let busy = ((overview?.agents ?? []) + (overview?.active ?? [])).first { $0.kind != "pr" && !$0.isDone && $0.threadStatus == "working" }

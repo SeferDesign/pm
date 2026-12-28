@@ -227,13 +227,26 @@ nonisolated struct LunchSettings: Codable, Hashable, Sendable {
 
 /// How Today shows the day, with the planning settings (yours, at the server): whether the combined view fills in the stretches with nothing scheduled.
 nonisolated struct TodayViewSettings: Codable, Hashable, Sendable {
+    static let workweek = [1, 2, 3, 4, 5]
+
     var showFreeTime = true
+    /// The working days (0 is Sunday), read for Today's card. `WorkHours` is what changes them, so they are never sent from here.
+    var workdays = workweek
 
     init() {}
 
     init(from decoder: Decoder) throws {
-        showFreeTime = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Bool.self, forKey: .showFreeTime) ?? true
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        showFreeTime = try container.decodeIfPresent(Bool.self, forKey: .showFreeTime) ?? true
+        workdays = try container.decodeIfPresent([Int].self, forKey: .workdays) ?? Self.workweek
     }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(showFreeTime, forKey: .showFreeTime)
+    }
+
+    private enum CodingKeys: String, CodingKey { case showFreeTime, workdays }
 }
 
 nonisolated struct BlockEdit: Codable, Hashable, Sendable {

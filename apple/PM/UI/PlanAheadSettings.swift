@@ -167,7 +167,7 @@ struct TodayViewSection: View {
         SettingsSection("Today") {
             if let today {
                 Toggle("Show free time", isOn: Binding(get: { today.showFreeTime }, set: { on in edit { $0.showFreeTime = on } }))
-                    .help("In Today’s combined view")
+                    .help("In Today’s plan")
             } else {
                 Text(message ?? "Loading…").font(Theme.small).foregroundStyle(Theme.secondary)
             }

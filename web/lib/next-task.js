@@ -1,6 +1,6 @@
 // Today's next task card: which task it is, and the few words on it.
 import { shortDay, timeAgo, today as todayDay } from './format.js';
-import { addDays } from './schedule.js';
+import { addDays, scheduledDay } from './schedule.js';
 
 /**
  * The task to start next, the rule of "Start next task" (the Apple app's `NextTask.pick`): of Today's lists, in the order given (overdue,
@@ -9,6 +9,18 @@ import { addDays } from './schedule.js';
  */
 export function pickNextTask(...lists) {
   return lists.flat().find((task) => task.state !== 'done' && task.kind !== 'pr' && !['working', 'needs_you'].includes(task.thread_status)) ?? null;
+}
+
+/**
+ * Whether Today features a task at all: on a working day something is due (or planned) today or tomorrow, on any other day today.
+ * What is late does not count. `lateBefore` is the first day that is not late yet; `workdays` are Planning Settings' (0 is Sunday).
+ */
+export function hasFeaturedTask(tasks, { today, lateBefore = today, workdays = [1, 2, 3, 4, 5] }) {
+  const last = workdays.includes(new Date(`${today}T12:00:00Z`).getUTCDay()) ? addDays(today, 1) : today;
+  return tasks.some((task) => {
+    const day = scheduledDay(task);
+    return task.state !== 'done' && Boolean(day) && day >= lateBefore && day <= last;
+  });
 }
 
 /** "Due today", "Due Dec 12": `{ text, late }` (late once the day has come), or null for a task with no due day. */

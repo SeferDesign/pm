@@ -59,14 +59,14 @@ export function AddDue({ day, title }) {
   );
 }
 
-/** One section of a day's list: `day` is what a task dropped on it is planned for, and `late` are the tasks "Move all" moves. */
-export default function DaySection({ day = null, late = null, header = true, add = false, children, ...section }) {
+/** One section of a day's list: `day` is what a task dropped on it is planned for. */
+export default function DaySection({ day = null, header = true, add = false, children, ...section }) {
   const router = useRouter();
   const onDropTask = day ? (task) => planTask(task, day, () => router.refresh()) : null;
   const drop = useTaskDrop(header ? null : onDropTask);
   if (!header) return <div {...drop} className="drop-target">{children}</div>;
   return (
-    <CollapsibleSection {...section} onDropTask={onDropTask} action={late ? <MoveOverdue tasks={late} /> : add && day ? <AddDue day={day} title={section.title} /> : null}>
+    <CollapsibleSection {...section} onDropTask={onDropTask} action={add && day ? <AddDue day={day} title={section.title} /> : null}>
       {children}
     </CollapsibleSection>
   );

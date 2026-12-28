@@ -1233,29 +1233,11 @@ struct SnapshotTests {
         #endif
     }
 
-    /// Today's sidebar (events, the plan and its buttons) and the new-plan form, which are what the Today page and the Plan page show.
-    @MainActor @Test func drawsTheTodaySidebarAndTheNewPlanForm() async throws {
+    /// The new-plan form, which the Plan page shows.
+    @MainActor @Test func drawsTheNewPlanForm() async throws {
         let today = Day.today()
-        let json = """
-        {"id":3,"kind":"day","by":"task","start_date":"\(today)","end_date":"\(today)","status":"proposed","source":"claude","summary":"2 blocks","note":null,"revision":1,
-         "settings":{"work_start":"08:30","work_end":"16:30"},
-         "blocks":[{"id":"b1","task_id":7,"title":"Initech - Site Redesign","start_local":"\(today)T08:30","end_local":"\(today)T10:00","minutes":90,"reason":"overdue","on_calendar":false},
-                   {"id":"b2","task_id":8,"title":"Globex - Launch copy","start_local":"\(today)T13:00","end_local":"\(today)T14:00","minutes":60,"reason":"planned for today","on_calendar":false}],
-         "deferred":[],"days":[],"candidates":[],"problems":[]}
-        """
-        let events = """
-        [{"key":"e1","title":"Stand-up","all_day":false,"days":["\(today)"],"start_local":"\(today)T10:00","end_local":"\(today)T10:15","calendar":"Work","color":"#019eff","video_url":"https://meet.example.com/abc"},
-         {"key":"e2","title":"Call with Globex","all_day":false,"days":["\(today)"],"start_local":"\(today)T11:00","end_local":"\(today)T12:00","calendar":"Work","location":"Zoom"}]
-        """
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let plan = try decoder.decode(Plan.self, from: Data(json.utf8))
-        let found = try decoder.decode([CalendarEvent].self, from: Data(events.utf8))
         for dark in [true, false] {
             #if os(macOS)
-            await renderInWindow(TodayAgendaView(agenda: TodayAgenda(events: found, plan: plan), showEvents: false, open: {}, replan: { _ in }), name: "today-sidebar", dark: dark, size: CGSize(width: 320, height: 560))
-            await renderInWindow(TodayAgendaView(agenda: TodayAgenda(events: [], plan: nil), open: {}, replan: { _ in }), name: "today-sidebar-empty", dark: dark, size: CGSize(width: 320, height: 240))
-            await renderInWindow(TodayAgendaView(agenda: TodayAgenda(events: found, plan: plan), showEvents: false, inline: true, open: {}, replan: { _ in }), name: "today-sidebar-phone", dark: dark, size: CGSize(width: 390, height: 560))
             await renderInWindow(PlanStart(kind: "day", date: today) { _ in }, name: "plan-start", dark: dark, size: CGSize(width: 700, height: 620))
             await renderInWindow(PlanStart(kind: "week", date: Day.monday(of: today)) { _ in }, name: "plan-start-week", dark: dark, size: CGSize(width: 700, height: 620))
             await renderInWindow(PlanStart(kind: "day", date: today) { _ in }, name: "plan-start-phone", dark: dark, size: CGSize(width: 390, height: 640))
@@ -1263,7 +1245,6 @@ struct SnapshotTests {
             await renderInWindow(HStack(spacing: 10) { Button("Re-run") {}.buttonStyle(.quiet); Button("Approve & book") {}.buttonStyle(.prominent); Button("Mark done") {}.buttonStyle(.tinted(Theme.success)); Button("Disabled") {}.buttonStyle(.quiet).disabled(true) }.padding(20),
                                  name: "buttons", dark: dark, size: CGSize(width: 520, height: 70))
             #else
-            render(TodayAgendaView(agenda: TodayAgenda(events: found, plan: plan), showEvents: false, inline: true, open: {}, replan: { _ in }), name: "today-sidebar-ios", dark: dark, size: CGSize(width: 390, height: 640))
             render(HStack(spacing: 10) { Button("Re-run") {}.buttonStyle(.quiet); Button("Approve & book") {}.buttonStyle(.prominent) }.padding(20), name: "buttons-ios", dark: dark, size: CGSize(width: 390, height: 80))
             #endif
         }
@@ -1330,17 +1311,24 @@ struct SnapshotTests {
         var launch = task(4, "Launch Checklist", due: Day.adding(1, to: today), focus: true)
         launch.clientName = "Flashcut CNC"
         launch.projectName = "flashcutcnc.com Revamp"
+        var late = task(5, "Consider moving the PDF flows to the website", due: Day.adding(-2, to: today))
+        late.plannedFor = Day.adding(-2, to: today)
         let tasks = [task(1, "Code Audit", due: Day.adding(1, to: today), priority: "high"), task(2, "User-deletable weight entries", due: Day.adding(1, to: today)),
                      task(3, "Reconfigure Coaching Page per Chat", due: today), launch,
-                     task(5, "Consider moving the PDF flows to the website", due: Day.adding(-2, to: today))]
+                     late]
         let rows = CombinedDay.rows(day: today, today: today, tasks: tasks,
                                     events: [event("a", "Workout", "08:30", "09:30"), event("b", "Meeting with Ron Worth", "13:00", "13:30", link: "https://app.clickup.com/90141390162/chat/r/2kydgxaj-16734/syncup")],
                                     blocks: [block("b1", "Meal Plans", "09:30", "12:30", minutes: 180, tasks: [1, 2, 3]), block("b2", "Flashcut CNC: Revamp", "14:00", "15:00", minutes: 60, tasks: [4])],
                                     lunch: PlanSpan(startLocal: "\(today)T12:30", endLocal: "\(today)T13:00"),
                                     free: [PlanSpan(startLocal: "\(today)T13:30", endLocal: "\(today)T14:00"), PlanSpan(startLocal: "\(today)T15:00", endLocal: "\(today)T17:00")])
+        let unplanned = CombinedDay.rows(day: today, today: today, tasks: tasks, events: [event("a", "Workout", "08:30", "09:30"), event("b", "Meeting with Ron Worth", "13:00", "13:30")], blocks: [])
         for dark in [true, false] {
             #if os(macOS)
             await renderInWindow(ScrollView { CombinedDayView(rows: rows).calmLook() }, name: "today-combined", dark: dark, size: CGSize(width: 1000, height: 560))
+            // With no plan: the same list, the events among the tasks, and each task's project.
+            await renderInWindow(ScrollView { CombinedDayView(rows: unplanned).calmLook() }, name: "today-unplanned", dark: dark, size: CGSize(width: 1000, height: 460))
+            await renderInWindow(ScrollView { AgendaDayView(rows: unplanned).calmLook() }, name: "today-unplanned-phone", dark: dark, size: CGSize(width: 390, height: 620))
+            await renderInWindow(ScrollView { AgendaDayView(rows: rows).calmLook() }, name: "today-planned-phone", dark: dark, size: CGSize(width: 390, height: 760))
             #endif
         }
     }

@@ -104,7 +104,7 @@ export default function PlanSettings({ settings, calendars, target }) {
             </div>
           ))}
           <div className="form-field form-field-wide">
-            <label className="flex items-center gap-2 text-sm font-medium" title="Show unscheduled stretches in Today’s combined view"><input type="checkbox" checked={values.show_free_time !== false} onChange={set('show_free_time')} /> Show free time</label>
+            <label className="flex items-center gap-2 text-sm font-medium" title="Show unscheduled stretches in Today’s plan"><input type="checkbox" checked={values.show_free_time !== false} onChange={set('show_free_time')} /> Show free time</label>
           </div>
           {field('Time zone', <Input value={values.timezone} onChange={set('timezone')} placeholder="America/Chicago" />, 'Blank uses the server’s time zone.')}
         </div>

@@ -11,13 +11,16 @@ import BirthdayStrip from './BirthdayStrip.js';
 import EventDetails from './EventDetails.js';
 import { useNowLocal } from './EventList.js';
 import TaskRows from './TaskRows.js';
+import { useListSelection } from './BulkBar.js';
+import { MoveOverdue } from './DaySections.js';
 import { cn } from '@seferdesign/ui';
 import { Fold, useLeaving } from './useLeaving.js';
 import { useClock } from './LocaleProvider.js';
 import { Clocked } from './Clocked.js';
 
 // Times, tasks and plan, in the room the page has (not the window's width). Narrower, each block's cell heads its tasks.
-const columns = 'grid @2xl:grid-cols-[4.75rem_minmax(0,1fr)_16.25rem] @4xl:grid-cols-[4.75rem_minmax(0,1fr)_21.25rem]';
+const threeColumns = 'grid @2xl:grid-cols-[4.75rem_minmax(0,1fr)_16.25rem] @4xl:grid-cols-[4.75rem_minmax(0,1fr)_21.25rem]';
+const twoColumns = 'grid @2xl:grid-cols-[4.75rem_minmax(0,1fr)]';
 const planColumn = 'min-w-0 py-[3px] @max-2xl:order-first @2xl:border-l @2xl:border-border @2xl:px-6';
 const outlined = 'relative flex min-h-[34px] items-center gap-2.5 rounded-md border border-border px-3 text-[13px] hover:bg-hover';
 // The button or link covers its whole cell.
@@ -99,48 +102,59 @@ function startOf(row) {
 }
 
 /**
- * Today's combined view: a column of times, the day's tasks, and the plan's column (blocks, events, lunch and free time), each task beside its
- * own block (see `combinedRows`). A task shows no client or project here: the block says whose it is. As the Apple app's `CombinedDayView`.
+ * A day on Today: a column of times, the day's tasks and, with a plan (`planned`, its minutes; null without one), the plan's column (blocks,
+ * events, lunch and free time), each task beside its own block (see `combinedRows`). Beside a plan a task shows no client or project: the
+ * block says whose it is. Without a plan the events are rows among the tasks. `late` is the first day that is not late; `overdue` are the
+ * tasks "Move all" moves. As the Apple app's `CombinedDayView`.
  */
-export default function CombinedDay({ rows: all, day, links, planned, booked }) {
+export default function CombinedDay({ rows: all, day, late = day, links, planned = null, booked, overdue = [] }) {
   const clock = useClock();
   // The clock is read in the browser only, so the server's minute never disagrees with it.
   const now = useNowLocal()?.slice(0, 16) ?? null;
+  const hasPlan = planned !== null;
+  const columns = hasPlan ? threeColumns : twoColumns;
   // Birthdays are a small strip above the rows, not rows among them.
   const birthdays = all.filter((row) => row.kind === 'event' && isBirthday(row.event)).map((row) => row.event);
   // Kept from render to render: useLeaving takes a new list as a change.
   const rows = useMemo(() => all.filter((row) => !(row.kind === 'event' && isBirthday(row.event))), [all]);
+  const tasksOf = (row) => (row.kind === 'task' ? [row.task] : row.kind === 'slot' ? row.tasks : []);
+  const { selecting, pick, lead } = useListSelection(rows.flatMap(tasksOf));
   // A task on its own (no block beside it) takes its whole row with it when it goes; one in a block leaves its block where it is.
   const shown = useLeaving(rows, { key: rowKey, tasks: (row) => (row.kind === 'task' ? [row.task.id] : []) });
-  const isLate = (row) => row.kind === 'task' && scheduledDay(row.task) !== null && scheduledDay(row.task) < day;
+  const isLate = (row) => row.kind === 'task' && scheduledDay(row.task) !== null && scheduledDay(row.task) < late;
   const firstLate = rows.find(isLate);
+  // Where the late tasks end, so what follows does not read as late too.
+  const firstCurrent = firstLate && rows.find((row) => row.kind === 'task' && !isLate(row));
+  const moveAll = overdue.length ? <MoveOverdue tasks={overdue} /> : null;
   return (
-    <section aria-label="Tasks and plan" className="@container">
+    <section aria-label={hasPlan ? 'Tasks and plan' : 'Tasks'} className="@container">
       <BirthdayStrip events={birthdays} />
-      <div className={cn(columns, 'border-b border-border text-xs font-semibold text-muted-foreground @max-2xl:hidden')} aria-hidden="true">
+      <div className={cn(columns, 'border-b border-border text-xs font-semibold text-muted-foreground @max-2xl:hidden')}>
         <span />
-        <span className="self-center pl-2.5">Tasks</span>
-        <span className="border-l border-border px-6 py-2">Plan, {durationText(planned)} {booked ? 'booked' : 'proposed'}</span>
+        <div className="flex min-h-8 items-center justify-between gap-2 pl-2.5"><span>Tasks</span>{moveAll}</div>
+        {hasPlan ? <span className="self-center border-l border-border px-6 py-2">Plan, {durationText(planned)} {booked ? 'booked' : 'proposed'}</span> : null}
       </div>
       {shown.map(({ item: row, leaving }) => {
         const start = startOf(row);
-        const late = firstLate && rowKey(row) === rowKey(firstLate);
+        const headsLate = Boolean(firstLate) && rowKey(row) === rowKey(firstLate);
+        const label = headsLate ? 'Late' : firstCurrent && rowKey(row) === rowKey(firstCurrent) ? 'Today' : null;
         const isNow = row.kind === 'slot' && now && row.block.start_local <= now && now < row.block.end_local;
-        const tasks = row.kind === 'task' ? [row.task] : row.kind === 'slot' ? row.tasks : [];
+        const tasks = tasksOf(row);
+        const cell = row.kind === 'slot' ? <BlockCell block={row.block} tasks={row.tasks} now={now} />
+          : row.kind === 'event' ? <EventCell event={row.event} day={day} now={now} />
+            : row.kind === 'lunch' ? <LunchCell lunch={row.lunch} />
+              : row.kind === 'free' ? <FreeCell free={row.free} /> : null;
         return (
           <Fold key={rowKey(row)} leaving={leaving} className={columns}>
-            <div className={cn('pr-4 text-right text-xs tabular-nums @max-2xl:order-first @2xl:pt-3.5', isNow ? 'font-semibold text-primary' : 'text-muted-foreground', late ? '@max-2xl:px-3 @max-2xl:pt-2 @max-2xl:text-left @max-2xl:font-semibold' : '@max-2xl:hidden')}>
-              {late ? 'Late' : start ? clock(start) : null}
+            <div className={cn('pr-4 text-right text-xs tabular-nums @max-2xl:order-first @2xl:pt-3.5', isNow ? 'font-semibold text-primary' : 'text-muted-foreground', label ? '@max-2xl:flex @max-2xl:items-center @max-2xl:justify-between @max-2xl:px-3 @max-2xl:pt-2 @max-2xl:text-left @max-2xl:font-semibold' : '@max-2xl:hidden')}>
+              {label ?? (start ? clock(start) : null)}
+              {headsLate ? <span className="@2xl:hidden">{moveAll}</span> : null}
             </div>
             <div className="min-w-0 py-[3px] @2xl:pr-3">
-              {tasks.length ? <TaskRows tasks={tasks} links={links} highlight compact showClient={false} showProject={false} /> : null}
+              {tasks.length ? <TaskRows tasks={tasks} links={links} highlight compact showClient={false} showProject={!hasPlan} selecting={selecting} onPick={pick} extra={(task) => ({ lead: lead(task) })} /> : null}
+              {hasPlan ? null : cell}
             </div>
-            <div className={cn(planColumn, row.kind === 'task' && '@max-2xl:hidden')}>
-              {row.kind === 'slot' ? <BlockCell block={row.block} tasks={row.tasks} now={now} />
-                : row.kind === 'event' ? <EventCell event={row.event} day={day} now={now} />
-                  : row.kind === 'lunch' ? <LunchCell lunch={row.lunch} />
-                    : row.kind === 'free' ? <FreeCell free={row.free} /> : null}
-            </div>
+            {hasPlan ? <div className={cn(planColumn, row.kind === 'task' && '@max-2xl:hidden')}>{cell}</div> : null}
           </Fold>
         );
       })}
