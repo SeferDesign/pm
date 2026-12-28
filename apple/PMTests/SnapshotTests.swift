@@ -656,6 +656,8 @@ struct SnapshotTests {
         let linear = try decoder.decode(TaskDetail.self, from: Data(json.replacingOccurrences(of: "\"source\":\"github\"", with: "\"source\":\"linear\"").utf8))
         await renderInWindow(TaskDetailBody(detail: linear, artifacts: pictures), name: "task-page-linear-wide", dark: false, size: CGSize(width: 1040, height: 420))
         for dark in [false, true] {
+            // The calm Mac's own page of a subtask: its parent is named above the title.
+            await renderInWindow(TaskDetailBody(detail: detail, asPage: true, artifacts: pictures).calmLook(), name: "task-page-subtask", dark: dark, size: CGSize(width: 1040, height: 640))
             await renderInWindow(TaskDetailBody(detail: detail, artifacts: pictures), name: "task-page-wide", dark: dark, size: CGSize(width: 1040, height: 760))
             await renderInWindow(TaskDetailBody(detail: detail, artifacts: pictures), name: "task-page-pane", dark: dark, size: CGSize(width: 440, height: 1100))
             await renderInWindow(TaskDetailBody(detail: detail, artifacts: pictures), name: "task-page-narrow", dark: dark, size: CGSize(width: 360, height: 1100))
