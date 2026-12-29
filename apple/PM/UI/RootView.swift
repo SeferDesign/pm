@@ -108,23 +108,16 @@ struct RootView: View {
     }
 
     /// The sidebar and the page. The Mac lays them out itself, with no line between them: the sidebar lies on the window's chrome and the
-    /// page is the sheet inset in it. There is no system toolbar (see `WindowButtons`).
+    /// page is the sheet inset in it. There is no system toolbar, and the window's buttons stay put as the sidebar folds (see `SidebarSplit`).
     @ViewBuilder private var columnsView: some View {
         #if os(macOS)
-        HStack(spacing: 0) {
-            if !sidebarHidden {
-                // Under the window's buttons.
-                Sidebar().padding(.top, 49).background(Theme.chrome).frame(width: BrandLayout.navWidth)
-            }
+        SidebarSplit(isSidebarHidden: sidebarHidden) {
+            Sidebar()
+        } page: {
             Detail()
-                .environment(\.brandSheetLeading, sidebarHidden ? BrandLayout.sheetInset : 0)
         }
         .environment(\.sidebarShown, !sidebarHidden)
-        .ignoresSafeArea(edges: .top)
         .onChange(of: sidebarHidden, initial: true) { SwipeBackController.shared.sidebarWidth = sidebarHidden ? 0 : BrandLayout.navWidth }
-        .background(WindowButtons(drop: sidebarHidden ? BrandLayout.sheetInset : 0))
-        .toolbar(removing: .title)
-        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         #else
         NavigationSplitView(columnVisibility: columnVisibility) {
             Sidebar()
