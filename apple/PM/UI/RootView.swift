@@ -114,9 +114,11 @@ struct RootView: View {
         SidebarSplit(isSidebarHidden: sidebarHidden) {
             Sidebar()
         } page: {
-            Detail().sidebarStrip(hidden: sidebarHidden)
+            Detail()
+        } rail: {
+            MacSidebarRail()
         }
-        .onChange(of: sidebarHidden, initial: true) { SwipeBackController.shared.sidebarWidth = sidebarHidden ? MacSidebar.stripWidth : BrandLayout.navWidth }
+        .onChange(of: sidebarHidden, initial: true) { SwipeBackController.shared.sidebarWidth = sidebarHidden ? SidebarMetrics.railWidth : BrandLayout.navWidth }
         #else
         NavigationSplitView(columnVisibility: columnVisibility) {
             Sidebar()
@@ -389,61 +391,44 @@ struct Sidebar: View {
 }
 
 #if os(macOS)
-/// The sidebar while it is away: its pages and pins as icons, each named by its tooltip.
-struct SidebarRail: View {
+/// The sidebar while it is away (the brand's `SidebarRail`): its pages and pins as icons, and a warning when something is wrong.
+struct MacSidebarRail: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
     var body: some View {
-        VStack(spacing: 0) {
-            pages
-            RailWarning().padding(.top, 8).padding(.bottom, 12)
-        }
-    }
-
-    private var pages: some View {
-        ScrollView {
-            VStack(spacing: 4) {
-                // ⌘B does the same.
-                RailButton("Show sidebar", help: "Show sidebar (⌘B)") { UserDefaults.standard.set(false, forKey: MacSidebar.hiddenKey) } icon: { SidebarRowIcon("panel-left") }
-                RailButton("Search") { LauncherPanel.shared.toggle() } icon: { SidebarRowIcon("search") }
-                Color.clear.frame(height: 10)
-                ForEach(Route.focus) { route in
-                    if route == .today { page(route).dayDrop(Day.today()) } else { page(route) }
-                }
-                Color.clear.frame(height: 10)
-                ForEach(Route.work) { page($0) }
-                if !session.pinnedProjects.isEmpty {
-                    Color.clear.frame(height: 10)
-                    ForEach(session.pinnedProjects) { project in
-                        let ref = "\(project.clientSlug ?? "")/\(project.slug)"
-                        RailButton(project.name, isSelected: router.route == .projects && router.path.last == .project(ref)) { router.open(.project(ref)) } icon: {
-                            Circle().fill(Color(hex: project.clientColor) ?? Theme.tertiary).frame(width: 8, height: 8)
-                        }
+        // ⌘B does the same as its first button.
+        SidebarRail(showSidebar: { UserDefaults.standard.set(false, forKey: MacSidebar.hiddenKey) }) {
+            SidebarRailButton("Search", icon: "search") { LauncherPanel.shared.toggle() }
+            SidebarRailGap()
+            ForEach(Route.focus) { route in
+                if route == .today { page(route).dayDrop(Day.today()) } else { page(route) }
+            }
+            SidebarRailGap()
+            ForEach(Route.work) { page($0) }
+            if !session.pinnedProjects.isEmpty {
+                SidebarRailGap()
+                ForEach(session.pinnedProjects) { project in
+                    let ref = "\(project.clientSlug ?? "")/\(project.slug)"
+                    SidebarRailButton(project.name, isSelected: router.route == .projects && router.path.last == .project(ref)) { router.open(.project(ref)) } icon: {
+                        Circle().fill(Color(hex: project.clientColor) ?? Theme.tertiary).frame(width: 8, height: 8)
                     }
                 }
             }
-            .frame(maxWidth: .infinity)
+        } footer: {
+            RailWarning()
         }
-        .scrollIndicators(.never)
-        // A button's name shows beside the strip, over the page: clipped above and below only.
-        .scrollClipDisabled()
-        .mask { Rectangle().padding(.horizontal, -400) }
     }
 
     private func page(_ route: Route) -> some View {
         let count = route == .attention ? session.attention.count : 0
-        let selected = router.route.sidebarItem == route
-        return RailButton(count > 0 ? "\(route.title), \(count) \(count == 1 ? "needs" : "need") you" : route.title, isSelected: selected) { router.show(route) } icon: {
-            SidebarRowIcon(route.icon, isSelected: selected, isQuiet: route == .attention && !session.needsAttention)
-                .overlay(alignment: .topTrailing) {
-                    if count > 0 { Text("\(count)").font(BrandFont.sized(9)).monospacedDigit().foregroundStyle(Theme.secondary).fixedSize().offset(x: 9, y: -6) }
-                }
-        }
+        return SidebarRailButton(route.title, icon: route.icon, isSelected: router.route.sidebarItem == route,
+                                 isQuiet: route == .attention && !session.needsAttention,
+                                 count: count, countLabel: "\(count) \(count == 1 ? "needs" : "need") you") { router.show(route) }
     }
 }
 
-/// The strip's one warning: a sync that failed or is over an hour old, the Mac helper offline or the server out of reach. A click
+/// The rail's one warning: a sync that failed or is over an hour old, the Mac helper offline or the server out of reach. A click
 /// fixes or runs the sync; with only the helper to report, it opens Settings.
 private struct RailWarning: View {
     @Environment(AppSession.self) private var session
@@ -464,7 +449,7 @@ private struct RailWarning: View {
             else if session.overview != nil && !session.agentOnline { problems.append(session.agentOfflineLine) }
             return Group {
                 if !problems.isEmpty {
-                    RailButton(problems.joined(separator: ", ")) {
+                    SidebarRailButton(problems.joined(separator: ", ")) {
                         if let source = failed.first, syncProblem { Task { await SyncStatusButton.fix(source, session: session, router: router) } }
                         else if syncProblem { Task { await session.sync() } }
                         else { openSettings() }
@@ -477,50 +462,6 @@ private struct RailWarning: View {
     }
 }
 
-private struct RailButton<Icon: View>: View {
-    var label: String
-    /// What shows beside the button under the pointer, when it says more than `label`.
-    var help: String?
-    var isSelected: Bool
-    var action: () -> Void
-    @ViewBuilder var icon: Icon
-    @Environment(\.brandTheme) private var theme
-    @State private var hovering = false
-
-    init(_ label: String, help: String? = nil, isSelected: Bool = false, action: @escaping () -> Void, @ViewBuilder icon: () -> Icon) {
-        self.label = label
-        self.help = help
-        self.isSelected = isSelected
-        self.action = action
-        self.icon = icon()
-    }
-
-    var body: some View {
-        Button(action: action) {
-            icon.frame(width: 34, height: 32)
-                .background(isSelected ? theme.selected : .clear, in: RoundedRectangle(cornerRadius: BrandLayout.radiusMedium))
-                // The fill stays inside the button, so no two buttons' fills meet.
-                .hoverFill(radius: BrandLayout.radiusMedium)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .onHover { hovering = $0 }
-        // Its name, at once: the system's tooltip waits, and an icon alone does not say where it goes.
-        .overlay(alignment: .leading) {
-            if hovering {
-                Text(help ?? label).font(BrandFont.small).foregroundStyle(Theme.canvas).fixedSize()
-                    .padding(.horizontal, 8).padding(.vertical, 5)
-                    .background(Theme.primary, in: RoundedRectangle(cornerRadius: BrandLayout.radiusSmall))
-                    .offset(x: 42)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
 #endif
 
 /// A project pinned to the sidebar: its client's color and its name.

@@ -8,11 +8,6 @@ extension EnvironmentValues {
 }
 
 #if os(macOS)
-extension View {
-    /// A header row the app draws itself, in line with `MacHeader`.
-    func headerRow() -> some View { frame(height: PageHeaderMetrics.height).padding(.top, BrandLayout.sheetInset) }
-}
-
 /// The brand's `PageHeader`, wired to pm's sidebar: at the top of the page's sheet in place of the system toolbar (see `WindowButtons`).
 struct MacHeader<Leading: View, Centre: View, Trailing: View>: View {
     @ViewBuilder var leading: Leading
@@ -27,9 +22,6 @@ struct MacHeader<Leading: View, Centre: View, Trailing: View>: View {
         } trailing: {
             trailing
         }
-        // Room over the title: down into the margin the brand leaves under the row, so what is below stays where it is. The window's
-        // buttons stay at the top.
-        .padding(.top, BrandLayout.sheetInset).padding(.bottom, -BrandLayout.sheetInset)
     }
 }
 
@@ -47,26 +39,6 @@ struct MacNewTaskButton: View {
 enum MacSidebar {
     static let hiddenKey = "sidebarHidden"
     static let paneWidthKey = "paneWidth"
-    static let stripWidth: CGFloat = 80
-}
-
-/// With the sidebar away, a strip of the window's chrome stays in its place, so the window's buttons never lie over the page, with
-/// the sidebar's pages as icons under them (`SidebarRail`).
-private struct SidebarStrip: ViewModifier {
-    var hidden: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .padding(.leading, hidden ? MacSidebar.stripWidth : 0)
-            .overlay(alignment: .topLeading) {
-                // Centred between the window's edge and the sheet, under the window's buttons.
-                if hidden { SidebarRail().frame(width: MacSidebar.stripWidth + BrandLayout.sheetInset).padding(.top, PageHeaderMetrics.height) }
-            }
-    }
-}
-
-extension View {
-    func sidebarStrip(hidden: Bool) -> some View { modifier(SidebarStrip(hidden: hidden)) }
 }
 #else
 extension View {
