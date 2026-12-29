@@ -28,14 +28,14 @@ final class LauncherModel {
     private var todaysEvents: [CalendarEvent] = []
     private(set) var message: String?
     /// Where "Snooze…" is: choosing the task, then the day. Reset with the launcher.
-    private(set) var snooze: SnoozeStep = .none
+    var snooze: SnoozeStep = .none
     enum SnoozeStep: Hashable {
         case none, pick, when(PMTask)
         /// A task's actions (⌘K), and its due date's choices.
         case actions(PMTask), due(PMTask)
     }
     /// ⇥ on an empty field turns the launcher into a chat with AI (the Mac only). `chatID` is nil until a new chat's first message.
-    private(set) var chatting = false { didSet { if chatting != oldValue { onChatting?(chatting) } } }
+    var chatting = false { didSet { if chatting != oldValue { onChatting?(chatting) } } }
     var chatID: String?
     /// The window grows for a chat.
     @ObservationIgnored var onChatting: ((Bool) -> Void)?
@@ -44,41 +44,7 @@ final class LauncherModel {
     #endif
 
     /// The chat a link was clicked in, and when: showing the launcher again soon goes straight back to it.
-    @ObservationIgnored private var left: (chat: String, at: Date)?
-
-    func leftForLink() { left = chatID.map { ($0, .now) } }
-
-    /// Opens a chat: the one given, else a new one, saying `message` straight away when there is one.
-    func startChat(_ id: String? = nil, saying message: String? = nil) {
-        #if os(macOS)
-        chatID = id
-        if let message {
-            let session = Shared.session
-            chatID = chats.send(message, context: ChatContext.text(today: Day.today(), tasks: session.todayTasks, events: session.chatEvents, blocks: session.chatPlanBlocks))
-        }
-        chatting = true
-        #endif
-    }
-
-    /// A new chat with the task attached.
-    func chatAbout(_ task: PMTask) {
-        #if os(macOS)
-        snooze = .none
-        query = ""
-        startChat()
-        let reference = ChatReference(kind: .task, number: task.id, title: task.title)
-        Task {
-            if let attachment = try? await reference.attachment(from: Shared.session) { chats.attach(ChatAttachmentDraft(attachment: attachment), to: nil) }
-        }
-        #endif
-    }
-
-    /// Back to the list, with the field ready.
-    func endChat() {
-        chatting = false
-        reset()
-        requestFocus()
-    }
+    @ObservationIgnored var left: (chat: String, at: Date)?
 
     /// Counts the times the launcher was brought up, so the view can put the cursor in the field each time.
     private(set) var focusRequests = 0
@@ -443,13 +409,6 @@ final class LauncherModel {
             var list: [LauncherItem] = []
             let meetings = upNext.prefix(2)
             #if os(macOS)
-            // A reply still being written, or a chat from the last hour, to get back to.
-            let chatLine = chats.chats.first.flatMap { chat -> LauncherItem? in
-                let writing = chats.replying.contains(chat.id)
-                guard writing || Date().timeIntervalSince(chat.updated) < 3600 else { return nil }
-                return LauncherItem(id: "chat-\(chat.id)", section: "Chat", title: chat.title, subtitle: writing ? "AI is replying…" : nil, icon: "message-square",
-                                    tint: writing ? Theme.inProgress : Theme.secondary, kind: .command(.chat(chat.id, saying: nil)))
-            }
             // Now comes first: the next task and what is coming up today. ↩ on an empty field opens that task.
             let now = NextTask.pick(session.todayTasks)
             if let now { list.append(taskItem(now, section: "Now")) }
