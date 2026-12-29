@@ -270,6 +270,8 @@ struct PhoneRoot: View {
         case .waitingSweep: WaitingSweepScreen()
         case .taskViews: TaskViewsScreen()
         case .sources: SourcesScreen()
+        // Chats are with Claude Code on your Mac, so only the Mac has them.
+        case .chats: EmptyView()
         default: EmptyView()
         }
     }

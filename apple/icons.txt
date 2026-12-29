@@ -167,3 +167,11 @@ maximize-2
 arrow-up
 square-pen
 link
+globe
+arrow-down
+messages-square
+image
+brain
+loader-circle
+at-sign
+message-circle

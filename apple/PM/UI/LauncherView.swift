@@ -34,6 +34,52 @@ final class LauncherModel {
         /// A task's actions (⌘K), and its due date's choices.
         case actions(PMTask), due(PMTask)
     }
+    /// ⇥ on an empty field turns the launcher into a chat with AI (the Mac only). `chatID` is nil until a new chat's first message.
+    private(set) var chatting = false { didSet { if chatting != oldValue { onChatting?(chatting) } } }
+    var chatID: String?
+    /// The window grows for a chat.
+    @ObservationIgnored var onChatting: ((Bool) -> Void)?
+    #if os(macOS)
+    @ObservationIgnored var chats = ChatStore.shared
+    #endif
+
+    /// The chat a link was clicked in, and when: showing the launcher again soon goes straight back to it.
+    @ObservationIgnored private var left: (chat: String, at: Date)?
+
+    func leftForLink() { left = chatID.map { ($0, .now) } }
+
+    /// Opens a chat: the one given, else a new one, saying `message` straight away when there is one.
+    func startChat(_ id: String? = nil, saying message: String? = nil) {
+        #if os(macOS)
+        chatID = id
+        if let message {
+            let session = Shared.session
+            chatID = chats.send(message, context: ChatContext.text(today: Day.today(), tasks: session.todayTasks, events: session.chatEvents, blocks: session.chatPlanBlocks))
+        }
+        chatting = true
+        #endif
+    }
+
+    /// A new chat with the task attached.
+    func chatAbout(_ task: PMTask) {
+        #if os(macOS)
+        snooze = .none
+        query = ""
+        startChat()
+        let reference = ChatReference(kind: .task, number: task.id, title: task.title)
+        Task {
+            if let attachment = try? await reference.attachment(from: Shared.session) { chats.attach(ChatAttachmentDraft(attachment: attachment), to: nil) }
+        }
+        #endif
+    }
+
+    /// Back to the list, with the field ready.
+    func endChat() {
+        chatting = false
+        reset()
+        requestFocus()
+    }
+
     /// Counts the times the launcher was brought up, so the view can put the cursor in the field each time.
     private(set) var focusRequests = 0
     private var searchTask: Task<Void, Never>?
@@ -52,6 +98,9 @@ final class LauncherModel {
         snooze = .none
         listMode = false
         commandHeld = false
+        chatID = left.flatMap { Date().timeIntervalSince($0.at) < 600 ? $0.chat : nil }
+        chatting = chatID != nil
+        left = nil
         rebuild()
         selection = items.first?.id
     }
@@ -69,6 +118,10 @@ final class LauncherModel {
 
     /// ⇥ (or ⇧⇥) from the field goes to the first line, then the next, and so on; ⇧⇥ on the first goes back to the field.
     func tab(back: Bool) {
+        #if os(macOS)
+        // With nothing typed, ⇥ is a chat; with something typed it steps down the list (the arrows do either way).
+        if !back && query.isEmpty && snooze == .none && !listMode { startChat(); return }
+        #endif
         guard !items.isEmpty else { return }
         if back {
             guard listMode else { return }
@@ -124,6 +177,8 @@ final class LauncherModel {
         let (foundPlan, foundEvents, foundWeek) = await (plan, events, weekPlan)
         todaysPlan = foundPlan
         todaysEvents = foundEvents
+        session.chatEvents = foundEvents
+        session.chatPlanBlocks = foundPlan.map { $0.isDrafting ? [] : $0.blocks } ?? []
         weekPlanned = foundWeek
         loadedAt = .now
         loadedRevision = revision
@@ -226,6 +281,9 @@ final class LauncherModel {
             if task.canChangeDueDate { add("due", section, "Due date", "calendar-clock", .dueFor(task)) }
             if !task.isDone { add("focus", section, task.focus ? "Remove from focus" : "Focus", "target", .focus(task)) }
             add("url", section, "Copy URL", "link-2", .copyURL(task))
+            #if os(macOS)
+            add("ask", section, "Ask AI about it", "message-circle", .chatAbout(task))
+            #endif
         case .due(let task):
             let today = Day.today()
             add("today", "Due date", "Today", "calendar-check", .setDue(task, today))
@@ -296,6 +354,9 @@ final class LauncherModel {
         list.append(line("record", "Commands", "Record a meeting", icon: "mic", keywords: "call transcript notes", .recordMeeting))
         #endif
         if !AppEnvironment.isTest { list.append(line("check-update", "Commands", "Check for Updates", icon: "refresh-cw", keywords: "newer release version upgrade latest", .checkForUpdate)) }
+        #if os(macOS)
+        list.append(line("ask", "Commands", "Ask AI", icon: "message-circle", tint: Theme.accent, trailing: "⇥", keywords: "chat question talk agent", .chat(nil, saying: nil)))
+        #endif
         list.append(line("settings", "Commands", "Settings", icon: "settings", keywords: "preferences options " + SettingsPane.available.map { "\($0.title) \($0.keywords)" }.joined(separator: " ").lowercased(), .openSettings))
         #if os(macOS)
         list.append(line("open", "Commands", "Open pm", "The full app", icon: "app-window", .openApp))
@@ -378,10 +439,18 @@ final class LauncherModel {
             var list: [LauncherItem] = []
             let meetings = upNext.prefix(2)
             #if os(macOS)
+            // A reply still being written, or a chat from the last hour, to get back to.
+            let chatLine = chats.chats.first.flatMap { chat -> LauncherItem? in
+                let writing = chats.replying.contains(chat.id)
+                guard writing || Date().timeIntervalSince(chat.updated) < 3600 else { return nil }
+                return LauncherItem(id: "chat-\(chat.id)", section: "Chat", title: chat.title, subtitle: writing ? "AI is replying…" : nil, icon: "message-square",
+                                    tint: writing ? Theme.inProgress : Theme.secondary, kind: .command(.chat(chat.id, saying: nil)))
+            }
             // Now comes first: the next task and what is coming up today. ↩ on an empty field opens that task.
             let now = NextTask.pick(session.todayTasks)
             if let now { list.append(taskItem(now, section: "Now")) }
             list += meetings.map { eventItem($0, section: "Now") }
+            if let chatLine { list.append(chatLine) }
             #else
             list += meetings.map { eventItem($0, section: "Up next") }
             #endif
@@ -500,6 +569,9 @@ final class LauncherModel {
         if answered { list += results.clients.map { LauncherItem(id: "client-\($0.id)", section: "Clients", title: $0.name, subtitle: pausedNote($0.id), icon: "users", kind: .client($0)) } }
         let typed = query.trimmingCharacters(in: .whitespaces)
         list.append(line("new-titled", "Create", "New task “\(typed)”", icon: "circle-plus", tint: Theme.accent, .newTaskTitled(typed)))
+        #if os(macOS)
+        list.append(line("ask-typed", "Create", "Ask AI “\(typed)”", icon: "message-circle", tint: Theme.accent, .chat(nil, saying: typed)))
+        #endif
         items = list
     }
 
@@ -640,6 +712,8 @@ final class LauncherModel {
             case .wrapUp(let task): router.wrapUp(task.id)
             case .openTask(let id): router.show(.tasks); router.openTask(id)
             case .newTaskTitled(let title): close(); router.startNewTask(title: title); return
+            case .chat(let id, let message): startChat(id, saying: message); return
+            case .chatAbout(let task): chatAbout(task); return
             case .snoozePick, .snoozeUntil, .finish, .snoozeFor, .dueFor, .setDue, .pickDue, .focus, .copyURL: return
             default: router.openPlan(kind: "day", date: Day.today())
             }
@@ -673,6 +747,10 @@ final class LauncherModel {
         case .newTask:
             close()
             presentNewTask()
+        case .chat(let id, let message):
+            startChat(id, saying: message)
+        case .chatAbout(let task):
+            chatAbout(task)
         case .startNext:
             close()
             _ = await session.startNextTask()

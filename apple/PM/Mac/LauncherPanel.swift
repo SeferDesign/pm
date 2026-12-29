@@ -27,13 +27,25 @@ final class LauncherPanel: NSPanel {
         isMovableByWindowBackground = false
         contentView = NSHostingView(rootView: LauncherView(model: model, close: { [weak self] in self?.close() })
             .environment(Shared.session).environment(Shared.router).brandTheme(.pm).softFocus())
+        model.onChatting = { [weak self] in self?.fit(chatting: $0) }
     }
+
+    /// Grows for a chat and shrinks again, with the top where it was.
+    private func fit(chatting: Bool) {
+        let height = chatting ? LauncherView.chatHeight : LauncherView.height
+        guard frame.height != height else { return }
+        let next = NSRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
+        setFrame(next, display: true, animate: isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    }
+
+    /// Set while a chat's file picker is up, which takes the keyboard without the launcher being left.
+    static var holdsOpen = false
 
     override var canBecomeKey: Bool { true }
 
     override func resignKey() {
         super.resignKey()
-        close()
+        if !Self.holdsOpen { close() }
     }
 
     override func cancelOperation(_ sender: Any?) { close() }
@@ -47,7 +59,7 @@ final class LauncherPanel: NSPanel {
 
     /// ⇥ and ⇧⇥ step through the lines instead of leaving the field for the next control. Taken here, before the field sees it.
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, event.keyCode == 48, event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+        if !model.chatting, event.type == .keyDown, event.keyCode == 48, event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
             model.tab(back: event.modifierFlags.contains(.shift))
             return
         }
@@ -57,6 +69,8 @@ final class LauncherPanel: NSPanel {
     /// ⌘1–⌘9 run the numbered lines. Taken here so they win over the menu's ⌘1… (the pages), which pm's own window has.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let held = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.numericPad)
+        // A chat has no numbered lines or task actions.
+        if model.chatting { return super.performKeyEquivalent(with: event) }
         if held == .command, let number = Int(event.charactersIgnoringModifiers ?? ""), let item = model.item(numbered: number) {
             Task { await model.run(item, close: { [weak self] in self?.close() }) }
             return true

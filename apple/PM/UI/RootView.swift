@@ -196,6 +196,11 @@ struct Detail: View {
         case .waitingSweep: WaitingSweepScreen()
         case .taskViews: TaskViewsScreen()
         case .sources: SourcesScreen()
+        #if os(macOS)
+        case .chats: ChatsScreen()
+        #else
+        case .chats: EmptyView()
+        #endif
         case .projects, .clients: EmptyView()
         }
     }

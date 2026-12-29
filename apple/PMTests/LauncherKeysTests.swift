@@ -10,8 +10,21 @@ struct LauncherKeysTests {
         return model
     }
 
+    #if os(macOS)
+    @Test func tabOnAnEmptyFieldStartsAChat() {
+        let model = model()
+        model.tab(back: false)
+        #expect(model.chatting)
+        #expect(model.chatID == nil)
+        #expect(!model.listMode)
+        model.endChat()
+        #expect(!model.chatting)
+    }
+    #endif
+
     @Test func tabGoesToTheFirstLineThenTheNextAndShiftTabBackToTheField() {
         let model = model()
+        model.query = "p"
         #expect(model.items.count > 2)
         #expect(!model.listMode)
         model.tab(back: false)
@@ -28,6 +41,7 @@ struct LauncherKeysTests {
 
     @Test func typingLeavesTheListAndTabStartsAtTheFirstLineAgain() {
         let model = model()
+        model.query = "p"
         model.tab(back: false)
         model.tab(back: false)
         model.query = "plan"
