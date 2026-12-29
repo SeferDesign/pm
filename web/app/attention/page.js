@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Bot, CalendarX2, Eye, FolderKanban, GitMerge, GitPullRequest, Hourglass, Layers, ListFilter, Mail, MessageSquare, Moon, TriangleAlert, UserRoundPlus, Users } from 'lucide-react';
 import { getApiData, getLinks, query } from '../../lib/api.js';
 import { sourceLabels, today } from '../../lib/format.js';
-import { attentionChoices, attentionFilters, filterAttention } from '../../lib/attention.js';
+import { attentionChoices, attentionFilters, filterAttention, filterWorking } from '../../lib/attention.js';
 import BrandIcon from '../../components/BrandIcon.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
 import DecisionMode from '../../components/DecisionMode.js';
@@ -42,9 +42,9 @@ export default async function AttentionPage({ searchParams }) {
     <TaskSelection tasks={everyTask} barAtPage>
       {/* The container the layout measures itself by; the selection's bar stays outside it, so it still sticks to the window. */}
       <div className="@container/needs flex flex-col gap-6">
-      <NeedsLayout sections={sections} top={<>
+      <NeedsLayout sections={sections} working={filterWorking(data.working, filters)} top={<>
       <PageHeading title="Needs Me">
-        {data.sections.some((section) => section.key === 'follow_up') ? <Button asChild size="sm" variant="ghost"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Follow-ups</Link></Button> : null}
+        {data.sections.some((section) => section.key === 'follow_up') ? <Button asChild size="sm" variant="ghost"><Link href="/workflows/waiting-sweep" aria-label="Follow-ups" title="Follow-ups"><Hourglass aria-hidden="true" /></Link></Button> : null}
         <NewTaskDialog icon />
         <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
       </PageHeading>

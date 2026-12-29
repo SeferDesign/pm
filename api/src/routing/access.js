@@ -18,6 +18,8 @@ const startsAi = (text) => typeof text === 'string' && Boolean(askedOfAi(text
 const rules = [
   rule('GET HEAD POST PUT PATCH DELETE', '/email(/.*)?', 'email'),
   rule('POST', '/(launches|updates|picks)', 'run'),
+  // Merging is a change to the repository, as much as letting an agent make one.
+  rule('POST', '/tasks/[^/]+/pull-request/merge', 'run'),
   rule('PUT', '/tasks/[^/]+/schedule', 'run', (body) => Boolean(body?.agent)),
   rule('POST', '/tasks', 'run', (body) => Boolean(body?.schedule?.agent)),
   rule('PATCH', '/settings', 'run', (body) => has(body, 'pm_repo', 'design_tools', 'agent_app', 'research_app')),

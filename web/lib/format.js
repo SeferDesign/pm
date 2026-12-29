@@ -38,6 +38,7 @@ const dayFormat = once(() => longDate('UTC'));
 const momentFormat = once(() => longDate(zone()));
 const timeFormat = once(() => new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone() }));
 const timeYearFormat = once(() => new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone() }));
+const weekdayTimeFormat = once(() => new Intl.DateTimeFormat('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: zone() }));
 const yearFormat = once(() => new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: zone() }));
 const todayFormat = once(() => new Intl.DateTimeFormat('en-CA', { timeZone: zone() }));
 
@@ -191,6 +192,13 @@ export function pullRequestLabel(url) {
 export function heldFor(task, now = Date.now()) {
   const days = task.hold_since ? Math.floor((now - Date.parse(task.hold_since)) / 86_400_000) : 0;
   return days > 0 ? plural(days, 'day') : null;
+}
+
+/** When a coming meeting is: "Tue 11:00 AM" within the week, else with its date. */
+export function meetingTime(start, now = new Date()) {
+  const date = new Date(start);
+  if (date.getTime() - now.getTime() < 6 * 86_400_000) return weekdayTimeFormat().format(date).replace(',', '');
+  return formatMoment(date, now);
 }
 
 export function plural(count, word, many = `${word}s`) {

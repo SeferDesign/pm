@@ -92,6 +92,10 @@
     @apply text-xs text-muted-foreground;
   }
 
+  /* The review card's screenshots: all one height, side by side, a phone's narrow beside a desktop's. */
+  .review-shots .thumb { @apply shrink-0 cursor-zoom-in overflow-hidden rounded-md border border-border bg-muted/30 p-0; }
+  .review-shots img { @apply block h-37 w-auto max-w-none; }
+
   .project-grid {
     @apply grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3;
   }

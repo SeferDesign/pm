@@ -13,9 +13,14 @@ import { createLatestRelease } from './release.js';
 import { closePool, getPool } from './db/pool.js';
 import { seedUser } from './db/seed-user.js';
 import { installProcessGuards, serveWithShutdown } from './server-lifecycle.js';
-import { demoClickupArtifacts, demoLinkPreviews, seedDemo } from './demo-data.js';
+import { demoClickupArtifacts, demoGoogle, demoLinkPreviews, demoSources, seedDemo } from './demo-data.js';
 import { createLinkPreviews } from './link-previews.js';
 import { demoData } from './read-only.js';
+import { loadCredentials } from './accounts.js';
+import { createPlan } from './planning/service.js';
+import { loadPlanning, planningZone } from './planning/settings.js';
+import { dayOf, instantAt, toMinutes } from './planning/time.js';
+import { syncSettings } from './sync.js';
 
 // A failure to start is printed, so it shows in the container log (and CloudWatch) instead of exiting silently. Once the API is
 // serving, `installProcessGuards` takes over: a stray rejection is logged, not fatal.
@@ -33,13 +38,22 @@ const store = new MySqlStore();
 // Demo data: made-up clients and tasks, and nothing is read from the sources, so there is nothing to sync (see demo-data.js).
 const demo = demoData();
 if (demo) {
-  const made = await seedDemo(store);
+  const settings = syncSettings();
+  const made = await seedDemo(store, settings);
+  // Today's plan, as it would have been made this morning, so Today has its blocks. A day off has none.
+  if (made) {
+    const planning = await loadPlanning(store);
+    const zone = planningZone(planning);
+    const date = dayOf(Date.now(), zone);
+    await createPlan({ store, credentials: await loadCredentials(store, settings), fetch: globalThis.fetch, google: demoGoogle(), userId: null, locale: 'en-US', agentOnline: async () => false },
+      { kind: 'day', date, claude: false, now: instantAt(date, toMinutes(planning.work_start), zone).getTime() }).catch((error) => console.log(`No demo plan: ${error.message}`));
+  }
   console.log(made ? `Demo data made: ${made.clients} clients, ${made.projects} projects, ${made.tasks} tasks, ${made.notes} notes.` : 'Demo data is already there.');
 }
 const stopSync = demo ? () => {} : startSyncWorker(store);
 const notifier = createNotifier({ store, pulse, appUrl: process.env.PUBLIC_APP_URL });
 const stopNotifications = startNotificationWorker(notifier);
-const app = createApp({ store, notifier, latestRelease: createLatestRelease(), ...(demo && { sync: async () => ({}), linkPreviews: demoLinkPreviews(createLinkPreviews()), clickupArtifacts: demoClickupArtifacts(store) }) });
+const app = createApp({ store, notifier, latestRelease: createLatestRelease(), ...(demo && { sync: async () => ({}), linkPreviews: demoLinkPreviews(createLinkPreviews()), clickupArtifacts: demoClickupArtifacts(store), demo: demoSources, google: demoGoogle() }) });
 const stopAutoPlan = startAutoPlanWorker(app.autoPlanner);
 const stopSchedules = startScheduleWorker(app.scheduler);
 const PORT = process.env.PORT || 3000;

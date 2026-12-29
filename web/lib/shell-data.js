@@ -4,7 +4,8 @@
  * cookie, and their answer is ignored unless the session says they are signed in. `get`, `token` and `locale` are the readers in
  * lib/api.js; they are passed in so a test can stand in for them.
  *
- * `attentionCount` is how many things need the person now (the sidebar's Needs Me, greyed while it is 0). It is
+ * `attentionCount` is how many things need the person now (the sidebar's Needs Me, greyed while it is 0), and `attentionProjects` how many of
+ * them are each project's ({ project id: count }, beside a pinned project). It is
  * asked for the same way, as a count alone, and only when `today` (a day, "2026-12-14") is given.
  */
 export async function readShellData({ get, token, locale, today }) {
@@ -15,5 +16,5 @@ export async function readShellData({ get, token, locale, today }) {
     Promise.resolve(token()).then((value) => (value && today ? get(`/attention?today=${today}&summary=true`) : {}))
   ]);
   const signedIn = Boolean(session.data?.user);
-  return { session, locale: language, preferences: signedIn ? asked : {}, attentionCount: signedIn ? Number(attention.data?.count) || 0 : 0 };
+  return { session, locale: language, preferences: signedIn ? asked : {}, attentionCount: signedIn ? Number(attention.data?.count) || 0 : 0, attentionProjects: (signedIn && attention.data?.projects) || {} };
 }

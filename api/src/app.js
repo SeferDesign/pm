@@ -88,6 +88,8 @@ export function createApp({
   images = imageStorageFromEnv(store),
   // Reads the Open Graph card of a link on a task, and its picture (link-previews.js); the demo data answers for its made-up sites.
   linkPreviews = createLinkPreviews(fetch === globalThis.fetch ? {} : { fetch }),
+  // Answers for the demo data's made-up pull requests and comments (demo-data.js); null otherwise.
+  demo = null,
   // Reads what is attached to a ClickUp task (clickup-artifacts.js) in place of ClickUp; the demo data has made-up attachments.
   clickupArtifacts = undefined,
   // The newest release on GitHub, for clients that say when they are behind it (release.js). Only the running server reads it.
@@ -332,7 +334,7 @@ export function createApp({
     const credentials = await credentialsNow();
     const candidates = project ? credentialsFor(project, 'github', credentials) : credentials.github;
     return readWithCredentials(candidates, (token) => use({ repo, number, token }), { what: `GitHub ${pull.external_id}` })
-      .catch((error) => fail(error.status === 404 ? 404 : 502, error.message));
+      .catch((error) => fail([404, 409].includes(error.status) ? error.status : 502, error.message));
   }
   async function followUpFor(task, kind) {
     if (!followUps.includes(kind)) fail(400, `kind must be one of ${followUps.join(', ')}`);
@@ -356,7 +358,7 @@ export function createApp({
     || ((task) => writeAtSource(task, (token) => readClickupArtifacts(task.external_id, { token, fetch, own: ownHosts })));
   settingsRoutes({ oauth, store, useBiz, v1 });
   accountsRoutes({ agentStatus, credentialsNow, fetch, findProject, makeRepo, oauth, prepareRepo, repoLabel, settings, store, sync, useBiz, v1, webhooks });
-  clientsRoutes({ accountInput, credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
+  clientsRoutes({ accountInput, credentialsNow, fetch, findClient, google, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
   projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 });
   notificationsRoutes({ agentStatus, notifier, store, v1 });
   attentionRoutes({ credentialsNow, fetch, gmail, notifier, store, v1 });
@@ -371,7 +373,7 @@ export function createApp({
   // Recurring tasks and timed agents; made once the routes that start an agent are.
   let scheduler = null;
   const afterFinish = async (taskId) => scheduler.advance(taskId);
-  const { changeTask } = tasksRoutes({ afterFinish, afterComment: (...args) => researchReplies?.afterComment(...args), agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, gmail, ownHosts, pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
+  const { changeTask } = tasksRoutes({ afterFinish, afterComment: (...args) => researchReplies?.afterComment(...args), agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, demo, gmail, ownHosts, pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
   clientPauseRoutes({ agentStatus, changeTask, credentialsNow, fetch, findClient, google, store, v1 });
   wrapUpRoutes({ agentStatus, changeTask, fetch, findTask, readPullRequest, store, sync, v1, writeAtSource });
   const system = systemRoutes({ afterFinish, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource });

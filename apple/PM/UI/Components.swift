@@ -204,6 +204,8 @@ struct TaskRow: View {
     /// Why the task is listed (End of Day's "Planned today"), as a chip after the others; red when `noteTint` says so.
     var note: String?
     var noteTint: Color = Theme.secondary
+    /// Calm: the note is all the row says beside its title (the client page's "Your move").
+    var noteOnly = false
     /// The width below which the row is laid out as two lines (a half-width column holding fewer chips can ask for less).
     var narrowBelow = TaskRow.narrow
     /// Calm: the project and the day are columns at the end of the row, when it is wide enough.
@@ -321,7 +323,13 @@ struct TaskRow: View {
 
     /// What the task is part of and where it stands.
     @ViewBuilder private var calmContext: some View {
-        if let note { MetaText(note) }
+        if let note {
+            Text(note).font(BrandFont.sized(12)).foregroundStyle(noteTint)
+        }
+        if noteOnly {} else { calmMarks }
+    }
+
+    @ViewBuilder private var calmMarks: some View {
         if !saysSnoozeEnded && (task.isSnoozed || task.isWaiting) { MetaText(task.waitingText(), isDanger: task.isWaiting && task.followUpDue()) }
         if !saysSnoozeEnded && !task.isSnoozed && !task.isWaiting && task.isInReview { MetaText("In review") }
         if showParent, let parent = task.parentTitle { MetaText(parent.count > 30 ? "\(parent.prefix(29))…" : parent, icon: "corner-down-right").help("Part of \(parent)") }
@@ -337,6 +345,10 @@ struct TaskRow: View {
 
     /// When it is for, and what marks it out.
     @ViewBuilder private var calmWhen: some View {
+        if !noteOnly { calmDays }
+    }
+
+    @ViewBuilder private var calmDays: some View {
         if urgency == .overdue, !(task.isOverdue && preview.shows(.dates)), let day = task.plannedFor ?? task.dueDate {
             MetaText(Day.short(day), isDanger: true).accessibilityLabel("Overdue \(Day.short(day))")
         }

@@ -13,33 +13,32 @@ const looks = {
 };
 
 /**
- * A task's pull requests, the first section of its page: one row each. The first line is its state, its number (which opens it beside the
- * page), where its checks and review stand, when pm last looked, and a link to it at its source. Its screenshots and links are in the Artifacts section. Shows nothing for a task with none.
+ * A task's pull requests, one line each: its state, its number (which opens it beside the page), where its checks and review stand, and a
+ * link to it at its source. What to do about a failing or commented one is the Follow up menu. Shows nothing for a task with none.
  */
 export default function TaskPullRequests({ task }) {
   const pulls = pullRequestsOf(task);
   if (!pulls.length) return null;
   return (
     <section className="grid gap-2" data-testid="task-pull-requests">
-      <div className="section-heading"><h2>Pull requests</h2></div>
-      <PullRequestActions task={task} />
-      <ul className="task-list">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-medium">Pull requests</h2>
+        <PullRequestActions task={task} />
+      </div>
+      <ul className="grid gap-1">
         {pulls.map((pull) => {
           const look = looks[pull.state];
           return (
-            <li key={pull.url} className="task-row sm:flex-col sm:items-stretch sm:gap-2">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <div className="task-meta mt-0 min-w-0 flex-1 gap-x-3 text-sm">
-                  <look.Icon className={`size-4 shrink-0 ${look.color}`} aria-hidden="true" />
-                  <PullRequestLink task={task} url={pull.url} className="task-title hover:underline">{pullRequestLabel(pull.url)}</PullRequestLink>
-                  <span className={`font-medium ${look.color}`}>{look.text}</span>
-                  {pull.state === 'open' ? <PullRequestStanding status={pull.status} /> : null}
-                  {pull.checked_at ? <span>checked {timeAgo(pull.checked_at)}</span> : null}
-                </div>
-                <Button asChild variant="outline" size="sm" className="shrink-0">
-                  <a href={pull.url} {...linkTarget(pull.url)} title="Open the pull request where it lives"><ExternalLink aria-hidden="true" />Open</a>
-                </Button>
-              </div>
+            <li key={pull.url} className="flex min-h-8 items-center gap-2.5 text-sm" title={pull.checked_at ? `Checked ${timeAgo(pull.checked_at)}` : undefined}>
+              <look.Icon className={`size-4 shrink-0 ${look.color}`} aria-hidden="true" />
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+                <PullRequestLink task={task} url={pull.url} className="font-semibold hover:underline">{pullRequestLabel(pull.url)}</PullRequestLink>
+                <span className={look.color}>{look.text}</span>
+                {pull.state === 'open' ? <PullRequestStanding status={pull.status} /> : null}
+              </span>
+              <Button asChild variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground">
+                <a href={pull.url} {...linkTarget(pull.url)} title="Open the pull request where it lives" aria-label={`Open ${pullRequestLabel(pull.url)} where it lives`}><ExternalLink aria-hidden="true" /></a>
+              </Button>
             </li>
           );
         })}

@@ -148,7 +148,7 @@ struct RootView: View {
     }
 }
 
-private struct Detail: View {
+struct Detail: View {
     @Environment(AppRouter.self) private var router
 
     var body: some View {
@@ -294,7 +294,7 @@ extension View {
     }
 }
 
-private struct Sidebar: View {
+struct Sidebar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
@@ -398,7 +398,9 @@ private struct PinnedProjectRow: View {
     private var ref: String { "\(project.clientSlug ?? "")/\(project.slug)" }
 
     var body: some View {
-        SidebarRow(project.name, isSelected: router.route == .projects && router.path.last == .project(ref)) { router.open(.project(ref)) } icon: {
+        let needs = session.attention.count(project: project.id)
+        SidebarRow(project.name, isSelected: router.route == .projects && router.path.last == .project(ref), count: needs, isCountQuiet: true,
+                   countLabel: "\(needs) \(needs == 1 ? "needs" : "need") you") { router.open(.project(ref)) } icon: {
             Circle().fill(Color(hex: project.clientColor) ?? Theme.tertiary).frame(width: 8, height: 8)
         }
         .contextMenu {

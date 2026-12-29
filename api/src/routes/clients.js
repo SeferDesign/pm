@@ -1,14 +1,16 @@
+import { placeFor } from '../meeting-place.js';
+import { gatherEvents } from '../planning/service.js';
 import { dayOf } from '../planning/time.js';
 import { loadPlanning, planningZone } from '../planning/settings.js';
 import { readRetainer, readRetainers } from '../retainers.js';
 import { clientSummary } from '../summary.js';
-import { clientStatuses } from '../db/store.js';
+import { clientStatuses, sqlTime } from '../db/store.js';
 import { sourceNames } from '../sync.js';
 import { clientInput, fail, projectInput, text } from './inputs.js';
 
 const onboardingKinds = ['client', 'project'];
 
-export function clientsRoutes({ accountInput, credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 }) {
+export function clientsRoutes({ accountInput, credentialsNow, fetch, findClient, google, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 }) {
   // --------------------------------------------------------------------------------------------------------- clients
 
   // `?status=active|paused|done|all` narrows the list; left out, it is every client that is not done (what pickers offer).
@@ -51,6 +53,20 @@ export function clientsRoutes({ accountInput, credentialsNow, fetch, findClient,
     const client = await findClient(req.params.ref);
     const retainer = client.retainer_hours ? await retainerContext(req).then((context) => readRetainer(client, context)).catch(() => null) : null;
     res.json(await clientSummary(store, client, { days: Math.min(Math.max(Number(req.query.days) || 7, 1), 90), retainer }));
+  });
+  // The client's next meeting in the coming two weeks, from the calendars that count: { next_meeting: { title, start, url } | null }.
+  v1.get('/clients/:ref/next', async (req, res) => {
+    const client = await findClient(req.params.ref);
+    const now = Date.now();
+    const [clients, projects, credentials] = await Promise.all([store.listClients(), store.listProjects({ status: 'all' }), credentialsNow()]);
+    const { events } = await gatherEvents({ store, credentials, fetch, google, userId: req.authUserId ?? null }, { from: now, to: now + 14 * 86_400_000, staleOk: true }).catch(() => ({ events: [] }));
+    const next = events.find((event) => !event.all_day && !event.declined && !event.pm && event.end > now && placeFor(event, clients, projects)?.client === client.slug);
+    res.json({ next_meeting: next ? { title: next.title, start: new Date(next.start).toISOString(), url: next.video?.url ?? null } : null });
+  });
+  // An update went to the client just now (their weekly summary was copied): the client's page says when that last was.
+  v1.post('/clients/:ref/update-sent', async (req, res) => {
+    const client = await findClient(req.params.ref);
+    res.json(await store.updateClient(client.id, { update_sent_at: sqlTime(new Date()) }));
   });
   // Every client's retainer at once, behind pace first, each with the `warning` worth a notification (`overrun` or `under`). Clients without
   // a retainer are not listed; one Biz cannot say anything about is, last, with its `reason`.

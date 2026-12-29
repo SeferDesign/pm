@@ -67,7 +67,7 @@ export function Excerpt({ id }) {
  * What the card shows of the task: every question its agents are waiting on (answering the last one decides it) and the AI's latest answer,
  * else a little of the description.
  */
-function Asked({ id, onAnswered, onLoaded, pickFor, pick, replying, onReplied }) {
+function Asked({ id, onAnswered, onLoaded, pickFor, pick, replying, onReplied, pane = false }) {
   const [task, setTask] = useState(null);
   const answered = useRef(new Set());
   const roomForChoices = useRoomForChoices();
@@ -81,7 +81,8 @@ function Asked({ id, onAnswered, onLoaded, pickFor, pick, replying, onReplied })
   if (!task) return null;
   const asking = (task.thread_states || []).filter(openQuestion);
   const response = task.agent_response;
-  const artifacts = <DecisionArtifacts taskId={id} asking={asking} />;
+  // Beside Needs Me's list the artifacts come after what you can decide, so the choices are not pushed down.
+  const artifacts = pane ? null : <DecisionArtifacts taskId={id} asking={asking} />;
   if (!asking.length && !response) return <><Excerpt id={id} />{artifacts}</>;
   const answer = (thread) => {
     answered.current.add(thread.id);
@@ -89,7 +90,7 @@ function Asked({ id, onAnswered, onLoaded, pickFor, pick, replying, onReplied })
   };
   return (
     <>
-      {asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} pick={thread.id === pickFor ? pick : null} deciding pinned={asking.length === 1 && roomForChoices} onAnswered={() => answer(thread)} />)}
+      {asking.map((thread) => <DecisionRequest key={thread.id} taskId={id} thread={thread} named={asking.length > 1} pick={thread.id === pickFor ? pick : null} deciding keyed={pane && asking.length === 1} pinned={asking.length === 1 && roomForChoices} onAnswered={() => answer(thread)} />)}
       {response ? <AgentResponse response={response} body={String(task.body || '').trim()} source={task.source} taskId={id} replying={replying} onSent={onReplied} /> : null}
       {artifacts}
     </>
@@ -97,7 +98,7 @@ function Asked({ id, onAnswered, onLoaded, pickFor, pick, replying, onReplied })
 }
 
 /** A task that needs you: its facts, and what you can decide about it. `onDecided` takes it out of the loop. */
-function TaskCard({ item, onDecided }) {
+function TaskCard({ item, onDecided, pane = false }) {
   const { current, change } = useTaskChange(item.task);
   const [waiting, setWaiting] = useState(false);
   const [detail, setDetail] = useState(null);
@@ -149,9 +150,26 @@ function TaskCard({ item, onDecided }) {
   const { pick, pending } = useRecommendation(ask.about, ask.request);
   const marked = (label) => (!questions.length && pick?.choice === label ? { 'data-recommended': '' } : {});
 
+  // In the pane only what warns is said of the task: the list and "Open task" have the rest.
+  const warnings = [
+    ...standings.filter((entry) => entry.tone === 'bad').map((entry) => <span key={entry.key} className="font-medium text-danger">{entry.text}</span>),
+    ...dates.filter((date) => date.kind === 'overdue' || date.kind === 'missed').map((date) => <span key={date.kind} className="font-medium text-danger">{date.text}</span>)
+  ];
+
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div className="grid gap-2">
+      {pane ? (
+        <div className="grid gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            {current.project_id ? <Link href={`/projects/${current.project_id}`} className="hover:underline">{current.project_name}</Link> : <span>{current.client_name || item.reason}</span>}
+            {priorityLevel(current.priority) && !closed ? <PriorityMark priority={current.priority} /> : null}
+            {showsHold ? <HoldBadge task={current} /> : null}
+            {workLeft ? <WorkLeftBadge left={workLeft} /> : null}
+            {warnings}
+          </div>
+          {item.question?.title ? null : <h2 className="text-2xl font-semibold leading-tight [overflow-wrap:anywhere]">{current.title}</h2>}
+        </div>
+      ) : <div className="grid gap-2">
         <Reason>{item.reason}</Reason>
         <div className="flex items-start gap-2">
           {priorityLevel(current.priority) && !closed ? <span className="pt-2"><PriorityMark priority={current.priority} /></span> : null}
@@ -170,14 +188,14 @@ function TaskCard({ item, onDecided }) {
             <span key={date.kind} className={date.kind === 'overdue' || date.kind === 'missed' ? 'font-medium text-danger' : undefined}>{date.text}</span>
           ))}
         </div>
-      </div>
+      </div>}
       {item.section === 'assigned' && current.assigned_at ? (
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><UserRoundPlus className="size-4 text-info" aria-hidden="true" />{current.assigned_by ? `Assigned by ${current.assigned_by}` : 'Assigned to you'} {timeAgo(current.assigned_at)}</p>
       ) : null}
-      <Asked id={current.id} onAnswered={onDecided} onLoaded={setDetail} pickFor={open?.id} pick={pick} replying={replying} onReplied={() => { router.refresh(); onDecided(); }} />
+      <Asked pane={pane} id={current.id} onAnswered={onDecided} onLoaded={setDetail} pickFor={open?.id} pick={pick} replying={replying} onReplied={() => { router.refresh(); onDecided(); }} />
       <Pinned slot="actions">
       <Recommendation pick={questions.length ? null : pick} pending={pending} />
-      <div className={actions} role="group" aria-label="Decide">
+      <div className={`${actions} ${pane ? '[&>*]:order-4' : ''}`} role="group" aria-label="Decide">
         {wrapping ? (
           <>
             <Button {...marked('Wrap up')} type="button" variant="outline" disabled={busy} onClick={() => wrapUp(false)}><PackageCheck aria-hidden="true" /> Wrap up</Button>
@@ -194,7 +212,7 @@ function TaskCard({ item, onDecided }) {
         {pullUrl ? <Button asChild variant="outline"><a href={pullUrl} target="_blank" rel="noopener noreferrer"><GitPullRequest aria-hidden="true" /> Open pull request</a></Button> : null}
         {replyable ? <Button {...marked('Reply')} type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button> : null}
         {statusChangeable ? (
-          <Button {...marked('Mark done')} type="button" variant="outline" onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
+          <Button {...marked('Mark done')} type="button" variant="outline" className={pane ? 'order-3!' : undefined} onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
         ) : null}
         {item.section === 'assigned' ? (
           <Button {...marked('Got it')} type="button" variant="outline" onClick={async () => { if (await change({ assignment_seen: true })) onDecided(); }}><Check aria-hidden="true" /> Got it</Button>
@@ -205,16 +223,17 @@ function TaskCard({ item, onDecided }) {
             <Button {...marked('Wait 3 days')} type="button" variant="outline" onClick={waitAgain}><Hourglass aria-hidden="true" /> Wait 3 days</Button>
           </>
         ) : null}
-        {closed ? null : <SnoozeMenu task={current} labeled buttonProps={marked('Snooze')} onSnooze={(day, at) => act({ snooze: day, ...(at && { snooze_at: at }) })} />}
+        {closed ? null : <SnoozeMenu task={current} labeled buttonProps={{ ...marked('Snooze'), ...(pane && { className: 'order-1!' }) }} onSnooze={(day, at) => act({ snooze: day, ...(at && { snooze_at: at }) })} />}
         {hasThread && current.thread_link ? (
           <Button {...marked('Chat with Agent')} asChild variant="outline"><a href={appLink(current.thread_link)} onClick={onDecided}><MessageSquare aria-hidden="true" /> Chat with Agent</a></Button>
         ) : closed ? null : (
           <Button {...marked('Start an agent')} type="button" variant="outline" disabled={!canLaunch} title={canLaunch ? 'Start an agent for this task in a new worktree' : 'Set the project\'s repository folder to launch work'}
             onClick={() => { launch({ taskId: current.id, repos: current.project_repos }); onDecided(); }}><Rocket aria-hidden="true" /> Start an agent</Button>
         )}
-        {statusChangeable && current.hold !== 'waiting' ? <Button {...marked('Waiting…')} type="button" variant="outline" onClick={() => setWaiting(true)}><Hourglass aria-hidden="true" /> Waiting…</Button> : null}
+        {statusChangeable && current.hold !== 'waiting' ? <Button {...marked('Waiting…')} type="button" variant="outline" className={pane ? 'order-2!' : undefined} onClick={() => setWaiting(true)}><Hourglass aria-hidden="true" /> Waiting…</Button> : null}
       </div>
       </Pinned>
+      {pane ? <DecisionArtifacts taskId={current.id} asking={(detail?.asking) || []} /> : null}
       {waiting ? <WaitingDialog task={current} open={waiting} onOpenChange={setWaiting} onSave={async (fields) => { const worked = await change({ status: 'waiting', ...fields }); if (worked) onDecided(); return worked; }} /> : null}
     </div>
   );
@@ -332,9 +351,9 @@ function EmailCard({ item, onDecided }) {
 const cards = { task: TaskCard, review_request: ReviewCard, mention: MentionCard, email: EmailCard };
 
 /** The card of one item of Needs Me (see `decisionQueue`): in Decide, and beside the list on a wide screen. */
-export function DecisionCard({ item, onDecided }) {
+export function DecisionCard({ item, onDecided, pane = false }) {
   const Card = cards[item.kind];
-  return <Card item={item} onDecided={onDecided} />;
+  return <Card item={item} onDecided={onDecided} {...(item.kind === 'task' && { pane })} />;
 }
 
 /**

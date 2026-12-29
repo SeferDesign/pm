@@ -30,7 +30,7 @@ are no longer pruned after 60 days like the rest (`pruneEvents`), or progress wo
 
 - **A project's page** (web, Mac, iPhone, iPad): a Timeline block under the title: a line from the project's start (the day it was made in pm) to
   its target, the milestones marked, today, and the progress bar. A project with no dates says so and points to Settings.
-- **A client's page**: every project with a target date or milestone on one shared line.
+- **A client's page** (on the web, **⋯ → Projects**): every project with a target date or milestone on one shared line.
 - **Projects and client lists**: the project's card or row says when it is due, and how far along it is (web cards).
 - **Upcoming** (under *All*, list and calendar): an active project's target date is listed on its day with the tasks and events, and a past one
   is under Overdue. Milestones are not listed.

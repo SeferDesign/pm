@@ -89,5 +89,7 @@ export const nativeMigrations = [
   [127, `UPDATE tasks t JOIN ${linearAliases} ON JSON_CONTAINS(t.assignees, JSON_QUOTE(n.alias))
     SET t.assignees = JSON_SET(t.assignees, JSON_UNQUOTE(JSON_SEARCH(t.assignees, 'one', n.pattern)), n.pm_name), t.updated_at = t.updated_at WHERE t.source = 'pm'`],
   [128, `UPDATE tasks t JOIN ${linearAliases} ON t.author = n.alias SET t.author = n.pm_name, t.updated_at = t.updated_at WHERE t.source = 'pm'`],
-  [129, `UPDATE task_comments c JOIN ${linearAliases} ON c.author = n.alias SET c.author = n.pm_name, c.updated_at = c.updated_at`]
+  [129, `UPDATE task_comments c JOIN ${linearAliases} ON c.author = n.alias SET c.author = n.pm_name, c.updated_at = c.updated_at`],
+  // When the client was last sent an update (their weekly summary copied), for the client's page.
+  [130, 'ALTER TABLE clients ADD COLUMN update_sent_at DATETIME NULL']
 ];

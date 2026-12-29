@@ -61,7 +61,7 @@ export default function TaskBackgroundRuns({ taskId, initial }) {
         const going = run.status === 'running';
         const steps = [...(run.steps || [])].reverse();
         return (
-          <li key={`run-${run.id}`} className="task-row sm:flex-col sm:items-stretch sm:gap-2" data-testid="background-run" data-status={run.status}>
+          <li key={`run-${run.id}`} className="grid gap-1 py-1" data-testid="background-run" data-status={run.status}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <div className="grid min-w-0 flex-1 gap-1">
                 <span className="task-title inline-flex items-center gap-1.5"><Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />{run.reply ? `${kind}: reply to a comment` : kind}</span>

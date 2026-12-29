@@ -14,6 +14,9 @@ function matches(item, { client, project, source }) {
   return true;
 }
 
+/** The tasks the AI is working on that pass the same filters. A "why it needs you" filter leaves them all out: nothing is asked of you. */
+export const filterWorking = (working = [], filters = {}) => (filters.reason ? [] : working.filter((item) => matches(item, filters)));
+
 /** The sections with only the items that pass, and a section left with none dropped. `reason` is a section's key. */
 export function filterAttention(sections, filters = {}) {
   return sections

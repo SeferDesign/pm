@@ -17,32 +17,26 @@ import { Fold, useLeaving } from './useLeaving.js';
 import { useClock } from './LocaleProvider.js';
 import { Clocked } from './Clocked.js';
 
-// Times, tasks and plan, in the room the page has (not the window's width). Narrower, each block's cell heads its tasks.
-const threeColumns = 'grid @2xl:grid-cols-[4.75rem_minmax(0,1fr)_16.25rem] @4xl:grid-cols-[4.75rem_minmax(0,1fr)_21.25rem]';
+// Times, tasks and each block's card, in the room the page has (not the window's width). Narrower, a block's card heads its tasks.
+const threeColumns = 'grid @2xl:grid-cols-[4.75rem_minmax(0,1fr)_17.25rem]';
 const twoColumns = 'grid @2xl:grid-cols-[4.75rem_minmax(0,1fr)]';
-const planColumn = 'min-w-0 py-[3px] @max-2xl:order-first @2xl:border-l @2xl:border-border @2xl:px-6';
 const outlined = 'relative flex min-h-[34px] items-center gap-2.5 rounded-md border border-border px-3 text-[13px] hover:bg-hover';
 // The button or link covers its whole cell.
 const covering = 'truncate text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50';
 
 /** A block of the plan: whose time it is (linking to the project), when, and, while the clock is in it, how long is left. */
-function BlockCell({ block, tasks, now }) {
+function BlockCard({ block, tasks, now }) {
   const label = blockLabel(block, tasks);
   const projectId = blockProjectId(tasks);
   const href = projectId ? `/projects/${projectId}` : block.task_id ? `/tasks/${block.task_id}` : null;
   const left = now && block.start_local <= now && now < block.end_local ? minutesOfLocal(block.end_local) - minutesOfLocal(now) : null;
-  // Beside one task or none there is room for one line.
-  const oneLine = tasks.length <= 1 && left === null;
-  const times = <Clocked from={block.start_local} to={block.end_local} />;
   return (
-    <div className={cn('relative h-full min-h-9 rounded-md px-3.5', oneLine ? 'flex items-center' : 'py-2', left === null ? 'bg-selected' : 'bg-accent-soft')}>
-      <div className="flex w-full min-w-0 items-center justify-between gap-2">
-        <span className="min-w-0 truncate text-[13px] font-semibold">{href ? <Link href={href} className={covering}>{label}</Link> : label}</span>
-        <span className={cn('shrink-0 text-xs tabular-nums', left === null ? 'text-muted-foreground' : 'text-primary')}>
-          {left !== null ? `${durationText(left)} left` : oneLine ? times : durationText(block.minutes)}
-        </span>
+    <div className={cn('relative h-full min-h-14 rounded-lg px-3.5 py-2.5', left === null ? 'bg-muted' : 'bg-accent-soft')}>
+      <div className="flex min-w-0 items-baseline justify-between gap-2">
+        <span className="min-w-0 truncate text-sm font-semibold">{href ? <Link href={href} className={covering}>{label}</Link> : label}</span>
+        {left !== null ? <span className="shrink-0 text-xs text-primary tabular-nums">{durationText(left)} left</span> : null}
       </div>
-      {oneLine ? null : <div className="text-xs text-muted-foreground tabular-nums">{times}</div>}
+      <div className="mt-0.5 text-xs text-muted-foreground tabular-nums"><Clocked from={block.start_local} to={block.end_local} /></div>
     </div>
   );
 }
@@ -65,23 +59,29 @@ export function EventCell({ event, day, now, date = null }) {
   );
 }
 
-/** The lunch the plan assumed: nothing on your calendar says lunch, so the time is kept clear. It opens the planning settings. */
-function LunchCell({ lunch }) {
-  return (
-    <div className={outlined} title="Kept clear because nothing on your calendar says lunch">
-      <Link href="/plan/settings" className={covering}>Lunch</Link>
-      <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums"><Clocked from={lunch.start_local} to={lunch.end_local} /></span>
-    </div>
-  );
-}
+const minutesBetween = (start, end) => Math.round((Date.parse(`${end}:00Z`) - Date.parse(`${start}:00Z`)) / 60_000);
 
-/** A stretch of the day with nothing in it, saying how long. */
-function FreeCell({ free }) {
-  const clock = useClock();
+/** What a thin line says at its end: an event (its title, Join until it is over), the lunch the plan kept clear, or free time, and how long. */
+function LineLabel({ row, day, now }) {
+  const [open, setOpen] = useState(false);
+  const event = row.kind === 'event' ? row.event : null;
+  const span = event || row.lunch || row.free;
+  const ended = event ? eventEnded(event, day, now) : false;
+  const length = event?.all_day ? 'All day' : durationText(minutesBetween(span.start_local, span.end_local));
   return (
-    <div className="flex min-h-9 items-center px-3.5 text-xs text-muted-foreground" title={`${clock(free.start_local)} – ${clock(free.end_local)}`}>
-      Free {durationText(minutesOfLocal(free.end_local) - minutesOfLocal(free.start_local))}
-    </div>
+    <>
+      <div className={cn('relative flex min-h-9 min-w-0 items-center gap-2.5 rounded-md px-3.5 text-[13px]', row.kind !== 'free' && 'hover:bg-hover', ended && 'opacity-55')} data-event={event?.key} data-ended={ended || undefined}
+        title={event ? [event.calendar, event.location].filter(Boolean).join(', ') || undefined : row.kind === 'lunch' ? 'Kept clear because nothing on your calendar says lunch' : undefined}>
+        {event ? (
+          <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className={cn(covering, 'min-w-0 cursor-pointer')}>
+            {ended ? <span className="sr-only">Ended: </span> : null}{event.title}
+          </button>
+        ) : row.kind === 'lunch' ? <Link href="/plan/settings" className={covering}>Lunch</Link> : <span className="text-muted-foreground">Free</span>}
+        {event?.video_url && !ended ? <a href={event.video_url} {...linkTarget(event.video_url)} className="relative z-10 shrink-0 font-medium text-primary hover:underline">Join</a> : null}
+        <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">{length}</span>
+      </div>
+      {open ? <EventDetails event={event} day={day} open={open} onOpenChange={setOpen} /> : null}
+    </>
   );
 }
 
@@ -101,17 +101,16 @@ function startOf(row) {
 }
 
 /**
- * A day on Today: a column of times, the day's tasks and, with a plan (`planned`, its minutes; null without one), the plan's column (blocks,
- * events, lunch and free time), each task beside its own block (see `combinedRows`). Beside a plan a task shows no client or project: the
- * block says whose it is. Without a plan the events are rows among the tasks. `late` is the first day that is not late; `overdue` are the
- * tasks "Move all" moves. As the Apple app's `CombinedDayView`.
+ * A day on Today. With a plan (`planned`), one band per booked block: the block's tasks, then its card. Late tasks with no block are a band on
+ * top, lunch, meetings and free time are thin lines, and in the current block the first task is featured (see `combinedRows` for the order).
+ * Without a plan the tasks are rows and the events thin lines among them. `late` is the first day that is not late; `overdue` are the tasks
+ * "Move all" moves. As the Apple app's `CombinedDayView`.
  */
-export default function CombinedDay({ rows: all, day, late = day, links, planned = null, booked, overdue = [] }) {
+export default function CombinedDay({ rows: all, day, late = day, links, planned = false, overdue = [] }) {
   const clock = useClock();
   // The clock is read in the browser only, so the server's minute never disagrees with it.
   const now = useNowLocal()?.slice(0, 16) ?? null;
-  const hasPlan = planned !== null;
-  const columns = hasPlan ? threeColumns : twoColumns;
+  const columns = planned ? threeColumns : twoColumns;
   // Birthdays are a small strip above the rows, not rows among them.
   const birthdays = all.filter((row) => row.kind === 'event' && isBirthday(row.event)).map((row) => row.event);
   // Kept from render to render: useLeaving takes a new list as a change.
@@ -125,34 +124,49 @@ export default function CombinedDay({ rows: all, day, late = day, links, planned
   const firstCurrent = firstLate && rows.find((row) => row.kind === 'task' && !isLate(row));
   const moveAll = overdue.length ? <MoveOverdue tasks={overdue} /> : null;
   return (
-    <section aria-label={hasPlan ? 'Tasks and plan' : 'Tasks'} className="@container">
+    <section aria-label={planned ? 'Tasks and plan' : 'Tasks'} className="@container">
       <BirthdayStrip events={birthdays} />
-      <div className={cn(columns, 'border-b border-border text-xs font-semibold text-muted-foreground @max-2xl:hidden')}>
-        <span />
-        <div className="flex min-h-8 items-center justify-between gap-2 pl-2.5"><span>Tasks</span>{moveAll}</div>
-        {hasPlan ? <span className="self-center border-l border-border px-6 py-2">Plan, {durationText(planned)} {booked ? 'booked' : 'proposed'}</span> : null}
-      </div>
+      {/* Everything late is in a block: "Move all" has no late band to sit in. */}
+      {moveAll && !firstLate ? <div className="flex justify-end">{moveAll}</div> : null}
       {shown.map(({ item: row, leaving }) => {
         const start = startOf(row);
         const headsLate = Boolean(firstLate) && rowKey(row) === rowKey(firstLate);
         const label = headsLate ? 'Late' : firstCurrent && rowKey(row) === rowKey(firstCurrent) ? 'Today' : null;
         const isNow = row.kind === 'slot' && now && row.block.start_local <= now && now < row.block.end_local;
         const tasks = tasksOf(row);
-        const cell = row.kind === 'slot' ? <BlockCell block={row.block} tasks={row.tasks} now={now} />
-          : row.kind === 'event' ? <EventCell event={row.event} day={day} now={now} />
-            : row.kind === 'lunch' ? <LunchCell lunch={row.lunch} />
-              : row.kind === 'free' ? <FreeCell free={row.free} /> : null;
+        const line = ['event', 'lunch', 'free'].includes(row.kind);
+        const time = start ? clock(start) : null;
         return (
-          <Fold key={rowKey(row)} leaving={leaving} className={columns}>
-            <div className={cn('pr-4 text-right text-xs tabular-nums @max-2xl:order-first @2xl:pt-3.5', isNow ? 'font-semibold text-primary' : 'text-muted-foreground', label ? '@max-2xl:flex @max-2xl:items-center @max-2xl:justify-between @max-2xl:px-3 @max-2xl:pt-2 @max-2xl:text-left @max-2xl:font-semibold' : '@max-2xl:hidden')}>
-              {label ?? (start ? clock(start) : null)}
-              {headsLate ? <span className="@2xl:hidden">{moveAll}</span> : null}
+          <Fold key={rowKey(row)} leaving={leaving} className={cn(columns, !line && 'py-1')}>
+            <div className={cn('pr-4 text-right text-xs tabular-nums @max-2xl:order-first', line ? 'flex items-center justify-end' : '@2xl:pt-3', isNow ? 'font-semibold text-primary' : headsLate ? 'font-medium text-danger' : 'text-muted-foreground',
+              label ? '@max-2xl:flex @max-2xl:items-center @max-2xl:justify-between @max-2xl:px-3 @max-2xl:text-left @max-2xl:font-semibold' : '@max-2xl:hidden')}>
+              {label ?? time}
+              {headsLate ? <span className={planned ? '@2xl:hidden' : undefined}>{moveAll}</span> : null}
             </div>
-            <div className="min-w-0 py-[3px] @2xl:pr-3">
-              {tasks.length ? <TaskRows tasks={tasks} links={links} highlight compact showClient={false} showProject={!hasPlan} /> : null}
-              {hasPlan ? null : cell}
-            </div>
-            {hasPlan ? <div className={cn(planColumn, row.kind === 'task' && '@max-2xl:hidden')}>{cell}</div> : null}
+            {line ? (
+              planned ? (
+                <>
+                  <div aria-hidden="true" className="flex items-center px-3 @max-2xl:hidden"><span className="h-px flex-1 bg-divider" /></div>
+                  <div className="flex min-w-0 items-center">
+                    <span className="shrink-0 pl-3 text-xs text-muted-foreground tabular-nums @2xl:hidden">{time}</span>
+                    <div className="min-w-0 flex-1"><LineLabel row={row} day={day} now={now} /></div>
+                  </div>
+                </>
+              ) : (
+                <div className="flex min-w-0 items-center gap-1 px-3">
+                  <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums @2xl:hidden">{time}</span>
+                  <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-divider" />
+                  <div className="min-w-0 max-w-[75%] shrink-0"><LineLabel row={row} day={day} now={now} /></div>
+                </div>
+              )
+            ) : (
+              <>
+                <div className={cn('min-w-0', isNow && tasks.length && 'rounded-lg bg-accent-soft p-1 @max-2xl:mt-1')}>
+                  {tasks.length ? <TaskRows tasks={tasks} links={links} highlight compact showClient={false} showProject={!planned} extra={(task) => (isNow && task.id === tasks[0].id && task.state !== 'done' ? { featured: true } : null)} /> : null}
+                </div>
+                {planned ? <div className="min-w-0 @max-2xl:order-first @2xl:pl-4">{row.kind === 'slot' ? <BlockCard block={row.block} tasks={row.tasks} now={now} /> : headsLate ? <div className="flex justify-end @max-2xl:hidden">{moveAll}</div> : null}</div> : null}
+              </>
+            )}
           </Fold>
         );
       })}

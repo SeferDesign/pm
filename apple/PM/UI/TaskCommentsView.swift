@@ -160,7 +160,7 @@ private struct NewCommentBox: View {
 
 /// One comment: who wrote it and when, then its Markdown. One the AI wrote is set apart so it is not taken for you: an accent border, a
 /// robot in place of your picture, "AI" with an Agent badge in place of your name, and a note that it was sent from your account.
-private struct TaskCommentRow: View {
+struct TaskCommentRow: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
     var comment: TaskComment
@@ -168,6 +168,8 @@ private struct TaskCommentRow: View {
     var onSubtask: () -> Void
     var onChanged: (TaskComment) -> Void
     var onDeleted: () -> Void
+    /// A line of the task page's Activity list rather than a box of its own.
+    var line = false
     @State private var editing = false
     @State private var draft = ""
     @State private var selection = ""
@@ -177,6 +179,56 @@ private struct TaskCommentRow: View {
     private var hasText: Bool { !comment.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
+        Group { if line { activityLine } else { card } }
+            .accessibilityElement(children: .contain)
+            .confirmationDialog("Delete this comment?", isPresented: $deleting, titleVisibility: .visible) {
+                Button("Delete comment", role: .destructive) { remove() }
+            } message: { Text("It is removed from \(task.externalId ?? "the task") and cannot be brought back.") }
+    }
+
+    /// "Jamie: …" on one line where the comment is one plain line; else who wrote it, with the Markdown under.
+    private var activityLine: some View {
+        let who = comment.isAi ? "AI" : comment.authorName
+        let text = comment.shownBody.trimmingCharacters(in: .whitespacesAndNewlines)
+        let plain = !editing && !text.isEmpty && !text.contains("\n") && text == TaskExcerpt.firstPlainLine(text)
+        return HStack(alignment: .top, spacing: 4) {
+            ActivityRow(icon: comment.isAi ? "bot" : "message-square", plain ? "\(who): \(text)" : who,
+                        time: comment.createdDate.map { TaskActivityTime.text($0) } ?? "") {
+                if !plain { content }
+                if comment.edited == true { Text("Edited").foregroundStyle(Theme.tertiary) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .help(comment.isAi ? comment.author.map { "Posted from \($0)'s account" } ?? "" : "")
+            if hasText { actions }
+        }
+        .padding(comment.isAi ? 10 : 0)
+        .background(comment.isAi ? Theme.accent.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+        .overlay { if comment.isAi { RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.accent.opacity(0.5)) } }
+        .padding(.horizontal, comment.isAi ? -10 : 0)
+    }
+
+    @ViewBuilder private var content: some View {
+        if editing {
+            MarkdownTextEditor(text: $draft, selection: $selection, onSubmit: save)
+                .frame(minHeight: 80)
+                .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
+                .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
+                .accessibilityLabel("Edit the comment")
+            HStack {
+                Spacer()
+                Button("Cancel") { editing = false }.buttonStyle(.quiet)
+                Button(saving ? "Saving…" : "Save") { save() }
+                    .buttonStyle(.prominent)
+                    .disabled(saving || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        } else if !hasText {
+            Text("No text.").font(Theme.small).foregroundStyle(Theme.secondary)
+        } else {
+            MarkdownView(source: comment.shownBody)
+        }
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 if comment.isAi {
@@ -203,33 +255,12 @@ private struct TaskCommentRow: View {
                 if hasText { actions }
             }
             .font(Theme.small)
-            if editing {
-                MarkdownTextEditor(text: $draft, selection: $selection, onSubmit: save)
-                    .frame(minHeight: 80)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
-                    .accessibilityLabel("Edit the comment")
-                HStack {
-                    Spacer()
-                    Button("Cancel") { editing = false }.buttonStyle(.quiet)
-                    Button(saving ? "Saving…" : "Save") { save() }
-                        .buttonStyle(.prominent)
-                        .disabled(saving || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            } else if !hasText {
-                Text("No text.").font(Theme.small).foregroundStyle(Theme.secondary)
-            } else {
-                MarkdownView(source: comment.shownBody)
-            }
+            content
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(comment.isAi ? Theme.accent.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
         .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(comment.isAi ? Theme.accent.opacity(0.5) : Theme.divider))
-        .accessibilityElement(children: .contain)
-        .confirmationDialog("Delete this comment?", isPresented: $deleting, titleVisibility: .visible) {
-            Button("Delete comment", role: .destructive) { remove() }
-        } message: { Text("It is removed from \(task.externalId ?? "the task") and cannot be brought back.") }
     }
 
     /// A comment made in pm is the only kind pm can change or delete: the others belong to their source.

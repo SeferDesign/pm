@@ -63,6 +63,22 @@ export function pullRequestsOf(task) {
   return [...items.values()];
 }
 
+/**
+ * What the review card is headed with: "Ready to review" when the pull request is mergeable, no check fails or still runs and it is no
+ * draft, else what stands in the way. `details` is the live read (null until it arrives, or without one); `status` what pm last saw.
+ */
+export function reviewTitle(details, status) {
+  const checks = details?.pr_checks ?? status?.checks;
+  const review = details?.pr_review ?? status?.review;
+  const mergeable = details?.pr_mergeable ?? status?.mergeable;
+  if (details?.draft) return 'Draft';
+  if (mergeable === 'conflicting') return 'Merge conflict';
+  if (checks === 'failing') return 'CI failing';
+  if (review === 'changes_requested') return 'Changes requested';
+  if (checks === 'pending') return 'Checks running';
+  return mergeable === 'mergeable' ? 'Ready to review' : 'Open pull request';
+}
+
 const fixes = [['fixCi', 'fix_ci', /check/i], ['review', 'address_review', /review|comment|change/i]];
 
 /** What is wrong with a task's pull request that an agent can be sent to fix: `[{ followup, text }]`. */

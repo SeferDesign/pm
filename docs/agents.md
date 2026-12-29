@@ -16,13 +16,13 @@ Once a task has an agent, the button in a task list reads **Start a new agent** 
 
 ## Read an agent's last message
 
-The **Read the agent's last message** icon button on an agent in a task's page (web, Mac, iPhone and iPad) shows the last thing the agent said in its thread, as Markdown, in a dialog that says *Reading the thread…* until it arrives. Nothing is kept: `pm agent` reads it from T3 Code on your Mac (`t3 thread show`) when you press the button, and the answer comes back with the launch (`output` `{ status: "read", reply }`; `reply` is null when the agent has not said anything yet), which pm prunes after a day. It works for a thread that is done too. `POST /v1/launches` with `action: read-thread`, `task_id` and `thread_id`; follow it at `GET /v1/launches/:id`.
+The **Read the agent's last message** button on an agent in a task's page (**Last reply** on the web; an icon on Mac, iPhone and iPad) shows the last thing the agent said in its thread, as Markdown, in a dialog that says *Reading the thread…* until it arrives. Nothing is kept: `pm agent` reads it from T3 Code on your Mac (`t3 thread show`) when you press the button, and the answer comes back with the launch (`output` `{ status: "read", reply }`; `reply` is null when the agent has not said anything yet), which pm prunes after a day. It works for a thread that is done too. `POST /v1/launches` with `action: read-thread`, `task_id` and `thread_id`; follow it at `GET /v1/launches/:id`.
 
 The launcher does not list it: it needs a thread picked, and the task's page is where the threads are.
 
 ## Message an agent
 
-The **Message** icon button on an agent in a task's page (web, Mac, iPhone and iPad) writes to a T3 thread that is already open: `pm agent` hands the text to `t3 thread send` as typed, so a busy agent takes it as its next turn and one waiting on a question as the answer. A `/` suggests skills as you type, as in Claude Code, from the skills on your Mac (`~/.claude/skills`, `~/.claude/commands` and your installed plugins' `plugin:name`), which `pm agent` keeps up to date in pm (`GET` and `PUT /v1/agent/skills`); a **Skills** button inserts the `/` for you.
+The **Message** button on an agent in a task's page (web, Mac, iPhone and iPad; on the web the Activity box's **AI** mode does the same) writes to a T3 thread that is already open: `pm agent` hands the text to `t3 thread send` as typed, so a busy agent takes it as its next turn and one waiting on a question as the answer. A `/` suggests skills as you type, as in Claude Code, from the skills on your Mac (`~/.claude/skills`, `~/.claude/commands` and your installed plugins' `plugin:name`), which `pm agent` keeps up to date in pm (`GET` and `PUT /v1/agent/skills`); a **Skills** button inserts the `/` for you.
 
 The **Skill** icon menu beside **Message** runs one in two clicks, without opening the thread: the skills you ran lately (`recent` in `GET /v1/agent/skills`, from your earlier messages), then **All skills…**, a searchable list of every skill (type to filter, Enter runs the first); choosing one sends `/name`.
 

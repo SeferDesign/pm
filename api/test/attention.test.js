@@ -74,7 +74,7 @@ test('what needs attention is grouped by why, most blocking first, each task onc
 test('the count alone is what the sidebar asks for, and drafts are not asked of you', async () => {
   const get = await setup({ reviews: [{ ...review, draft: true }] });
   const summary = (await get(`/attention?today=${today}&summary=true`)).json();
-  assert.deepEqual(Object.keys(summary), ['count']);
+  assert.deepEqual(Object.keys(summary), ['count', 'projects']);
   assert.equal(summary.count, 13);
 });
 

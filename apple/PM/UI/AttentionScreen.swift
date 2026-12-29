@@ -51,15 +51,23 @@ struct AttentionScreen: View {
                     calmPage(attention, sections: sections)
                 } else if split {
                     splitPage(attention, sections: sections)
+                } else if calm {
+                    VStack(spacing: 0) {
+                        Color.clear.frame(height: 0).onChange(of: attention.count, initial: true) { listed = (attention, nil) }
+                        if filter.isActive || adding != nil {
+                            filterRow(attention, shown: sections)
+                            Hairline()
+                        }
+                        ScrollView {
+                            moves(attention, sections: sections, items: DecisionQueue(attention: Attention(count: attention.count, sections: sections)).items, current: nil)
+                        }
+                    }
                 } else {
                 VStack(spacing: 0) {
                     // What the header's filter menu acts on.
                     Color.clear.frame(height: 0).onChange(of: attention.count, initial: true) { listed = (attention, nil) }
-                    // The calm page has the filter menu in its header, and the row only when it is in use.
-                    if !calm || filter.isActive || adding != nil {
-                        filterRow(attention, shown: sections)
-                        Hairline()
-                    }
+                    filterRow(attention, shown: sections)
+                    Hairline()
                     ScrollView {
                         if let notice = attention.emailNotice {
                             Text("Email: \(notice)").font(Theme.small).foregroundStyle(Theme.secondary)
@@ -129,29 +137,36 @@ struct AttentionScreen: View {
 
     // MARK: The calm page
 
-    /// The inspector's width: 400, less where the window is narrow.
-    private var inspectorWidth: CGFloat { min(400, max(width - 360, 300)) }
+    /// The list's width: 380, less where the window is narrow. The chosen item has the rest.
+    private var listWidth: CGFloat { min(380, max(width * 0.42, 260)) }
+    private var detailWidth: CGFloat { max(width - listWidth, 300) }
 
     private var calmHeader: some View {
         HStack(spacing: 0) {
-            HStack(spacing: 18) {
+            HStack(spacing: 14) {
                 if session.attention.count > 0 {
-                    Button("Decide all") { session.deciding = true }.buttonStyle(.plain).font(BrandFont.sized(14)).foregroundStyle(Theme.secondary)
+                    Button("Decide all") { session.deciding = true }.buttonStyle(.plain).font(BrandFont.sized(13)).foregroundStyle(Theme.secondary)
                         .help("Go through what needs you, one item at a time")
                 }
                 if let listed { calmFilterMenu(listed.attention) }
             }
             .fixedSize()
             .padding(.trailing, 24)
-            HStack(spacing: 4) {
-                if let item = listed?.current, case .task(let task) = item.kind {
-                    Button { router.openTask(task.id) } label: { Lucide("maximize-2", size: 15).foregroundStyle(Theme.secondary) }
-                        .buttonStyle(.hoverIcon).help("Open the task").accessibilityLabel("Open the task")
-                    Menu { TaskMenu(task: task) } label: { Lucide("ellipsis", size: 16).foregroundStyle(Theme.secondary).frame(width: 26, height: 26).contentShape(Rectangle()) }
-                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).menuIcons().fixedSize().accessibilityLabel("More")
+            HStack(spacing: 16) {
+                if let listed, let item = listed.current {
+                    if case .task(let task) = item.kind {
+                        Button("Open task") { router.openTask(task.id) }.buttonStyle(.plain).font(BrandFont.sized(13)).foregroundStyle(Theme.secondary)
+                        Menu { TaskMenu(task: task) } label: { Lucide("ellipsis", size: 16).foregroundStyle(Theme.secondary).frame(width: 26, height: 26).contentShape(Rectangle()) }
+                            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).menuIcons().fixedSize().accessibilityLabel("More")
+                    }
+                    let items = DecisionQueue(attention: Attention(count: listed.attention.count, sections: filter.apply(to: listed.attention.sections))).items
+                    if let index = items.firstIndex(where: { $0.key == item.key }) {
+                        Text("\(index + 1) of \(items.count)").font(BrandFont.sized(13)).monospacedDigit().foregroundStyle(Theme.secondary)
+                    }
                 }
             }
-            .frame(width: inspectorWidth - 24, alignment: .trailing)
+            .lineLimit(1)
+            .frame(width: detailWidth - 24, alignment: .trailing)
         }
     }
 
@@ -193,63 +208,33 @@ struct AttentionScreen: View {
                 if filter.isActive || adding != nil { filterRow(attention, shown: sections) }
                 calmList(attention, sections: sections, items: items, current: current)
             }
-            .frame(maxWidth: .infinity)
+            .frame(width: listWidth)
             Group {
                 if let current {
                     DecisionCard(item: current) { select(after: current.key, in: items) }
                         .environment(\.choiceCard, ChoiceCardStyle(keys: !covered))
+                        // The list's row beside it already names the task under its question.
+                        .environment(\.decisionOmitsTitle, true)
                         .id(current.key)
                         .disabled(session.deciding)
+                        .frame(maxWidth: 660)
+                        .padding(.horizontal, 12).padding(.top, 12)
                 } else {
                     Color.clear
                 }
             }
-            .frame(width: inspectorWidth)
-            .frame(maxHeight: .infinity, alignment: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         // The sheet draws the line between them, so it reaches the top.
-        .sheetSplit(trailing: inspectorWidth)
+        .sheetSplit(trailing: detailWidth)
         .onChange(of: current?.key, initial: true) { listed = (attention, current) }
         .onChange(of: attention.count) { listed = (attention, current) }
     }
 
     private func calmList(_ attention: Attention, sections: [Attention.Section], items: [DecisionItem], current: DecisionItem?) -> some View {
-        // What an agent is asking, which is what its row says.
-        let questions = Dictionary(sections.flatMap(\.items).compactMap { item in item.question?.title.map { (item.key, $0) } }, uniquingKeysWith: { first, _ in first })
-        return ScrollViewReader { scroll in
+        ScrollViewReader { scroll in
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if let notice = attention.emailNotice {
-                        Text("Email: \(notice)").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 24).padding(.top, 12)
-                    }
-                    if sections.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(filter.isActive && !attention.sections.isEmpty ? "Nothing that needs you matches these filters." : "Nothing is waiting on you.")
-                                .font(Theme.body).foregroundStyle(Theme.secondary)
-                            if filter.isActive { Button("Clear filters") { filter = AttentionFilter() }.buttonStyle(.quiet) }
-                        }
-                        .padding(24)
-                    }
-                    ForEach(sections) { section in
-                        let rows = items.filter { $0.section == section.key }
-                        if !rows.isEmpty {
-                            Text(section.title).font(BrandFont.sized(12, weight: .semibold)).foregroundStyle(Theme.secondary)
-                                .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 6)
-                                .accessibilityAddTraits(.isHeader)
-                            if section.key == "wrap_up" {
-                                WrapUpRows(items: section.wrapUps, open: { router.wrapUp($0) }, compactRow: { item in
-                                    AnyView(Group { if let row = rows.first(where: { $0.wrapUp?.id == item.id }) { calmRow(row, question: nil, current: current) } })
-                                })
-                                .padding(.horizontal, 12)
-                            } else {
-                                ForEach(rows) { calmRow($0, question: questions[$0.key], current: current).padding(.horizontal, 12) }
-                            }
-                        }
-                    }
-                    SnoozedEmailsView(emails: attention.emailSnoozed ?? [])
-                }
-                .padding(.top, 8).padding(.bottom, 12)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                moves(attention, sections: sections, items: items, current: current)
             }
             .focusable()
             .focused($listFocused)
@@ -260,7 +245,73 @@ struct AttentionScreen: View {
         }
     }
 
-    /// Two lines: what it asks or is called, and the one thing that tells why.
+    /// The calm list, wide and narrow: "Your move" (all that is counted, what was merged and needs wrapping up last, with its bar), then what
+    /// an agent is at work on. Beside the item a row chooses it; on a narrow screen (`current` nil) it opens the task, with what can be done
+    /// about it without opening it under the row.
+    private func moves(_ attention: Attention, sections: [Attention.Section], items: [DecisionItem], current: DecisionItem?) -> some View {
+        let narrow = current == nil
+        // What an agent is asking, which is what its row says.
+        let questions = Dictionary(sections.flatMap(\.items).compactMap { item in item.question?.title.map { (item.key, $0) } }, uniquingKeysWith: { first, _ in first })
+        let working = filter.apply(to: [Attention.Section(key: "", title: "", items: (attention.working ?? []).map { Attention.Item(kind: "task", key: "working-\($0.id)", task: $0.task) })])
+            .flatMap(\.tasks).map(\.id)
+        let atWork = (attention.working ?? []).filter { working.contains($0.id) }
+        return VStack(alignment: .leading, spacing: 0) {
+            if let notice = attention.emailNotice {
+                Text("Email: \(notice)").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 24).padding(.top, 12)
+            }
+            if sections.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(filter.isActive && !attention.sections.isEmpty ? "Nothing that needs you matches these filters." : "Nothing is waiting on you.")
+                        .font(Theme.body).foregroundStyle(Theme.secondary)
+                    if filter.isActive { Button("Clear filters") { filter = AttentionFilter() }.buttonStyle(.quiet) }
+                }
+                .padding(24)
+            } else {
+                groupTitle("Your move")
+                ForEach(items.filter { $0.wrapUp == nil }) { item in
+                    calmRow(item, question: questions[item.key], current: current).padding(.horizontal, 12)
+                    if narrow { extra(item, in: sections) }
+                }
+                ForEach(sections.filter { $0.key == "wrap_up" }) { section in
+                    let rows = items.filter { $0.section == section.key }
+                    if !rows.isEmpty {
+                        Text(section.title).font(BrandFont.sized(12)).foregroundStyle(Theme.tertiary)
+                            .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 6)
+                            .accessibilityAddTraits(.isHeader)
+                        WrapUpRows(items: section.wrapUps, open: { router.wrapUp($0) }, compactRow: { item in
+                            AnyView(Group { if let row = rows.first(where: { $0.wrapUp?.id == item.id }) { calmRow(row, question: nil, current: current) } })
+                        })
+                        .padding(.horizontal, 12)
+                    }
+                }
+            }
+            if !atWork.isEmpty {
+                // The wrap-up's bar ends with a rule of its own.
+                if !sections.contains(where: { $0.key == "wrap_up" }) { Hairline().padding(.horizontal, 12).padding(.top, 14) }
+                groupTitle("AI is working")
+                ForEach(atWork) { workingRow($0).padding(.horizontal, 12) }
+            }
+            SnoozedEmailsView(emails: attention.emailSnoozed ?? [])
+        }
+        .padding(.top, narrow ? 0 : 4).padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func groupTitle(_ title: String) -> some View {
+        Text(title).font(BrandFont.sized(12, weight: .semibold)).foregroundStyle(Theme.secondary)
+            .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 6)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Under a row on a narrow screen: what can be done about it without opening it.
+    @ViewBuilder private func extra(_ item: DecisionItem, in sections: [Attention.Section]) -> some View {
+        if case .task(let task) = item.kind, let section = sections.first(where: { $0.key == item.section }), let extra = below(task, in: section) {
+            extra
+        }
+    }
+
+    /// Two lines beside a dot of the client's color: what it asks or is called, and the one thing that tells why. Without a `current` (a narrow
+    /// screen) the row opens what it is about.
     private func calmRow(_ item: DecisionItem, question: String?, current: DecisionItem?) -> some View {
         let row = Row(item)
         let isCurrent = item.key == current?.key
@@ -274,25 +325,68 @@ struct AttentionScreen: View {
                 .accessibilityLabel("Select \(row.title)").accessibilityValue(session.bulk.contains(task.id) ? "Selected" : "Not selected")
             }
             Button {
-                selected = item.key
-                listFocused = true
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(line.title).font(BrandFont.sized(14)).foregroundStyle(Theme.primary).lineLimit(1)
-                    if let detail = line.detail { Text(detail).font(BrandFont.sized(12)).foregroundStyle(line.danger ? Theme.danger : Theme.secondary).lineLimit(1) }
+                if current == nil { open(item) } else {
+                    selected = item.key
+                    listFocused = true
                 }
-                .padding(.horizontal, 12)
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Circle().fill(row.color ?? Theme.tertiary).frame(width: 7, height: 7).offset(y: -1).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(line.title).font(BrandFont.sized(14)).foregroundStyle(Theme.primary).lineLimit(current == nil ? 2 : 1)
+                        if let detail = line.detail { Text(detail).font(BrandFont.sized(12)).foregroundStyle(line.danger ? Theme.danger : Theme.secondary).lineLimit(1) }
+                    }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 7)
                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
+            if current == nil, let mention = mention(item) {
+                Button { Task { await session.dismissMention(mention) } } label: { Lucide("x", size: 12).padding(6) }
+                    .buttonStyle(.quiet).help("Got it: remove from this list").accessibilityLabel("Dismiss the mention of you in \(mention.title)")
+            }
         }
         .background(isCurrent ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: BrandLayout.radiusMedium))
         .contextMenu {
             if let task = row.task { TaskMenu(task: task) }
         }
         .id(item.key)
+    }
+
+    private func mention(_ item: DecisionItem) -> Mention? {
+        if case .mention(let mention) = item.kind { mention } else { nil }
+    }
+
+    private func open(_ item: DecisionItem) {
+        switch item.kind {
+        case .task(let task): router.select(task)
+        case .review(let request): if let url = URL(string: request.url) { Platform.open(url) }
+        case .mention(let mention): if let url = URL(string: mention.url) { Platform.open(url) }
+        // An email has no page of its own: Decide shows it.
+        case .email: session.deciding = true
+        }
+    }
+
+    /// A task an agent is at work on: its latest line, else how long it has been at it. Opens the task.
+    private func workingRow(_ working: Attention.Working) -> some View {
+        Button { router.openTask(working.id) } label: {
+            HStack(alignment: .top, spacing: 8) {
+                StatusIcon(state: "active")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(working.task.title).font(BrandFont.sized(14)).foregroundStyle(Theme.primary).lineLimit(1)
+                    TimelineView(.everyMinute) { context in
+                        if let detail = working.detail(now: context.date) { Text(detail).font(BrandFont.sized(12)).foregroundStyle(Theme.secondary).lineLimit(1) }
+                    }
+                }
+            }
+            .padding(.horizontal, 9).padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu { TaskMenu(task: working.task) }
     }
 
     // MARK: List and item side by side

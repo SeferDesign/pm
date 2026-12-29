@@ -12,7 +12,7 @@ export function attentionRoutes({ credentialsNow, fetch, gmail, notifier, store,
       withEmail: may(req, 'email'),
       reviews: (await notifier.reviewRequests?.().catch(() => [])) || [], mentions: (await notifier.mentions?.().catch(() => [])) || []
     });
-    res.json(req.query.summary === 'true' ? { count: found.count } : { ...found, email_notice: mail.notice, email_snoozed: mail.snoozed });
+    res.json(req.query.summary === 'true' ? { count: found.count, projects: found.projects } : { ...found, email_notice: mail.notice, email_snoozed: mail.snoozed });
   });
 
   // "Got it": a mention leaves the list. A newer one on the same thread is a new mention and comes back.

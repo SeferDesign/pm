@@ -47,6 +47,8 @@ struct TaskSections: View {
     var remember: String?
     /// What goes under a task's row, inside the list: a question to answer, what an agent said.
     var below: ((PMTask) -> AnyView?)?
+    /// A word at the end of a task's row that is all it says beside its title, and its color.
+    var note: ((PMTask) -> (String, Color)?)?
     @Environment(\.listCursor) private var cursor
     @Environment(\.brandCalm) private var calm
     /// The titles of the sections folded away: tap a header to fold or unfold its group.
@@ -92,7 +94,9 @@ struct TaskSections: View {
         let selecting = session.bulk.selecting
         HStack(alignment: .top, spacing: 0) {
             if selecting { SelectionBox(checked: session.bulk.contains(task.id)).padding(.leading, 14).padding(.top, 12) }
-            TaskRow(task: task, showClient: showClient, showProject: showProject, showAssigned: showAssigned, isSelected: !selecting && router.selectedTaskID == task.id, highlight: highlight, groupDay: groupDay, columns: columns)
+            let said = note?(task)
+            TaskRow(task: task, showClient: showClient, showProject: showProject, showAssigned: showAssigned, isSelected: !selecting && router.selectedTaskID == task.id, highlight: highlight, groupDay: groupDay,
+                    note: said?.0, noteTint: said?.1 ?? Theme.secondary, noteOnly: said != nil, columns: columns)
         }
         .contentShape(Rectangle())
         .hoverActions { if !selecting && !task.isDone { TaskRowActions(task: task) } }
@@ -150,6 +154,19 @@ struct TaskSections: View {
         case .add(let day):
             GroupHeader(title: section.title, icon: section.icon, collapsed: collapsed, onHover: true) {
                 addButton("New task due \(Day.relative(day))") { router.startNewTask(due: day) }
+            }
+        case .ruled:
+            RuledHeading(title: section.title)
+        case .project(let ref, let id, let client):
+            RuledHeading(title: section.title, open: { router.open(.project(ref)) }) {
+                addButton("New task for \(section.title)") { router.startNewTask(client: client, projectId: id) }
+            }
+            .contextMenu {
+                Group {
+                    Button("New task", icon: "plus") { router.startNewTask(client: client, projectId: id) }
+                    Button("Open project", icon: "folder-kanban") { router.open(.project(ref)) }
+                }
+                .menuIcons()
             }
         case .client(let slug):
             GroupHeader(title: section.title, icon: section.icon, collapsed: collapsed, onHover: true) {
@@ -417,8 +434,16 @@ struct TaskDetailBody: View {
     }
     private var task: PMTask { detail.task }
     @Environment(\.brandCalm) private var calm
-    /// The calm Mac page's earlier agent work, opened.
-    @State private var showsWork = false
+    /// What the calm page's composer holds.
+    @State private var composer = TaskComposer()
+    /// The open pull request as GitHub has it now, for the review card.
+    @State private var review: PullRequestDetails?
+    /// Counted up to read it again.
+    @State private var reviewRead = 0
+
+    private var openPull: TaskPullRequest? { ReviewCard.pull(detail.pulls) }
+    /// Merge is then the page's one filled button.
+    private var canMerge: Bool { openPull != nil && review?.url == openPull?.url && review?.canMerge == true }
 
     /// The calm task has its own layout: on the Mac with the page's actions in the header, on the iPhone in a bar at the bottom.
     private var designed: Bool { calm }
@@ -620,7 +645,7 @@ struct TaskDetailBody: View {
 
     /// Calm: the text in one column (the agent's question straight after the description), its properties beside it, or under the
     /// description where the task is a narrow pane, with the buttons that are in the toolbar on a page.
-    private func calmColumn(sidebar: Bool) -> some View {
+    private func calmColumn(sidebar: Bool, scroll: ScrollViewProxy) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             assignedBanner.padding(.bottom, task.isNewlyAssigned ? 20 : 0)
             if task.parentTitle != nil { boxed { ParentLink(task: task).padding(.bottom, 8) } }
@@ -644,7 +669,6 @@ struct TaskDetailBody: View {
                 // In a pane there is no toolbar of its own for the rest of what can be done.
                 if !asPage && !phone { calmMore.padding(.top, 3) }
             }
-            if phone { phoneFacts.padding(.top, 8) }
             if task.isWaiting && !task.isSnoozed { boxed { WaitingBanner(task: task).padding(.top, 12) } }
             boxed { ReplyOutcomes(task: task) }
             if task.canEditBody || !(task.body ?? "").isEmpty { boxed { TaskDescription(task: task).padding(.top, 16) } }
@@ -653,44 +677,41 @@ struct TaskDetailBody: View {
                     boxed { DecisionRequestView(taskId: task.id, thread: thread).padding(.top, 28) }
                 }
             }
-            if !sidebar && !phone {
-                boxed { CalmProperties(task: task, short: true).padding(.top, 24) }
-                if !asPage { paneButtons.padding(.top, 20) }
+            // Narrow, what stands beside the text comes under its description.
+            if !sidebar {
+                boxed { CalmProperties(task: task).padding(.top, 24) }
+                if !asPage && !phone { paneButtons.padding(.top, 20) }
             }
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 28) {
+                if let pull = openPull {
+                    boxed { ReviewCardView(task: task, pull: pull, details: review?.url == pull.url ? review : nil, artifacts: artifacts,
+                                           askForChange: TaskComposer.messageable(detail.threadStates) == nil ? nil : { askForChange(scroll) },
+                                           merged: { reviewRead += 1 }) }
+                }
                 if !detail.subtasks.isEmpty {
-                    boxed { subtasks(detail.subtasks) }
-                } else if task.canHaveSubtasks && !asPage {
+                    boxed { TaskSubtasksSection(task: task, subtasks: detail.subtasks) }
+                } else if task.canHaveSubtasks {
                     Button { session.subtaskParent = task } label: { Text("Add subtask").font(Theme.body).foregroundStyle(Theme.tertiary) }.buttonStyle(.plain)
                 }
-                if !detail.pulls.isEmpty { boxed { TaskPullRequestsSection(task: task, pulls: detail.pulls) } }
-                boxed { earlierWork }
-                TaskArtifactsSection(loader: artifacts)
+                if !detail.pulls.isEmpty { boxed { TaskPullRequestsSection(task: task, pulls: detail.pulls, details: review) } }
+                if !detail.threadStates.isEmpty || !detail.backgroundRuns.isEmpty || (!task.isDone && task.kind != "pr") {
+                    boxed { TaskThreadsSection(task: task, threads: detail.threadStates, runs: detail.backgroundRuns, showsStart: false, showsQuestions: false, lines: true) }
+                }
+                boxed { TaskActivitySection(task: task, activity: detail.activity, threads: detail.threadStates, composer: composer).id(Self.comments) }
+                if openPull == nil || !ReviewCardView.showsAll(artifacts.found) { TaskArtifactsSection(loader: artifacts) }
                 TaskArtifactsNote(loader: artifacts)
                 if !detail.emails.isEmpty { TaskEmailsSection(emails: detail.emails) }
-                NotesSection(taskId: task.id)
-                if task.canComment { boxed { TaskCommentsSection(task: task).id(Self.comments) } }
-                if !sidebar { boxed { TaskProperties(task: task, summaryShown: true) } }
             }
-            .padding(.top, 32)
+            .padding(.top, 28)
         }
+    }
+
+    private func askForChange(_ scroll: ScrollViewProxy) {
+        composer.askAgent()
+        withAnimation { scroll.scrollTo(Self.comments, anchor: .top) }
     }
 
     private static let comments = "comments"
-
-    /// The iPhone's one line under the title: where the task stands, then what presses (red).
-    private var phoneFacts: some View {
-        let pressing = [PriorityIcon.level(of: task.priority) >= 3 ? task.priority?.capitalized : nil,
-                        task.isDone ? nil : task.dueText.map { "due \($0 == "Today" || $0 == "Tomorrow" ? $0.lowercased() : $0)" }].compactMap { $0 }.joined(separator: ", ")
-        return HStack(spacing: 12) {
-            Text(statusName).foregroundStyle(Theme.secondary)
-            if !pressing.isEmpty {
-                Text(pressing.prefix(1).uppercased() + pressing.dropFirst()).foregroundStyle(task.isOverdue || task.dueText == "Today" ? Theme.danger : Theme.secondary)
-            }
-        }
-        .font(BrandFont.sized(14))
-        .accessibilityElement(children: .combine)
-    }
 
     /// The iPhone's actions, under the thumb: the agent, then start, finish and comment.
     private func phoneBar(_ scroll: ScrollViewProxy) -> some View {
@@ -698,7 +719,7 @@ struct TaskDetailBody: View {
             if task.isDone {
                 primaryButtons
             } else {
-                if task.kind != "pr" { AgentStartButton(task: task, threads: detail.threadStates, filled: true, wide: true) }
+                if task.kind != "pr" { AgentStartButton(task: task, threads: detail.threadStates, filled: true, wide: true, quiet: canMerge) }
                 HStack(spacing: 0) {
                     if task.canChangeStatus && !task.isActive { phoneAction("Start", "play") { Task { await session.update(task, status: "in_progress") } } }
                     if task.canChangeStatus { phoneAction("Mark done", "check") { Task { await session.markDone(task, leaving: router) } } }
@@ -719,34 +740,13 @@ struct TaskDetailBody: View {
             .accessibilityLabel(title)
     }
 
-    /// The agents' threads and runs: folded away unless one is at work.
-    @ViewBuilder private var earlierWork: some View {
-        if !detail.threadStates.isEmpty || !detail.backgroundRuns.isEmpty {
-            let working = detail.threadStates.contains { $0.status == "working" }
-            VStack(alignment: .leading, spacing: 8) {
-                if !working {
-                    Button { withAnimation(BrandMotion.fold) { showsWork.toggle() } } label: {
-                        HStack(spacing: 12) {
-                            Lucide(showsWork ? "chevron-down" : "chevron-right", size: 15).frame(width: 15)
-                            Text("Earlier work").font(BrandFont.sized(14))
-                        }
-                        .foregroundStyle(Theme.secondary).frame(minHeight: 32).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(showsWork ? "Expanded" : "Collapsed")
-                }
-                if working || showsWork { TaskThreadsSection(task: task, threads: detail.threadStates, runs: detail.backgroundRuns, showsStart: false, showsQuestions: false) }
-            }
-        }
-    }
-
     /// In a pane, the two things to do with a task, across its width.
     private var paneButtons: some View {
         VStack(spacing: 6) {
             if task.isDone {
                 HStack(spacing: 6) { primaryButtons }
             } else {
-                if task.kind != "pr" { AgentStartButton(task: task, threads: detail.threadStates, filled: true, wide: true) }
+                if task.kind != "pr" { AgentStartButton(task: task, threads: detail.threadStates, filled: true, wide: true, quiet: canMerge) }
                 if task.canChangeStatus {
                     Button { Task { await session.markDone(task, leaving: router) } } label: {
                         HStack(spacing: 8) { Lucide("check", size: 15); Text("Mark done") }
@@ -793,7 +793,7 @@ struct TaskDetailBody: View {
                             }
                             .buttonStyle(.hover)
                         }
-                        if task.kind != "pr" { AgentStartButton(task: task, threads: detail.threadStates, filled: true) }
+                        if task.kind != "pr" { AgentStartButton(task: task, threads: detail.threadStates, filled: true, quiet: canMerge) }
                     }
                     calmMore
                 }
@@ -811,8 +811,8 @@ struct TaskDetailBody: View {
             Group {
                 if designed {
                     HStack(alignment: .top, spacing: 56) {
-                        boxed { calmColumn(sidebar: sidebar).frame(maxWidth: 640, alignment: .leading) }
-                        if sidebar { boxed { CalmProperties(task: task, short: false).frame(width: 220, alignment: .leading).padding(.top, 4) } }
+                        boxed { calmColumn(sidebar: sidebar, scroll: scroll).frame(maxWidth: 640, alignment: .leading) }
+                        if sidebar { boxed { CalmProperties(task: task).frame(width: 220, alignment: .leading).padding(.top, 4) } }
                     }
                     .padding(.horizontal, sidebar ? 38 : 6).padding(.vertical, sidebar ? 25 : 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -840,42 +840,13 @@ struct TaskDetailBody: View {
         .safeAreaInset(edge: .top, spacing: 0) { if asPage { pageHeader.overlay(alignment: .bottom) { if designed { Hairline() } }.background(Theme.canvas) } }
         #endif
         .task(id: task.id) { if !artifactsGiven { await artifacts.load(task.id, session: session) } }
+        // What GitHub says of the open pull request, read again when the task changes (a push, a check finishing) and after a merge.
+        .task(id: "\(openPull?.url ?? "") \(openPull?.checkedAt ?? "") \(reviewRead)") {
+            guard let url = openPull?.url, PullRequestRef.readsLive(url) else { review = nil; return }
+            if let found: PullRequestDetails = try? await session.get("/tasks/\(task.id)/pull-request", query: ["url": url]) { review = found }
+        }
         .onChange(of: task, initial: true) { router.openTaskInfo = task }
         .task(id: task.id) { if !AppEnvironment.isUnitTest { RecentTasks.add(.init(id: task.id, title: task.title)) } }
-        }
-    }
-}
-
-/// Opens the task a subtask is part of, in the pane or page the app is set to open tasks in. Plain text when pm does not hold the parent.
-struct ParentButton: View {
-    @Environment(AppRouter.self) private var router
-    var task: PMTask
-    var title: String
-
-    var body: some View {
-        if let id = task.parentId {
-            Button { router.openTask(id) } label: { Text(title).lineLimit(2).multilineTextAlignment(.leading) }
-                .buttonStyle(.hover).help("Open \(title)").accessibilityHint("Opens the parent task")
-        } else {
-            Text(title).lineLimit(2)
-        }
-    }
-}
-
-/// "Subtask of …" above a subtask's title, linking to the task it is part of.
-private struct ParentLink: View {
-    var task: PMTask
-
-    var body: some View {
-        if let title = task.parentTitle {
-            HStack(spacing: 6) {
-                Lucide("corner-down-right", size: 12)
-                Text("Subtask of")
-                ParentButton(task: task, title: title).foregroundStyle(Theme.primary)
-            }
-            .font(Theme.small).foregroundStyle(Theme.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .contain)
         }
     }
 }

@@ -28,6 +28,10 @@ struct TaskSection: Identifiable {
     enum Header: Hashable {
         /// Overdue: move them all.
         case moveOverdue
+        /// The client page's: a name over a line.
+        case ruled
+        /// A project's name over a line, which opens it, with New task for it.
+        case project(ref: String, id: Int, client: String)
         /// A new task due on this day.
         case add(day: String)
         /// A client's group: a new task for it, or its page.

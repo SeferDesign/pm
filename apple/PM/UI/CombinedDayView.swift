@@ -2,120 +2,218 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
-/// A day on Today (Mac and iPad): a column of times, the day's tasks and, with a plan, the plan's column (blocks, events, lunch and free time),
-/// each task beside its own block. Beside a plan a task shows no client or project (the block says whose it is); without one the events are
-/// rows among the tasks. As the web's `CombinedDay`.
+/// A day on Today: one band for each booked block of the plan, its tasks on the left and the block's card on the right, with what is late in a
+/// band on top and lunch, events and free time as thin lines between. Without a plan the tasks are rows and the events lines. A narrow screen
+/// stacks them: each block's line over its tasks. As the web's `CombinedDay`.
 struct CombinedDayView: View {
-    @Environment(AppRouter.self) private var router
     var rows: [CombinedRow]
     var day = Day.today()
     var plan: Plan?
+    /// Stacked whatever the width (the iPhone); otherwise the width decides.
+    var stacked = false
     @State private var width: CGFloat = 1000
 
+    private var isCompact: Bool { stacked || width < 560 }
     // An open iPhone Duo splits the two at the fold.
-    private var planWidth: CGFloat { !Platform.hasTaskPane ? (width * 0.46).rounded() : width < 900 ? 260 : 340 }
+    private var planWidth: CGFloat { !Platform.hasTaskPane ? (width * 0.46).rounded() : width < 760 ? 220 : 276 }
+    private var hasPlan: Bool { rows.contains { if case .slot = $0 { true } else { false } } }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
+        VStack(spacing: isCompact ? 0 : 4) {
             // Birthdays are a small strip above the rows, not rows among them.
             let birthdays = rows.compactMap { row -> EventEntry? in if case .event(let entry) = row, entry.event.isBirthday { entry } else { nil } }
             if !birthdays.isEmpty {
                 BirthdayStrip(entries: birthdays)
                 Hairline()
             }
-            let shown = rows.filter { if case .event(let entry) = $0 { !entry.event.isBirthday } else { true } }
-            let labels = CombinedDay.labels(shown, day: day)
-            ForEach(shown) { row in
-                line(row, label: labels[row.id])
-            }
+            ForEach(DayBand.bands(rows, day: day)) { band($0) }
         }
-        #if os(macOS)
-        // The room between the toolbar's title and the names of the columns.
         .padding(.top, 8)
-        #endif
+        .padding(.horizontal, isCompact ? 0 : 16)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .rowsLeaving(rows.map(\.id))
         .preference(key: ListRowsKey.self, value: rows.flatMap(\.tasks).map { ListRow(id: "agenda/\($0.id)", task: $0) })
     }
 
-    private var hasPlan: Bool { rows.contains { if case .slot = $0 { true } else { false } } }
-
-    /// Which column is which, and how much of the day the plan has.
-    private var header: some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text("Tasks")
-                Spacer(minLength: 8)
-                let late = CombinedDay.late(rows, day: day)
-                if day == Day.today(), !late.isEmpty { MoveOverdueButton(tasks: late, plain: true) }
-            }
-            .padding(.leading, CombinedColumn.time + 10).padding(.trailing, 12).frame(maxWidth: .infinity)
-            if hasPlan {
-                Text(planTitle).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).padding(.horizontal, CombinedColumn.planInset)
-                    .frame(width: planWidth).overlay(alignment: .leading) { Theme.divider.frame(width: 1) }
-            }
-        }
-        .font(BrandFont.sized(12, weight: .semibold)).foregroundStyle(Theme.secondary)
-        .frame(height: 30)
-        .overlay(alignment: .bottom) { Hairline() }
-    }
-
-    private var planTitle: String {
-        guard let plan else { return "Plan" }
-        let minutes = plan.blocks.filter { Clock.day($0.startLocal) == day }.reduce(0) { $0 + $1.minutes }
-        return "Plan, \(Clock.duration(minutes)) \(plan.isLocked ? "booked" : "proposed")"
-    }
-
-    @ViewBuilder private func line(_ row: CombinedRow, label: String?) -> some View {
-        switch row {
-        case .event(let entry):
-            let time = entry.event.allDay ? "" : Clock.figures(entry.event.startLocal)
-            if hasPlan {
-                columns(time: time) { Color.clear } right: { EventCell(entry: entry) }
+    @ViewBuilder private func band(_ band: DayBand) -> some View {
+        switch band {
+        case .tasks(let label, let tasks):
+            if isCompact {
+                VStack(spacing: 0) {
+                    if let label { heading(label, tint: label == "Late" ? Theme.danger : Theme.secondary) { if label == "Late" { moveAll } } }
+                    taskList(tasks).padding(.horizontal, 10)
+                }
             } else {
-                columns(time: time) { EventCell(entry: entry) } right: { Color.clear }
-            }
-        case .lunch(let span):
-            columns(time: Clock.figures(span.startLocal)) { Color.clear } right: { LunchCell(span: span) }
-        case .free(let span):
-            columns(time: Clock.figures(span.startLocal)) { Color.clear } right: { FreeCell(span: span) }
-        case .task(let task):
-            columns(time: label ?? "") { tasks([task]) } right: { Color.clear }
-        case .slot(let block, let tasks):
-            TimelineView(.everyMinute) { context in
-                let left = block.minutesLeft(at: context.date)
-                columns(time: Clock.figures(block.startLocal), isNow: left != nil) { self.tasks(tasks) } right: {
-                    BlockCell(block: block, tasks: tasks, minutesLeft: left)
+                columns {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        if let label {
+                            Text(label).font(BrandFont.sized(12, weight: .medium)).foregroundStyle(label == "Late" ? Theme.danger : Theme.tertiary)
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        if label == "Late" { moveAll }
+                    }
+                } left: {
+                    taskList(tasks)
+                } right: {
+                    Color.clear
                 }
             }
+        case .block(let block, let tasks):
+            TimelineView(.everyMinute) { context in
+                let left = block.minutesLeft(at: context.date)
+                // The first task still to do in the block the clock is in gets the card.
+                let featured = left == nil ? nil : tasks.first { !$0.isDone }?.id
+                if isCompact {
+                    VStack(spacing: 0) {
+                        CompactBlockLine(block: block, tasks: tasks, minutesLeft: left)
+                        taskList(tasks, featured: featured).padding(.horizontal, 10)
+                    }
+                } else {
+                    columns {
+                        time(block.startLocal, isNow: left != nil)
+                    } left: {
+                        taskList(tasks, featured: featured)
+                            .padding(featured == nil ? 0 : 6)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                            .background(left == nil ? Color.clear : Theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.radius))
+                    } right: {
+                        BlockCell(block: block, tasks: tasks, minutesLeft: left)
+                    }
+                }
+            }
+        case .event(let entry):
+            EventLine(entry: entry) { ended, label in
+                line(entry.event.allDay ? nil : entry.event.startLocal, label).opacity(ended ? 0.55 : 1)
+            }
+        case .lunch(let span):
+            LunchLine(span: span) { line(span.startLocal, LineLabel(title: "Lunch", length: span.length)) }
+        case .free(let span):
+            line(span.startLocal, LineLabel(title: "Free", length: span.length))
+                .help("\(Clock.label(span.startLocal)) – \(Clock.label(span.endLocal))")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Free for \(span.length), \(Clock.label(span.startLocal)) to \(Clock.label(span.endLocal))")
         }
     }
 
-    /// One row across the columns, each as tall as the tallest.
-    private func columns(time: String, isNow: Bool = false, @ViewBuilder left: () -> some View, @ViewBuilder right: () -> some View) -> some View {
-        HStack(spacing: 0) {
-            Text(time).font(BrandFont.sized(12, weight: isNow ? .semibold : .regular)).monospacedDigit()
-                .foregroundStyle(isNow ? Theme.accent : Theme.tertiary)
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(width: CombinedColumn.time - 16, alignment: .trailing).padding(.trailing, 16).padding(.top, 13)
-                .frame(maxHeight: .infinity, alignment: .top)
-            left().padding(.vertical, 3).padding(.trailing, 12).frame(maxWidth: .infinity, minHeight: CombinedColumn.row + 6, maxHeight: .infinity, alignment: .top)
+    @ViewBuilder private var moveAll: some View {
+        let late = CombinedDay.late(rows, day: day)
+        if day == Day.today(), !late.isEmpty { MoveOverdueButton(tasks: late, plain: true) }
+    }
+
+    private func time(_ start: String, isNow: Bool = false) -> some View {
+        Text(Clock.figures(start)).font(BrandFont.sized(12, weight: isNow ? .semibold : .regular)).monospacedDigit()
+            .foregroundStyle(isNow ? Theme.accent : Theme.tertiary).lineLimit(1).fixedSize()
+    }
+
+    /// One band across the columns, each part as tall as the tallest: the time, the tasks and, with a plan, the plan's column.
+    private func columns(@ViewBuilder gutter: () -> some View, @ViewBuilder left: () -> some View, @ViewBuilder right: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            gutter().frame(width: CombinedColumn.time, alignment: .trailing).padding(.trailing, CombinedColumn.gap).padding(.top, 11)
+            left().frame(maxWidth: .infinity, minHeight: CombinedColumn.row, maxHeight: .infinity, alignment: .top)
             if hasPlan {
-                right().padding(.vertical, 3).padding(.horizontal, CombinedColumn.planInset)
-                    .frame(width: planWidth).frame(maxHeight: .infinity, alignment: .top)
-                    .overlay(alignment: .leading) { Theme.divider.frame(width: 1) }
+                right().frame(width: planWidth).frame(maxHeight: .infinity, alignment: .top).padding(.leading, CombinedColumn.gap)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func tasks(_ tasks: [PMTask]) -> some View {
+    /// Lunch, an event or free time: its time, a line across the tasks' side and what it is at the right.
+    @ViewBuilder private func line(_ start: String?, _ label: LineLabel) -> some View {
+        if isCompact {
+            HStack(spacing: 10) {
+                if let start { time(start) }
+                Theme.divider.frame(height: 1)
+                label.frame(maxWidth: 260, alignment: .trailing).layoutPriority(1)
+            }
+            .padding(.horizontal, 20).frame(minHeight: CombinedColumn.row)
+        } else {
+            HStack(spacing: 0) {
+                Group { if let start { time(start) } else { Color.clear.frame(height: 1) } }
+                    .frame(width: CombinedColumn.time, alignment: .trailing).padding(.trailing, CombinedColumn.gap)
+                Theme.divider.frame(height: 1).frame(maxWidth: .infinity)
+                if hasPlan {
+                    label.padding(.horizontal, 14).frame(width: planWidth, alignment: .leading).padding(.leading, CombinedColumn.gap)
+                } else {
+                    label.fixedSize().padding(.leading, 12)
+                }
+            }
+            .frame(minHeight: CombinedColumn.row - 4)
+        }
+    }
+
+    private func taskList(_ tasks: [PMTask], featured: Int? = nil) -> some View {
         VStack(spacing: 0) {
-            ForEach(tasks) { DayTaskRow(task: $0, showProject: !hasPlan) }
+            ForEach(tasks) { task in
+                if task.id == featured { FeaturedTaskRow(task: task).padding(.bottom, 2) } else { DayTaskRow(task: task, showProject: !hasPlan) }
+            }
         }
         .rowsLeaving(tasks.map(\.id))
     }
+
+    private func heading(_ text: String, tint: Color, @ViewBuilder trailing: () -> some View) -> some View {
+        HStack(spacing: 10) {
+            Text(text).font(BrandFont.sized(13, weight: .semibold)).foregroundStyle(tint).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8)
+            trailing()
+        }
+        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 4).frame(minHeight: 36)
+    }
+}
+
+/// The rows of a day gathered into what is drawn: loose tasks under one word ("Late", "Today"), a block with its tasks, and the lines between.
+nonisolated enum DayBand: Identifiable, Hashable {
+    case tasks(label: String?, [PMTask])
+    case block(PlanBlock, [PMTask])
+    case event(EventEntry)
+    case lunch(PlanSpan)
+    case free(PlanSpan)
+
+    var id: String {
+        switch self {
+        case .tasks(let label, let tasks): "tasks-\(label ?? "")-\(tasks.first?.id ?? 0)"
+        case .block(let block, _): "block-\(block.id)"
+        case .event(let entry): "event-\(entry.id)"
+        case .lunch: "lunch"
+        case .free(let span): "free-\(span.startLocal)"
+        }
+    }
+
+    /// Birthdays are left out: they have their own strip.
+    static func bands(_ rows: [CombinedRow], day: String, today: String = Day.today()) -> [DayBand] {
+        let late = Set(CombinedDay.late(rows, day: day, today: today).map(\.id))
+        var bands: [DayBand] = []
+        // Whether the band being filled is the late one; nil when the last band is not a band of loose tasks.
+        var filling: Bool?
+        var hadLate = false
+        for row in rows {
+            if case .task(let task) = row {
+                let isLate = late.contains(task.id)
+                if filling == isLate, case .tasks(let label, let tasks) = bands.last {
+                    bands[bands.count - 1] = .tasks(label: label, tasks + [task])
+                } else {
+                    // "Today" only heads what follows something late.
+                    bands.append(.tasks(label: isLate ? "Late" : hadLate ? "Today" : nil, [task]))
+                }
+                filling = isLate
+                hadLate = hadLate || isLate
+                continue
+            }
+            switch row {
+            case .event(let entry): if entry.event.isBirthday { continue } else { bands.append(.event(entry)) }
+            case .slot(let block, let tasks): bands.append(.block(block, tasks))
+            case .lunch(let span): bands.append(.lunch(span))
+            case .free(let span): bands.append(.free(span))
+            case .task: break
+            }
+            filling = nil
+        }
+        return bands
+    }
+}
+
+nonisolated extension PlanSpan {
+    /// "1h 30m".
+    var length: String { Clock.duration(Clock.minutes(endLocal) - Clock.minutes(startLocal)) }
 }
 
 /// A task on a day of Today: opened by a click, moved through with the keyboard and dragged to another day.
@@ -140,77 +238,39 @@ private struct DayTaskRow: View {
     }
 }
 
-/// A day on Today on the iPhone, which has no room for columns: each time is a heading over what is at it.
-struct AgendaDayView: View {
+/// The task to get on with, in the block the clock is in: a card with what was last said (or how it starts) and Start.
+private struct FeaturedTaskRow: View {
+    @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
-    var rows: [CombinedRow]
-    var day = Day.today()
+    @Environment(\.listCursor) private var cursor
+    var task: PMTask
+    @State private var excerpt: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            let birthdays = rows.compactMap { row -> EventEntry? in if case .event(let entry) = row, entry.event.isBirthday { entry } else { nil } }
-            if !birthdays.isEmpty { BirthdayStrip(entries: birthdays) }
-            let shown = rows.filter { if case .event(let entry) = $0 { !entry.event.isBirthday } else { true } }
-            let labels = CombinedDay.labels(shown, day: day)
-            ForEach(shown) { entry($0, label: labels[$0.id]) }
-        }
-        .padding(.top, 12)
-        .rowsLeaving(rows.map(\.id))
-        .preference(key: ListRowsKey.self, value: rows.flatMap(\.tasks).map { ListRow(id: "agenda/\($0.id)", task: $0) })
-    }
-
-    @ViewBuilder private func entry(_ row: CombinedRow, label: String?) -> some View {
-        switch row {
-        case .event(let entry):
-            let event = entry.event
-            heading(event.allDay ? event.title : "\(Clock.figures(event.startLocal)), \(event.title)", join: event.videoUrl.flatMap(URL.init(string:))) { router.selectedEvent = entry }
-        case .lunch(let span):
-            heading("\(Clock.figures(span.startLocal)), Lunch")
-        case .free(let span):
-            heading("\(Clock.figures(span.startLocal)), Free until \(Clock.figures(span.endLocal))")
-        case .task(let task):
-            VStack(spacing: 0) {
-                if let label {
-                    HStack(spacing: 0) {
-                        heading(label)
-                        let late = CombinedDay.late(rows, day: day)
-                        if label == "Late", day == Day.today() { MoveOverdueButton(tasks: late, plain: true).padding(.trailing, 20).padding(.top, 10) }
-                    }
-                }
-                taskRow(task)
+        let id = "agenda/\(task.id)"
+        HStack(spacing: 12) {
+            StatusMenu(task: task)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(task.title).font(BrandFont.sized(14, weight: .semibold)).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+                if let excerpt { Text(excerpt).font(BrandFont.sized(12.5)).foregroundStyle(Theme.secondary).lineLimit(1) }
             }
-        case .slot(let block, let tasks):
-            TimelineView(.everyMinute) { context in
-                let left = block.minutesLeft(at: context.date)
-                let shared = tasks.first.flatMap { first in tasks.allSatisfy({ $0.projectId == first.projectId }) ? first.projectName : nil }
-                VStack(spacing: 0) {
-                    heading("\(Clock.figures(block.startLocal)) – \(Clock.figures(block.endLocal)), \(shared ?? block.title)", isNow: left != nil,
-                            trailing: left.map { "\(Clock.duration($0)) left" }) {
-                        if let project = CombinedDay.projectRoute(tasks) { router.open(.project(project)) } else if let id = block.taskId { router.openTask(id) }
-                    }
-                    ForEach(tasks) { taskRow($0) }
-                }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if task.canChangeStatus, !task.isActive {
+                Button("Start") { Task { await session.update(task, status: "in_progress") } }.buttonStyle(.prominent).fixedSize()
             }
         }
-    }
-
-    private var hasPlan: Bool { rows.contains { if case .slot = $0 { true } else { false } } }
-
-    private func taskRow(_ task: PMTask) -> some View {
-        DayTaskRow(task: task, showProject: !hasPlan).padding(.horizontal, 10)
-    }
-
-    private func heading(_ text: String, isNow: Bool = false, trailing: String? = nil, join: URL? = nil, action: (() -> Void)? = nil) -> some View {
-        HStack(spacing: 10) {
-            Text(text).font(BrandFont.sized(13, weight: .semibold)).foregroundStyle(isNow ? Theme.accent : Theme.secondary).lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture { action?() }
-                .accessibilityAddTraits(action == nil ? .isHeader : .isButton)
-            if let trailing { Text(trailing).font(BrandFont.sized(13, weight: .semibold)).foregroundStyle(Theme.accent) }
-            if let join { Link("Join", destination: join).font(BrandFont.sized(13, weight: .semibold)).foregroundStyle(Theme.accent).buttonStyle(.plain) }
+        .padding(.horizontal, 12).padding(.vertical, 11)
+        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radius))
+        .overlay { RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(cursor.wrappedValue == id || router.selectedTaskID == task.id ? Theme.accent : Theme.divider) }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            cursor.wrappedValue = id
+            router.select(task)
         }
-        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 4).frame(minHeight: 36)
+        .draggable(TaskDrag(id: task.id, waiting: task.isWaiting))
+        .contextMenu { TaskMenu(task: task) }
+        .accessibilityAction(named: "Open") { router.select(task) }
+        .task(id: "\(task.id) \(task.lastCommentAt ?? "")") { excerpt = await TaskExcerpt.read(task, session: session) }
     }
 }
 
@@ -225,10 +285,22 @@ nonisolated extension PlanBlock {
 }
 
 private enum CombinedColumn {
-    static let time: CGFloat = 76
-    static let planInset: CGFloat = 24
-    static let row: CGFloat = 36
+    static let time: CGFloat = 52
+    static let gap: CGFloat = 14
+    static let row: CGFloat = 38
 }
+
+/// Where a block's card and its compact line go: the project its tasks share, else the block's own task.
+@MainActor private func openBlock(_ block: PlanBlock, _ tasks: [PMTask], _ router: AppRouter) {
+    if let project = CombinedDay.projectRoute(tasks) { router.open(.project(project)) } else if let id = block.taskId { router.openTask(id) }
+}
+
+/// The project its tasks share, else the block's own title.
+private func blockLabel(_ block: PlanBlock, _ tasks: [PMTask]) -> String {
+    if let first = tasks.first, let name = first.projectName, tasks.allSatisfy({ $0.projectId == first.projectId }) { name } else { block.title }
+}
+
+private func blockTimes(_ block: PlanBlock) -> String { "\(Clock.figures(block.startLocal)) – \(Clock.figures(block.endLocal))" }
 
 /// A block of the plan: what it is time for and when. The one the clock is in is tinted and says how long is left. Tapping it opens that project.
 private struct BlockCell: View {
@@ -237,90 +309,102 @@ private struct BlockCell: View {
     var tasks: [PMTask]
     var minutesLeft: Int?
 
-    /// The project its tasks share, else the block's own title.
-    private var label: String {
-        if let first = tasks.first, let name = first.projectName, tasks.allSatisfy({ $0.projectId == first.projectId }) { name } else { block.title }
-    }
-    private var times: String { "\(Clock.figures(block.startLocal)) – \(Clock.figures(block.endLocal))" }
-    /// Beside one task or none there is room for one line.
-    private var oneLine: Bool { tasks.count <= 1 && minutesLeft == nil }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 8) {
-                Text(label).font(BrandFont.sized(13, weight: .semibold)).foregroundStyle(Theme.primary).lineLimit(1)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(blockLabel(block, tasks)).font(BrandFont.sized(13.5, weight: .semibold)).foregroundStyle(Theme.primary).lineLimit(2)
                 Spacer(minLength: 8)
-                Text(minutesLeft.map { "\(Clock.duration($0)) left" } ?? (oneLine ? times : Clock.duration(block.minutes)))
-                    .font(BrandFont.sized(12)).foregroundStyle(minutesLeft == nil ? Theme.secondary : Theme.accent).lineLimit(1)
+                if let minutesLeft { Text("\(Clock.duration(minutesLeft)) left").font(BrandFont.sized(12)).foregroundStyle(Theme.accent).lineLimit(1).fixedSize() }
             }
-            if !oneLine { Text(times).font(BrandFont.sized(12)).foregroundStyle(Theme.secondary) }
+            Text(blockTimes(block)).font(BrandFont.sized(12)).monospacedDigit().foregroundStyle(Theme.secondary)
         }
-        .padding(.horizontal, 14).padding(.vertical, oneLine ? 0 : 9)
-        .frame(maxWidth: .infinity, minHeight: CombinedColumn.row, maxHeight: .infinity, alignment: oneLine ? .leading : .topLeading)
-        .background(minutesLeft == nil ? Theme.selected.opacity(0.75) : Theme.accentSoft, in: RoundedRectangle(cornerRadius: BrandLayout.radiusMedium))
-        .padding(.vertical, oneLine ? 0 : 1)
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 56, maxHeight: .infinity, alignment: .topLeading)
+        .background(minutesLeft == nil ? Theme.selected.opacity(0.75) : Theme.accentSoft, in: RoundedRectangle(cornerRadius: Theme.radius))
         .contentShape(Rectangle())
-        .onTapGesture {
-            if let project = CombinedDay.projectRoute(tasks) { router.open(.project(project)) } else if let id = block.taskId { router.openTask(id) }
-        }
+        .onTapGesture { openBlock(block, tasks, router) }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Planned: \(label), \(Clock.label(block.startLocal)) to \(Clock.label(block.endLocal))")
+        .accessibilityLabel("Planned: \(blockLabel(block, tasks)), \(Clock.label(block.startLocal)) to \(Clock.label(block.endLocal))")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
-/// The outlined line an event or lunch is in the plan's column.
-private struct OutlinedLine<Extra: View>: View {
-    var title: String
-    var time: String
-    @ViewBuilder var extra: Extra
+/// A block's line over its tasks on a narrow screen.
+private struct CompactBlockLine: View {
+    @Environment(AppRouter.self) private var router
+    var block: PlanBlock
+    var tasks: [PMTask]
+    var minutesLeft: Int?
 
     var body: some View {
         HStack(spacing: 10) {
-            Text(title).font(BrandFont.sized(13)).foregroundStyle(Theme.primary).lineLimit(1)
-            extra
-            Spacer(minLength: 0)
-            Text(time).font(BrandFont.sized(12)).foregroundStyle(Theme.secondary).lineLimit(1).fixedSize()
+            Text("\(blockTimes(block))  \(blockLabel(block, tasks))").font(BrandFont.sized(13, weight: .semibold))
+                .foregroundStyle(minutesLeft == nil ? Theme.secondary : Theme.accent).lineLimit(1)
+            Spacer(minLength: 8)
+            if let minutesLeft { Text("\(Clock.duration(minutesLeft)) left").font(BrandFont.sized(12)).foregroundStyle(Theme.accent).fixedSize() }
         }
-        .padding(.horizontal, 13)
-        .frame(height: 34)
-        .overlay { RoundedRectangle(cornerRadius: BrandLayout.radiusMedium).strokeBorder(Theme.divider) }
+        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 4).frame(minHeight: 36)
         .contentShape(Rectangle())
+        .onTapGesture { openBlock(block, tasks, router) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 }
 
-private struct EventCell: View {
+/// What a thin line says: a name, Join where there is a call to join, and how long.
+private struct LineLabel: View {
+    var title: String
+    var length: String
+    var join: URL?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title).font(BrandFont.sized(12.5)).foregroundStyle(Theme.secondary).lineLimit(1)
+            if let join { Link("Join", destination: join).font(BrandFont.sized(12.5, weight: .semibold)).foregroundStyle(Theme.accent).buttonStyle(.plain).fixedSize() }
+            Spacer(minLength: 0)
+            Text(length).font(BrandFont.sized(12)).monospacedDigit().foregroundStyle(Theme.secondary).lineLimit(1).fixedSize()
+        }
+    }
+}
+
+/// A calendar event: opens its details; dimmed once it has ended.
+private struct EventLine<Content: View>: View {
     var entry: EventEntry
+    @ViewBuilder var content: (Bool, LineLabel) -> Content
     @Environment(AppRouter.self) private var router
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            let ended = entry.event.hasEnded(on: entry.day, now: Day.nowLocal(now: context.date))
             let event = entry.event
-            OutlinedLine(title: event.title, time: event.allDay ? "All day" : "\(Clock.figures(event.startLocal)) – \(Clock.figures(event.endLocal))") {
-                if !ended, let link = event.videoUrl, let url = URL(string: link) {
-                    Link("Join", destination: url).font(BrandFont.sized(13, weight: .medium)).foregroundStyle(Theme.accent).buttonStyle(.plain).fixedSize()
-                }
-            }
-            .opacity(ended ? 0.55 : 1)
-            .onTapGesture { router.selectedEvent = entry }
-            .help([event.calendar, event.locationText].compactMap(\.self).joined(separator: ", "))
-            .accessibilityElement(children: .combine)
-            .accessibilityValue(ended ? "Ended" : "")
-            .accessibilityAction { router.selectedEvent = entry }
+            let ended = event.hasEnded(on: entry.day, now: Day.nowLocal(now: context.date))
+            let length = event.allDay ? "All day" : PlanSpan(startLocal: event.startLocal, endLocal: event.endLocal).length
+            content(ended, LineLabel(title: event.title, length: length, join: ended ? nil : event.videoUrl.flatMap(URL.init(string:))))
+                .contentShape(Rectangle())
+                .onTapGesture { router.selectedEvent = entry }
+                .help([blockTimes(event), event.calendar, event.locationText].compactMap(\.self).joined(separator: ", "))
+                .accessibilityElement(children: .combine)
+                .accessibilityValue(ended ? "Ended" : "")
+                .accessibilityAction { router.selectedEvent = entry }
         }
+    }
+
+    private func blockTimes(_ event: CalendarEvent) -> String? {
+        event.allDay ? nil : "\(Clock.figures(event.startLocal)) – \(Clock.figures(event.endLocal))"
     }
 }
 
 /// The lunch the plan assumed: nothing on your calendar says lunch, so the plan keeps the time clear. Tapping it opens Settings → Planning.
-private struct LunchCell: View {
+private struct LunchLine<Content: View>: View {
     var span: PlanSpan
+    @ViewBuilder var content: Content
     @Environment(AppRouter.self) private var router
     #if os(macOS)
     @Environment(\.openSettings) private var openSettings
     #endif
 
     var body: some View {
-        OutlinedLine(title: "Lunch", time: "\(Clock.figures(span.startLocal)) – \(Clock.figures(span.endLocal))") { EmptyView() }
+        content
+            .contentShape(Rectangle())
             .onTapGesture { open() }
             .help("Kept clear because nothing on your calendar says lunch. Change when and for how long in Settings → Planning.")
             .accessibilityElement(children: .combine)
@@ -335,18 +419,5 @@ private struct LunchCell: View {
         #else
         router.showSettings = true
         #endif
-    }
-}
-
-private struct FreeCell: View {
-    var span: PlanSpan
-
-    var body: some View {
-        let length = Clock.duration(Clock.minutes(span.endLocal) - Clock.minutes(span.startLocal))
-        Text("Free \(length)").font(BrandFont.sized(12)).foregroundStyle(Theme.secondary)
-            .padding(.leading, 14)
-            .frame(maxWidth: .infinity, minHeight: CombinedColumn.row, alignment: .leading)
-            .help("\(Clock.label(span.startLocal)) – \(Clock.label(span.endLocal))")
-            .accessibilityLabel("Free for \(length), \(Clock.label(span.startLocal)) to \(Clock.label(span.endLocal))")
     }
 }

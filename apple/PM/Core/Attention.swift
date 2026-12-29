@@ -10,6 +10,25 @@ nonisolated struct Attention: Decodable, Sendable {
     var emailNotice: String? = nil
     /// The email you snoozed in pm (SDC-255): left out of the sections until the day it comes back.
     var emailSnoozed: [Email]? = nil
+    /// How many of the items are each project's, by its id ("12": 2), for the sidebar's pinned projects.
+    var projects: [String: Int]? = nil
+    /// The tasks an agent is at work on now. Not part of the count: nothing is asked of you.
+    var working: [Working]? = nil
+
+    nonisolated struct Working: Decodable, Sendable, Identifiable {
+        var task: PMTask
+        /// The latest thing a research or design run said; nil for a coding agent.
+        var line: String?
+        /// When it started on this (ISO 8601).
+        var since: String?
+        var id: Int { task.id }
+
+        /// Its line, else how long it has been at it ("for 12m").
+        func detail(now: Date = Date()) -> String? {
+            if let line, !line.isEmpty { return line }
+            return AgentTime.short(since, now: now).map { "for \($0)" }
+        }
+    }
 
     nonisolated struct Section: Decodable, Identifiable, Sendable {
         var key: String
@@ -62,6 +81,17 @@ nonisolated struct Attention: Decodable, Sendable {
     }
 
     static let empty = Attention(count: 0, sections: [])
+
+    /// How many of what needs you are a project's.
+    func count(project id: Int) -> Int { projects?[String(id)] ?? 0 }
+
+    /// "AI is working on 2 tasks", and the projects they are in, once each. Nil with nothing at work.
+    var workingSummary: (title: String, projects: String)? {
+        guard let working, !working.isEmpty else { return nil }
+        var seen = Set<String>()
+        let names = working.compactMap(\.task.projectName).filter { seen.insert($0).inserted }
+        return ("AI is working on \(working.count) \(working.count == 1 ? "task" : "tasks")", names.joined(separator: ", "))
+    }
 
     /// Every task that needs you, once each, in the order of the sections.
     var tasks: [PMTask] { sections.flatMap(\.tasks) }

@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DropdownMenu, Dr
  * Runs a skill in an agent thread in two clicks, without opening it: the skills you ran lately first, then all of them in a menu of their
  * own. Choosing one sends `/name` to the thread (the Message button is for adding words to it). The skills are read when the menu opens.
  */
-export default function ThreadSkillMenu({ taskId, threadId }) {
+export default function ThreadSkillMenu({ taskId, threadId, text, className = 'size-8 shrink-0 text-muted-foreground' }) {
   const [state, setState] = useState({ skills: null, recent: [], failed: false });
   const [picking, setPicking] = useState(false);
 
@@ -37,8 +37,8 @@ export default function ThreadSkillMenu({ taskId, threadId }) {
     <>
       <DropdownMenu onOpenChange={opened}>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" title="Run a skill in this thread" aria-label="Run a skill in this thread">
-            <SquareSlash aria-hidden="true" />
+          <Button type="button" variant="ghost" size={text ? 'sm' : 'icon'} className={className} title="Run a skill in this thread" aria-label="Run a skill in this thread">
+            {text || <SquareSlash aria-hidden="true" />}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">

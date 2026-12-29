@@ -10,6 +10,8 @@ import { isArtifactLink } from '../artifact-links.js';
 import { commentLimit, commentReaders, commentWriters } from '../comments.js';
 import { agentResponse, postedByAi } from '../research.js';
 import { githubPullRequest, pullRequestDetails, rerunFailedChecks } from '../pulls.js';
+import { taskPullRoutes } from './task-pulls.js';
+import { taskActivity } from '../activity.js';
 import { sqlTime, threadIdOf } from '../db/store.js';
 import { keptStatus } from '../outcome.js';
 import { clearedHold, holdKinds, holdOf } from '../holds.js';
@@ -58,7 +60,7 @@ export function batchPatch(body) {
   }
 }
 
-export function tasksRoutes({ afterComment, afterFinish = async () => null, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, gmail = realGmail, ownHosts = [], pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
+export function tasksRoutes({ afterComment, afterFinish = async () => null, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, demo = null, gmail = realGmail, ownHosts = [], pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
   // ----------------------------------------------------------------------------------------------------------- tasks
 
   // `stale=true` is the stale setting's number of days; a number of days says its own.
@@ -174,7 +176,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
   v1.get('/tasks/:id/comments', async (req, res) => {
     const task = await findTask(req.params.id);
     const read = commentReaders[task.source] || fail(409, `pm can't read the comments of ${providerLabels[task.source] || task.source} tasks`);
-    res.json((await writeAtSource(task, (token) => read(task, { token, fetch, store }))).map(withAi));
+    res.json((demo?.comments(task.external_id) || await writeAtSource(task, (token) => read(task, { token, fetch, store }))).map(withAi));
   });
   // Adds a comment ({ body }, Markdown, pictures as ![image](address)) at the task's source, as the account that reads its project.
   v1.post('/tasks/:id/comments', async (req, res) => {
@@ -256,7 +258,8 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     // Also the pull requests that name this task, what the agent last saw of its threads, and how it was wrapped up once its pull request merged.
     // `agent_response` is the AI's latest answer to a research or design (or a reply to it), if it has one: Decide shows it in full.
     const response = agentResponse(task, await store.latestAgentRun(task.id));
-    res.json({ ...await taskForLaunch(task), schedule: presentSchedule(await store.getSchedule(task.id), task), ...(response && { agent_response: response }), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id), background_runs: await store.listBackgroundRuns(task.id), wrap_up: await store.getWrapUp(task.id), emails: may(req, 'email') ? await emailsOf(task, req.authUserId ?? null) : [] });
+    const [pulls, threads, runs, wrapUp] = await Promise.all([store.listLinkedPullRequests(task), store.listThreads(task.id), store.listBackgroundRuns(task.id), store.getWrapUp(task.id)]);
+    res.json({ ...await taskForLaunch(task), schedule: presentSchedule(await store.getSchedule(task.id), task), ...(response && { agent_response: response }), pull_requests: pulls, thread_states: threads, background_runs: runs, wrap_up: wrapUp, activity: taskActivity({ threads, runs, pulls: task.kind === 'pr' ? [task] : pulls, wrapUp }), emails: may(req, 'email') ? await emailsOf(task, req.authUserId ?? null) : [] });
   });
   // A task's repeat (tasks made in pm) and the agent to start when it is due, together: { repeat?, show_days?, agent?, zone? }.
   // Neither a repeat nor an agent removes the schedule. Answers the task as GET /tasks/:id does.
@@ -288,17 +291,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     if (!await store.removeThread(task.id, Number(req.params.thread))) fail(404, 'That thread was not connected by hand');
     res.json({ id: Number(req.params.thread), removed: true });
   });
-  // Where a task's pull request stands, live: what it is (who wrote it, its description and size, who reviews it), its checks, the review
-  // threads still open, and what was asked for. `url` picks one of the task's pull requests (the one it is, the ones that name it, the
-  // ones its agents opened); without it, the first. GitHub pull requests only: pm reads nothing else live.
-  v1.get('/tasks/:id/pull-request', async (req, res) => {
-    const task = await findTask(req.params.id);
-    const url = text(req.query.url);
-    if (!url) return res.json(await readPullRequest(await pullRequestOf(task), ({ repo, number, token }) => pullRequestDetails(repo, number, { token, fetch })));
-    if (!(await pullRequestUrls(task)).includes(url)) fail(404, 'That is not one of this task\'s pull requests');
-    const found = githubPullRequest(url) || fail(409, 'pm reads the details of GitHub pull requests only');
-    res.json(await readPullRequest({ external_id: `${found.repo}#${found.number}`, project_id: task.project_id }, ({ repo, number, token }) => pullRequestDetails(repo, number, { token, fetch })));
-  });
+  taskPullRoutes({ demo, fetch, findTask, pullRequestOf, pullRequestUrls: (task) => pullRequestUrls(task), readPullRequest, sync, v1 });
   /** Every pull request a task has: the task itself when it is one, the open ones that name it, and the ones its agents opened. */
   const pullRequestUrls = async (task) => {
     const urls = new Set((await store.listThreads(task.id)).flatMap((thread) => [thread.pr_url, ...(thread.pulls || []).map((pull) => pull.url)]).filter(Boolean));
@@ -327,7 +320,8 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     }
     for (const url of await pullRequestUrls(task)) {
       const found = githubPullRequest(url);
-      if (!found) continue;
+      // The demo's pull requests are made up: there is nothing to read at GitHub.
+      if (!found || demo) continue;
       try {
         const read = await readPullRequest({ external_id: `${found.repo}#${found.number}`, project_id: task.project_id }, ({ repo, number, token }) => readPullArtifacts(repo, number, { token, fetch, own: ownHosts }));
         const from = { from: 'pull_request', link: url, group: `Pull request #${found.number}` };
