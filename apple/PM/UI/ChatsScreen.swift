@@ -29,6 +29,7 @@ struct ChatsScreen: View {
             }
         }
         .background(Theme.canvas)
+        .onAppear { store.prune() }
         .confirmationDialog("Delete this chat?", isPresented: Binding { deleting != nil } set: { if !$0 { deleting = nil } }, presenting: deleting) { chat in
             Button("Delete", role: .destructive) { store.delete(chat.id); if chosen == chat.id { chosen = nil } }
         }

@@ -98,6 +98,9 @@ final class LauncherModel {
         snooze = .none
         listMode = false
         commandHeld = false
+        #if os(macOS)
+        chats.prune()
+        #endif
         chatID = left.flatMap { Date().timeIntervalSince($0.at) < 600 ? $0.chat : nil }
         chatting = chatID != nil
         left = nil

@@ -219,6 +219,16 @@ final class ChatStore {
         }.sorted { $0.updated > $1.updated }
     }
 
+    /// Where Settings keeps how many days a chat is kept after its last message. 0 keeps it for good.
+    nonisolated static let keepDaysKey = "chats.keepDays"
+
+    /// Deletes the chats older than Settings says to keep, except one still being written.
+    func prune(days: Int = UserDefaults.standard.integer(forKey: ChatStore.keepDaysKey), now: Date = .now) {
+        guard days > 0 else { return }
+        let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
+        for chat in chats where chat.updated < cutoff && !replying.contains(chat.id) { delete(chat.id) }
+    }
+
     /// Sends a message, to the chat given or a new one, and returns the chat's id. `context` is what pm knows about your day.
     @discardableResult
     func send(_ text: String, to id: String? = nil, context: String = "", attachments: [ChatAttachment] = []) -> String? {

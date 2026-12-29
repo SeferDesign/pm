@@ -100,6 +100,21 @@ struct ChatStoreTests {
         #expect(ChatStore(directory: directory, engine: engine).chats.isEmpty)
     }
 
+    @Test func oldChatsAreDeletedOnlyWhenSettingsSaysTo() async throws {
+        let store = ChatStore(directory: directory, engine: ScriptedEngine([([initLine] + say("Hello") + [done], nil)]))
+        let id = try #require(store.send("Hi"))
+        await store.settled(id)
+        let later = Date.now.addingTimeInterval(31 * 86_400)
+
+        store.prune(days: 0, now: later)
+        store.prune(days: 365, now: later)
+        #expect(store.chats.map(\.id) == [id])
+
+        store.prune(days: 30, now: later)
+        #expect(store.chats.isEmpty)
+        #expect(ChatStore(directory: directory, engine: ScriptedEngine([])).chats.isEmpty)
+    }
+
     @Test func aSessionClaudeCodeNoLongerHasIsStartedAgainWithWhatWasSaid() async throws {
         let engine = ScriptedEngine([([initLine] + say("Blue") + [done], nil), ([], "No conversation found with session ID: x"), ([initLine] + say("It was blue") + [done], nil)])
         let store = ChatStore(directory: directory, engine: engine)
