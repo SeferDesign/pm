@@ -98,7 +98,7 @@ export const plansMethods = {
   /** Every thread pm already has a place for: the ones tasks follow (at any age), the ones it started, and the ones that were disconnected. */
   async knownThreadIds() {
     const ids = new Set();
-    for (const row of await this.query('SELECT thread_id FROM task_threads UNION SELECT thread_id FROM thread_dismissed')) ids.add(row.thread_id);
+    for (const row of await this.query('SELECT thread_id FROM task_threads UNION SELECT thread_id FROM thread_dismissed UNION SELECT thread_id FROM reviews WHERE thread_id IS NOT NULL')) ids.add(row.thread_id);
     for (const row of await this.query("SELECT result_url FROM launches WHERE action = 't3' AND status = 'done' AND result_url IS NOT NULL")) ids.add(threadIdOf(row.result_url));
     return ids;
   },
@@ -205,7 +205,7 @@ export const plansMethods = {
   },
 
   async updateTask(id, input) {
-    const fields = pick(input, ['focus', 'status', 'state', 'planned_for', 'due_date', 'priority', 'estimate_minutes', 'title', 'body', 'hold', 'hold_status', 'hold_note', 'hold_since', 'follow_up_on', 'snoozed', 'snoozed_until', 'open_pr_override', 'auto_merge_override', 'labels', 'assignees', 'blocked_by', 'source_updated_at', 'recurring', 'recurring_label', 'show_on']);
+    const fields = pick(input, ['focus', 'status', 'state', 'planned_for', 'due_date', 'priority', 'estimate_minutes', 'title', 'body', 'hold', 'hold_status', 'hold_note', 'hold_since', 'follow_up_on', 'snoozed', 'snoozed_until', 'open_pr_override', 'auto_merge_override', 'ai_review_override', 'labels', 'assignees', 'blocked_by', 'source_updated_at', 'recurring', 'recurring_label', 'show_on']);
     // Lists are kept as JSON (labels, assignees, what blocks a task).
     for (const column of ['labels', 'assignees', 'blocked_by']) if (fields[column] !== undefined) fields[column] = fields[column]?.length ? JSON.stringify(fields[column]) : null;
     if (fields.source_updated_at) fields.source_updated_at = sqlTime(new Date(fields.source_updated_at));

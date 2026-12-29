@@ -23,11 +23,11 @@ export const defaultResearchApp = 'claude';
  * with no repository, and report back as a comment on the task (research.js). `design` is the same in the design tools connected in
  * Settings (design.js).
  */
-export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor', 'message', 'read-thread', 'research', 'design'];
+export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor', 'message', 'read-thread', 'research', 'design', 'review'];
 /** The type of agent a launch action is: what "last used" remembers, for the button a task or a new task offers first. */
 export const agentTypeOfAction = { t3: 'coding', claude: 'coding', codex: 'coding', research: 'research', design: 'design' };
 export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'status', 'update_sent_at'];
-export const projectFields = ['client_id', 'slug', 'task_key', 'name', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
+export const projectFields = ['client_id', 'slug', 'task_key', 'name', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'ai_review', 'review_provider', 'review_model', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
 
 /** MySQL's UTC "YYYY-MM-DD HH:MM:SS" for a Date. */
@@ -80,6 +80,7 @@ export function presentProject(row) {
     ...('target_date' in row && { target_date: row.target_date ? String(row.target_date).slice(0, 10) : null }),
     ...('auto_pr' in row && { auto_pr: row.auto_pr === null ? null : Boolean(row.auto_pr) }),
     ...('auto_merge' in row && { auto_merge: Boolean(row.auto_merge) }),
+    ...('ai_review' in row && { ai_review: Boolean(row.ai_review) }),
     ...('review_on_merge' in row && { review_on_merge: Boolean(row.review_on_merge) }),
     ...('finish_on_merge' in row && { finish_on_merge: Boolean(row.finish_on_merge) }),
     ...('client_auto_pr' in row && { client_auto_pr: Boolean(row.client_auto_pr) }),
@@ -122,8 +123,10 @@ export function presentTask(row) {
     ...('project_assigned_only' in row && { project_assigned_only: row.project_assigned_only === null ? null : Boolean(row.project_assigned_only) }),
     open_pr: Boolean(row.open_pr),
     auto_merge: Boolean(row.auto_merge),
+    ai_review: Boolean(row.ai_review),
     open_pr_override: undefined,
     auto_merge_override: undefined,
+    ai_review_override: undefined,
     parent_id: row.parent_id ?? null,
     parent_title: row.parent_name ?? row.parent_title ?? null,
     parent_name: undefined,
@@ -259,7 +262,11 @@ export function pick(input, fields) {
 // With the parent task (when pm has it) and how many of the task's own subtasks are still open.
 export const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, c.color AS client_color,
   p.slug AS project_slug, p.name AS project_name, p.repos AS project_repos, p.assigned_only AS project_assigned_only,
-  COALESCE(t.open_pr_override, p.auto_pr, c.auto_pr, FALSE) AS open_pr, COALESCE(t.auto_merge_override, p.auto_merge, FALSE) AS auto_merge,
+  COALESCE(t.open_pr_override, p.auto_pr, c.auto_pr, FALSE) AS open_pr,
+  -- AI review needs a pull request to read. With it on the agent does not merge: the review would still be running.
+  (COALESCE(t.open_pr_override, p.auto_pr, c.auto_pr, FALSE) AND COALESCE(t.ai_review_override, p.ai_review, FALSE)) AS ai_review,
+  (COALESCE(t.auto_merge_override, p.auto_merge, FALSE)
+    AND NOT (COALESCE(t.open_pr_override, p.auto_pr, c.auto_pr, FALSE) AND COALESCE(t.ai_review_override, p.ai_review, FALSE))) AS auto_merge,
   c.instructions AS client_instructions, p.instructions AS project_instructions,
   pt.id AS parent_id, COALESCE(pt.title, t.parent_title) AS parent_name,
   (SELECT COUNT(*) FROM tasks ch WHERE ch.parent_key = t.external_key AND ch.state <> 'done') AS subtask_count,

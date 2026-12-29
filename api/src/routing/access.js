@@ -8,7 +8,7 @@ const rule = (methods, pattern, need = null, when = () => true) => ({ methods: m
 const has = (body, ...names) => names.some((name) => body?.[name] !== undefined);
 
 // What a project or client tells an agent, where it starts, and whether it merges.
-const agentFields = ['instructions', 'auto_merge', 'auto_pr', 'base_branch', 'agent_app', 'research_app', 'agent_provider', 'agent_model'];
+const agentFields = ['instructions', 'auto_merge', 'auto_pr', 'ai_review', 'review_provider', 'review_model', 'base_branch', 'agent_app', 'research_app', 'agent_provider', 'agent_model'];
 
 // A comment that starts an AI run, here or when the source's webhook reads it back: undo what a source would (escapes, entities, hidden text).
 const startsAi = (text) => typeof text === 'string' && Boolean(askedOfAi(text
@@ -20,6 +20,8 @@ const rules = [
   rule('POST', '/(launches|updates|picks)', 'run'),
   // Merging is a change to the repository, as much as letting an agent make one.
   rule('POST', '/tasks/[^/]+/pull-request/merge', 'run'),
+  // A review starts an agent on your Mac, and sending its findings writes to one.
+  rule('POST', '/tasks/[^/]+/reviews(/.*)?', 'run'),
   rule('PUT', '/tasks/[^/]+/schedule', 'run', (body) => Boolean(body?.agent)),
   rule('POST', '/tasks', 'run', (body) => Boolean(body?.schedule?.agent)),
   rule('PATCH', '/settings', 'run', (body) => has(body, 'pm_repo', 'design_tools', 'agent_app', 'research_app')),

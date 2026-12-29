@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { launchWaiter } from '../src/launch-wait.js';
 import { createAccountsMemory } from './memory-accounts.js';
 import { presentTimeline } from '../src/timeline.js';
+import { reviewsMemory } from './memory-reviews.js';
 
 export class MemoryStore {
   constructor() {
@@ -290,8 +291,9 @@ export class MemoryStore {
     const client = await this.getClient(task.client_id);
     const project = task.project_id ? await this.getProject(task.project_id) : null;
     const openPr = task.open_pr_override ?? project?.auto_pr ?? client.auto_pr ?? false;
-    const autoMerge = task.auto_merge_override ?? project?.auto_merge ?? false;
-    return this.decorate({ ...task, client_name: client.name, client_slug: client.slug, client_color: client.color ?? null, project_name: project?.name ?? null, labels: task.labels || [], open_pr: openPr, auto_merge: autoMerge, client_instructions: client.instructions ?? null, project_instructions: project?.instructions ?? null });
+    const aiReview = Boolean(openPr && (task.ai_review_override ?? project?.ai_review));
+    const autoMerge = !aiReview && (task.auto_merge_override ?? project?.auto_merge ?? false);
+    return this.decorate({ ...task, client_name: client.name, client_slug: client.slug, client_color: client.color ?? null, project_name: project?.name ?? null, labels: task.labels || [], open_pr: openPr, auto_merge: autoMerge, ai_review: aiReview, client_instructions: client.instructions ?? null, project_instructions: project?.instructions ?? null });
   }
   async getTaskByExternalId(source, externalId) {
     const task = this.tasks.find((item) => item.source === source && item.external_id === externalId);
@@ -443,7 +445,7 @@ export class MemoryStore {
     return true;
   }
   async knownThreadIds() {
-    const ids = new Set([...this.threads.map((thread) => thread.thread_id), ...(this.dismissedThreads ?? [])]);
+    const ids = new Set([...this.threads.map((thread) => thread.thread_id), ...(this.dismissedThreads ?? []), ...(this.reviews ?? []).map((review) => review.thread_id).filter(Boolean)]);
     for (const launch of this.launches) if (launch.action === 't3' && launch.status === 'done' && launch.result_url) ids.add(decodeURIComponent(launch.result_url.split('/').pop()));
     return ids;
   }
@@ -914,3 +916,5 @@ export class MemoryStore {
     this.settings.set(name, value);
   }
 }
+
+Object.assign(MemoryStore.prototype, reviewsMemory);

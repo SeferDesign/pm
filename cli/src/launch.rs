@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::out::coded;
 
 mod desktop;
+mod review;
 mod rex;
 mod t3;
 mod terminal;
@@ -20,6 +21,7 @@ mod work;
 
 // What the modules hold is reached as `launch::name` and by the tests below, as before.
 pub use desktop::*;
+pub use review::*;
 pub use rex::*;
 pub use t3::*;
 pub use terminal::*;

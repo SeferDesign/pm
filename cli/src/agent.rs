@@ -19,7 +19,7 @@ use threads::{Cli, Threads, adopt_threads, watch_threads};
 mod power;
 use power::Power;
 mod replies;
-use replies::{AWAITED, Awaited, Thought, finish_replies, read_thread_report, think};
+use replies::{AWAITED, Awaited, ReviewWatch, Thought, finish_replies, read_thread_report, think};
 
 mod service;
 pub use service::{install, restart_if_installed, uninstall};
@@ -114,7 +114,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
                 Ok(waiting) => {
                     out.say(format!("[message] {title}: sent, waiting for the reply"));
                     let link = options["link"].as_str().map(String::from);
-                    AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link, since: Instant::now(), waiting, update: None, sent: 0, progress: None, told: None });
+                    AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link, since: Instant::now(), waiting, update: None, review: None, sent: 0, progress: None, told: None });
                     return Ok(true);
                 }
                 Err(error) => Err(error),
@@ -141,7 +141,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         match started {
             Ok(waiting) => {
                 out.say(format!("[research] {title}: started"));
-                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None, sent: 0, progress: None, told: None });
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None, review: None, sent: 0, progress: None, told: None });
                 return Ok(true);
             }
             Err(error) => Err(error),
@@ -154,7 +154,18 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         match launch::start_design(prompt, &servers) {
             Ok(waiting) => {
                 out.say(format!("[design] {title}: started"));
-                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None, sent: 0, progress: None, told: None });
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None, review: None, sent: 0, progress: None, told: None });
+                return Ok(true);
+            }
+            Err(error) => Err(error),
+        }
+    } else if name == "review" {
+        // An AI review of a pull request: a T3 thread of its own, waited for in the background (see `finish_replies`).
+        match launch::start_review(title, queued.get("options").unwrap_or(&Value::Null)) {
+            Ok(launch::Review { waiting, repo, branch }) => {
+                out.say(format!("[review] {title}: started"));
+                let review = Some(ReviewWatch { repo, branch, found: false, looked: Instant::now() });
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None, review, sent: 0, progress: None, told: None });
                 return Ok(true);
             }
             Err(error) => Err(error),
@@ -169,7 +180,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         match launch::update::start(repo, &target, options["switch"].as_bool() == Some(true)) {
             Ok(launch::update::Update::Running(waiting, progress)) => {
                 out.say(format!("[update] {title}: started"));
-                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: Some(target), sent: 0, progress: Some(progress), told: None });
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: Some(target), review: None, sent: 0, progress: Some(progress), told: None });
                 return Ok(true);
             }
             Ok(launch::update::Update::NeedsSwitch(branch)) => {

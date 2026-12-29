@@ -107,7 +107,7 @@ export function scheduleInput(body) {
     agent = { type, time: at };
     if (app) agent.app = String(app).slice(0, 32);
     if (repo) agent.repo = String(repo).slice(0, 1024);
-    for (const field of ['open_pr', 'auto_merge']) if (typeof body.agent[field] === 'boolean') agent[field] = body.agent[field];
+    for (const field of ['open_pr', 'auto_merge', 'ai_review']) if (typeof body.agent[field] === 'boolean') agent[field] = body.agent[field];
   }
   return { repeat, show_days: showDays, agent, zone: zoneInput(body.zone) };
 }
@@ -138,7 +138,8 @@ export async function checkSchedule(store, task, project, schedule) {
 
 const overrides = (agent) => ({
   ...(agent?.open_pr !== undefined && { open_pr_override: agent.open_pr }),
-  ...(agent?.auto_merge !== undefined && { auto_merge_override: agent.auto_merge })
+  ...(agent?.auto_merge !== undefined && { auto_merge_override: agent.auto_merge }),
+  ...(agent?.ai_review !== undefined && { ai_review_override: agent.ai_review })
 });
 
 /** Saves (or, with neither a repeat nor an agent, removes) a task's schedule, and marks the task with it. */
