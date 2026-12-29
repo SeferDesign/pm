@@ -49,7 +49,9 @@ async function keepTargetsFresh(store, project, field, targets) {
   const held = project[field] || [];
   if (targets.some((target, index) => target.name !== held[index]?.name || target.url !== held[index]?.url)) {
     await store.updateProject(project.id, { [field]: targets });
+    return true;
   }
+  return false;
 }
 
 /** The scopes a project's tasks of a source are filed under. */
@@ -65,6 +67,8 @@ async function syncRemote(store, source, { projects, shelved, read, scopeOf, now
   const errors = [];
   const liveScopes = [];
   let count = 0;
+  // Whether anything a client shows of the tasks moved (a sync that found everything as it was is not a change).
+  let changed = false;
   const wanted = projects.map((project) => ({ project, scope: scopeOf(project) })).filter(({ scope }) => scope);
   // Every project's read starts at once (a few at a time), so the slow ones overlap; a failure is kept with its project, not thrown.
   const gate = limiter(readsAtOnce[source] || 3);
@@ -75,7 +79,8 @@ async function syncRemote(store, source, { projects, shelved, read, scopeOf, now
       const { tasks, error: readError } = await reads[index];
       if (readError) throw readError;
       // What the source says about the project's timeline (a milestone, a target date) is kept with the scope it was read from.
-      if (tasks.timeline) await store.replaceSourceMarks(project.id, source, scope, tasks.timeline);
+      if (tasks.timeline && await store.replaceSourceMarks(project.id, source, scope, tasks.timeline)) changed = true;
+      if (tasks.renamed) changed = true;
       // A project's first read is not news: its tasks are not "new", they are just new to pm.
       // What the scope holds is read once, so a task that has not changed is neither looked up nor written on its own.
       const known = await store.scopeTasks(scope);
@@ -85,13 +90,14 @@ async function syncRemote(store, source, { projects, shelved, read, scopeOf, now
         const full = { ...task, client_id: project.client_id, project_id: project.id, source, scope, seen_at: seenAt };
         const change = await store.upsertTask(full, { quiet, known });
         if (change?.unchanged) unchanged.push(change.id);
+        else changed = true;
         // What this change to the task means for someone (checks, a review, a new assignment). Telling them never fails the sync.
         if (!quiet && change && observe) await observe({ task: full, change, project }).catch(() => {});
       }
       // The ones left alone were seen too: said once, before what was not seen is retired.
       await store.touchTasks(unchanged, seenAt);
       // What left the list stays as done for a month, so "what did I finish" has an answer.
-      await store.retireStaleTasks(scope, seenAt);
+      if (await store.retireStaleTasks(scope, seenAt)) changed = true;
       count += tasks.length;
       // A read that worked but could not get everything (a note) is kept with the scope, so Sources can say what is missing.
       await store.syncScopeResult(scope, { source, projectId: project.id, name: project.name, ok: true, count: tasks.length, message: tasks.note || null });
@@ -102,15 +108,16 @@ async function syncRemote(store, source, { projects, shelved, read, scopeOf, now
   }
   // A refresh of some projects (after a webhook) says nothing about the others, so it removes nothing.
   if (!partial) {
-    await store.deleteStaleScopes(source, [...new Set([...liveScopes, ...shelved.flatMap((project) => scopesOf(source, project))])]);
+    if (await store.deleteStaleScopes(source, [...new Set([...liveScopes, ...shelved.flatMap((project) => scopesOf(source, project))])])) changed = true;
     await store.pruneSyncScopes(source, liveScopes);
   }
   if (errors.length) {
     const error = new Error(errors.join('; '));
     error.count = count;
+    error.changed = changed;
     throw error;
   }
-  return { count, message: `${liveScopes.length} ${liveScopes.length === 1 ? 'project' : 'projects'}` };
+  return { count, changed, message: `${liveScopes.length} ${liveScopes.length === 1 ? 'project' : 'projects'}` };
 }
 
 let running = null;
@@ -182,7 +189,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
           async (token, credential) => fetchTargetTasks(project.clickup_targets, {
             token, fetch, assignee: project.assigned_only ? (await identify('clickup', credential, fetch)).id : null
           }), { what: `ClickUp for ${project.name}` });
-        await keepTargetsFresh(store, project, 'clickup_targets', targets);
+        tasks.renamed = await keepTargetsFresh(store, project, 'clickup_targets', targets);
         return tasks;
       },
       now, partial, shelved, observe
@@ -197,7 +204,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
             await markMine(found.tasks, () => whoIs('jira', credential, fetch));
             return found;
           }, { what: `Jira for ${project.name}` });
-        await keepTargetsFresh(store, project, 'jira_targets', targets);
+        tasks.renamed = await keepTargetsFresh(store, project, 'jira_targets', targets);
         return tasks;
       },
       now, partial, shelved, observe
@@ -222,7 +229,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
             await markMine(found.tasks, () => whoIs('linear', credential, fetch));
             return found;
           }, { what: `Linear for ${project.name}` });
-        await keepTargetsFresh(store, project, 'linear_targets', targets);
+        tasks.renamed = await keepTargetsFresh(store, project, 'linear_targets', targets);
         tasks.timeline = timeline;
         return tasks;
       },
@@ -231,22 +238,27 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
   };
   // The sources are different services, so they are read at the same time; the results keep the order they were asked in.
   const names = sources.filter((source) => jobs[source]);
+  let changed = false;
   for (const source of names) results[source] = null;
   await Promise.all(names.map(async (source) => {
     if (!partial) await store.syncStarted(source);
     const began = performance.now();
     try {
-      const { count, message } = await jobs[source]();
+      const { count, message, changed: moved } = await jobs[source]();
+      changed ||= moved;
       logTiming(source, { partial, count, requests: requests.get(source) || 0, unchanged: notModified.get(source) || 0, began });
       if (!partial) await store.syncFinished(source, { ok: true, count, message, rate: rates.get(source) });
       results[source] = { ok: true, count, message };
     } catch (error) {
+      // A failure that is not from reading projects says nothing about what moved, so it counts as a change.
+      changed ||= error.changed ?? true;
       logTiming(source, { partial, count: error.count || 0, requests: requests.get(source) || 0, unchanged: notModified.get(source) || 0, began, failed: true });
       if (!partial) await store.syncFinished(source, { ok: false, count: error.count || 0, message: error.message, rate: rates.get(source) });
       results[source] = { ok: false, count: error.count || 0, message: error.message };
     }
   }));
   // Pull requests that name a task go with it, whichever source each came from.
-  await linkPullRequests(store).catch(() => {});
-  return results;
+  if (await linkPullRequests(store).catch(() => 0)) changed = true;
+  // For the timed sync (sync-worker.js); not part of the answer clients get.
+  return Object.defineProperty(results, 'changed', { value: changed });
 }

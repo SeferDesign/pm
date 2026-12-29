@@ -432,6 +432,12 @@ final class AppSession {
         return pulse.longPoll == true && query["since"] != nil ? .held : .immediate
     }
 
+    /// Says a task's own page is on screen (`ViewingTask` on the web).
+    func seeing(task id: Int) async {
+        guard !needsSignIn else { return }
+        let _: Pulse? = try? await get("/pulse", query: ["task": String(id)])
+    }
+
     /// The newest release a pulse reported. The Mac hears of releases from sdc-update, which reads the checkout's own remote.
     func apply(latestRelease: LatestRelease?) {
         #if !os(macOS)

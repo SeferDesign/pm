@@ -1,5 +1,6 @@
 //! What agents used, read from the logs on this Mac and sent to pm as per-day totals, so pm can show it on a task, on a client and for
-//! the account. Only `pm agent` and `pm usage --sync` read these files; the server never does.
+//! the account. Only `pm agent` reads these files; the server never does. They are append-only and large, so only what was added since the
+//! last read is read, what each held is kept in `~/.pm/usage-cache.json`, and only the days that changed are sent.
 //!
 //! T3 Code has no command or API for usage (its own Usage page scans the providers' logs the same way), so this reads them directly:
 //! - **Claude Code** (`~/.claude/projects/**/*.jsonl`): every assistant message carries its `usage` (input, output, cache read and cache
@@ -12,12 +13,14 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use chrono::{DateTime, Local, SecondsFormat, Utc};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use super::*;
 
@@ -92,7 +95,7 @@ impl Rates {
 }
 
 /// One assistant message's usage.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Message {
     pub id: String,
     pub day: String,
@@ -161,18 +164,93 @@ pub(crate) fn read_claude_line(line: &str) -> Line {
     })
 }
 
-/// What a file contributed the last time it was read, so an unchanged file is not read again.
-#[derive(Default)]
-pub(crate) struct Cache(HashMap<PathBuf, (u64, SystemTime, Vec<Message>, u64)>);
+/// Raised when what is read from a line changes, so a cache made by an older `pm` is read again from the start.
+const CACHE_VERSION: u32 = 1;
+
+/// What a file held the last time it was read.
+#[derive(Default, Serialize, Deserialize)]
+struct Entry {
+    /// The file's size, time and number then: the same ones mean there is nothing to read.
+    size: u64,
+    modified: u128,
+    inode: u64,
+    /// Where the last whole line ended, and where it started and what it hashes to: a log that only grew still has it there (each line has
+    /// an id of its own), one written again does not.
+    offset: u64,
+    mark_at: u64,
+    mark: Vec<u8>,
+    messages: BTreeMap<String, Message>,
+    /// Unreadable whole lines, and whether the line still being written (read again next time) looked unreadable.
+    skipped: u64,
+    tail_skipped: u64,
+    /// The file could not be read (or was not text): it counts as one skipped line, and is read from the start when it changes.
+    broken: bool,
+}
+
+/// What each log held, so only what was added is read; kept on disk so a restart does not read them all again.
+#[derive(Default, Serialize, Deserialize)]
+pub(crate) struct Cache {
+    version: u32,
+    /// The time zone the days were worked out in.
+    zone: i32,
+    files: HashMap<PathBuf, Entry>,
+    #[serde(skip)]
+    path: Option<PathBuf>,
+    #[serde(skip)]
+    changed: bool,
+}
+
+fn zone() -> i32 {
+    Local::now().offset().local_minus_utc()
+}
+
+impl Cache {
+    /// The cache kept in `path`; empty when there is none, or it is from another version or time zone.
+    pub(crate) fn load(path: Option<PathBuf>) -> Cache {
+        let kept = path.as_ref().and_then(|path| fs::read_to_string(path).ok()).and_then(|text| serde_json::from_str::<Cache>(&text).ok())
+            .filter(|cache| cache.version == CACHE_VERSION && cache.zone == zone());
+        Cache { path, ..kept.unwrap_or_default() }
+    }
+
+    /// Writes it, when something changed. A failure costs only a full read after the next restart.
+    pub(crate) fn save(&mut self) {
+        let Some(path) = self.path.clone().filter(|_| self.changed) else { return };
+        (self.version, self.zone) = (CACHE_VERSION, zone());
+        let partial = path.with_extension("tmp");
+        let written = fs::File::create(&partial).ok().is_some_and(|file| {
+            let mut writer = std::io::BufWriter::new(file);
+            serde_json::to_writer(&mut writer, self).is_ok() && std::io::Write::flush(&mut writer).is_ok()
+        });
+        if written && fs::rename(&partial, &path).is_ok() {
+            self.changed = false;
+        }
+    }
+}
 
 /// What a read of the logs found: the messages, how many files they came from, and how many lines looked like usage but could not be read.
-pub(crate) struct Reading {
-    pub messages: Vec<Message>,
+pub(crate) struct Reading<'a> {
+    pub messages: Vec<&'a Message>,
     pub files: usize,
     pub skipped_lines: u64,
 }
 
-fn jsonl_files(dir: &Path, since: SystemTime, found: &mut Vec<(PathBuf, u64, SystemTime)>) {
+#[derive(Clone, Copy)]
+struct Stamp {
+    size: u64,
+    modified: u128,
+    inode: u64,
+}
+
+fn stamp(meta: &fs::Metadata) -> Stamp {
+    #[cfg(unix)]
+    let inode = std::os::unix::fs::MetadataExt::ino(meta);
+    #[cfg(not(unix))]
+    let inode = 0;
+    let modified = meta.modified().ok().and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map_or(0, |since| since.as_nanos());
+    Stamp { size: meta.len(), modified, inode }
+}
+
+fn jsonl_files(dir: &Path, since: SystemTime, found: &mut Vec<(PathBuf, Stamp)>) {
     let Ok(entries) = fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
@@ -180,64 +258,108 @@ fn jsonl_files(dir: &Path, since: SystemTime, found: &mut Vec<(PathBuf, u64, Sys
         if meta.is_dir() {
             jsonl_files(&path, since, found);
         } else if path.extension().is_some_and(|extension| extension == "jsonl") && meta.modified().is_ok_and(|modified| modified >= since) {
-            found.push((path, meta.len(), meta.modified().unwrap_or(since)));
+            found.push((path, stamp(&meta)));
         }
     }
+}
+
+/// A message logged more than once (one line per content block) keeps its largest counts.
+fn keep(messages: &mut BTreeMap<String, Message>, message: Message) {
+    match messages.get_mut(&message.id) {
+        Some(known) => {
+            known.output = known.output.max(message.output);
+            known.input = known.input.max(message.input);
+            known.cache_read = known.cache_read.max(message.cache_read);
+            known.cache_creation_5m = known.cache_creation_5m.max(message.cache_creation_5m);
+            known.cache_creation_1h = known.cache_creation_1h.max(message.cache_creation_1h);
+        }
+        None => { messages.insert(message.id.clone(), message); }
+    }
+}
+
+fn hash_at(file: &mut fs::File, from: u64, length: u64) -> std::io::Result<Vec<u8>> {
+    file.seek(SeekFrom::Start(from))?;
+    let mut bytes = Vec::new();
+    file.take(length).read_to_end(&mut bytes)?;
+    Ok(Sha256::digest(&bytes).to_vec())
+}
+
+/// Brings `entry` up to the file as `now` says it is, a line at a time: from where it stopped when the file only grew, else from the start.
+fn read_file(path: &Path, entry: &mut Entry, now: Stamp) -> std::io::Result<()> {
+    let mut file = fs::File::open(path)?;
+    let grew = !entry.broken && entry.inode == now.inode && now.size > entry.size
+        && hash_at(&mut file, entry.mark_at, entry.offset - entry.mark_at)? == entry.mark;
+    if !grew {
+        *entry = Entry::default();
+    }
+    file.seek(SeekFrom::Start(entry.offset))?;
+    // Only up to the size seen: what is written meanwhile is the next read's.
+    let mut reader = BufReader::new((&mut file).take(now.size - entry.offset));
+    let mut line = Vec::new();
+    entry.tail_skipped = 0;
+    loop {
+        line.clear();
+        let read = reader.read_until(b'\n', &mut line)?;
+        if read == 0 {
+            break;
+        }
+        let whole = line.last() == Some(&b'\n');
+        let text = match std::str::from_utf8(&line) {
+            Ok(text) => text.trim_end_matches('\n').trim_end_matches('\r'),
+            // Not text: the file cannot be read, as a whole.
+            Err(_) if whole => return Err(std::io::ErrorKind::InvalidData.into()),
+            Err(_) => { entry.tail_skipped = 1; break }
+        };
+        match read_claude_line(text) {
+            Line::Usage(message) => keep(&mut entry.messages, message),
+            Line::Nothing => {}
+            Line::Unreadable if whole => entry.skipped += 1,
+            Line::Unreadable => entry.tail_skipped = 1,
+        }
+        if whole {
+            entry.mark_at = entry.offset;
+            entry.offset += read as u64;
+        }
+    }
+    entry.mark = hash_at(&mut file, entry.mark_at, entry.offset - entry.mark_at)?;
+    Ok(())
 }
 
 /// Every Claude Code assistant message under `root` modified in the last `days`, each once.
-pub(crate) fn read_claude(root: &Path, days: i64, cache: &mut Cache) -> Reading {
+pub(crate) fn read_claude<'a>(root: &Path, days: i64, cache: &'a mut Cache) -> Reading<'a> {
     let since = SystemTime::now() - Duration::from_secs(days.max(1) as u64 * 86_400);
     let mut files = Vec::new();
     jsonl_files(root, since, &mut files);
-    let live: HashSet<PathBuf> = files.iter().map(|(path, _, _)| path.clone()).collect();
-    cache.0.retain(|path, _| live.contains(path));
+    let live: HashSet<&PathBuf> = files.iter().map(|(path, _)| path).collect();
+    let before = cache.files.len();
+    cache.files.retain(|path, _| live.contains(path));
+    cache.changed |= cache.files.len() != before;
+    for (path, now) in &files {
+        let entry = cache.files.entry(path.clone()).or_default();
+        if entry.size == now.size && entry.modified == now.modified && entry.inode == now.inode {
+            continue;
+        }
+        // A file that cannot be read at all counts as one line that was skipped, so it is not mistaken for an empty one.
+        if read_file(path, entry, *now).is_err() {
+            *entry = Entry { skipped: 1, broken: true, ..Entry::default() };
+        }
+        (entry.size, entry.modified, entry.inode) = (now.size, now.modified, now.inode);
+        cache.changed = true;
+    }
+    let cache: &'a Cache = cache;
     let mut seen = HashSet::new();
     let mut messages = Vec::new();
     let mut skipped_lines = 0;
-    let file_count = files.len();
-    for (path, length, modified) in files {
-        let fresh = cache.0.get(&path).is_some_and(|(cached_length, cached_modified, _, _)| *cached_length == length && *cached_modified == modified);
-        if !fresh {
-            let mut parsed: HashMap<String, Message> = HashMap::new();
-            let mut skipped = 0;
-            // A file that cannot be read at all counts as one line that was skipped, so it is not mistaken for an empty one.
-            match fs::read_to_string(&path) {
-                Err(_) => skipped += 1,
-                Ok(text) => for line in text.lines() {
-                    let message = match read_claude_line(line) {
-                        Line::Usage(message) => message,
-                        Line::Nothing => continue,
-                        Line::Unreadable => { skipped += 1; continue }
-                    };
-                    // A message logged more than once (one line per content block) keeps its largest counts.
-                    match parsed.get_mut(&message.id) {
-                        Some(known) => {
-                            known.output = known.output.max(message.output);
-                            known.input = known.input.max(message.input);
-                            known.cache_read = known.cache_read.max(message.cache_read);
-                            known.cache_creation_5m = known.cache_creation_5m.max(message.cache_creation_5m);
-                            known.cache_creation_1h = known.cache_creation_1h.max(message.cache_creation_1h);
-                        }
-                        None => { parsed.insert(message.id.clone(), message); }
-                    }
-                },
-            }
-            cache.0.insert(path.clone(), (length, modified, parsed.into_values().collect(), skipped));
-        }
-        let (_, _, found, skipped) = &cache.0[&path];
-        skipped_lines += skipped;
-        for message in found {
-            if seen.insert(message.id.clone()) {
-                messages.push(message.clone());
-            }
-        }
+    for (path, _) in &files {
+        let entry = &cache.files[path];
+        skipped_lines += entry.skipped + entry.tail_skipped;
+        messages.extend(entry.messages.values().filter(|message| seen.insert(message.id.as_str())));
     }
-    Reading { messages, files: file_count, skipped_lines }
+    Reading { messages, files: files.len(), skipped_lines }
 }
 
 /// Messages as daily totals per model and branch, with the cost where the model has a price: the rows `POST /usage` takes.
-pub(crate) fn daily_rows(messages: &[Message], rates: &Rates, from: &str) -> Vec<Value> {
+pub(crate) fn daily_rows(messages: &[&Message], rates: &Rates, from: &str) -> Vec<Value> {
     #[derive(Default)]
     struct Bucket { input: u64, output: u64, cache_read: u64, cache_creation: u64, messages: u64, sessions: HashSet<String>, cost: Option<f64> }
     let mut buckets: BTreeMap<(String, String, String), Bucket> = BTreeMap::new();
@@ -297,26 +419,79 @@ pub(crate) fn read_claude_limits(dir: &Path) -> Option<Value> {
     Some(json!({ "as_of": as_of, "five_hour": window("five_hour"), "seven_day": window("seven_day"), "source": "T3 Code provider log" }))
 }
 
-/// Reads the logs and sends the last `lookback_days()` days of usage (and the latest limits reading) to pm. Returns how many daily rows.
-pub(crate) fn sync(api: &Api, cache: &mut Cache) -> Result<usize> {
+/// Usage that says nothing new is still sent this often: pm warns when it has heard nothing for three hours.
+const HEARTBEAT: Duration = Duration::from_secs(60 * 60);
+
+/// What was last sent to pm.
+struct Sent {
+    to: String,
+    rows: Vec<Value>,
+    reading: Value,
+    limits: Option<Value>,
+    at: Instant,
+}
+
+/// What `pm agent` keeps between reads: the logs' cache and what pm was last told.
+#[derive(Default)]
+pub(crate) struct Usage {
+    cache: Cache,
+    sent: Option<Sent>,
+}
+
+impl Usage {
+    /// With the cache kept in pm's folder on this Mac.
+    pub(crate) fn new() -> Usage {
+        Usage { cache: Cache::load(crate::config::ensure_home().ok().map(|home| home.join("usage-cache.json"))), sent: None }
+    }
+}
+
+/// The first day to send, so that every day that differs from what was sent is in [that day, `to`]. None when nothing differs.
+fn first_changed<'a>(sent: &'a [Value], rows: &'a [Value], from: &str) -> Option<&'a str> {
+    let day = |row: &'a Value| row["day"].as_str().unwrap_or_default();
+    let before: Vec<&Value> = sent.iter().filter(|row| day(row) >= from).collect();
+    before.iter().filter(|row| !rows.contains(row)).map(|row| day(row))
+        .chain(rows.iter().filter(|row| !before.contains(row)).map(day))
+        .min()
+}
+
+/// Reads what was added to the logs and sends pm the days of usage (of the last `lookback_days()`) that changed, with the latest limits
+/// reading. The first send of each day (and after a start) has the whole window. Returns how many daily rows were sent.
+pub(crate) fn sync(api: &Api, usage: &mut Usage) -> Result<usize> {
     let rates = Rates::load();
     let lookback = lookback_days();
-    let reading = read_claude(&home().join(".claude/projects"), lookback, cache);
-    let messages = &reading.messages;
     let now = Local::now();
     let from = (now - chrono::Duration::days(lookback - 1)).format("%Y-%m-%d").to_string();
     let to = now.format("%Y-%m-%d").to_string();
-    let rows = daily_rows(messages, &rates, &from);
     let limits = read_claude_limits(&home().join(".t3/userdata/logs/provider"));
-    let mut body = json!({
-        "host": crate::agent::hostname(), "provider": "claude", "from": from, "to": to, "rows": rows,
-        "reading": { "files": reading.files, "messages": messages.len(), "skipped_lines": reading.skipped_lines, "rates_found": !rates.is_empty(), "limits_found": limits.is_some() },
-    });
-    if let Some(limits) = limits {
+    let (rows, reading) = {
+        let reading = read_claude(&home().join(".claude/projects"), lookback, &mut usage.cache);
+        let rows = daily_rows(&reading.messages, &rates, &from);
+        let counts = json!({ "files": reading.files, "messages": reading.messages.len(), "skipped_lines": reading.skipped_lines, "rates_found": !rates.is_empty(), "limits_found": limits.is_some() });
+        (rows, counts)
+    };
+    usage.cache.save();
+    send(api, &mut usage.sent, &from, &to, rows, reading, limits)
+}
+
+/// Sends what of `rows` differs from what was last sent, or nothing.
+fn send(api: &Api, sent: &mut Option<Sent>, from: &str, to: &str, rows: Vec<Value>, reading: Value, limits: Option<Value>) -> Result<usize> {
+    let since = match sent.as_ref().filter(|sent| sent.to == to) {
+        None => from,
+        Some(before) => match first_changed(&before.rows, &rows, from) {
+            Some(day) => day,
+            None if before.reading == reading && before.limits == limits && before.at.elapsed() < HEARTBEAT => return Ok(0),
+            None => to,
+        },
+    };
+    let changed: Vec<&Value> = rows.iter().filter(|row| row["day"].as_str().is_some_and(|day| day >= since)).collect();
+    let mut body = json!({ "host": crate::agent::hostname(), "provider": "claude", "from": since, "to": to, "rows": changed, "reading": reading });
+    if let Some(limits) = &limits {
         body["limits"] = json!({ "claude": limits });
     }
     api.post("/usage", &body)?;
-    Ok(rows.len())
+    let count = changed.len();
+    *sent = Some(Sent { to: to.to_string(), rows, reading, limits, at: Instant::now() });
+    Ok(count)
 }
 
 #[cfg(test)]
@@ -415,6 +590,117 @@ mod tests {
         assert_eq!((limits["five_hour"]["utilization"].as_f64(), limits["seven_day"]["utilization"].as_f64(), limits["five_hour"]["resets_at"].as_i64()), (Some(0.5), Some(0.19), Some(1796801400)));
         assert!(read_claude_limits(&dir.join("missing")).is_none());
         fs::remove_dir_all(&dir).ok();
+    }
+
+    /// The algorithm before only appended lines were read (every changed file whole, in memory): what the reader must still say.
+    fn whole_files(root: &Path) -> (Vec<Message>, usize, u64) {
+        let mut files = Vec::new();
+        jsonl_files(root, UNIX_EPOCH, &mut files);
+        let (mut seen, mut messages, mut skipped) = (HashSet::new(), Vec::new(), 0);
+        for (path, _) in &files {
+            let mut parsed: HashMap<String, Message> = HashMap::new();
+            match fs::read_to_string(path) {
+                Err(_) => skipped += 1,
+                Ok(text) => for line in text.lines() {
+                    let message = match read_claude_line(line) {
+                        Line::Usage(message) => message,
+                        Line::Nothing => continue,
+                        Line::Unreadable => { skipped += 1; continue }
+                    };
+                    match parsed.get_mut(&message.id) {
+                        Some(known) => {
+                            known.output = known.output.max(message.output);
+                            known.input = known.input.max(message.input);
+                            known.cache_read = known.cache_read.max(message.cache_read);
+                            known.cache_creation_5m = known.cache_creation_5m.max(message.cache_creation_5m);
+                            known.cache_creation_1h = known.cache_creation_1h.max(message.cache_creation_1h);
+                        }
+                        None => { parsed.insert(message.id.clone(), message); }
+                    }
+                },
+            }
+            for message in parsed.into_values() {
+                if seen.insert(message.id.clone()) {
+                    messages.push(message);
+                }
+            }
+        }
+        (messages, files.len(), skipped)
+    }
+
+    fn same_as_whole_files(root: &Path, cache: &mut Cache, step: &str) {
+        let (old, old_files, old_skipped) = whole_files(root);
+        let reading = read_claude(root, 3650, cache);
+        assert_eq!((reading.files, reading.skipped_lines, reading.messages.len()), (old_files, old_skipped, old.len()), "{step}");
+        assert_eq!(daily_rows(&reading.messages, &rates(), ""), daily_rows(&old.iter().collect::<Vec<_>>(), &rates(), ""), "{step}");
+    }
+
+    fn append(path: &Path, text: &str) {
+        std::io::Write::write_all(&mut fs::OpenOptions::new().append(true).create(true).open(path).unwrap(), text.as_bytes()).unwrap();
+    }
+
+    #[test]
+    fn reading_only_what_was_added_gives_the_totals_of_reading_every_file_whole() {
+        let root = std::env::temp_dir().join(format!("pm-usage-append-{}", std::process::id()));
+        fs::remove_dir_all(&root).ok();
+        fs::create_dir_all(&root).unwrap();
+        let (a, b, kept) = (root.join("a.jsonl"), root.join("b.jsonl"), root.join("cache.json"));
+        let of = |id: &str, output: u64| line(id, output, "sdc-1-fix", "claude-sonnet-5-5");
+        let mut cache = Cache::load(Some(kept.clone()));
+        append(&a, &format!("{}\n", of("m1", 20)));
+        same_as_whole_files(&root, &mut cache, "one line");
+        // A line half written: counted as the whole-file read counted it, and read properly once finished.
+        let next = of("m2", 30);
+        append(&a, &next[..next.len() / 2]);
+        same_as_whole_files(&root, &mut cache, "half a line");
+        append(&a, &next[next.len() / 2..]);
+        same_as_whole_files(&root, &mut cache, "a whole line with no newline yet");
+        append(&a, &format!("\r\n{}\nbroken \"usage\" \"assistant\"\n\n", of("m1", 90)));
+        append(&b, &format!("{}\n{}\n", of("m1", 500), of("m3", 7)));
+        same_as_whole_files(&root, &mut cache, "appends, a repeated message, a bad line, a second file");
+        // A restart reads the kept cache.
+        cache.save();
+        let mut cache = Cache::load(Some(kept.clone()));
+        assert_eq!(cache.files.len(), 2);
+        assert!(!cache.changed);
+        same_as_whole_files(&root, &mut cache, "after a restart");
+        assert!(!cache.changed, "unchanged files are not read again");
+        append(&a, &format!("{}\n", of("m4", 1)));
+        same_as_whole_files(&root, &mut cache, "an append after a restart");
+        // Truncated, written again longer, written again the same size, and replaced by another file.
+        fs::write(&a, format!("{}\n", of("m5", 2))).unwrap();
+        same_as_whole_files(&root, &mut cache, "truncated");
+        fs::write(&a, format!("{}\n{}\n", of("m6", 3), of("m7", 4))).unwrap();
+        same_as_whole_files(&root, &mut cache, "written again, longer");
+        std::thread::sleep(Duration::from_millis(20));
+        fs::write(&a, format!("{}\n{}\n", of("m8", 5), of("m9", 6))).unwrap();
+        same_as_whole_files(&root, &mut cache, "written again, same size");
+        fs::write(root.join("new"), format!("{}\n{}\n{}\n", of("m10", 7), of("m11", 8), of("m12", 9))).unwrap();
+        fs::rename(root.join("new"), &a).unwrap();
+        same_as_whole_files(&root, &mut cache, "replaced");
+        // Not text: the whole file is left out, and read again once it is.
+        std::io::Write::write_all(&mut fs::OpenOptions::new().append(true).open(&a).unwrap(), b"\xff\xfe\n").unwrap();
+        same_as_whole_files(&root, &mut cache, "not text");
+        append(&a, &format!("{}\n", of("m13", 1)));
+        same_as_whole_files(&root, &mut cache, "still not text");
+        fs::write(&a, format!("{}\n", of("m14", 1))).unwrap();
+        same_as_whole_files(&root, &mut cache, "text again");
+        fs::remove_file(&b).unwrap();
+        same_as_whole_files(&root, &mut cache, "a file deleted");
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn only_the_days_from_the_first_that_changed_are_sent() {
+        let row = |day: &str, output: u64| json!({ "day": day, "output_tokens": output });
+        let sent = [row("2026-12-01", 1), row("2026-12-02", 2), row("2026-12-03", 3)];
+        assert_eq!(first_changed(&sent, &sent, "2026-12-01"), None);
+        // A day that left the window is not a change.
+        assert_eq!(first_changed(&sent, &sent[1..], "2026-12-02"), None);
+        assert_eq!(first_changed(&sent, &[row("2026-12-01", 1), row("2026-12-02", 9), row("2026-12-03", 3)], "2026-12-01"), Some("2026-12-02"));
+        // A row that is gone, or new, counts.
+        assert_eq!(first_changed(&sent, &sent[..2], "2026-12-01"), Some("2026-12-03"));
+        assert_eq!(first_changed(&sent[..2], &sent, "2026-12-01"), Some("2026-12-03"));
     }
 
 }

@@ -1,5 +1,5 @@
 // Email on Needs Me (SDC-246): the inbox of each connected Google account that has granted Gmail, as rows next to your tasks.
-// Kept in memory for a minute at most and never saved: Gmail is the only place the mail lives (see gmail.js).
+// Kept in memory only and never saved: Gmail is the only place the mail lives (see gmail.js).
 import * as realGmail from './gmail.js';
 import { emailLimit, hasGmailScope } from './gmail.js';
 import { applySnoozes } from './email-snoozes.js';
@@ -19,10 +19,10 @@ export function emailAccounts(credentials) {
   return { ready: google.filter((credential) => credential.token && hasGmailScope(credential.scopes)), reconnect: google.filter((credential) => credential.token && !hasGmailScope(credential.scopes)) };
 }
 
-async function inboxOf(credential, { query, fetch, gmail, cachedOnly = false }) {
+async function inboxOf(credential, { query, fetch, gmail, cachedOnly = false, maxAge = CACHE_MS }) {
   const key = `${credential.accountId}|${query}`;
   const kept = cache.get(key);
-  if (kept && kept.expires > Date.now()) return kept.threads;
+  if (kept && Date.now() - kept.at < maxAge) return kept.threads;
   if (cachedOnly) {
     // What was read last (however long ago), or nothing yet; a fresh read starts behind it for the next ask.
     if (!inflight.has(key)) inboxOf(credential, { query, fetch, gmail }).catch(() => {});
@@ -30,7 +30,7 @@ async function inboxOf(credential, { query, fetch, gmail, cachedOnly = false }) 
   }
   if (inflight.has(key)) return inflight.get(key);
   const promise = gmail.listInbox(credential.token, { query, max: emailLimit, account: credential, fetch })
-    .then((threads) => { cache.set(key, { threads, expires: Date.now() + CACHE_MS }); return threads; })
+    .then((threads) => { cache.set(key, { threads, at: Date.now() }); return threads; })
     .finally(() => inflight.delete(key));
   inflight.set(key, promise);
   return promise;
@@ -42,7 +42,7 @@ async function inboxOf(credential, { query, fetch, gmail, cachedOnly = false }) 
  * `cachedOnly`: never waits on Gmail (the sidebar's count): the last read, or nothing yet, while a fresh read starts behind it.
  * Given the person's `snoozes` (email-snoozes.js) and `today`, a snoozed conversation is left out of `threads` and listed in `snoozed` instead.
  */
-export async function readEmail({ credentials, query, fetch, gmail = realGmail, snoozes = {}, today = null, accountIds = null, cachedOnly = false }) {
+export async function readEmail({ credentials, query, fetch, gmail = realGmail, snoozes = {}, today = null, accountIds = null, cachedOnly = false, maxAge }) {
   // `accountIds`: only these Google accounts (the ones this person uses for email); all of them when it is not given.
   const chosen = (list) => (accountIds ? list.filter((credential) => accountIds.includes(credential.accountId)) : list);
   const accounts = emailAccounts(credentials);
@@ -50,7 +50,7 @@ export async function readEmail({ credentials, query, fetch, gmail = realGmail, 
   const reconnect = chosen(accounts.reconnect);
   const problems = [];
   let failed = false;
-  const lists = await Promise.all(ready.map((credential) => inboxOf(credential, { query, fetch, gmail, cachedOnly }).catch((error) => { failed = true; problems.push(`${credential.label}: ${error.message}`); return []; })));
+  const lists = await Promise.all(ready.map((credential) => inboxOf(credential, { query, fetch, gmail, cachedOnly, maxAge }).catch((error) => { failed = true; problems.push(`${credential.label}: ${error.message}`); return []; })));
   const found = lists.flat().sort((left, right) => String(right.at).localeCompare(String(left.at)));
   const { awake, asleep } = today ? applySnoozes(found, snoozes, today) : { awake: found, asleep: [] };
   const threads = awake.slice(0, emailLimit);

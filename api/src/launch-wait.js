@@ -3,6 +3,8 @@
 
 /** The longest a claim is held. Kept well under the proxy's and the agent's own timeouts, and the stop's grace (server-lifecycle.js). */
 export const maxHoldSeconds = 25;
+/** A claim may be held longer: `pm agent` asks for it on battery with no app open. Still inside the 60 s it counts as online. */
+export const maxClaimSeconds = 45;
 /** How often a held claim looks at its caller and at what changed in memory (an app opened or closed). */
 export const checkMs = 1_000;
 /** How often it looks in the database, in case the launch was queued by another API process (a deploy overlaps two for a moment). */

@@ -95,8 +95,11 @@ export class MemoryStore {
     return this.marks.length < before;
   }
   async replaceSourceMarks(projectId, source, scope, marks) {
+    const shown = (list) => JSON.stringify(list.map((mark) => [mark.kind, mark.name, String(mark.due_date).slice(0, 10), mark.url ?? null]).sort());
+    if (shown(this.marks.filter((item) => item.project_id === projectId && item.source === source && item.scope === scope)) === shown(marks)) return false;
     this.marks = [...this.marks.filter((item) => !(item.project_id === projectId && item.source === source && item.scope === scope)),
       ...marks.map((mark, index) => ({ id: 1000 + this.marks.length + index, project_id: projectId, source, scope, url: null, ...mark }))];
+    return true;
   }
   async findProject(clientId, slug) {
     return this.projects.find((project) => project.client_id === clientId && project.slug === slug) ?? null;

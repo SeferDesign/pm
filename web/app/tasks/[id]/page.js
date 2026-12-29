@@ -17,6 +17,7 @@ import AssignedToYou from '../../../components/AssignedToYou.js';
 import TaskList, { TaskRow } from '../../../components/TaskList.js';
 import NewTaskDialog from '../../../components/NewTaskDialog.js';
 import SawTask from '../../../components/SawTask.js';
+import ViewingTask from '../../../components/ViewingTask.js';
 
 export const metadata = { title: 'Task' };
 
@@ -28,6 +29,7 @@ export default async function TaskPage({ params }) {
   return (
     <>
       <SawTask task={task} />
+      <ViewingTask id={task.id} />
       <AssignedToYou task={task} />
       <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} detail
         body={(

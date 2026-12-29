@@ -428,10 +428,26 @@ pub fn thread_report(task_id: i64, thread_id: &str, link: &str, shown: &Value) -
     })
 }
 
+/// What `gh` last said, by question: it is not asked again until the answer is older than the caller accepts.
+static GH_SAID: std::sync::Mutex<Vec<(String, std::time::Instant, Option<String>)>> = std::sync::Mutex::new(Vec::new());
+
+fn gh_cached(key: String, max_age: std::time::Duration, ask: impl FnOnce() -> Option<String>) -> Option<String> {
+    if let Some(answer) = GH_SAID.lock().ok().and_then(|said| said.iter().find(|(known, at, _)| *known == key && at.elapsed() < max_age).map(|(_, _, answer)| answer.clone())) {
+        return answer;
+    }
+    let answer = ask();
+    if let Ok(mut said) = GH_SAID.lock() {
+        said.retain(|(known, at, _)| *known != key && at.elapsed() < std::time::Duration::from_secs(3600));
+        said.push((key, std::time::Instant::now(), answer.clone()));
+    }
+    answer
+}
+
 /// A thread's pull request when T3 only counts it (`pullRequestCount` with no `linkedPullRequest`, as for a pull request opened
 /// with `gh` rather than linked in T3): asks GitHub for the pull request on the thread's branch, from the thread's worktree.
-/// Returns its url and state in lower case ("open", "merged", "closed"). Any trouble (no `gh`, no worktree) means none.
-pub fn github_pull_request(shown: &Value) -> Option<(String, String)> {
+/// Returns its url and state in lower case ("open", "merged", "closed"). Any trouble (no `gh`, no worktree) means none. An answer up to
+/// `max_age` old is used again, unless T3 has touched the thread since (a running one is touched all the time).
+pub fn github_pull_request(shown: &Value, max_age: std::time::Duration) -> Option<(String, String)> {
     let thread = shown.get("thread").unwrap_or(shown);
     if thread.get("pullRequestCount").and_then(Value::as_i64).unwrap_or(0) == 0 {
         return None;
@@ -441,8 +457,11 @@ pub fn github_pull_request(shown: &Value) -> Option<(String, String)> {
     if !worktree.is_dir() {
         return None;
     }
-    let ran = run_command(which("gh")?, &["pr", "view", branch, "--json", "state,url"], Some(worktree), None).ok().filter(|ran| ran.ok)?;
-    let pr: Value = serde_json::from_str(ran.stdout.trim()).ok()?;
+    let touched = if thread.get("status").and_then(Value::as_str) == Some("running") { "running" } else { thread.get("updatedAt").and_then(Value::as_str).unwrap_or_default() };
+    let said = gh_cached(format!("view|{}|{branch}|{touched}", worktree.display()), max_age, || {
+        run_command(which("gh")?, &["pr", "view", branch, "--json", "state,url"], Some(worktree), None).ok().filter(|ran| ran.ok).map(|ran| ran.stdout)
+    })?;
+    let pr: Value = serde_json::from_str(said.trim()).ok()?;
     Some((pr.get("url")?.as_str()?.to_string(), pr.get("state")?.as_str()?.to_lowercase()))
 }
 
@@ -499,13 +518,20 @@ static MENTIONED_PULLS: std::sync::Mutex<Vec<(String, Vec<String>)>> = std::sync
 /// A pull request that is merged or closed stays that way: asked for once.
 static SETTLED_PULLS: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
 
-/// A GitHub pull request's state in lower case ("open", "merged", "closed"), as `gh` reads it. None when `gh` cannot say.
-fn github_pull_state(url: &str) -> Option<String> {
-    if let Some(state) = SETTLED_PULLS.lock().ok().and_then(|known| known.iter().find(|(known, _)| known == url).map(|(_, state)| state.clone())) {
+/// What `gh` already said of a pull request that is merged or closed.
+pub fn settled_pull_state(url: &str) -> Option<String> {
+    SETTLED_PULLS.lock().ok().and_then(|known| known.iter().find(|(known, _)| known == url).map(|(_, state)| state.clone()))
+}
+
+/// A GitHub pull request's state in lower case ("open", "merged", "closed"), as `gh` said it at most `max_age` ago. None when `gh` cannot say.
+pub fn github_pull_state(url: &str, max_age: std::time::Duration) -> Option<String> {
+    if let Some(state) = settled_pull_state(url) {
         return Some(state);
     }
-    let ran = run_command(which("gh")?, &["pr", "view", url, "--json", "state"], None, None).ok().filter(|ran| ran.ok)?;
-    let state = serde_json::from_str::<Value>(ran.stdout.trim()).ok()?.get("state")?.as_str()?.to_lowercase();
+    let said = gh_cached(format!("state|{url}"), max_age, || {
+        run_command(which("gh")?, &["pr", "view", url, "--json", "state"], None, None).ok().filter(|ran| ran.ok).map(|ran| ran.stdout)
+    })?;
+    let state = serde_json::from_str::<Value>(said.trim()).ok()?.get("state")?.as_str()?.to_lowercase();
     if state != "open" && let Ok(mut known) = SETTLED_PULLS.lock() {
         known.push((url.to_string(), state.clone()));
     }
@@ -515,7 +541,7 @@ fn github_pull_state(url: &str) -> Option<String> {
 /// Every pull request a thread opened, as [{ url, state }], newest first: its first one, and the follow-ups made in the same thread
 /// (changes asked for after it was merged). T3 only counts them (`pullRequestCount`), so they are found in what the agent said, and
 /// read at GitHub. Empty when the thread has one at most, or none could be read.
-pub fn thread_pulls(thread_id: &str, shown: &Value, primary: Option<(&str, &str)>) -> Vec<Value> {
+pub fn thread_pulls(thread_id: &str, shown: &Value, primary: Option<(&str, &str)>, max_age: std::time::Duration) -> Vec<Value> {
     let thread = shown.get("thread").unwrap_or(shown);
     let count = thread.get("pullRequestCount").and_then(Value::as_i64).unwrap_or(0);
     let Some((primary_url, primary_state)) = primary.filter(|_| count > 1) else { return Vec::new() };
@@ -538,7 +564,7 @@ pub fn thread_pulls(thread_id: &str, shown: &Value, primary: Option<(&str, &str)
     };
     let mut pulls: Vec<(u64, Value)> = Vec::new();
     for url in thread_pull_urls(&mentioned, primary_url, count as usize) {
-        let state = if url == primary_url { Some(primary_state.to_lowercase()) } else { github_pull_state(&url) };
+        let state = if url == primary_url { Some(primary_state.to_lowercase()) } else { github_pull_state(&url, max_age) };
         let number = url.rsplit('/').next().and_then(|number| number.parse().ok()).unwrap_or(0);
         if let Some(state) = state {
             pulls.push((number, json!({ "url": url, "state": state })));

@@ -139,6 +139,9 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
   v1.get('/pulse', async (req, res) => {
     const viewing = req.query.viewing === '1';
     if (viewing) pulse.view();
+    // `?task=<id>`: that task's page is on screen (said again every 30 seconds or so while it is).
+    const task = Number(req.query.task);
+    if (Number.isInteger(task) && task > 0) pulse.viewTask(task);
     const since = text(req.query.since);
     const seconds = Math.min(Math.max(Number(req.query.wait) || 0, 0), maxHoldSeconds);
     if (since && seconds) {
@@ -182,7 +185,10 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
 
   // `pm agent` checks on the T3 threads pm started (they live on the Mac) and reports what it sees: which are working,
   // which are waiting for you, which have a pull request.
-  v1.get('/threads/watch', async (req, res) => res.json(await store.threadsToWatch()));
+  v1.get('/threads/watch', async (req, res) => {
+    const viewed = new Set(pulse.viewedTasks());
+    res.json((await store.threadsToWatch()).map((item) => (viewed.has(Number(item.task_id)) ? { ...item, viewed: true } : item)));
+  });
   // Work started outside pm: `pm agent` asks where to look (the folders of the projects, and the threads pm already has a place for), then says
   // which open T3 threads are on which branch; a branch that names a task (the names pm gives branches) connects its thread to the task, and the
   // agent follows it from then on. A thread disconnected from a task is not found again.

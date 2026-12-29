@@ -11,6 +11,8 @@ export function createPulse({ now = () => Date.now() } = {}) {
   let changes = 0;
   let searched = 0;
   let viewedAt = 0;
+  // The tasks open on someone's screen, with when each was last said to be.
+  const viewedTasks = new Map();
   let syncedAt = null;
   // Requests held until the version moves (`changedSince`), for apps that long poll instead of asking every few seconds.
   const waiter = createLaunchWaiter();
@@ -34,6 +36,12 @@ export function createPulse({ now = () => Date.now() } = {}) {
     /** A client is open on screen. */
     view() { viewedAt = now(); },
     viewing() { return viewedAt > 0 && now() - viewedAt < viewingWindowMs; },
+    /** A task's own page is on someone's screen: `pm agent` looks at its pull request more often. */
+    viewTask(id) { viewedTasks.set(id, now()); },
+    viewedTasks() {
+      for (const [id, at] of viewedTasks) if (now() - at >= viewingWindowMs) viewedTasks.delete(id);
+      return [...viewedTasks.keys()].sort((left, right) => left - right);
+    },
     /** A sync finished (any source). */
     synced() { syncedAt = new Date(now()).toISOString(); },
     syncedAt() { return syncedAt; }

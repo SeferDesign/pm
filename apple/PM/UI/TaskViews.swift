@@ -1,4 +1,5 @@
 import SwiftUI
+import SDCPower
 import SeferUI
 import SeferBrand
 
@@ -372,6 +373,8 @@ struct TaskDetailView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.canvas)
+        // While the task is on screen the server hears of it, so the Mac helper checks its pull request more often.
+        .task(id: id) { await Power.shared.every(Pace(onScreen: .seconds(30), lowPower: .seconds(30))) { await session.seeing(task: id) } }
         #if os(macOS)
         .onExitCommand { if pushed, !router.path.isEmpty, !router.editingText { router.path.removeLast() } }
         .paneToolbar(help: "Close the task (Esc)", shown: !pushed, escCloses: !router.editingText) { router.selectedTaskID = nil }

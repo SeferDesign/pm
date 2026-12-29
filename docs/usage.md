@@ -9,8 +9,8 @@ never invents a price.
 
 ## Where the numbers come from
 
-Everything is read from this Mac by `pm agent` (never by the server) every ten minutes (every two while an app is open), and sent as per-day totals for
-each model and branch.
+Everything is read from this Mac by `pm agent` (never by the server) every ten minutes, and sent as per-day totals for
+each model and branch. Only the lines added since the last read are read (what each log held is kept in `~/.pm/usage-cache.json`; a truncated or replaced log is read again from the start), and only the days from the first that changed are sent: the whole window on the first send of a day or after a start, and today hourly when nothing changed.
 
 | | Source | What it gives |
 | --- | --- | --- |

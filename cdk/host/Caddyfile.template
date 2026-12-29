@@ -20,6 +20,7 @@ __API_DOMAIN__ {
 	}
 }
 
+# Its checks (and the probes') are slower than the public ones above, which already watch the same containers every 5 s.
 # The web server's way to the API, inside Docker only (not published). It passes on the visitor's address and https as the
 # web server says them; Caddy would otherwise replace both with its own view of the hop (plain http, the web container).
 :8080 {
@@ -27,7 +28,7 @@ __API_DOMAIN__ {
 		trusted_proxies private_ranges
 		header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
 		health_uri /v1/health
-		health_interval 5s
+		health_interval 30s
 		health_timeout 2s
 	}
 }
@@ -35,7 +36,7 @@ __API_DOMAIN__ {
 :8081 {
 	reverse_proxy __WEB_UPSTREAM__:3000 {
 		health_uri /healthz
-		health_interval 5s
+		health_interval 30s
 		health_timeout 2s
 	}
 }
@@ -43,7 +44,7 @@ __API_DOMAIN__ {
 :8082 {
 	reverse_proxy __API_PROBE_UPSTREAM__:3000 {
 		health_uri /v1/health
-		health_interval 5s
+		health_interval 30s
 		health_timeout 2s
 	}
 }
@@ -51,7 +52,7 @@ __API_DOMAIN__ {
 :8083 {
 	reverse_proxy __WEB_PROBE_UPSTREAM__:3000 {
 		health_uri /healthz
-		health_interval 5s
+		health_interval 30s
 		health_timeout 2s
 	}
 }

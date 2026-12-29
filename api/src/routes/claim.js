@@ -1,5 +1,5 @@
 // `POST /launches/claim`: how `pm agent` gets its work (see agent-hosts.js for which agent gets what).
-import { databaseCheckMs, launchWaiter, maxHoldSeconds } from '../launch-wait.js';
+import { databaseCheckMs, launchWaiter, maxClaimSeconds } from '../launch-wait.js';
 import { text } from './inputs.js';
 
 export function claimRoutes({ agentHosts, pulse, store, taskForLaunch, v1 }) {
@@ -16,9 +16,10 @@ export function claimRoutes({ agentHosts, pulse, store, taskForLaunch, v1 }) {
       return may && store.claimLaunch({ host, standby, ...may });
     };
     let launch = await claim();
-    const seconds = Math.min(Math.max(Number(req.body?.wait) || 0, 0), maxHoldSeconds);
+    const seconds = Math.min(Math.max(Number(req.body?.wait) || 0, 0), maxClaimSeconds);
     if (!launch && seconds > 0) {
       const known = typeof req.body?.viewing === 'boolean' ? req.body.viewing : null;
+      const seenTasks = Array.isArray(req.body?.viewed_tasks) ? JSON.stringify(req.body.viewed_tasks) : null;
       const left = new AbortController();
       res.on('close', () => left.abort());
       let lookedAt = Date.now();
@@ -26,6 +27,7 @@ export function claimRoutes({ agentHosts, pulse, store, taskForLaunch, v1 }) {
         seconds, signal: left.signal,
         ready: async () => {
           if (known !== null && pulse.viewing() !== known) return true;
+          if (seenTasks !== null && JSON.stringify(pulse.viewedTasks()) !== seenTasks) return true;
           if (Date.now() - lookedAt < databaseCheckMs) return false;
           lookedAt = Date.now();
           const may = await agentHosts.claimable({ standby });
@@ -39,7 +41,8 @@ export function claimRoutes({ agentHosts, pulse, store, taskForLaunch, v1 }) {
     // `viewing`: an app is open on someone's screen, so the agent keeps the Mac's side (notes, threads) closer in step. `notes` is
     // what changes when pm's notes do, so the agent reads the list of them only when it has (a held claim answers when it changes).
     const notes = await store.pmNotesVersion();
-    if (!launch) return res.json({ launch: null, viewing: pulse.viewing(), long_poll: true, notes });
+    const viewed_tasks = pulse.viewedTasks();
+    if (!launch) return res.json({ launch: null, viewing: pulse.viewing(), viewed_tasks, long_poll: true, notes });
     const task = launch.task_id ? await store.getTask(launch.task_id) : null;
     const project = launch.project_id ? await store.getProject(launch.project_id) : null;
     // A planning job carries the request for Claude (the facts, the rules, the answer's shape).
@@ -48,6 +51,6 @@ export function claimRoutes({ agentHosts, pulse, store, taskForLaunch, v1 }) {
     const ai = launch.action === 'ai' ? launch.options?.request ?? null : null;
     // The branch chosen when it was queued wins over one worked out from the title now, which a rename would have changed.
     const forLaunch = task && await taskForLaunch(task, { branch: launch.options?.branch });
-    return res.json({ launch, viewing: pulse.viewing(), long_poll: true, notes, task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
+    return res.json({ launch, viewing: pulse.viewing(), viewed_tasks, long_poll: true, notes, task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
   });
 }

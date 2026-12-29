@@ -496,9 +496,9 @@ mod tests {
     #[test]
     fn a_pull_request_is_only_looked_up_at_github_when_t3_counts_one() {
         let thread = |count: i64, worktree: &str| json!({ "thread": { "branch": "eng-1", "worktreePath": worktree, "pullRequestCount": count } });
-        assert_eq!(github_pull_request(&thread(0, "/tmp")), None);
-        assert_eq!(github_pull_request(&thread(1, "/no/such/folder")), None);
-        assert_eq!(github_pull_request(&json!({ "thread": {} })), None);
+        assert_eq!(github_pull_request(&thread(0, "/tmp"), std::time::Duration::ZERO), None);
+        assert_eq!(github_pull_request(&thread(1, "/no/such/folder"), std::time::Duration::ZERO), None);
+        assert_eq!(github_pull_request(&json!({ "thread": {} }), std::time::Duration::ZERO), None);
     }
 
     #[test]
@@ -516,8 +516,8 @@ mod tests {
         assert_eq!(thread_pull_urls(&mentioned, primary, 2), ["https://github.com/acme/site/pull/230", primary]);
         assert_eq!(thread_pull_urls(&[], primary, 3), [primary]);
         // One pull request, or none to go on: nothing to add.
-        assert!(thread_pulls("t", &json!({ "thread": { "pullRequestCount": 1 } }), Some((primary, "open"))).is_empty());
-        assert!(thread_pulls("t", &json!({ "thread": { "pullRequestCount": 3 } }), None).is_empty());
+        assert!(thread_pulls("t", &json!({ "thread": { "pullRequestCount": 1 } }), Some((primary, "open")), std::time::Duration::ZERO).is_empty());
+        assert!(thread_pulls("t", &json!({ "thread": { "pullRequestCount": 3 } }), None, std::time::Duration::ZERO).is_empty());
     }
 
     #[test]
