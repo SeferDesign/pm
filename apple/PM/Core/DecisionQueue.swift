@@ -41,7 +41,7 @@ nonisolated struct DecisionQueue: Sendable {
                 let kind: DecisionItem.Kind
                 if let task = item.task { kind = .task(task) } else if let request = item.request { kind = .review(request) } else if let mention = item.mention { kind = .mention(mention) } else if let email = item.email { kind = .email(email) } else { continue }
                 let wrapUp = section.key == "wrap_up" ? item.task.map { WrapUpItem(task: $0, mergedAt: item.mergedAt, canFinish: item.canFinish) } : nil
-                items.append(DecisionItem(key: item.key, kind: kind, section: section.key, reason: section.title, wrapUp: wrapUp))
+                items.append(DecisionItem(key: item.key, kind: kind, section: section.key, reason: (section.key == "ai_review" ? AIReview.standing(item.result?.text) : nil) ?? section.title, wrapUp: wrapUp))
             }
         }
         self.init(items: items)
@@ -85,6 +85,8 @@ nonisolated struct NeedsMeLine: Equatable, Sendable {
             let pull = task.prStatus
             if question != nil {
                 detail = task.title
+            } else if item.section == "ai_review" {
+                detail = item.reason
             } else if let problem = pull.flatMap({ $0.checksFailing ? "CI failing" : $0.changesRequested ? "Changes requested" : $0.hasConflict ? "Merge conflict" : nil }) {
                 detail = problem
                 danger = true

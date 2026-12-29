@@ -175,3 +175,4 @@ brain
 loader-circle
 at-sign
 message-circle
+scan-search

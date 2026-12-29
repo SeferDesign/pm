@@ -14,6 +14,10 @@ The task's `branch` and prompt always name the branch the next launch will use. 
 
 Once a task has an agent, the button in a task list reads **Start a new agent** and always starts another (the task's page has **Open Agent** beside it, with **Start a new agent** in the menu next to it, and the More menu reopens the one working on it).
 
+## AI review
+
+A second agent can review the pull request the first one opens: see [agent-reviews.md](agent-reviews.md).
+
 ## Read an agent's last message
 
 The **Read the agent's last message** button on an agent in a task's page (**Last reply** on the web; an icon on Mac, iPhone and iPad) shows the last thing the agent said in its thread, as Markdown, in a dialog that says *Reading the thread…* until it arrives. Nothing is kept: `pm agent` reads it from T3 Code on your Mac (`t3 thread show`) when you press the button, and the answer comes back with the launch (`output` `{ status: "read", reply }`; `reply` is null when the agent has not said anything yet), which pm prunes after a day. It works for a thread that is done too. `POST /v1/launches` with `action: read-thread`, `task_id` and `thread_id`; follow it at `GET /v1/launches/:id`.

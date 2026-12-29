@@ -1,3 +1,4 @@
+import { latestByPull } from '../ai-review.js';
 import * as realGmail from '../gmail.js';
 import { emailAccounts } from '../email.js';
 import { emailLink, newestMessageId } from '../email-links.js';
@@ -259,7 +260,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     // `agent_response` is the AI's latest answer to a research or design (or a reply to it), if it has one: Decide shows it in full.
     const response = agentResponse(task, await store.latestAgentRun(task.id));
     const [pulls, threads, runs, wrapUp] = await Promise.all([store.listLinkedPullRequests(task), store.listThreads(task.id), store.listBackgroundRuns(task.id), store.getWrapUp(task.id)]);
-    res.json({ ...await taskForLaunch(task), schedule: presentSchedule(await store.getSchedule(task.id), task), ...(response && { agent_response: response }), pull_requests: pulls, thread_states: threads, background_runs: runs, wrap_up: wrapUp, activity: taskActivity({ threads, runs, pulls: task.kind === 'pr' ? [task] : pulls, wrapUp }), emails: may(req, 'email') ? await emailsOf(task, req.authUserId ?? null) : [] });
+    res.json({ ...await taskForLaunch(task), schedule: presentSchedule(await store.getSchedule(task.id), task), ...(response && { agent_response: response }), pull_requests: pulls, thread_states: threads, background_runs: runs, ai_reviews: latestByPull(await store.listReviews(task.id)), wrap_up: wrapUp, activity: taskActivity({ threads, runs, pulls: task.kind === 'pr' ? [task] : pulls, wrapUp }), emails: may(req, 'email') ? await emailsOf(task, req.authUserId ?? null) : [] });
   });
   // A task's repeat (tasks made in pm) and the agent to start when it is due, together: { repeat?, show_days?, agent?, zone? }.
   // Neither a repeat nor an agent removes the schedule. Answers the task as GET /tasks/:id does.
@@ -662,14 +663,15 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
       if (schedule.repeat && !due.day) due.day = dayOf(Date.now(), schedule.zone);
     }
     // The New Task form's pull request and merge boxes: kept for this task only when they differ from what the project would do.
-    for (const field of ['open_pr', 'auto_merge']) if (body[field] !== undefined && typeof body[field] !== 'boolean') fail(400, `${field} must be true or false`);
+    for (const field of ['open_pr', 'auto_merge', 'ai_review']) if (body[field] !== undefined && typeof body[field] !== 'boolean') fail(400, `${field} must be true or false`);
     const created = await createTask(project, destination, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, credentials, { fetch, store, actor })
       .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
     const saved = await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination), seen_at: sqlTime() }, { quiet: true });
     const clientOpensPr = project.client_auto_pr ?? (await findClient(project.client_slug)).auto_pr;
     const choices = {
       ...(body.open_pr !== undefined && body.open_pr !== Boolean(project.auto_pr ?? clientOpensPr) && { open_pr_override: body.open_pr }),
-      ...(body.auto_merge !== undefined && body.auto_merge !== Boolean(project.auto_merge) && { auto_merge_override: body.auto_merge })
+      ...(body.auto_merge !== undefined && body.auto_merge !== Boolean(project.auto_merge) && { auto_merge_override: body.auto_merge }),
+      ...(body.ai_review !== undefined && body.ai_review !== Boolean(project.ai_review) && { ai_review_override: body.ai_review })
     };
     if (estimate.minutes) choices.estimate_minutes = estimate.minutes;
     if (Object.keys(choices).length) await store.updateTask(saved.id, choices);

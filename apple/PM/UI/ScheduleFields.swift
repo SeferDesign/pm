@@ -143,7 +143,20 @@ struct ScheduleRows: View {
                         AgentScheduleField(agent: $agent, repos: repos, designReady: designReady)
                         if let current = agent, current.type == "coding" {
                             Toggle("Open a PR", isOn: Binding(get: { current.openPr ?? task.openPr ?? false }, set: { agent?.openPr = $0 }))
-                            Toggle("Merge", isOn: Binding(get: { current.autoMerge ?? task.autoMerge ?? false }, set: { agent?.autoMerge = $0 }))
+                            if current.openPr ?? task.openPr ?? false {
+                                Toggle("AI review", isOn: Binding(get: { current.aiReview ?? task.aiReview ?? false }, set: { on in
+                                    var next = current
+                                    next.aiReview = on
+                                    if on { next.autoMerge = false }
+                                    agent = next
+                                }))
+                            }
+                            Toggle("Merge", isOn: Binding(get: { current.autoMerge ?? task.autoMerge ?? false }, set: { on in
+                                var next = current
+                                next.autoMerge = on
+                                if on { next.aiReview = false }
+                                agent = next
+                            }))
                         }
                     }
                 }

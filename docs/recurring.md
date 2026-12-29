@@ -22,7 +22,7 @@ A coding, research or design agent can start at a time of day (09:00 unless chan
 
 ## API
 
-- `PUT /v1/tasks/:id/schedule` with `{ repeat?: { every, unit: day|weekday|week|month|year, from: due|done }, show_days?, agent?: { type: coding|research|design, time, app?, repo?, open_pr?, auto_merge? }, zone? }`. `show_days` left out is 0 (on the due day) and `null` is right away. With neither `repeat` nor `agent`, the schedule is removed.
+- `PUT /v1/tasks/:id/schedule` with `{ repeat?: { every, unit: day|weekday|week|month|year, from: due|done }, show_days?, agent?: { type: coding|research|design, time, app?, repo?, open_pr?, auto_merge?, ai_review? }, zone? }`. `show_days` left out is 0 (on the due day) and `null` is right away. With neither `repeat` nor `agent`, the schedule is removed.
 - `POST /v1/tasks` takes the same object as `schedule`.
 - `GET /v1/tasks/:id` answers `schedule` (or null), and tasks carry `show_on`.
 

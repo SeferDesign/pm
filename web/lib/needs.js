@@ -11,6 +11,12 @@ function prProblem(pr) {
 /** Why an item is listed, where the task itself does not say it, by the section it came from. */
 const why = { responses: 'Agent responded', work_left: 'Agent work not saved', woke: 'Snooze ended', follow_up: 'Follow up', in_review: 'In review' };
 
+/** What an AI review of the task's pull request came to: "AI review: 2 to fix" or "AI review passed". */
+const reviewResult = (item) => {
+  if (item.section !== 'ai_review' || !item.result?.text) return null;
+  return item.result.text === 'Passed' ? 'AI review passed' : `AI review: ${item.result.text}`;
+};
+
 /** A row's two lines, as the Apple app's `NeedsMeLine` says them: `{ title, detail, danger }`. An agent's question leads, with its task under it. */
 export function needsLine(item) {
   const line = (title, detail = null, danger = false) => ({ title, detail: detail || null, danger });
@@ -19,6 +25,7 @@ export function needsLine(item) {
   if (item.kind === 'email') return line(item.email.subject, item.email.from_name);
   const { task, question } = item;
   if (question?.title) return line(question.title, task.title);
+  if (reviewResult(item)) return line(task.title, reviewResult(item));
   const problem = prProblem(task.pr_status);
   if (problem) return line(task.title, problem, true);
   if (task.pr_status?.review === 'approved') return line(task.title, 'Approved, ready to merge');
@@ -36,6 +43,7 @@ export function needsReason(item) {
   const { task, question } = item;
   const reason = (text, tone = null) => ({ text, tone });
   if (question?.title) return reason('Question');
+  if (reviewResult(item)) return reason(reviewResult(item), 'primary');
   const problem = prProblem(task.pr_status);
   if (problem) return reason(problem, 'danger');
   if (task.pr_status?.review === 'approved') return reason('Ready to merge', 'primary');

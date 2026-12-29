@@ -64,6 +64,7 @@
   "project_repos": [],
   "project_assigned_only": true,
   "open_pr": false,
+  "ai_review": false,
   "auto_merge": false,
   "client_instructions": null,
   "project_instructions": null,
@@ -146,6 +147,7 @@
     }
   ],
   "background_runs": [],
+  "ai_reviews": [],
   "wrap_up": null,
   "activity": [
     {

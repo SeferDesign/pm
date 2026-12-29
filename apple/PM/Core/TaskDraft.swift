@@ -16,6 +16,8 @@ nonisolated struct TaskDraft: Codable, Equatable {
     var priority: String?
     var openPr = false
     var autoMerge = false
+    /// Optional, so a draft kept by an older build still reads.
+    var aiReview: Bool?
 
     static let key = "newTask.draft"
 

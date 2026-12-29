@@ -11,11 +11,16 @@ struct ReviewCardView: View {
     /// GitHub's answer; nil until it is read, or when pm cannot read it.
     var details: PullRequestDetails?
     var artifacts: TaskArtifactsLoader
+    /// The AI review of this pull request, unless dismissed.
+    var review: AIReview?
+    /// A passed review's findings shown from the start (a snapshot test).
+    var unfolded = false
     /// Puts the cursor in the composer to tell the agent what to change; nil with no agent to tell.
     var askForChange: (() -> Void)?
     var merged: () -> Void
     @State private var confirming = false
     @State private var merging = false
+    @State private var asking = false
 
     /// The most screenshots the card shows; with more, the page's Artifacts section lists them all.
     static let pictures = 3
@@ -50,6 +55,10 @@ struct ReviewCardView: View {
                 .environment(\.pictureGallery, (artifacts.found?.images ?? []).map { GalleryPicture(alt: $0.alt ?? "", url: $0.url) })
                 .accessibilityElement(children: .contain)
             }
+            if let review {
+                Hairline()
+                boxed { AIReviewBlock(taskId: task.id, review: review, head: details?.headSha, unfolded: unfolded, again: askReview).id("\(review.id)-\(review.status)") }
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,11 +78,27 @@ struct ReviewCardView: View {
 
     @ViewBuilder private var buttons: some View {
         if let askForChange { Button("Ask for a change", action: askForChange).buttonStyle(.quiet).fixedSize() }
+        if review == nil && AIReview.canReview(task, url: pull.url) {
+            Button(action: askReview) { Label("Review", icon: "scan-search") }.buttonStyle(.quiet).disabled(asking).fixedSize()
+        }
         if let preview = details?.previewUrl.flatMap(URL.init(string:)) {
             Button("Open preview") { Platform.open(preview) }.buttonStyle(.quiet).fixedSize()
         }
         if details?.canMerge == true {
-            Button(merging ? "Merging…" : "Merge") { confirming = true }.buttonStyle(.prominent).disabled(merging).fixedSize()
+            // With findings to send, that is the filled button and Merge steps back.
+            if review?.state(head: details?.headSha) == .changes { mergeButton.buttonStyle(.quiet) } else { mergeButton.buttonStyle(.prominent) }
+        }
+    }
+
+    private var mergeButton: some View {
+        Button(merging ? "Merging…" : "Merge") { confirming = true }.disabled(merging).fixedSize()
+    }
+
+    private func askReview() {
+        asking = true
+        Task {
+            await session.requestReview(taskId: task.id, url: pull.url)
+            asking = false
         }
     }
 

@@ -91,5 +91,33 @@ export const nativeMigrations = [
   [128, `UPDATE tasks t JOIN ${linearAliases} ON t.author = n.alias SET t.author = n.pm_name, t.updated_at = t.updated_at WHERE t.source = 'pm'`],
   [129, `UPDATE task_comments c JOIN ${linearAliases} ON c.author = n.alias SET c.author = n.pm_name, c.updated_at = c.updated_at`],
   // When the client was last sent an update (their weekly summary copied), for the client's page.
-  [130, 'ALTER TABLE clients ADD COLUMN update_sent_at DATETIME NULL']
+  [130, 'ALTER TABLE clients ADD COLUMN update_sent_at DATETIME NULL'],
+  // AI review (ai-review.js): a project turns it on (off unless turned on) and may name the provider and model that review; a task can
+  // choose for itself (NULL follows the project). Each review is of one commit of a pull request.
+  [131, `ALTER TABLE projects ADD COLUMN ai_review BOOLEAN NOT NULL DEFAULT FALSE AFTER finish_on_merge,
+    ADD COLUMN review_provider VARCHAR(64) NULL AFTER ai_review, ADD COLUMN review_model VARCHAR(64) NULL AFTER review_provider`],
+  [132, 'ALTER TABLE tasks ADD COLUMN ai_review_override BOOLEAN NULL AFTER auto_merge_override'],
+  [133, `CREATE TABLE IF NOT EXISTS reviews (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    task_id BIGINT UNSIGNED NOT NULL,
+    pr_url VARCHAR(512) NOT NULL,
+    head_sha VARCHAR(64) NOT NULL,
+    status VARCHAR(8) NOT NULL DEFAULT 'running',
+    launch_id BIGINT UNSIGNED NULL,
+    provider VARCHAR(64) NULL,
+    model VARCHAR(64) NULL,
+    auto BOOLEAN NOT NULL DEFAULT FALSE,
+    thread_id VARCHAR(64) NULL,
+    link VARCHAR(1024) NULL,
+    findings JSON NULL,
+    meets_task TEXT NULL,
+    error VARCHAR(1024) NULL,
+    sent JSON NULL,
+    sent_at DATETIME NULL,
+    dismissed_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    finished_at DATETIME NULL,
+    INDEX reviews_task_idx (task_id, id),
+    CONSTRAINT reviews_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
 ];
