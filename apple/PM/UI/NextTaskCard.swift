@@ -32,8 +32,7 @@ struct NextTaskCard: View {
             .padding(.top, 4)
         }
         .padding(18)
-        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: Theme.radius))
-        .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.divider))
+        .raisedCard(radius: Theme.radius)
         .contextMenu { TaskMenu(task: task) }
         .padding(.horizontal, Theme.listInset).padding(.top, Theme.listGap)
     }

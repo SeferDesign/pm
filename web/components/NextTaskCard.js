@@ -22,7 +22,7 @@ export default function NextTaskCard({ task, context }) {
   const due = dueText(current);
   const estimate = estimateText(current);
   return (
-    <section aria-label="Next task" className="grid gap-2 rounded-lg border border-divider p-4">
+    <section aria-label="Next task" className="grid gap-2 rounded-lg border border-divider bg-card p-4 inset-shadow-[0_1px_0_0_var(--edge-highlight)]">
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <span className="flex min-w-0 flex-wrap items-center gap-3 [&_[data-slot=badge]]:border-0! [&_[data-slot=badge]]:bg-transparent! [&_[data-slot=badge]]:p-0!">
           {current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}

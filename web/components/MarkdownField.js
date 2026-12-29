@@ -32,7 +32,7 @@ export default function MarkdownField({ value, onChange, ariaLabel, placeholder 
   const preview = controlled ?? own;
   return (
     <div className={cn('relative grid', className)}>
-      <div className={cn('rounded-md border border-input bg-background px-3 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50', compact && 'border-transparent px-0 shadow-none focus-within:border-transparent focus-within:ring-0', controlled === undefined && 'pr-10', preview ? 'hidden' : '')} style={{ minHeight }}>
+      <div className={cn('rounded-md border border-input bg-background px-3 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50', compact && 'border-transparent bg-transparent px-0 shadow-none focus-within:border-transparent focus-within:ring-0', controlled === undefined && 'pr-10', preview ? 'hidden' : '')} style={{ minHeight }}>
         <MarkdownEditor value={value} onChange={onChange} ariaLabel={ariaLabel} placeholder={placeholder} minHeight={minHeight} onSaveClose={onSubmit} autoFocus={autoFocus} />
       </div>
       {preview ? (
