@@ -39,7 +39,7 @@ struct RedesignSnapshotTests {
     }
 
     private var shell: some View {
-        SidebarSplit(isSidebarHidden: false) { Sidebar() } page: { Detail() }.environment(\.sidebarShown, true)
+        SidebarSplit(isSidebarHidden: false) { Sidebar() } page: { Detail() }
     }
 
     /// Today as it is while a block runs: the demo plan's second block moved to now (in memory only).

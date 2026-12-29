@@ -114,10 +114,9 @@ struct RootView: View {
         SidebarSplit(isSidebarHidden: sidebarHidden) {
             Sidebar()
         } page: {
-            Detail()
+            Detail().sidebarStrip(hidden: sidebarHidden)
         }
-        .environment(\.sidebarShown, !sidebarHidden)
-        .onChange(of: sidebarHidden, initial: true) { SwipeBackController.shared.sidebarWidth = sidebarHidden ? 0 : BrandLayout.navWidth }
+        .onChange(of: sidebarHidden, initial: true) { SwipeBackController.shared.sidebarWidth = sidebarHidden ? MacSidebar.stripWidth : BrandLayout.navWidth }
         #else
         NavigationSplitView(columnVisibility: columnVisibility) {
             Sidebar()

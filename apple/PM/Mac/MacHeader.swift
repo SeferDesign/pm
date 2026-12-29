@@ -5,8 +5,6 @@ import SeferUI
 extension EnvironmentValues {
     /// A page pushed onto a stack: the Mac's header draws the way back.
     @Entry var pagePushed = false
-    /// Whether the Mac's sidebar is shown. With it away, the header makes room for the window's buttons.
-    @Entry var sidebarShown = true
 }
 
 #if os(macOS)
@@ -20,11 +18,9 @@ struct MacHeader<Leading: View, Centre: View, Trailing: View>: View {
     @ViewBuilder var leading: Leading
     @ViewBuilder var centre: Centre
     @ViewBuilder var trailing: Trailing
-    @Environment(\.sidebarShown) private var sidebarShown
 
     var body: some View {
-        // ⌘B does the same as the button.
-        PageHeader(showSidebar: sidebarShown ? nil : { UserDefaults.standard.set(false, forKey: MacSidebar.hiddenKey) }) {
+        PageHeader {
             leading
         } centre: {
             centre
@@ -32,7 +28,7 @@ struct MacHeader<Leading: View, Centre: View, Trailing: View>: View {
             trailing
         }
         // Room over the title: down into the margin the brand leaves under the row, so what is below stays where it is. The window's
-        // buttons stay at the top, also with the sidebar away.
+        // buttons stay at the top.
         .padding(.top, BrandLayout.sheetInset).padding(.bottom, -BrandLayout.sheetInset)
     }
 }
@@ -51,6 +47,32 @@ struct MacNewTaskButton: View {
 enum MacSidebar {
     static let hiddenKey = "sidebarHidden"
     static let paneWidthKey = "paneWidth"
+    static let stripWidth: CGFloat = 80
+}
+
+/// With the sidebar away, a strip of the window's chrome stays in its place for the window's buttons, so they never lie over the
+/// page, with the button that brings the sidebar back under them.
+private struct SidebarStrip: ViewModifier {
+    var hidden: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.leading, hidden ? MacSidebar.stripWidth : 0)
+            .overlay(alignment: .topLeading) {
+                if hidden {
+                    // ⌘B does the same.
+                    Button { UserDefaults.standard.set(false, forKey: MacSidebar.hiddenKey) } label: { HeaderIcon("panel-left") }
+                        .buttonStyle(.hoverIcon).help("Show sidebar (⌘B)").accessibilityLabel("Show sidebar")
+                        // Centred between the window's edge and the sheet.
+                        .frame(width: MacSidebar.stripWidth + BrandLayout.sheetInset)
+                        .padding(.top, PageHeaderMetrics.height)
+                }
+            }
+    }
+}
+
+extension View {
+    func sidebarStrip(hidden: Bool) -> some View { modifier(SidebarStrip(hidden: hidden)) }
 }
 #else
 extension View {
