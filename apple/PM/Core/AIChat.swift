@@ -62,6 +62,26 @@ nonisolated struct ChatRequest: Sendable {
     var sessionID: String
     var resume: Bool
     var files: [ChatFile] = []
+    /// pm's MCP server, when the chat may read and change pm.
+    var pm: ChatPM?
+}
+
+/// Where pm's MCP server is, and the app's own sign-in to it.
+nonisolated struct ChatPM: Sendable, Equatable {
+    var url: URL
+    var token: String
+
+    /// What a chat may not use: starting an agent runs code on this Mac, and unbooking a plan deletes calendar events.
+    static let blocked = ["start_task_thread", "unlock_plan"]
+    /// What Claude Code puts in front of the names of pm's tools.
+    static let prefix = "mcp__pm__"
+
+    /// Whether a tool changes something, so the app should read pm again.
+    static func changes(_ tool: String) -> Bool {
+        guard tool.hasPrefix(prefix) else { return false }
+        let name = tool.dropFirst(prefix.count)
+        return !(name.hasPrefix("get_") || name.hasPrefix("list_") || name == "search")
+    }
 }
 
 /// A picture or a PDF sent with a message.
@@ -92,6 +112,8 @@ nonisolated struct ChatStream {
     private(set) var started = false
     /// The run's last line has been read.
     private(set) var finished = false
+    /// A tool that changes pm was used.
+    private(set) var changed = false
     private var thinking: (id: String, since: Date)?
 
     mutating func read(_ line: String, into reply: inout ChatMessage, now: Date = .now) {
@@ -109,6 +131,7 @@ nonisolated struct ChatStream {
             for block in Self.blocks(event) where block["type"] as? String == "tool_use" {
                 guard let id = block["id"] as? String, let index = reply.parts.firstIndex(where: { $0.id == id }) else { continue }
                 reply.parts[index].text = Self.describe(block["name"] as? String ?? "", block["input"] as? [String: Any] ?? [:])
+                if ChatPM.changes(block["name"] as? String ?? "") { changed = true }
             }
         case "user":
             for block in Self.blocks(event) where block["type"] as? String == "tool_result" {
@@ -177,12 +200,12 @@ nonisolated struct ChatStream {
         case "WebSearch": (input["query"] as? String).map { "Searching the web: \($0)" } ?? "Searching the web"
         case "WebFetch":
             (input["url"] as? String).map { "Reading \($0.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "").trimmingCharacters(in: CharacterSet(charactersIn: "/")))" } ?? "Reading a page"
-        default: name
+        default: name.hasPrefix(ChatPM.prefix) ? "pm: " + name.dropFirst(ChatPM.prefix.count).replacingOccurrences(of: "_", with: " ") : name
         }
     }
 
     static func icon(_ name: String) -> String {
-        name == "WebSearch" ? "search" : name == "WebFetch" ? "globe" : "settings"
+        name == "WebSearch" ? "search" : name == "WebFetch" ? "globe" : ChatPM.changes(name) ? "pencil" : name.hasPrefix(ChatPM.prefix) ? "list" : "settings"
     }
 }
 
@@ -200,6 +223,10 @@ final class ChatStore {
     private let directory: URL
     private let engine: any ChatEngine
     private var runs: [String: Task<Void, Never>] = [:]
+    /// pm's MCP server, asked for before each message so the token is a fresh one. Without it a chat cannot reach pm.
+    var access: (@MainActor () async -> ChatPM?)?
+    /// Called after a reply that changed pm.
+    var changed: (@MainActor () async -> Void)?
 
     init(directory: URL, engine: any ChatEngine) {
         self.directory = directory
@@ -331,7 +358,8 @@ final class ChatStore {
         let sent = attached.compactMap { attachment in url(of: attachment).flatMap { try? Data(contentsOf: $0) }.map { ChatFile(mediaType: attachment.mediaType, data: $0) } }
         let history = chat.started ? [] : Array(chat.messages.dropLast(2))
         let told = chat.started && chat.context == context ? nil : context
-        let request = ChatRequest(prompt: Self.prompt(question, context: told, history: history, attachments: attached), sessionID: chat.sessionID, resume: chat.started, files: sent)
+        let pm = await access?()
+        let request = ChatRequest(prompt: Self.prompt(question, context: told, history: history, attachments: attached), sessionID: chat.sessionID, resume: chat.started, files: sent, pm: pm)
         var stream = ChatStream()
         var reply = chat.messages[chat.messages.count - 1]
         var failure: String?
@@ -344,6 +372,8 @@ final class ChatStore {
         } catch {
             failure = error.localizedDescription
         }
+        // Even a stopped reply may have changed something first.
+        if stream.changed { await changed?() }
         // Claude Code no longer has the session (it keeps them 30 days): start another, told what was said.
         let gone = [failure, reply.error].contains { $0?.contains("No conversation found") == true }
         if gone, !again, !Task.isCancelled, var fresh = self.chat(id) {

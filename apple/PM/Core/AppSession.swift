@@ -281,6 +281,12 @@ final class AppSession {
         return api
     }
 
+    /// pm's MCP server and the token for it, for a chat with AI. Nil when signed out.
+    func chatAccess() async -> ChatPM? {
+        guard let api, let token = try? await api.credentials.bearer(), !token.isEmpty else { return nil }
+        return ChatPM(url: api.baseURL.appending(path: "mcp"), token: token)
+    }
+
     func get<T: Decodable & Sendable>(_ path: String, query: [String: String] = [:]) async throws -> T {
         try await client().get(path, query: query)
     }

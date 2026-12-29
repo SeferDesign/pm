@@ -230,6 +230,25 @@ struct ChatContextTests {
         #expect(first[first.firstIndex(of: "--tools")! + 1] == "WebSearch,WebFetch")
         #expect(first.contains("--strict-mcp-config"))
         #expect(ClaudeChatEngine.arguments(ChatRequest(prompt: "p", sessionID: "abc", resume: true), model: "sonnet").suffix(2) == ["--resume", "abc"])
+        #expect(!first.contains("--mcp-config"))
+    }
+
+    @Test func claudeCodeReachesPMWithoutTheTokenOnTheCommandLine() {
+        let pm = ChatPM(url: URL(string: "https://api.example.com/v1/mcp")!, token: "secret-token")
+        let arguments = ClaudeChatEngine.arguments(ChatRequest(prompt: "p", sessionID: "abc", resume: false, pm: pm), model: "sonnet")
+        #expect(!arguments.contains { $0.contains("secret-token") })
+        #expect(arguments.contains("--strict-mcp-config"))
+        #expect(arguments[arguments.firstIndex(of: "--allowedTools")! + 1] == "WebSearch,WebFetch,mcp__pm")
+        #expect(arguments[arguments.firstIndex(of: "--disallowedTools")! + 1] == "mcp__pm__start_task_thread,mcp__pm__unlock_plan")
+        #expect(arguments[arguments.firstIndex(of: "--mcp-config")! + 1].contains("https://api.example.com/v1/mcp"))
+        #expect(arguments.suffix(2) == ["--session-id", "abc"])
+    }
+
+    @Test func onlyChangesToPMAreReadAgain() {
+        #expect(ChatPM.changes("mcp__pm__update_task"))
+        #expect(!ChatPM.changes("mcp__pm__list_tasks"))
+        #expect(!ChatPM.changes("mcp__pm__search"))
+        #expect(!ChatPM.changes("WebSearch"))
     }
     #endif
 }
