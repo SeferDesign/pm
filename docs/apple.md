@@ -11,8 +11,10 @@ While the app is on screen (a Mac window that can be seen, or the iPhone or iPad
 webhook or by a sync shows up at once, and coming back to the app checks straight away. The question carries the version the app last
 had (`since`) and how long the server may hold it (`wait`, 20 seconds), so the server answers the moment something changes and the app
 asks about 3 times a minute while nothing does, not 15; a server too old to hold the question is asked every 4 seconds, as before. The same question
-tells the server that someone is looking, so for as long as the app is open the sources without webhooks are read every 2 minutes
+tells the server that someone is looking, so for as long as the app is open the sources without webhooks are read every 5 minutes
 (`SYNC_VIEWING_MINUTES`) instead of every 10, and `pm agent` keeps your notes and T3 threads closer in step (see [the CLI](cli.md)).
+While a task's page is on screen, the app (like the web app) also says so (`GET /v1/pulse?task=<id>`, every 30 seconds), so `pm agent` checks that task's pull request that often.
+
 Besides that the whole overview (counts, projects, preferences) is read every 5 minutes, for what the pulse does not say (new mail,
 calendars, the Mac helper going offline, a new day). With no window on screen the Mac asks the pulse once a minute, not as someone
 looking, reads only what the menu bar shows when something changed, and everything every 10 minutes. Low Power Mode halves those

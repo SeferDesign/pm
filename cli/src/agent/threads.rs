@@ -1,6 +1,6 @@
 //! The T3 threads on this Mac that pm follows (or should): what they are doing, told to pm.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -45,20 +45,46 @@ fn thread_pictures(api: &Api, shown: &Value) -> Vec<Value> {
     kept
 }
 
+/// How old what `gh` said may be for a task whose page is on someone's screen: a little under the half minute between looks.
+const VIEWED_EVERY: Duration = Duration::from_secs(25);
+
+/// What a worktree held, when it was looked at, and T3's last touch of the thread then.
+type Looked = HashMap<(String, bool), (Instant, Value, Option<launch::WorkLeft>)>;
+
+/// `launch::work_left`, asked of git again only when the answer is five minutes old or T3 has touched the thread since.
+fn work_left(looked: &mut Looked, worktree: &str, ended: bool, touched: &Value) -> Option<launch::WorkLeft> {
+    let key = (worktree.to_string(), ended);
+    if let Some((_, _, left)) = looked.get(&key).filter(|(at, was, _)| at.elapsed() < SETTLED_EVERY && was == touched) {
+        return *left;
+    }
+    let left = launch::work_left(Path::new(worktree), ended);
+    looked.insert(key, (Instant::now(), touched.clone(), left));
+    left
+}
+
 /// What pm keeps of one thread: `launch::thread_report`, with what is only found by looking further (a pull request GitHub knows, a
 /// command it waits on, the screenshots and the question it ended on).
-fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, folders: &mut Option<String>) -> Value {
+#[allow(clippy::too_many_arguments)]
+fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, folders: &mut Option<String>, looked: &mut Looked, viewed: bool) -> Value {
     let mut report = launch::thread_report(task, thread, link, shown);
+    let max_age = if viewed { VIEWED_EVERY } else { SETTLED_EVERY };
     // T3 may only count the pull request: ask GitHub for it, so a merge is seen.
     if report["pr_state"].is_null()
-        && let Some((url, state)) = launch::github_pull_request(shown)
+        && let Some((url, state)) = launch::github_pull_request(shown, max_age)
     {
         report["pr_url"] = json!(url);
         report["pr_state"] = json!(state);
     }
+    // What T3 says of an open pull request can be behind: for a task on screen GitHub is asked, and a merge or close it already told of stays.
+    if let Some(url) = report["pr_url"].as_str().filter(|url| url.starts_with("https://github.com/"))
+        && report["pr_state"].as_str().is_some_and(|state| state.eq_ignore_ascii_case("open"))
+        && let Some(state) = if viewed { launch::github_pull_state(url, max_age) } else { launch::settled_pull_state(url) }
+    {
+        report["pr_state"] = json!(state);
+    }
     // Follow-up questions in a thread that already made a pull request make more of them: all of the thread's, newest first.
     if let (Some(url), Some(state)) = (report["pr_url"].as_str(), report["pr_state"].as_str()) {
-        let pulls = launch::thread_pulls(thread, shown, Some((url, state)));
+        let pulls = launch::thread_pulls(thread, shown, Some((url, state)), max_age);
         if !pulls.is_empty() {
             report["pulls"] = json!(pulls);
         }
@@ -105,7 +131,7 @@ fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, f
         let state = |value: &Value| value.as_str().map(str::to_lowercase);
         let ended = |state: Option<String>| matches!(state.as_deref(), Some("merged" | "closed"));
         let open = state(&report["pr_state"]).as_deref() == Some("open") || report["pulls"].as_array().is_some_and(|pulls| pulls.iter().any(|pull| state(&pull["state"]).as_deref() == Some("open")));
-        if let Some(left) = launch::work_left(Path::new(worktree), ended(state(&report["pr_state"])) && !open) {
+        if let Some(left) = work_left(looked, worktree, ended(state(&report["pr_state"])) && !open, &shown["thread"]["updatedAt"]) {
             report["work"] = json!({ "dirty": left.dirty, "unpushed": left.unpushed });
         }
     }
@@ -200,6 +226,10 @@ pub(super) struct Threads {
     shown: HashMap<String, Shown>,
     /// When each finished thread was last looked into, by task and thread.
     evaluated: HashMap<(i64, String), Instant>,
+    /// What git last said of each worktree.
+    looked: Looked,
+    /// What pm was last told of each thread, and when.
+    reported: HashMap<(i64, String), (Value, Instant)>,
 }
 
 impl Threads {
@@ -226,6 +256,8 @@ impl Threads {
 
     /// A message was sent to the thread: look at it and its project again on the next pass.
     pub(super) fn forget(&mut self, thread: &str) {
+        // pm marked it as answered, so what it is now is told again, the same or not.
+        self.reported.retain(|(_, known), _| known != thread);
         if let Some(project) = self.shown.remove(thread).and_then(|shown| shown.project) {
             self.listings.remove(&project);
         }
@@ -274,6 +306,37 @@ impl Threads {
     }
 }
 
+/// What of a report pm shows: its time to the minute, as pm compares it.
+fn said(report: &Value) -> Value {
+    let mut said = report.clone();
+    if let Some(minute) = report["status_since"].as_str().and_then(|since| since.get(..16)) {
+        said["status_since"] = json!(minute);
+    }
+    said
+}
+
+fn report_key(report: &Value) -> (i64, String) {
+    (report["task_id"].as_i64().unwrap_or_default(), report["thread_id"].as_str().unwrap_or_default().to_string())
+}
+
+impl Threads {
+    /// The reports that say something pm has not been told, or were last told long enough ago that pm's "checked" time would look old
+    /// (sooner for the tasks on screen).
+    fn news(&self, reports: Vec<Value>, viewed: &HashSet<i64>) -> Vec<Value> {
+        reports.into_iter().filter(|report| {
+            let key = report_key(report);
+            let again = if viewed.contains(&key.0) { VIEWED_EVERY } else { SETTLED_EVERY };
+            self.reported.get(&key).is_none_or(|(was, at)| *was != said(report) || at.elapsed() >= again)
+        }).collect()
+    }
+
+    fn told(&mut self, reports: &[Value]) {
+        for report in reports {
+            self.reported.insert(report_key(report), (said(report), Instant::now()));
+        }
+    }
+}
+
 /// A kept `show`, with when T3 last touched the thread as the listing has it.
 fn snapshot(value: Option<Value>, line: Option<&Value>) -> launch::Snapshot {
     let Some(mut value) = value else { return launch::Snapshot::Missing };
@@ -290,6 +353,10 @@ fn snapshot(value: Option<Value>, line: Option<&Value>) -> launch::Snapshot {
 pub(super) fn watch_threads(api: &Api, t3: &impl T3, threads: &mut Threads) -> Result<()> {
     let watch = api.get("/threads/watch")?;
     let watched: Vec<(i64, String)> = watch.as_array().map(|items| items.iter().filter_map(|item| Some((item["task_id"].as_i64()?, item["thread_id"].as_str()?.to_string()))).collect()).unwrap_or_default();
+    // The tasks whose own page is on someone's screen.
+    let viewed: HashSet<i64> = watch.as_array().map(|items| items.iter().filter(|item| item["viewed"] == true).filter_map(|item| item["task_id"].as_i64()).collect()).unwrap_or_default();
+    // A thread no longer followed is forgotten, so it is told afresh if it is followed again.
+    threads.reported.retain(|key, _| watched.contains(key));
     let mut reports = Vec::new();
     // What every process on this Mac has as its working folder, read once, and only if a thread is idle.
     let mut folders: Option<String> = None;
@@ -304,7 +371,7 @@ pub(super) fn watch_threads(api: &Api, t3: &impl T3, threads: &mut Threads) -> R
             launch::Snapshot::Found(shown) => {
                 let key = (task, thread.to_string());
                 if !done || changed_in_t3 || threads.evaluated.get(&key).is_none_or(|at| at.elapsed() >= SETTLED_EVERY) {
-                    let report = thread_state(api, task, thread, link, &shown, &mut folders);
+                    let report = thread_state(api, task, thread, link, &shown, &mut folders, &mut threads.looked, viewed.contains(&task));
                     // Still done, and nothing new to say: no report (it would only touch the time pm last looked).
                     let changed = work_changed(task, thread, &report);
                     if done {
@@ -322,7 +389,7 @@ pub(super) fn watch_threads(api: &Api, t3: &impl T3, threads: &mut Threads) -> R
                         continue;
                     }
                     if let launch::Snapshot::Found(shown) = threads.view(t3, &child, false, pass, &mut shows).0 {
-                        let mut report = thread_state(api, task, &child, &child_link, &shown, &mut folders);
+                        let mut report = thread_state(api, task, &child, &child_link, &shown, &mut folders, &mut threads.looked, viewed.contains(&task));
                         report["parent_thread_id"] = json!(parent);
                         reports.push(report);
                     }
@@ -340,8 +407,10 @@ pub(super) fn watch_threads(api: &Api, t3: &impl T3, threads: &mut Threads) -> R
             launch::Snapshot::Unavailable => {}
         }
     }
+    let reports = threads.news(reports, &viewed);
     if !reports.is_empty() {
         api.post("/threads/report", &json!({ "threads": reports }))?;
+        threads.told(&reports);
     }
     Ok(())
 }
@@ -461,6 +530,29 @@ mod tests {
         *t3.lines.borrow_mut() = vec![line("a", "completed", "1"), line("b", "completed", "3")];
         pass(&mut threads, &t3, &["a", "b"], false);
         assert_eq!(*t3.shows.borrow(), ["b"]);
+    }
+
+    #[test]
+    fn a_thread_is_reported_again_only_when_something_shown_of_it_changed() {
+        let mut threads = Threads::default();
+        let report = |status: &str, since: &str| json!({ "task_id": 1, "thread_id": "a", "status": status, "status_since": since });
+        let none = HashSet::new();
+        let first = report("working", "2026-12-28T10:00:05.000Z");
+        assert_eq!(threads.news(vec![first.clone()], &none).len(), 1);
+        threads.told(std::slice::from_ref(&first));
+        // The same, and a running thread touched again within the minute.
+        assert!(threads.news(vec![first.clone(), report("working", "2026-12-28T10:00:40.000Z")], &none).is_empty());
+        assert_eq!(threads.news(vec![report("idle", "2026-12-28T10:00:40.000Z")], &none).len(), 1);
+        // Told again after a while (sooner when its task is on screen), and after a message was sent to it.
+        let age = |threads: &mut Threads, age: Duration| threads.reported.values_mut().for_each(|(_, at)| *at = Instant::now().checked_sub(age).unwrap());
+        age(&mut threads, VIEWED_EVERY);
+        assert!(threads.news(vec![first.clone()], &none).is_empty());
+        assert_eq!(threads.news(vec![first.clone()], &HashSet::from([1])).len(), 1);
+        age(&mut threads, SETTLED_EVERY);
+        assert_eq!(threads.news(vec![first.clone()], &none).len(), 1);
+        threads.told(std::slice::from_ref(&first));
+        threads.forget("a");
+        assert_eq!(threads.news(vec![first], &none).len(), 1);
     }
 
     #[test]

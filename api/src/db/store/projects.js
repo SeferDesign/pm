@@ -120,9 +120,10 @@ export const projectsMethods = {
     const held = await this.query('SELECT kind, name, due_date, url FROM project_milestones WHERE project_id = ? AND source = ? AND scope = ?', [projectId, source, scope]);
     const key = (kind, name, date, url) => JSON.stringify([kind, name, String(date).slice(0, 10), url ?? null]);
     const same = new Set(held.map((mark) => key(mark.kind, mark.name, mark.due_date, mark.url)));
-    if (held.length === wanted.length && wanted.every((row) => same.has(key(row[3], row[4], row[5], row[6])))) return;
+    if (held.length === wanted.length && wanted.every((row) => same.has(key(row[3], row[4], row[5], row[6])))) return false;
     await this.pool.query('DELETE FROM project_milestones WHERE project_id = ? AND source = ? AND scope = ?', [projectId, source, scope]);
     if (wanted.length) await this.pool.query('INSERT INTO project_milestones (project_id, source, scope, kind, name, due_date, url) VALUES ?', [wanted]);
+    return true;
   },
 
   /** Projects with a GitHub repository, ClickUp lists or Linear teams to read; with `done`, the finished ones (not read) instead. */

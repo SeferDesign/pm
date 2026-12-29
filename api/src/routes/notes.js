@@ -86,7 +86,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     // The setting is a TEXT column: past its limit, keep the status but not the per-note versions.
     if (value.length > 60_000) value = JSON.stringify({ ...report, synced: null });
     await store.setSetting('notes_sync', value);
-    // The Mac repeats this every minute: only when it says something new (the time aside) is it a change.
+    // The Mac repeats this every few minutes: only when it says something new (the time aside) is it a change.
     const said = (from) => from && JSON.stringify({ ...from, at: undefined });
     res.locals.unchanged = said(last) === said(JSON.parse(value));
     res.json({ ok: true });

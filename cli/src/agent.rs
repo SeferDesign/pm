@@ -16,6 +16,8 @@ use crate::pm_notes;
 mod notes;
 mod threads;
 use threads::{Cli, Threads, adopt_threads, watch_threads};
+mod power;
+use power::Power;
 mod replies;
 use replies::{AWAITED, Awaited, Thought, finish_replies, read_thread_report, think};
 
@@ -37,15 +39,25 @@ fn every(viewing: bool, idle: u64, open: u64) -> Duration {
     Duration::from_secs(if viewing { open } else { idle })
 }
 
-/// The longest the API is asked to hold a claim (it holds no longer than this either).
+/// The longest the API is asked to hold a claim.
 const MAX_HOLD: u64 = 25;
+/// The same while saving power with nothing open: fewer requests, and a queued launch still answers at once.
+const SAVING_HOLD: u64 = 45;
+/// How often the agents' logs are read.
+const USAGE_EVERY: Duration = Duration::from_secs(600);
+
+/// How often threads are checked, and work started outside pm looked for, in seconds as `(nothing open, something open)`. On battery or
+/// in Low Power Mode (`saving`) with nothing open, both wait four to five times as long.
+fn thread_paces(saving: bool) -> ((u64, u64), (u64, u64)) {
+    if saving { ((120, 10), (600, 30)) } else { ((30, 10), (120, 30)) }
+}
 
 /// How long a claim can be held: until the soonest of the agent's chores is due (each is `(idle, open, since it last ran)`), and
-/// never more than `MAX_HOLD`. 0 when one is due now.
-fn hold_for(viewing: bool, chores: &[(u64, u64, Duration)]) -> u64 {
+/// never more than `max`. 0 when one is due now.
+fn hold_for(viewing: bool, max: u64, chores: &[(u64, u64, Duration)]) -> u64 {
     chores.iter()
         .map(|(idle, open, since)| every(viewing, *idle, *open).saturating_sub(*since).as_secs_f64().ceil() as u64)
-        .min().unwrap_or(MAX_HOLD).min(MAX_HOLD)
+        .min().unwrap_or(max).min(max)
 }
 
 /// What a claim learned about the API, besides the launch.
@@ -53,6 +65,8 @@ fn hold_for(viewing: bool, chores: &[(u64, u64, Duration)]) -> u64 {
 pub struct Poll {
     /// Whether an app is open on someone's screen.
     pub viewing: Cell<bool>,
+    /// The tasks whose own page is on someone's screen.
+    viewed: RefCell<Vec<i64>>,
     /// Whether the API held the claim (a long poll). An older API answers at once, and the agent then pauses itself.
     pub held: Cell<bool>,
     /// What pm's notes are at, as the API last said (it differs after any note is made, saved, moved or deleted). None from an older API.
@@ -66,7 +80,8 @@ pub struct Poll {
 /// Claims and runs at most one launch. Returns whether there was one. `poll` is set to what the API says. While nothing is queued
 /// the API holds the claim for up to `wait` seconds and answers the moment a launch is queued (or an app is opened or closed).
 pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll, wait: u64) -> Result<bool> {
-    let claim = api.post("/launches/claim", &json!({ "host": host, "wait": wait, "viewing": poll.viewing.get(), "standby": poll.standby }))?;
+    let claim = api.post("/launches/claim", &json!({ "host": host, "wait": wait, "viewing": poll.viewing.get(), "viewed_tasks": *poll.viewed.borrow(), "standby": poll.standby }))?;
+    poll.viewed.replace(claim.get("viewed_tasks").and_then(Value::as_array).map(|list| list.iter().filter_map(Value::as_i64).collect()).unwrap_or_default());
     poll.viewing.set(claim.get("viewing").and_then(Value::as_bool).unwrap_or(false));
     poll.held.set(claim.get("long_poll").and_then(Value::as_bool).unwrap_or(false));
     poll.notes.replace(claim.get("notes").and_then(Value::as_str).map(String::from));
@@ -192,7 +207,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
 
 /// Asks the API for launches, forever (or once with `once`): the request is held until one is queued, up to 25 seconds or until the
 /// agent's next chore is due (an API that does not hold it is asked every two seconds). A dropped connection is retried, not fatal.
-/// While an app is open threads are checked every 10 seconds (not 30). The cloud keeps the sources themselves fresh (and more often while an app is open).
+/// While an app is open threads are checked every 10 seconds (not 30, or 120 while saving power). The cloud keeps the sources themselves fresh (and more often while an app is open).
 pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()> {
     let host = hostname();
     if once {
@@ -213,9 +228,9 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
     let mut adopt_error = String::new();
     let poll = Poll::default();
     let viewing = &poll.viewing;
-    // What agents used is read from this Mac's logs every ten minutes (every two while an app is open) and sent to pm.
+    // What agents used is read from this Mac's logs every ten minutes, and what changed is sent to pm.
     let mut last_usage = Instant::now() - Duration::from_secs(3600);
-    let mut usage_cache = crate::usage::Cache::default();
+    let mut usage = crate::usage::Usage::new();
     let mut usage_error = String::new();
     // The skills on this Mac (for the `/` suggestions in a message box) are read every ten minutes (every minute while an app is open),
     // and sent to pm only when they changed.
@@ -227,6 +242,8 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
     // each claim says pm's notes are at, so it does not cut the claim short.
     let notes = notes::start(api, out.json);
     let mut told_notes: Option<Option<String>> = None;
+    let mut power = Power::default();
+    let mut viewed: Vec<i64> = Vec::new();
     loop {
         let replies = finish_replies(api, out);
         if last_skills.elapsed() >= every(viewing.get(), 600, 60) {
@@ -242,9 +259,9 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
                 }
             }
         }
-        if last_usage.elapsed() >= every(viewing.get(), 600, 120) {
+        if last_usage.elapsed() >= USAGE_EVERY {
             last_usage = Instant::now();
-            match crate::usage::sync(api, &mut usage_cache) {
+            match crate::usage::sync(api, &mut usage) {
                 Ok(_) => usage_error.clear(),
                 Err(error) => {
                     // An older pm that does not know /usage says so once, not every ten minutes.
@@ -259,13 +276,18 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
         if let Some(thread) = poll.messaged.take() {
             threads.forget(&thread);
         }
-        if last_threads.elapsed() >= every(viewing.get(), 30, 10) {
+        // A task's page on screen counts as something open, and one just opened is looked at at once.
+        let opened = poll.viewed.borrow().iter().any(|task| !viewed.contains(task));
+        viewed.clone_from(&poll.viewed.borrow());
+        let saving = !viewing.get() && viewed.is_empty() && power.saving();
+        let (thread_pace, adopt_pace) = thread_paces(saving);
+        if opened || last_threads.elapsed() >= every(viewing.get(), thread_pace.0, thread_pace.1) {
             last_threads = Instant::now();
             if let Err(error) = watch_threads(api, &Cli, &mut threads) {
                 eprintln!("pm agent: could not check threads: {error:#}");
             }
         }
-        if last_adopt.elapsed() >= every(viewing.get(), 120, 30) {
+        if last_adopt.elapsed() >= every(viewing.get(), adopt_pace.0, adopt_pace.1) {
             last_adopt = Instant::now();
             match adopt_threads(api, &Cli, &mut threads, every(viewing.get(), 600, 300)) {
                 Ok(()) => adopt_error.clear(),
@@ -279,7 +301,9 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
                 }
             }
         }
-        let wait = hold_for(viewing.get(), &[(600, 120, last_usage.elapsed()), (600, 60, last_skills.elapsed()), (30, 10, last_threads.elapsed()), (120, 30, last_adopt.elapsed())]);
+        let usage_secs = USAGE_EVERY.as_secs();
+        let max = if saving { SAVING_HOLD } else { MAX_HOLD };
+        let wait = hold_for(viewing.get(), max, &[(usage_secs, usage_secs, last_usage.elapsed()), (600, 60, last_skills.elapsed()), (thread_pace.0, thread_pace.1, last_threads.elapsed()), (adopt_pace.0, adopt_pace.1, last_adopt.elapsed())]);
         // Replies being waited for are looked at every couple of seconds, so a claim is not held longer than that meanwhile.
         let wait = if replies > 0 { wait.min(2) } else { wait };
         let claimed = step(api, &host, editor, out, &poll, wait);
@@ -357,13 +381,20 @@ mod tests {
     fn a_claim_is_held_until_the_next_chore_is_due() {
         let secs = Duration::from_secs;
         // Nothing is due for a while: hold as long as allowed.
-        assert_eq!(hold_for(false, &[(600, 120, secs(10)), (15, 5, secs(0)), (30, 10, secs(0))]), 15);
-        assert_eq!(hold_for(false, &[(600, 120, secs(10)), (60, 5, secs(0))]), 25);
+        assert_eq!(hold_for(false, MAX_HOLD, &[(600, 120, secs(10)), (15, 5, secs(0)), (30, 10, secs(0))]), 15);
+        assert_eq!(hold_for(false, MAX_HOLD, &[(600, 120, secs(10)), (60, 5, secs(0))]), 25);
         // The soonest chore sets it, rounded up, and an app being open shortens it.
-        assert_eq!(hold_for(false, &[(15, 5, secs(12)), (30, 10, secs(0))]), 3);
-        assert_eq!(hold_for(true, &[(15, 5, Duration::from_millis(1500)), (30, 10, secs(0))]), 4);
+        assert_eq!(hold_for(false, MAX_HOLD, &[(15, 5, secs(12)), (30, 10, secs(0))]), 3);
+        assert_eq!(hold_for(true, MAX_HOLD, &[(15, 5, Duration::from_millis(1500)), (30, 10, secs(0))]), 4);
         // A chore due now means no waiting.
-        assert_eq!(hold_for(false, &[(15, 5, secs(15))]), 0);
-        assert_eq!(hold_for(false, &[(15, 5, secs(60))]), 0);
+        assert_eq!(hold_for(false, MAX_HOLD, &[(15, 5, secs(15))]), 0);
+        assert_eq!(hold_for(false, MAX_HOLD, &[(15, 5, secs(60))]), 0);
+    }
+
+    #[test]
+    fn chatter_slows_while_saving_power() {
+        assert_eq!(thread_paces(false), ((30, 10), (120, 30)));
+        assert_eq!(thread_paces(true), ((120, 10), (600, 30)));
+        assert_eq!(hold_for(false, SAVING_HOLD, &[(120, 10, Duration::ZERO)]), SAVING_HOLD);
     }
 }

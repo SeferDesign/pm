@@ -32,6 +32,8 @@ const digestWindowMinutes = 360;
 // An icon's number is pushed when it changes, and again this often: the app sets it too while it is open, so the last one pushed
 // is not always what the icon shows.
 const badgeRefreshMs = 30 * 60_000;
+/** How old the mail counted for a badge may be: the badge is looked at every tick, Gmail is not. */
+const badgeMailMs = 5 * 60_000;
 const stateName = 'notifications_state';
 
 export function createNotifier({
@@ -216,7 +218,7 @@ export function createNotifier({
           store, userId, today, fetch, gmail, reviews: state.reviews || [], mentions: liveMentions(state), now: at.getTime(),
           credentials: () => loadCredentials(store, settings, { oauth, fetch }),
           // Email is the owner's alone.
-          withEmail: Number(userId) === await ownerId(store)
+          withEmail: Number(userId) === await ownerId(store), mailMaxAge: badgeMailMs
         });
         // A count without the mail Gmail did not give would take it off the icon for a minute: wait for the next look.
         if (mail.failed) continue;

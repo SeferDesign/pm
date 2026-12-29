@@ -5,6 +5,9 @@ import { presentLimits, presentReading, providers, summarizeUsage, tasksByBranch
 import { fail, text } from './inputs.js';
 
 const periods = { day: 30, week: 84, month: 365 };
+/** Daily totals as one string, however they were ordered or typed, to tell whether a report says anything new. */
+const sameRows = (rows) => JSON.stringify(rows.map((row) => JSON.stringify([row.day, row.model, row.branch || '', ...['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens', 'messages', 'sessions'].map((key) => Number(row[key] ?? 0)),
+  row.cost_usd === null || row.cost_usd === undefined ? null : Number(row.cost_usd).toFixed(6)])).sort());
 const intField = (value, name) => (Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) < 1e15 ? Math.round(Number(value)) : fail(400, `${name} must be a count`));
 
 export function usageRoutes({ findClient, findTask, store, v1 }) {
@@ -40,23 +43,37 @@ export function usageRoutes({ findClient, findTask, store, v1 }) {
         messages: intField(row.messages ?? 0, 'messages'), sessions: intField(row.sessions ?? 0, 'sessions'), cost_usd: cost
       };
     });
-    await store.replaceUsage({ host, provider, from: body.from, to: body.to, rows });
+    const held = (await store.listUsage({ from: body.from, to: body.to })).filter((row) => row.host === host && row.provider === provider);
+    const moved = sameRows(held) !== sameRows(rows);
+    if (moved) await store.replaceUsage({ host, provider, from: body.from, to: body.to, rows });
+    // A report that says nothing new is not a change for the clients (pm agent repeats one now and then).
+    let changed = moved;
     // The latest reading of the account's limits, when the agent found one: only a newer reading replaces the one kept.
     // What the agent found when it read the logs, so the Usage page can say when a reading went wrong instead of showing too little.
     if (body.reading && typeof body.reading === 'object') {
       const count = (value) => (Number.isFinite(Number(value)) && Number(value) >= 0 ? Math.min(Math.round(Number(value)), 1e9) : 0);
-      await store.setSetting('agent_usage_reading', JSON.stringify({
+      const reading = {
         as_of: new Date().toISOString(), files: count(body.reading.files), messages: count(body.reading.messages), skipped_lines: count(body.reading.skipped_lines),
         rates_found: body.reading.rates_found !== false, limits_found: body.reading.limits_found !== false
-      }));
+      };
+      const was = JSON.parse((await store.getSetting('agent_usage_reading')) || 'null');
+      // The time aside, and whether a warning comes or goes (an old reading warns).
+      const said = (value) => JSON.stringify([{ ...value, as_of: undefined }, presentReading(value).warnings]);
+      changed ||= !was || said(was) !== said(reading);
+      await store.setSetting('agent_usage_reading', JSON.stringify(reading));
     }
     const limits = body.limits?.claude;
     if (limits && Number.isFinite(Date.parse(limits.as_of))) {
       const kept = JSON.parse((await store.getSetting('agent_limits')) || '{}');
       if (!kept.claude?.as_of || Date.parse(limits.as_of) >= Date.parse(kept.claude.as_of)) {
-        await store.setSetting('agent_limits', JSON.stringify({ ...kept, claude: { as_of: limits.as_of, five_hour: limits.five_hour ?? null, seven_day: limits.seven_day ?? null, source: text(limits.source)?.slice(0, 64) || null } }));
+        const claude = { as_of: limits.as_of, five_hour: limits.five_hour ?? null, seven_day: limits.seven_day ?? null, source: text(limits.source)?.slice(0, 64) || null };
+        if (JSON.stringify(claude) !== JSON.stringify(kept.claude)) {
+          changed = true;
+          await store.setSetting('agent_limits', JSON.stringify({ ...kept, claude }));
+        }
       }
     }
+    res.locals.unchanged = !changed;
     res.status(201).json({ rows: rows.length, from: body.from, to: body.to });
   });
 

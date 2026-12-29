@@ -484,11 +484,14 @@ pub fn files_in_step(api: &Api) -> bool {
     state.site == api.site() && state.folder == root.to_string_lossy() && in_step(&root, &state)
 }
 
-/// A look that found everything in step: pm is told again what it was last told (at most once a minute), so its "last synced" stays current.
+/// How often pm is told what it was already told.
+const REPORT_EVERY: Duration = Duration::from_secs(5 * 60);
+
+/// A look that found everything in step: pm is told again what it was last told (at most every five minutes), so its "last synced" stays current.
 pub fn tell_in_step(api: &Api) {
     let mut last = LAST_TOLD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let Some((text, at)) = last.as_mut() else { return };
-    if at.elapsed() < Duration::from_secs(60) {
+    if at.elapsed() < REPORT_EVERY {
         return;
     }
     if let Ok(payload) = serde_json::from_str::<Value>(text) && api.post("/notes/sync/report", &payload).is_ok() {
@@ -518,7 +521,7 @@ fn tell_pm(api: &Api, result: &Result<Report>, state: &State, force: bool) {
     let payload = told_payload(result, state);
     let text = payload.to_string();
     let mut last = LAST_TOLD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let fresh = last.as_ref().is_some_and(|(told, at)| *told == text && at.elapsed() < Duration::from_secs(60));
+    let fresh = last.as_ref().is_some_and(|(told, at)| *told == text && at.elapsed() < REPORT_EVERY);
     if fresh && !force {
         return;
     }

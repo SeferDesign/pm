@@ -63,7 +63,7 @@ A link written into a description keeps the choice made when the task was create
 ## Where it lives
 
 No mail is saved in pm. A list is read from Gmail when Needs Me loads and kept in memory for a minute (so the sidebar's count does not ask
-Gmail again), and archiving or replying is done at Gmail. The only things pm keeps are your preferences (which Google accounts' email is on, `google_accounts`, including each one's `email_client`, with `include_email` true when any is, and `email_query`),
+Gmail again; a phone's icon badge accepts a five-minute-old read, and a conversation that has not changed is not fetched again), and archiving or replying is done at Gmail. The only things pm keeps are your preferences (which Google accounts' email is on, `google_accounts`, including each one's `email_client`, with `include_email` true when any is, and `email_query`),
 and your snoozes: for each, the Google account, the conversation's id, the day it returns and when it was set (a setting of yours, `email_snoozes_user_<id>`,
 forgotten a month after its day), and the conversations you connect to a task (`task_emails`: the task, the Google account, the conversation's id, its subject, the latest Message-ID, the sender's name and address and the addresses
 that were on it, which is what suggests a client next time; deleted with the task). Never the text of an email.

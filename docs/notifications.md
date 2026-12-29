@@ -61,7 +61,7 @@ above: it works with `neither`, ignores quiet hours and makes no sound. The web 
   badges for pm in System Settings → Notifications hides it too.
 - **iPhone and iPad**: the Home Screen icon, always with the number (iOS has no badge without one). pm sets it while open, and
   the server pushes it while closed: a device registers for push with `badge: true` (asking for notification permission, even
-  with no push channel chosen), and each look (once a minute) sends a badge-only push when its count changes, and again every half
+  with no push channel chosen), and each look (once a minute, with mail read at most every five) sends a badge-only push when its count changes, and again every half
   hour in case the app set another one in between. This needs the [APNs key](#setting-up-push); without it the number only
   moves while pm is open.
 

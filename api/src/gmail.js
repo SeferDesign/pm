@@ -77,6 +77,10 @@ export function normalizeThread(thread, { account = null } = {}) {
   };
 }
 
+// Each account's conversations as last read, by id, with Gmail's `historyId` for them then: one that has not moved is not read again.
+// In memory only, and only what the last listing had.
+const readThreads = new Map();
+
 /**
  * The conversations in the inbox that match `query`, newest first, as Needs Me rows. Gmail answers a list of ids, and each is read
  * for its headers and snippet only (no bodies) so a screenful is quick.
@@ -84,9 +88,27 @@ export function normalizeThread(thread, { account = null } = {}) {
 export async function listInbox(token, { query = defaultEmailQuery, max = emailLimit, account = null, fetch } = {}) {
   const found = await call('/threads', { token, fetch, what: 'Gmail inbox', query: { q: query || defaultEmailQuery, maxResults: String(max) } });
   const failures = [];
-  const read = await Promise.all((found.threads || []).map((thread) => call(`/threads/${encodeURIComponent(thread.id)}`, {
-    token, fetch, what: 'Gmail thread', query: { format: 'metadata', metadataHeaders: ['From', 'To', 'Cc', 'Subject', 'Date'] }
-  }).catch((error) => { failures.push(error); return null; })));
+  const owner = `${account?.accountId ?? token}|${query}`;
+  const kept = readThreads.get(owner);
+  const next = new Map();
+  const read = await Promise.all((found.threads || []).map(async (thread) => {
+    const was = kept?.get(thread.id);
+    if (thread.historyId && was?.historyId === thread.historyId) {
+      next.set(thread.id, was);
+      return was.thread;
+    }
+    try {
+      const full = await call(`/threads/${encodeURIComponent(thread.id)}`, {
+        token, fetch, what: 'Gmail thread', query: { format: 'metadata', metadataHeaders: ['From', 'To', 'Cc', 'Subject', 'Date'] }
+      });
+      if (thread.historyId) next.set(thread.id, { historyId: thread.historyId, thread: full });
+      return full;
+    } catch (error) {
+      failures.push(error);
+      return null;
+    }
+  }));
+  readThreads.set(owner, next);
   // Gmail listed conversations but none could be read: say why (a token without Gmail, say) rather than show an empty inbox.
   if (failures.length && failures.length === read.length) throw failures[0];
   return read.filter(Boolean).map((thread) => normalizeThread(thread, { account })).filter(Boolean).sort((left, right) => String(right.at).localeCompare(String(left.at)));
