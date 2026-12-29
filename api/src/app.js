@@ -1,3 +1,4 @@
+import { createAiReviews } from './ai-reviews.js';
 import { MySqlStore, agentApps, defaultAgentApp, defaultResearchApp, researchApps, sqlTime } from './db/store.js';
 import { readClickupArtifacts } from './clickup-artifacts.js';
 import { appVersion } from './version.js';
@@ -376,7 +377,8 @@ export function createApp({
   const { changeTask } = tasksRoutes({ afterFinish, afterComment: (...args) => researchReplies?.afterComment(...args), agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, demo, gmail, ownHosts, pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
   clientPauseRoutes({ agentStatus, changeTask, credentialsNow, fetch, findClient, google, store, v1 });
   wrapUpRoutes({ agentStatus, changeTask, fetch, findTask, readPullRequest, store, sync, v1, writeAtSource });
-  const system = systemRoutes({ afterFinish, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource });
+  const aiReviews = createAiReviews({ store, readPullRequest, demo, fetch });
+  const system = systemRoutes({ aiReviews, afterFinish, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource });
   ({ researchReplies } = system);
   claimRoutes({ agentHosts, pulse, store, taskForLaunch, v1 });
   // The server runs its `tick` on a timer (jobs/schedule-worker.js).

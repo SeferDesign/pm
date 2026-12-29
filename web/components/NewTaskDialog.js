@@ -23,6 +23,8 @@ import { clearDraft, readDraft, saveDraft } from '../lib/task-draft.js';
 const remembered = 'pm.newTask';
 // A small field for the row of options: the dialog is as compact as Linear's.
 const chip = 'h-7 w-auto max-w-56 gap-1.5 px-2 text-xs [&_svg]:size-3.5';
+/** A "When done" checkbox and its label: smaller than the properties beside them. */
+const option = 'flex items-center gap-1 px-0.5 text-[11px]';
 
 const dayLabel = (day) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
@@ -90,6 +92,7 @@ export default function NewTaskDialog({ icon = false, client = null, project = n
   // What happens when an agent finishes this task: they start as the project's settings and can be changed for this one.
   const [openPr, setOpenPr] = useState(false);
   const [autoMerge, setAutoMerge] = useState(false);
+  const [aiReview, setAiReview] = useState(false);
   // A repeat (tasks made in pm), when a task of the series shows, and the agent to start when it is due.
   const [repeat, setRepeat] = useState(null);
   const [showDays, setShowDays] = useState(0);
@@ -125,7 +128,7 @@ export default function NewTaskDialog({ icon = false, client = null, project = n
     if (!draft) return;
     draftRef.current = draft;
     draftPlace.current = { project: draft.project, key: draft.destination };
-    draftBoxes.current = { project: draft.project, openPr: draft.openPr, autoMerge: draft.autoMerge };
+    draftBoxes.current = { project: draft.project, openPr: draft.openPr, autoMerge: draft.autoMerge, aiReview: draft.aiReview };
     setTitle(draft.title || '');
     setBody(draft.body || '');
     setBodyKey((key) => key + 1);
@@ -186,10 +189,12 @@ export default function NewTaskDialog({ icon = false, client = null, project = n
       draftBoxes.current = null;
       setOpenPr(Boolean(boxes.openPr));
       setAutoMerge(Boolean(boxes.autoMerge));
+      setAiReview(Boolean(boxes.aiReview));
       return;
     }
     setOpenPr(Boolean(chosen && (chosen.auto_pr ?? chosen.client_auto_pr)));
-    setAutoMerge(Boolean(chosen?.auto_merge));
+    setAutoMerge(Boolean(chosen?.auto_merge) && !(chosen?.ai_review && (chosen.auto_pr ?? chosen.client_auto_pr)));
+    setAiReview(Boolean(chosen?.ai_review));
   }, [projects, projectId]);
 
   const chosenProject = projects.find((item) => String(item.id) === String(projectId));
@@ -235,7 +240,7 @@ export default function NewTaskDialog({ icon = false, client = null, project = n
   function changeOpen(next) {
     if (!next && open && !parent && !initial) {
       saveDraft(window.localStorage, {
-        title, body, client: clientSlug, project: projectId ? Number(projectId) : null, destination, assignToMe, dueDate, estimate, priority, openPr, autoMerge
+        title, body, client: clientSlug, project: projectId ? Number(projectId) : null, destination, assignToMe, dueDate, estimate, priority, openPr, autoMerge, aiReview
       });
     }
     setOpen(next);
@@ -283,11 +288,11 @@ export default function NewTaskDialog({ icon = false, client = null, project = n
       const made = await apiFetch('/tasks', { method: 'POST', body: parent
         ? { parent_id: parent.id, title, ...(body.trim() && { body }), assign_to_me: assignToMe, ...(dueDate && dueDateAllowed && { due_date: dueDate }), ...(estimate && { estimate_minutes: estimate }), ...(priorityAllowed && priority !== 'none' && { priority }) }
         : {
-          project: Number(projectId), title, ...(body.trim() && { body }), assign_to_me: assignToMe, open_pr: openPr, auto_merge: autoMerge,
+          project: Number(projectId), title, ...(body.trim() && { body }), assign_to_me: assignToMe, open_pr: openPr, auto_merge: autoMerge && !(openPr && aiReview), ai_review: openPr && aiReview,
           ...(dueDate && supportsDueDate(chosen) && { due_date: dueDate }), ...(estimate && { estimate_minutes: estimate }), ...(priorityAllowed && priority !== 'none' && { priority }),
           ...(chosen && { destination: { source: chosen.source, kind: chosen.kind, id: chosen.id } }),
           ...(((repeat && chosen?.source === 'pm') || agent) && { schedule: {
-            repeat: chosen?.source === 'pm' ? repeat : null, show_days: showDays, zone: zone(), agent: agent && (agent.type === 'coding' ? { ...agent, open_pr: openPr, auto_merge: autoMerge } : agent)
+            repeat: chosen?.source === 'pm' ? repeat : null, show_days: showDays, zone: zone(), agent: agent && (agent.type === 'coding' ? { ...agent, open_pr: openPr, auto_merge: autoMerge && !(openPr && aiReview), ai_review: openPr && aiReview } : agent)
           } })
         } });
       if (!parent) {
@@ -436,9 +441,10 @@ export default function NewTaskDialog({ icon = false, client = null, project = n
                 {/* What an agent does when it finishes only matters when one is started on the task (Create & Code). */}
                 {parent || (mainType !== 'coding' && agent?.type !== 'coding') ? null : <>
                   <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
-                  <span className="text-xs text-muted-foreground">When done:</span>
-                  <label className="flex items-center gap-1.5 px-1 text-xs" title="Open a pull request when an agent finishes this task. Defaults to the project setting."><input type="checkbox" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a PR</label>
-                  <label className="flex items-center gap-1.5 px-1 text-xs" title="Merge when an agent finishes this task. Defaults to the project setting."><input type="checkbox" checked={autoMerge} onChange={(event) => setAutoMerge(event.target.checked)} /> Merge</label>
+                  <span className="text-[11px] text-muted-foreground">When done:</span>
+                  <label className={option} title="Open a pull request when an agent finishes this task. Defaults to the project setting."><input type="checkbox" className="size-3" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a PR</label>
+                  {openPr ? <label className={option} title="A second agent reviews the pull request. You merge."><input type="checkbox" className="size-3" checked={aiReview} onChange={(event) => { setAiReview(event.target.checked); if (event.target.checked) setAutoMerge(false); }} /> AI review</label> : null}
+                  <label className={option} title="Merge when an agent finishes this task. Defaults to the project setting."><input type="checkbox" className="size-3" checked={autoMerge && !(openPr && aiReview)} onChange={(event) => { setAutoMerge(event.target.checked); if (event.target.checked) setAiReview(false); }} /> Merge</label>
                 </>}
 
               </div>

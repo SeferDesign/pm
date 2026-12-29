@@ -442,8 +442,13 @@ struct TaskDetailBody: View {
     @State private var reviewRead = 0
 
     private var openPull: TaskPullRequest? { ReviewCard.pull(detail.pulls) }
-    /// Merge is then the page's one filled button.
-    private var canMerge: Bool { openPull != nil && review?.url == openPull?.url && review?.canMerge == true }
+    private var aiReview: AIReview? { openPull.flatMap { AIReview.of(detail.aiReviews, url: $0.url) } }
+    /// Merge (or, with findings from the AI review, sending them) is then the page's one filled button.
+    private var canMerge: Bool {
+        guard let openPull else { return false }
+        let details = review?.url == openPull.url ? review : nil
+        return details?.canMerge == true || aiReview?.state(head: details?.headSha) == .changes
+    }
 
     /// The calm task has its own layout: on the Mac with the page's actions in the header, on the iPhone in a bar at the bottom.
     private var designed: Bool { calm }
@@ -684,7 +689,7 @@ struct TaskDetailBody: View {
             }
             VStack(alignment: .leading, spacing: 28) {
                 if let pull = openPull {
-                    boxed { ReviewCardView(task: task, pull: pull, details: review?.url == pull.url ? review : nil, artifacts: artifacts,
+                    boxed { ReviewCardView(task: task, pull: pull, details: review?.url == pull.url ? review : nil, artifacts: artifacts, review: aiReview,
                                            askForChange: TaskComposer.messageable(detail.threadStates) == nil ? nil : { askForChange(scroll) },
                                            merged: { reviewRead += 1 }) }
                 }

@@ -85,6 +85,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
         case "work_left": "triangle-alert"
         case "pull_requests": "git-pull-request"
         case "reviews", "in_review": "eye"
+        case "ai_review": "scan-search"
         case "mentions", "replies": "message-square"
         case "email": "mail"
         case "assigned": "user-round-plus"

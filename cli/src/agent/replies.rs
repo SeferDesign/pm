@@ -24,11 +24,32 @@ pub(super) struct Awaited {
     pub(super) waiting: launch::Waiting,
     /// Set for an update (where it installs: `mac` or `iphone`) rather than a message or a research.
     pub(super) update: Option<String>,
+    /// Set for an AI review: where its thread is looked for while it runs.
+    pub(super) review: Option<ReviewWatch>,
     /// How many of the run's lines of progress (`waiting.steps`) pm has been told.
     pub(super) sent: usize,
     /// How far an update is, and the step and percentage pm was last told.
     pub(super) progress: Option<launch::update::Progress>,
     pub(super) told: Option<(launch::update::Stage, u32)>,
+}
+
+/// A review's thread, looked for until it is found, so it can be opened from the task while it works.
+pub(super) struct ReviewWatch {
+    pub(super) repo: std::path::PathBuf,
+    pub(super) branch: String,
+    pub(super) found: bool,
+    pub(super) looked: Instant,
+}
+
+/// How often a review's thread is looked for until it is found.
+const FIND_EVERY: Duration = Duration::from_secs(10);
+
+fn find_review_thread(api: &Api, item: &mut Awaited) {
+    let Some(watch) = item.review.as_mut().filter(|watch| !watch.found && watch.looked.elapsed() >= FIND_EVERY) else { return };
+    watch.looked = Instant::now();
+    if let Some((thread, link)) = launch::review_thread(&watch.repo, &watch.branch) {
+        watch.found = api.post(&format!("/launches/{}/progress", item.id), &json!({ "thread_id": thread, "link": link })).is_ok();
+    }
 }
 
 pub(super) static AWAITED: Mutex<Vec<Awaited>> = Mutex::new(Vec::new());
@@ -183,6 +204,7 @@ pub(super) fn finish_replies(api: &Api, out: &Out) -> usize {
         let mut still = Vec::new();
         for mut item in list.drain(..) {
             send_progress(api, &mut item);
+            find_review_thread(api, &mut item);
             match item.waiting.reply.try_recv() {
                 Ok(result) => ended.push((item, result)),
                 Err(TryRecvError::Empty) if item.since.elapsed() < REPLY_LIMIT => still.push(item),
@@ -201,6 +223,7 @@ pub(super) fn finish_replies(api: &Api, out: &Out) -> usize {
         send_progress(api, &mut item);
         let (label, report) = match &item.update {
             Some(target) => ("update", update_report(result, target)),
+            None if item.review.is_some() => ("review", launch::review_report(result)),
             None => ("message", reply_report(result, item.link.as_deref())),
         };
         out.say(format!("[{label}] {}: {}", item.title, report["message"].as_str().unwrap_or("")));

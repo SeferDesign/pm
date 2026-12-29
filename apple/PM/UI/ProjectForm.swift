@@ -94,7 +94,13 @@ struct ProjectFormView: View {
                 LabeledContent("Pull requests") {
                     RichMenuPicker(selection: $draft.pullRequest, options: ProjectDraft.PullRequest.allCases.map { .init($0, $0.title, mark: .symbol($0.icon)) })
                 }
-                Toggle("Merge when done", isOn: $draft.autoMerge)
+                Toggle("Merge when done", isOn: Binding(get: { draft.autoMerge }, set: { draft.autoMerge = $0; if $0 { draft.aiReview = false } }))
+                Toggle("AI review", isOn: Binding(get: { draft.aiReview }, set: { draft.aiReview = $0; if $0 { draft.autoMerge = false } }))
+                    .help("A second agent reviews each pull request. You merge.")
+                if draft.aiReview {
+                    LabeledContent("Review with provider") { textField("T3's default", $draft.reviewProvider) }
+                    LabeledContent("Review with model") { textField("T3's default", $draft.reviewModel) }
+                }
                 Toggle("Move to In Review when merged", isOn: Binding(get: { draft.reviewOnMerge && !draft.finishOnMerge }, set: { draft.reviewOnMerge = $0 }))
                     .disabled(!draft.autoMerge || draft.finishOnMerge)
                 Toggle("Mark the task done when merged", isOn: $draft.finishOnMerge).disabled(!draft.autoMerge)

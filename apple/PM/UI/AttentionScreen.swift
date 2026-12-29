@@ -514,6 +514,7 @@ struct AttentionScreen: View {
                 title = task.title
                 detail = task.clientName ?? task.projectName
                 color = task.clientName == nil ? nil : task.clientColorValue
+                if item.section == "ai_review" { detail = item.reason }
                 when = item.wrapUp?.mergedAt ?? (item.section == "agents" ? task.threadSince : nil)
             case .review(let request):
                 title = request.title
@@ -549,7 +550,9 @@ struct AttentionScreen: View {
         let assigned = section.key == "assigned"
         let broken = task.prStatus.map { $0.checksFailing || $0.changesRequested } == true
         guard item?.question != nil || item?.result != nil || assigned || broken else { return nil }
-        return AnyView(AttentionRowExtra(task: task, question: item?.question, result: item?.result, assigned: assigned))
+        var result = item?.result
+        if section.key == "ai_review", let text = AIReview.standing(item?.result?.text) { result?.text = text }
+        return AnyView(AttentionRowExtra(task: task, question: item?.question, result: result, assigned: assigned))
     }
 
     /// The filter bar (`FilterBar`, as Tasks has): Select at the left, then the filters that are set and the Filter menu with the rest

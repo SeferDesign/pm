@@ -21,6 +21,7 @@ nonisolated struct ScheduleAgent: Codable, Hashable, Sendable {
     var repo: String?
     var openPr: Bool?
     var autoMerge: Bool?
+    var aiReview: Bool?
 }
 
 nonisolated struct TaskSchedule: Codable, Hashable, Sendable {

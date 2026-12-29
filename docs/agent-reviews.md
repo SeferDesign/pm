@@ -1,0 +1,46 @@
+# AI review
+
+A second agent reads a pull request and says what it would not merge. You decide what happens with that.
+
+## The reviewer
+
+- A new T3 thread with none of the author's conversation. It gets the task and its description, the client's and project's instructions and the pull request's commits, not the pull request's own description.
+- Its own worktree at the pull request's head, so it can run tests without touching the author's.
+- It is told to change nothing: no commits, pushes, comments or merges. That is an instruction, not a lock.
+- It answers in a fixed shape (`t3 thread start --output-schema`): whether the work does what the task asked, and findings, each *Must fix* or *Consider* with file, line, title and why. It passes when nothing is *Must fix*.
+- The project's **Review with** provider and model choose who reviews. Left empty, T3 Code's default does.
+
+## When it runs
+
+- **On demand:** **Review** on a task's review card (and in ⌘K on Apple), for an open GitHub pull request of a project with a folder.
+- **By itself:** with **AI review** on (beside *Open a PR* in New task and an agent's schedule, and in project settings; off unless turned on). It starts once the pull request an agent opened is open, the task's threads have stopped and the checks are not failing. After **Send to author**, it runs once more when the author has pushed.
+
+AI review turns **Merge** off: you merge.
+
+## What you see
+
+One block on the task's review card:
+
+| State | Block |
+| --- | --- |
+| Running | How long, what it is doing, **Open in T3 Code** |
+| Findings | *N to fix*, *Must fix* ticked, **Send N to author**, **Dismiss** |
+| Passed | Passed, with anything to consider |
+| New commits | **Review again** |
+| Failed | Why, **Try again** |
+
+**Send to author** writes the ticked findings to the author's thread, or starts an agent on them when that thread is gone, as findings to weigh: the author may say why it would not change one.
+
+A finished review is listed in **Needs Me** under *AI review* and notified, and shows under *Needs you* in the launcher. Findings stay in pm, not on GitHub: GitHub does not let an author approve or request changes on their own pull request.
+
+## API
+
+- `POST /v1/tasks/:id/reviews` `{ url? }` starts a review (needs the run permission).
+- `POST /v1/tasks/:id/reviews/:review/send` `{ findings: [index] }` and `POST …/dismiss`.
+- `GET /v1/tasks/:id` has `ai_reviews`; `ai_review` is accepted on tasks, schedules and projects, with `review_provider` and `review_model` on projects.
+
+`pm agent` starts the reviewer and reports its answer. The CLI has no command for it, on purpose.
+
+## Not built
+
+Merging after a pass, sending findings by itself, posting them as comments on GitHub, a chip in task lists, and checking that the reviewer left the head commit alone.

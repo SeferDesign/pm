@@ -225,6 +225,7 @@ final class LauncherModel {
             if !task.isDone { add("snooze", section, "Snooze", "moon", .snoozeFor(task)) }
             if task.canChangeDueDate { add("due", section, "Due date", "calendar-clock", .dueFor(task)) }
             if !task.isDone { add("focus", section, task.focus ? "Remove from focus" : "Focus", "target", .focus(task)) }
+            if !task.isDone && AIReview.canReview(task, url: task.prUrl) { add("review", section, "Review", "scan-search", .aiReview(task)) }
             add("url", section, "Copy URL", "link-2", .copyURL(task))
         case .due(let task):
             let today = Day.today()
@@ -448,7 +449,16 @@ final class LauncherModel {
             func unique(_ tasks: [PMTask]) -> [PMTask] { tasks.filter { seen.insert($0.id).inserted } }
             let overview = session.overview
             // Agents waiting on you: a question or approval pending, or idle until you reply (the same as Needs Me's first section).
-            for (key, name) in [("agents", "Needs you"), ("responses", "Agent responded")] { list += unique(session.attention.tasks(in: key)).map { taskItem($0, section: name) } }
+            // An AI review's line also says what came of it ("2 to fix").
+            let reviews = session.attention.sections.first { $0.key == "ai_review" }?.items ?? []
+            let said = Dictionary(reviews.compactMap { item in item.task.flatMap { task in AIReview.standing(item.result?.text).map { (task.id, $0) } } }, uniquingKeysWith: { first, _ in first })
+            for (key, name) in [("agents", "Needs you"), ("ai_review", "Needs you"), ("responses", "Agent responded")] {
+                list += unique(session.attention.tasks(in: key)).map { task in
+                    var item = taskItem(task, section: name)
+                    if key == "ai_review", let text = said[task.id] { item.subtitle = [text, item.subtitle].compactMap { $0?.nilIfEmpty }.joined(separator: ", ") }
+                    return item
+                }
+            }
             list += LauncherItem.toWrapUp(unique(session.attention.tasks(in: "wrap_up")))
             list += unique(overview?.assigned ?? []).map { taskItem($0, section: "Assigned to you") }
             list += unique(session.pullRequests.filter(PullRequestList.needsAttention)).prefix(5).map { taskItem($0, section: "Pull requests to fix") }
@@ -640,7 +650,7 @@ final class LauncherModel {
             case .wrapUp(let task): router.wrapUp(task.id)
             case .openTask(let id): router.show(.tasks); router.openTask(id)
             case .newTaskTitled(let title): close(); router.startNewTask(title: title); return
-            case .snoozePick, .snoozeUntil, .finish, .snoozeFor, .dueFor, .setDue, .pickDue, .focus, .copyURL: return
+            case .snoozePick, .snoozeUntil, .finish, .snoozeFor, .dueFor, .setDue, .pickDue, .focus, .copyURL, .aiReview: return
             default: router.openPlan(kind: "day", date: Day.today())
             }
         }
@@ -828,6 +838,9 @@ final class LauncherModel {
         case .copyURL(let task):
             close()
             await session.copyURL(path: "/tasks/\(task.id)")
+        case .aiReview(let task):
+            close()
+            await session.requestReview(taskId: task.id, url: task.prUrl)
         }
     }
 }

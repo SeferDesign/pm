@@ -167,3 +167,4 @@ maximize-2
 arrow-up
 square-pen
 link
+scan-search

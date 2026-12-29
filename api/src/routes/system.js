@@ -1,3 +1,4 @@
+import { aiReviewRoutes } from './ai-review.js';
 import { agentApps, defaultAgentApp, defaultResearchApp, launchActions, researchApps, sqlTime } from '../db/store.js';
 import { progressKept } from '../db/store/shared.js';
 import { createSearchIndex } from '../search-index.js';
@@ -68,7 +69,7 @@ const shownThreads = (threads) => JSON.stringify(threads.map(({ checked_at: _, s
 // `pm agent` names the machine it runs on in `X-PM-Host`.
 const takenOver = (req, launch) => Boolean(launch.claimed_by && req.get('x-pm-host') && req.get('x-pm-host') !== launch.claimed_by);
 
-export function systemRoutes({ afterFinish = async () => null, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
+export function systemRoutes({ afterFinish = async () => null, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, aiReviews, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
   // For work a standby can do too, "online" is either agent.
   const aiAgentStatus = async () => { const status = await agentStatus(); return { ...status, online: status.ai_online }; };
   // ------------------------------------------------------------------------------------------------------------- biz
@@ -284,6 +285,8 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
         await afterMerge('review', task).catch((error) => merges.failed('review', task, error));
       }
     }
+    // Where AI review is on, a pull request whose agent has stopped is reviewed. Not waited for: it reads GitHub.
+    for (const task of tasks.values()) if (task?.ai_review) aiReviews.auto(task).then(() => {});
     res.locals.unchanged = !changed;
     res.json({ saved: reports.length });
   });
@@ -426,6 +429,8 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     if (body.action === 'read-thread') return queueRead(body);
     if (body.action === 'research') return queueResearch(body);
     if (body.action === 'design') return queueDesign(body);
+    // A review names its pull request and has a shape to answer in: it has its own route.
+    if (body.action === 'review') fail(400, 'Ask for a review with POST /tasks/:id/reviews');
     const comment = commentOf(body.comment);
     const task = body.task_id ? await findTask(body.task_id) : null;
     if (comment && (!task || body.action !== 'agent')) fail(400, 'Only an agent on a task can start from a comment');
@@ -510,9 +515,14 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
   // task's Agents section shows; for an update it is the step it is on, with `fraction` (0 to 1) of the whole, for the apps' progress bar. A launch that is not running (it ended, or was lost) takes none, and is answered as it is.
   v1.post('/launches/:id/progress', async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
-    if (!['research', 'design', 'update'].includes(launch.action)) fail(400, 'Only research, design and updates report progress');
+    if (!['research', 'design', 'update', 'review'].includes(launch.action)) fail(400, 'Only research, design, updates and reviews report progress');
     // Work that was given to another agent: what the first one still says about it is not heard.
     if (takenOver(req, launch)) return res.json({ id: launch.id, status: launch.status, steps: launch.progress?.length ?? 0 });
+    // A review reports only where it is running: the thread to open.
+    if (launch.action === 'review') {
+      await aiReviews.progress(launch, { thread_id: text(req.body?.thread_id), link: text(req.body?.link) });
+      return res.json({ id: launch.id, status: launch.status, steps: 0 });
+    }
     const steps = (Array.isArray(req.body?.steps) ? req.body.steps : []).map((step) => text(step)).filter(Boolean).slice(-progressKept);
     if (!steps.length) fail(400, 'steps must be a list of lines');
     const fraction = Number.isFinite(req.body?.fraction) ? Math.min(Math.max(req.body.fraction, 0), 1) : undefined;
@@ -532,6 +542,7 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     const startedOn = result.ok && agentApps.includes(launch.action) ? text(req.body?.branch)?.slice(0, 255) : undefined;
     if (startedOn && startedOn !== launch.options?.branch) await store.setLaunchBranch(launch.id, startedOn);
     const finished = await store.finishLaunch(launch.id, result);
+    if (launch.action === 'review') await aiReviews.finish(launch, { ok: Boolean(req.body?.ok), message: text(req.body?.message), output: req.body?.output });
     // A delivered message answers what the thread asked: the question goes now, for every app, not at `pm agent`'s next look (SDC-306).
     // One that waits for the reply finishes after the agent's turn, so what that turn left is not overwritten.
     if (launch.action === 'message' && result.ok && !launch.options?.wait && launch.task_id) await store.markThreadAnswered(launch.task_id, launch.options?.thread_id);
@@ -540,6 +551,10 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
       await observeLaunchFailed(store, { launch: finished, task: launch.task_id ? await store.getTask(launch.task_id) : null }).catch(() => {});
     }
     res.json(finished);
+  });
+  aiReviewRoutes({
+    aiReviews, agentStatus, findTask, queueMessage, store, v1,
+    queueAgent: (task, prompt, userId) => queueLaunch({ task_id: task.id, action: 'agent', new_thread: true, prompt: `> ${prompt.replace(/\n/g, '\n> ')}\n` }, userId)
   });
   // A scheduled agent (schedules.js) starts as the Start agent button does, for whoever set it up.
   const startScheduledAgent = async (task, agent, userId) => (await queueLaunch({ task_id: task.id, action: agent.type === 'coding' ? 'agent' : agent.type, app: agent.app, repo: agent.repo }, userId, { unattended: true })).launch;

@@ -5,11 +5,13 @@
 // in review, and tasks whose pull request merged and that are not wrapped up yet (the Wrap up workflow; it comes before In review, so a
 // merged task in review shows there). Each shows once, in the first section it fits, and a section with nothing in it is left out. A task marked waiting with a
 // follow-up day still ahead is set aside from all of them until that day.
+import { reviewStanding } from './ai-review.js';
 import { attentionOf, scheduledDay, setAside } from './holds.js';
 import { agentResponse, awaitsYou } from './research.js';
 import { wrapUpQueue } from './wrap-up.js';
 
 export const sections = [
+  { key: 'ai_review', title: 'AI review' },
   { key: 'agents', title: 'Agents waiting on you' },
   { key: 'responses', title: 'Agent responded' },
   { key: 'work_left', title: 'Agent work not saved' },
@@ -82,6 +84,20 @@ async function workingOn(store, threaded, runs) {
   return [...byTask.values()];
 }
 
+/** The tasks whose AI review came back and is yours to deal with: findings, or a pass on a pull request still open. */
+async function reviewed(store) {
+  const items = [];
+  for (const review of await store.listOpenReviews()) {
+    const task = await store.getTask(review.task_id);
+    if (!task) continue;
+    const threads = await store.listThreads(task.id);
+    const state = threads.flatMap((thread) => [...(thread.pulls || []), { url: thread.pr_url, state: thread.pr_state }]).find((pull) => pull.url === review.pr_url)?.state;
+    const stillOpen = state ? String(state).toLowerCase() === 'open' : task.pr_url === review.pr_url || task.url === review.pr_url;
+    if (stillOpen) items.push({ ...taskItem(task), result: { text: review.status === 'passed' ? 'Passed' : reviewStanding(review), action: 'open_pr', url: review.pr_url } });
+  }
+  return items;
+}
+
 /** How many of the items are each project's ({ project id: count }), for the sidebar's pinned projects. */
 function byProject(found) {
   const counts = {};
@@ -101,7 +117,8 @@ function byProject(found) {
  * email (email.js, read from Gmail and never saved): `{ id, account_id, subject, from_name, snippet, at, unread, … }`.
  */
 export async function readAttention({ store, reviews = [], mentions = [], email = [], today, lateBefore = today, now = Date.now() }) {
-  const [agents, leftBehind, pulls, assigned, others, wrapUps, runs, busy] = await Promise.all([
+  const [reviewItems, agents, leftBehind, pulls, assigned, others, wrapUps, runs, busy] = await Promise.all([
+    reviewed(store),
     store.listTasks({ agentsWaiting: true, limit: 200 }),
     store.listTasks({ workLeft: true, limit: 200 }),
     store.listTasks({ kind: 'pr', limit: 200 }),
@@ -114,7 +131,10 @@ export async function readAttention({ store, reviews = [], mentions = [], email 
   const seen = new Set();
   // A task waiting on someone until a later day is not yours to deal with yet: it shows nowhere here until that day (or a reply).
   const fresh = (task) => !setAside(task, today, now) && !seen.has(task.id) && seen.add(task.id);
+  // A review comes before its author's idle thread, but not before a question that thread is asking.
+  const asking = new Set(agents.filter((task) => task.thread_asks || task.thread_status === 'needs_you').map((task) => task.id));
   const lists = {
+    ai_review: reviewItems.filter((item) => !asking.has(item.task.id) && fresh(item.task)),
     // A question or approval waiting comes first, then a thread whose turn ended on a question, then one that is merely idle.
     // An open question counts even while another of the task's threads is working (SDC-303).
     agents: agents.filter((task) => task.state !== 'done' && (task.thread_asks || ['needs_you', 'idle'].includes(task.thread_status)))

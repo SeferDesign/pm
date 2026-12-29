@@ -84,6 +84,10 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var reviewOnMerge = false
     /// Mark the task done once its pull request is merged (off unless turned on; only for a project that merges when done). It takes the place of In Review.
     var finishOnMerge = false
+    /// A second agent reviews each pull request; it takes the place of merging when done.
+    var aiReview = false
+    var reviewProvider = ""
+    var reviewModel = ""
     var assignedOnly = true
     var agentProvider = ""
     var agentModel = ""
@@ -120,6 +124,9 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         autoMerge = project.autoMerge ?? false
         reviewOnMerge = project.reviewOnMerge ?? false
         finishOnMerge = project.finishOnMerge ?? false
+        aiReview = project.aiReview ?? false
+        reviewProvider = project.reviewProvider ?? ""
+        reviewModel = project.reviewModel ?? ""
         assignedOnly = project.assignedOnly ?? true
         agentProvider = project.agentProvider ?? ""
         agentModel = project.agentModel ?? ""
@@ -194,6 +201,9 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "auto_merge": .bool(autoMerge),
             "review_on_merge": .bool(reviewOnMerge),
             "finish_on_merge": .bool(finishOnMerge),
+            "ai_review": .bool(aiReview),
+            "review_provider": text(reviewProvider),
+            "review_model": text(reviewModel),
             "assigned_only": .bool(assignedOnly),
             "agent_provider": text(agentProvider),
             "agent_model": text(agentModel),
