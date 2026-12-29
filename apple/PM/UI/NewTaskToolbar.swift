@@ -63,7 +63,7 @@ extension View {
                         .buttonStyle(.hoverIcon).keyboardShortcut(escCloses ? .cancelAction : nil).help(help).accessibilityLabel("Close")
                 }
                 // In line with the page's header beside it.
-                .padding(.horizontal, 12).paneHeaderRow()
+                .padding(.horizontal, 12).frame(height: PageHeaderMetrics.height)
             }
         }
         #else
