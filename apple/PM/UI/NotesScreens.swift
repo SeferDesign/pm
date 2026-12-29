@@ -239,7 +239,6 @@ struct NotesScreen: View {
     @State private var topNote: Int?
     @FocusState private var searching: Bool
     @Environment(\.brandCalm) private var calm
-    @Environment(\.sidebarShown) private var sidebarShown
     /// The Mac's page: the list, with the chosen note beside it.
     private var designed: Bool {
         #if os(macOS)
@@ -317,7 +316,7 @@ struct NotesScreen: View {
     private var split: some View {
         HStack(spacing: 0) {
             // Wider with the sidebar away: the window's buttons share its header.
-            list.frame(width: sidebarShown ? 320 : 360)
+            list.frame(width: 320)
             Theme.divider.frame(width: 1)
             Group {
                 if let id = router.shownNoteID, !showDeleted {
@@ -327,8 +326,6 @@ struct NotesScreen: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // The window's buttons are over the list, not the note.
-            .environment(\.sidebarShown, true)
         }
     }
 

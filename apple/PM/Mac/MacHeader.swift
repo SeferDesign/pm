@@ -5,8 +5,6 @@ import SeferUI
 extension EnvironmentValues {
     /// A page pushed onto a stack: the Mac's header draws the way back.
     @Entry var pagePushed = false
-    /// Whether the Mac's sidebar is shown. With it away, the header makes room for the window's buttons.
-    @Entry var sidebarShown = true
 }
 
 #if os(macOS)
@@ -15,11 +13,9 @@ struct MacHeader<Leading: View, Centre: View, Trailing: View>: View {
     @ViewBuilder var leading: Leading
     @ViewBuilder var centre: Centre
     @ViewBuilder var trailing: Trailing
-    @Environment(\.sidebarShown) private var sidebarShown
 
     var body: some View {
-        // ⌘B does the same as the button.
-        PageHeader(showSidebar: sidebarShown ? nil : { UserDefaults.standard.set(false, forKey: MacSidebar.hiddenKey) }) {
+        PageHeader {
             leading
         } centre: {
             centre
@@ -43,5 +39,10 @@ struct MacNewTaskButton: View {
 enum MacSidebar {
     static let hiddenKey = "sidebarHidden"
     static let paneWidthKey = "paneWidth"
+}
+#else
+extension View {
+    /// The iPad's side column of a note has no window buttons to keep clear of.
+    func headerRow() -> some View { frame(height: 52).padding(.bottom, BrandLayout.sheetInset) }
 }
 #endif

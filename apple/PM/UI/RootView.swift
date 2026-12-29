@@ -115,9 +115,10 @@ struct RootView: View {
             Sidebar()
         } page: {
             Detail()
+        } rail: {
+            MacSidebarRail()
         }
-        .environment(\.sidebarShown, !sidebarHidden)
-        .onChange(of: sidebarHidden, initial: true) { SwipeBackController.shared.sidebarWidth = sidebarHidden ? 0 : BrandLayout.navWidth }
+        .onChange(of: sidebarHidden, initial: true) { SwipeBackController.shared.sidebarWidth = sidebarHidden ? SidebarMetrics.railWidth : BrandLayout.navWidth }
         #else
         NavigationSplitView(columnVisibility: columnVisibility) {
             Sidebar()
@@ -389,6 +390,80 @@ struct Sidebar: View {
     }
 }
 
+#if os(macOS)
+/// The sidebar while it is away (the brand's `SidebarRail`): its pages and pins as icons, and a warning when something is wrong.
+struct MacSidebarRail: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        // ⌘B does the same as its first button.
+        SidebarRail(showSidebar: { UserDefaults.standard.set(false, forKey: MacSidebar.hiddenKey) }) {
+            SidebarRailButton("Search", icon: "search") { LauncherPanel.shared.toggle() }
+            SidebarRailGap()
+            ForEach(Route.focus) { route in
+                if route == .today { page(route).dayDrop(Day.today()) } else { page(route) }
+            }
+            SidebarRailGap()
+            ForEach(Route.work) { page($0) }
+            if !session.pinnedProjects.isEmpty {
+                SidebarRailGap()
+                ForEach(session.pinnedProjects) { project in
+                    let ref = "\(project.clientSlug ?? "")/\(project.slug)"
+                    SidebarRailButton(project.name, isSelected: router.route == .projects && router.path.last == .project(ref)) { router.open(.project(ref)) } icon: {
+                        Circle().fill(Color(hex: project.clientColor) ?? Theme.tertiary).frame(width: 8, height: 8)
+                    }
+                }
+            }
+        } footer: {
+            RailWarning()
+        }
+    }
+
+    private func page(_ route: Route) -> some View {
+        let count = route == .attention ? session.attention.count : 0
+        return SidebarRailButton(route.title, icon: route.icon, isSelected: router.route.sidebarItem == route,
+                                 isQuiet: route == .attention && !session.needsAttention,
+                                 count: count, countLabel: "\(count) \(count == 1 ? "needs" : "need") you") { router.show(route) }
+    }
+}
+
+/// The rail's one warning: a sync that failed or is over an hour old, the Mac helper offline or the server out of reach. A click
+/// fixes or runs the sync; with only the helper to report, it opens Settings.
+private struct RailWarning: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+    @Environment(\.openSettings) private var openSettings
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            let failed = session.failedSyncs
+            let stale = session.syncIsStale(at: context.date)
+            var problems: [String] = []
+            if !session.isSyncing {
+                if !failed.isEmpty { problems.append("\(failed.map(TaskSource.name).joined(separator: ", ")) sync failed") }
+                else if stale { problems.append(SyncStatus.text(session.lastSynced, now: context.date)) }
+            }
+            let syncProblem = !problems.isEmpty
+            if session.overviewError != nil { problems.append("API not reachable") }
+            else if session.overview != nil && !session.agentOnline { problems.append(session.agentOfflineLine) }
+            return Group {
+                if !problems.isEmpty {
+                    SidebarRailButton(problems.joined(separator: ", ")) {
+                        if let source = failed.first, syncProblem { Task { await SyncStatusButton.fix(source, session: session, router: router) } }
+                        else if syncProblem { Task { await session.sync() } }
+                        else { openSettings() }
+                    } icon: {
+                        Lucide("triangle-alert", size: 15 * BrandFont.scale).foregroundStyle(session.overviewError != nil ? Theme.danger : Theme.inProgress)
+                    }
+                }
+            }
+        }
+    }
+}
+
+#endif
+
 /// A project pinned to the sidebar: its client's color and its name.
 private struct PinnedProjectRow: View {
     var project: Project
@@ -446,17 +521,16 @@ struct ReadOnlyLine: View {
 struct SyncStatusButton: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
-    private static let staleAfter: TimeInterval = 3600
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            let failed = (session.overview?.sync ?? []).filter { !$0.ok && $0.finishedAt != nil }.map { TaskSource.name($0.source) }
-            let stale = session.lastSynced.map { context.date.timeIntervalSince($0) > Self.staleAfter } ?? false
+            let failed = session.failedSyncs.map(TaskSource.name)
+            let stale = session.syncIsStale(at: context.date)
             if session.isSyncing || !failed.isEmpty || stale {
                 let text = session.isSyncing ? "Syncing…" : failed.isEmpty ? SyncStatus.text(session.lastSynced, now: context.date) : "\(failed.joined(separator: ", ")) sync failed"
                 SidebarStatusLine(text, icon: failed.isEmpty || session.isSyncing ? "refresh-cw" : "triangle-alert",
                                   tone: failed.isEmpty || session.isSyncing ? .muted : .attention, isBusy: session.isSyncing) {
-                    if let source = failing, !session.isSyncing { Task { await fix(source) } } else { Task { await session.sync() } }
+                    if let source = session.failedSyncs.first, !session.isSyncing { Task { await Self.fix(source, session: session, router: router) } } else { Task { await session.sync() } }
                 }
                     .help(failed.isEmpty ? "Sync all sources" : "Fix \(failed[0])")
                     .accessibilityLabel(session.isSyncing ? "Syncing" : "\(text). \(failed.isEmpty ? "Sync all sources now" : "Fix it")")
@@ -465,11 +539,17 @@ struct SyncStatusButton: View {
     }
 }
 
-extension SyncStatusButton {
-    private var failing: String? { (session.overview?.sync ?? []).first { !$0.ok && $0.finishedAt != nil }?.source }
+private extension AppSession {
+    /// The sources whose last sync failed.
+    var failedSyncs: [String] { (overview?.sync ?? []).filter { !$0.ok && $0.finishedAt != nil }.map(\.source) }
 
+    /// Nothing has synced for an hour.
+    func syncIsStale(at date: Date) -> Bool { lastSynced.map { date.timeIntervalSince($0) > 3600 } ?? false }
+}
+
+extension SyncStatusButton {
     /// A failed source: its broken account's Reconnect, or, with none, the source's page, which says why.
-    fileprivate func fix(_ source: String) async {
+    fileprivate static func fix(_ source: String, session: AppSession, router: AppRouter) async {
         let accounts: Accounts? = try? await session.get("/accounts")
         if let broken = accounts?.accounts.first(where: { $0.provider == source && $0.state == .needsReconnect }) {
             router.reconnect(account: broken.id)

@@ -69,7 +69,7 @@ struct NoteOutlineView: View {
                                 Button { router.startNewTask(client: client.slug, projectId: outline.project?.id) } label: { Lucide("plus", size: 16).foregroundStyle(Theme.secondary).frame(width: 26, height: 26).contentShape(Rectangle()) }
                                     .buttonStyle(.hoverIcon).help("New task").accessibilityLabel("New task")
                             }
-                            .padding(.leading, 16).padding(.trailing, 12).frame(height: 52).padding(.bottom, BrandLayout.sheetInset)
+                            .padding(.leading, 16).padding(.trailing, 12).headerRow()
                         } else {
                             HStack(spacing: 8) {
                                 Text(title(outline, client)).font(Theme.heading).foregroundStyle(Theme.primary).lineLimit(1)
@@ -218,7 +218,7 @@ private struct NoteTasksSidebar: ViewModifier {
                             Button { router.selectedTaskID = nil } label: { HeaderIcon("x") }
                                 .buttonStyle(.hoverIcon).help("Close the task").accessibilityLabel("Close the task")
                         }
-                        .padding(.horizontal, 12).frame(height: 52).padding(.bottom, BrandLayout.sheetInset)
+                        .padding(.horizontal, 12).headerRow()
                         TaskDetailView(id: task).id(task)
                     } else {
                         NoteOutlineView(noteId: noteId, tie: tie, currentTask: currentTask, embedded: true)
