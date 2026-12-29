@@ -52,6 +52,7 @@ struct NewTaskView: View {
     /// What an agent does when it finishes: they start as the project's settings and can be changed for this task.
     @State private var openPr = false
     @State private var autoMerge = false
+    @State private var aiReview = false
     @State private var hasDue = false
     @State private var due = Date()
     /// The size (XS to XL) as minutes: none unless chosen, and then the task has no estimate.
@@ -77,7 +78,7 @@ struct NewTaskView: View {
     /// projects load), the place and the pull request switches (read when the project's own are).
     @State private var pendingDraft: TaskDraft?
     @State private var pendingPlace: (project: Int, key: String)?
-    @State private var pendingBoxes: (project: Int, openPr: Bool, autoMerge: Bool)?
+    @State private var pendingBoxes: (project: Int, openPr: Bool, autoMerge: Bool, aiReview: Bool)?
     @FocusState private var titleFocused: Bool
     #if !os(macOS)
     @State private var keyboardShown = false
@@ -93,7 +94,7 @@ struct NewTaskView: View {
     private var keepsDraft: Bool { parent == nil && prefill.isEmpty && prefillTitle.isEmpty && !writeTitle }
     private var draft: TaskDraft {
         TaskDraft(title: title, details: details, client: client, project: project, destination: destination, assignToMe: assignToMe,
-                  due: hasDue ? due : nil, estimate: estimate, priority: priority == "none" ? nil : priority, openPr: openPr, autoMerge: autoMerge)
+                  due: hasDue ? due : nil, estimate: estimate, priority: priority == "none" ? nil : priority, openPr: openPr, autoMerge: autoMerge, aiReview: aiReview)
     }
 
     private var usable: [Project] { projects }
@@ -117,9 +118,15 @@ struct NewTaskView: View {
         guard parent == nil else { return nil }
         let rule = repeatAllowed ? repeatRule : nil
         var agent = agentSchedule
-        if agent?.type == "coding" { agent?.openPr = openPr; agent?.autoMerge = autoMerge }
+        if agent?.type == "coding" { agent?.openPr = openPr; agent?.autoMerge = merges; agent?.aiReview = reviews }
         return rule == nil && agent == nil ? nil : ScheduleBody(repeat: rule, showDays: showDays, agent: agent)
     }
+    /// AI review needs a pull request, and leaves the merge to you.
+    private var reviews: Bool { openPr && aiReview }
+    private var merges: Bool { autoMerge && !reviews }
+    /// The switches, each turning the other off.
+    private var mergeSwitch: Binding<Bool> { Binding(get: { merges }, set: { autoMerge = $0; if $0 { aiReview = false } }) }
+    private var reviewSwitch: Binding<Bool> { Binding(get: { aiReview }, set: { aiReview = $0; if $0 { autoMerge = false } }) }
     private var dueDateAllowed: Bool { parent.map { $0.source != "github" } ?? chosen?.supportsDueDate ?? true }
     /// "Create & Code" needs a folder to work in: the chosen project's repository on this Mac. "Create & Research" needs none.
     private var chosenProject: Project? { projects.first { $0.id == project } }
@@ -202,7 +209,7 @@ struct NewTaskView: View {
         priority = kept.priority ?? "none"
         pendingDraft = kept
         pendingPlace = kept.destination.isEmpty ? nil : (kept.project, kept.destination)
-        pendingBoxes = (kept.project, kept.openPr, kept.autoMerge)
+        pendingBoxes = (kept.project, kept.openPr, kept.autoMerge, kept.aiReview ?? false)
     }
 
 
@@ -472,18 +479,26 @@ struct NewTaskView: View {
                     #if os(macOS)
                     // Set apart from the properties, with their own label.
                     Rectangle().fill(Theme.divider).frame(width: 1, height: 16).padding(.horizontal, 4)
-                    Text("When done:").font(Theme.small).foregroundStyle(Theme.tertiary).frame(minHeight: 24)
+                    Text("When done:").font(Theme.tiny).foregroundStyle(Theme.tertiary).frame(minHeight: 24)
                     // The system's own switches, small, in the accent color when on.
-                    Toggle("Open a PR", isOn: $openPr).toggleStyle(.switch).controlSize(.mini).font(Theme.small).tint(Theme.accent)
+                    Toggle("Open a PR", isOn: $openPr).toggleStyle(.switch).controlSize(.mini).font(Theme.tiny).tint(Theme.accent)
                         .help("Open a pull request when an agent finishes this task. Defaults to the project setting.")
                         .padding(.leading, 4).frame(minHeight: 24)
-                    Toggle("Merge", isOn: $autoMerge).toggleStyle(.switch).controlSize(.mini).font(Theme.small).tint(Theme.accent)
+                    if openPr {
+                        Toggle("AI review", isOn: reviewSwitch).toggleStyle(.switch).controlSize(.mini).font(Theme.tiny).tint(Theme.accent)
+                            .help("A second agent reviews the pull request. You merge.")
+                            .padding(.leading, 4).frame(minHeight: 24)
+                    }
+                    Toggle("Merge", isOn: mergeSwitch).toggleStyle(.switch).controlSize(.mini).font(Theme.tiny).tint(Theme.accent)
                         .help("Merge when an agent finishes this task. Defaults to the project setting.")
                         .padding(.leading, 4).frame(minHeight: 24)
                     #else
-                    // A finger wants chips it can tap, lit when on, rather than two small switches.
-                    OptionChip(title: "Open a PR", icon: "git-pull-request", on: openPr) { openPr.toggle() }
-                    OptionChip(title: "Merge", icon: "git-merge", on: autoMerge) { autoMerge.toggle() }
+                    // A finger wants chips it can tap, lit when on, rather than small switches: smaller than the other chips, and kept together.
+                    HStack(spacing: 6) {
+                        WhenDoneChip(title: "Open a PR", icon: "git-pull-request", on: openPr) { openPr.toggle() }
+                        if openPr { WhenDoneChip(title: "AI review", icon: "scan-search", on: aiReview) { reviewSwitch.wrappedValue.toggle() } }
+                        WhenDoneChip(title: "Merge", icon: "git-merge", on: merges) { mergeSwitch.wrappedValue.toggle() }
+                    }
                     #endif
                 }
             }
@@ -604,10 +619,12 @@ struct NewTaskView: View {
             pendingBoxes = nil
             openPr = boxes.openPr
             autoMerge = boxes.autoMerge
+            aiReview = boxes.aiReview
             return
         }
         openPr = chosen?.opensPullRequests ?? false
         autoMerge = chosen?.autoMerge ?? false
+        aiReview = chosen?.aiReview ?? false
     }
 
     /// Where each project's tasks can be made, kept for the next time the form opens: it shows them at once, and what the server says then replaces them.
@@ -655,7 +672,7 @@ struct NewTaskView: View {
             let made: CreatedTask = try await session.client().send("POST", "/tasks", body: NewTaskBody(
                 project: parent == nil ? project : nil, title: title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text,
                 dueDate: hasDue && dueDateAllowed ? Day.string(due) : nil,
-                destination: parent == nil ? chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) } : nil, assignToMe: assignToMe, openPr: parent == nil ? openPr : nil, autoMerge: parent == nil ? autoMerge : nil, parentId: parent?.id, estimateMinutes: estimate, priority: priorityAllowed && priority != "none" ? priority : nil, schedule: schedule))
+                destination: parent == nil ? chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) } : nil, assignToMe: assignToMe, openPr: parent == nil ? openPr : nil, autoMerge: parent == nil ? merges : nil, aiReview: parent == nil ? reviews : nil, parentId: parent?.id, estimateMinutes: estimate, priority: priorityAllowed && priority != "none" ? priority : nil, schedule: schedule))
             if keepsDraft { TaskDraft.clear() }
             await onCreated?(made.id)
             if parent == nil {
@@ -718,4 +735,31 @@ private struct FloatingCard: ViewModifier {
     }
 }
 
+#endif
+
+#if !os(macOS)
+/// An `OptionChip` a size smaller, for the three "when done" switches. Its tap area is taller than it looks.
+struct WhenDoneChip: View {
+    var title: String
+    var icon: String
+    var on: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Lucide(icon, size: 11).foregroundStyle(on ? Theme.accent : Theme.secondary)
+                Text(title).lineLimit(1)
+            }
+            .font(Theme.tiny).foregroundStyle(Theme.primary)
+            .padding(.horizontal, 7).frame(minHeight: 24)
+            .background(on ? Theme.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+            .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(on ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 1))
+            .padding(.vertical, 6).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(on ? "On" : "Off")
+        .accessibilityAddTraits(.isToggle)
+    }
+}
 #endif

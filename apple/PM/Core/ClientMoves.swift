@@ -17,16 +17,17 @@ nonisolated enum ClientMoves {
         for section in attention.sections {
             for item in section.items {
                 guard let task = item.task, task.clientSlug == slug, seen.insert(task.id).inserted else { continue }
-                let why = reason(task, section: section.key, asking: item.question?.title != nil)
+                let why = reason(task, section: section.key, asking: item.question?.title != nil, result: item.result?.text)
                 moves.append(Move(task: task, reason: why.0, tone: why.1))
             }
         }
         return moves
     }
 
-    static func reason(_ task: PMTask, section: String, asking: Bool) -> (String, Tone) {
+    static func reason(_ task: PMTask, section: String, asking: Bool, result: String? = nil) -> (String, Tone) {
         if asking { return ("Asked you", .ready) }
         if section == "wrap_up" { return ("Merged", .quiet) }
+        if section == "ai_review", let said = AIReview.standing(result) { return (said, .ready) }
         let pull = task.prStatus
         if pull?.checksFailing == true { return ("CI failing", .danger) }
         if pull?.changesRequested == true { return ("Changes requested", .danger) }

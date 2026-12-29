@@ -31,7 +31,7 @@ const projects = [
   { client: 'harbor-pine', slug: 'brand-site', name: 'Brand site', description: 'Marketing pages and the journal.' },
   { client: 'northwind-studio', slug: 'portfolio', name: 'Portfolio redesign', github_repos: ['northwind/portfolio'], description: 'A new portfolio, ready for the spring launch.' },
   { client: 'northwind-studio', slug: 'newsletter', name: 'Newsletter', description: 'Templates and the sending pipeline.' },
-  { client: 'lumen-health', slug: 'booking-app', name: 'Booking app', github_repos: ['lumenhealth/booking'], description: 'Patients book and move appointments.' },
+  { client: 'lumen-health', slug: 'booking-app', name: 'Booking app', github_repos: ['lumenhealth/booking'], description: 'Patients book and move appointments.', repos: ['~/sites/lumen-booking'], auto_pr: true, ai_review: true },
   { client: 'lumen-health', slug: 'patient-portal', name: 'Patient portal', description: 'Records, invoices and messages.' },
   // Tasks that live in pm itself (SDC-288): no source behind them, identifiers from the project's key.
   { client: 'lumen-health', slug: 'intake-forms', name: 'Intake forms', task_key: 'INT', description: 'Digital forms patients fill in before their first visit.' }
@@ -207,6 +207,19 @@ async function seedMoreAgents(store, taskIds, apiUrl) {
       images.push({ url: `${apiUrl}/v1/images/${token}.png`, alt });
     }
     await store.saveThreads([{ task_id: done.id, thread_id: 'demo-reschedule', link: 'https://t3.example.com/thread/demo-reschedule', title: 'Add rescheduling to the booking flow', status: 'idle', pending_requests: 0, pr_url: demoPull.url, pr_state: 'open', images, status_since: new Date(Date.now() - 12 * 60_000).toISOString().slice(0, 19).replace('T', ' ') }]);
+  }
+  // And a second agent's review of that pull request (AI review), still to be dealt with.
+  if (done?.id) {
+    const review = await store.createReview({ taskId: done.id, prUrl: demoPull.url, headSha: '4f0c1d9e7a2b6c8d0e1f2a3b4c5d6e7f8a9b0c1d', auto: true });
+    await store.updateReview(review.id, {
+      status: 'changes', thread_id: 'demo-review', link: 'https://t3.example.com/thread/demo-review', finished_at: new Date().toISOString(),
+      meets_task: 'Yes, except that nothing tells the clinic a time changed.',
+      findings: [
+        { level: 'must_fix', title: 'A taken slot can be booked twice', file: 'app/booking/reschedule.js', line: 48, why: 'The slot is checked, then saved in a second query. Two patients moving to 10:00 at once both succeed.' },
+        { level: 'must_fix', title: 'The reminder still goes out for the old time', file: 'app/jobs/reminders.js', line: 22, why: 'The reminder is queued when the booking is made and is not moved with it.' },
+        { level: 'consider', title: 'Past days can be picked in the date field', file: 'app/booking/DatePicker.js', line: 15, why: 'The server refuses them, but only after the form is sent.' }
+      ]
+    });
   }
   const busy = taskIds.get('cu-86a1b5f');
   if (busy?.id) await store.saveThreads([{ task_id: busy.id, thread_id: 'demo-images', link: 'https://t3.example.com/thread/demo-images', title: 'Set up the 2027 content calendar', status: 'working', pending_requests: 0, pr_url: '', pr_state: '', status_since: new Date(Date.now() - 12 * 60_000).toISOString().slice(0, 19).replace('T', ' ') }]);

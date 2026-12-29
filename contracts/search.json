@@ -65,6 +65,7 @@
       "project_repos": [],
       "project_assigned_only": true,
       "open_pr": false,
+      "ai_review": false,
       "auto_merge": false,
       "parent_id": null,
       "subtask_count": 0,

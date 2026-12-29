@@ -52,6 +52,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var openPr: Bool?
     /// Whether an agent merges when it finishes (the project's setting, or the one chosen when the task was made).
     var autoMerge: Bool?
+    /// Whether a second agent reviews its pull request (then nothing merges by itself).
+    var aiReview: Bool?
     var subtaskCount: Int?; var childrenDone: Int?; var childrenTotal: Int?
     /// The task it is a subtask of: its title, and pm's id for it when pm holds it (nil when the parent is at the source only).
     var parentId: Int?
@@ -315,6 +317,8 @@ nonisolated struct TaskDetail: Decodable, Sendable {
     var backgroundRuns: [BackgroundRun]
     /// The open pull requests that name the task (the ones its agents opened are in `threadStates`).
     var pullRequests: [PMTask]
+    /// The latest AI review of each pull request.
+    var aiReviews: [AIReview]
     /// How it was wrapped up once its pull request merged (nil until then).
     var wrapUp: WrapUpRecord?
     /// The Gmail conversations connected to it (SDC-255).
@@ -327,7 +331,7 @@ nonisolated struct TaskDetail: Decodable, Sendable {
     /// Every pull request the task has, once each (see `TaskPullRequest.of`).
     var pulls: [TaskPullRequest] { TaskPullRequest.of(self) }
 
-    private enum Keys: String, CodingKey { case prompt, branch, subtasks, threadStates, backgroundRuns, pullRequests, wrapUp, emails, agentResponse, activity }
+    private enum Keys: String, CodingKey { case prompt, branch, subtasks, threadStates, backgroundRuns, pullRequests, aiReviews, wrapUp, emails, agentResponse, activity }
 
     init(from decoder: Decoder) throws {
         task = try PMTask(from: decoder)
@@ -338,6 +342,7 @@ nonisolated struct TaskDetail: Decodable, Sendable {
         threadStates = try container.decodeIfPresent([TaskThread].self, forKey: .threadStates) ?? []
         backgroundRuns = try container.decodeIfPresent([BackgroundRun].self, forKey: .backgroundRuns) ?? []
         pullRequests = try container.decodeIfPresent([PMTask].self, forKey: .pullRequests) ?? []
+        aiReviews = try container.decodeIfPresent([AIReview].self, forKey: .aiReviews) ?? []
         wrapUp = try container.decodeIfPresent(WrapUpRecord.self, forKey: .wrapUp)
         emails = try container.decodeIfPresent([TaskEmail].self, forKey: .emails) ?? []
         agentResponse = try container.decodeIfPresent(AgentResponse.self, forKey: .agentResponse)
@@ -388,6 +393,10 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     /// Once its pull request is merged (needs `autoMerge`), move the task to In Review (`reviewOnMerge`) or mark it done (`finishOnMerge`) at its source: both off unless turned on.
     var reviewOnMerge: Bool?
     var finishOnMerge: Bool?
+    /// A second agent reviews each pull request (off unless turned on), with this provider and model (nil: T3's default).
+    var aiReview: Bool?
+    var reviewProvider: String?
+    var reviewModel: String?
     var assignedOnly: Bool?
     var clickupTargets: [SourceTarget]?
     var linearTargets: [SourceTarget]?
@@ -858,6 +867,7 @@ nonisolated struct NewTaskBody: Encodable, Sendable {
     /// What an agent does when it finishes this task; left out, the project's settings apply.
     var openPr: Bool?
     var autoMerge: Bool?
+    var aiReview: Bool?
     /// The task (pm's id) to make this one a subtask of.
     var parentId: Int?
     /// How long it is expected to take, in minutes (a size); left out, it has no estimate. Kept in pm only.

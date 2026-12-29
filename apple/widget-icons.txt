@@ -14,3 +14,4 @@ circle-alert
 circle-check
 circle
 bell
+scan-search
