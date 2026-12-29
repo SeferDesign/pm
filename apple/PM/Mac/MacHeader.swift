@@ -50,8 +50,8 @@ enum MacSidebar {
     static let stripWidth: CGFloat = 80
 }
 
-/// With the sidebar away, a strip of the window's chrome stays in its place for the window's buttons, so they never lie over the
-/// page, with the button that brings the sidebar back under them.
+/// With the sidebar away, a strip of the window's chrome stays in its place, so the window's buttons never lie over the page, with
+/// the sidebar's pages as icons under them (`SidebarRail`).
 private struct SidebarStrip: ViewModifier {
     var hidden: Bool
 
@@ -59,14 +59,8 @@ private struct SidebarStrip: ViewModifier {
         content
             .padding(.leading, hidden ? MacSidebar.stripWidth : 0)
             .overlay(alignment: .topLeading) {
-                if hidden {
-                    // ⌘B does the same.
-                    Button { UserDefaults.standard.set(false, forKey: MacSidebar.hiddenKey) } label: { HeaderIcon("panel-left") }
-                        .buttonStyle(.hoverIcon).help("Show sidebar (⌘B)").accessibilityLabel("Show sidebar")
-                        // Centred between the window's edge and the sheet.
-                        .frame(width: MacSidebar.stripWidth + BrandLayout.sheetInset)
-                        .padding(.top, PageHeaderMetrics.height)
-                }
+                // Centred between the window's edge and the sheet, under the window's buttons.
+                if hidden { SidebarRail().frame(width: MacSidebar.stripWidth + BrandLayout.sheetInset).padding(.top, PageHeaderMetrics.height) }
             }
     }
 }

@@ -388,6 +388,82 @@ struct Sidebar: View {
     }
 }
 
+#if os(macOS)
+/// The sidebar while it is away: its pages and pins as icons, each named by its tooltip.
+struct SidebarRail: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 2) {
+                // ⌘B does the same.
+                RailButton("Show sidebar", help: "Show sidebar (⌘B)") { UserDefaults.standard.set(false, forKey: MacSidebar.hiddenKey) } icon: { SidebarRowIcon("panel-left") }
+                RailButton("Search") { LauncherPanel.shared.toggle() } icon: { SidebarRowIcon("search") }
+                Color.clear.frame(height: 10)
+                ForEach(Route.focus) { route in
+                    if route == .today { page(route).dayDrop(Day.today()) } else { page(route) }
+                }
+                Color.clear.frame(height: 10)
+                ForEach(Route.work) { page($0) }
+                if !session.pinnedProjects.isEmpty {
+                    Color.clear.frame(height: 10)
+                    ForEach(session.pinnedProjects) { project in
+                        let ref = "\(project.clientSlug ?? "")/\(project.slug)"
+                        RailButton(project.name, isSelected: router.route == .projects && router.path.last == .project(ref)) { router.open(.project(ref)) } icon: {
+                            Circle().fill(Color(hex: project.clientColor) ?? Theme.tertiary).frame(width: 8, height: 8)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.never)
+    }
+
+    private func page(_ route: Route) -> some View {
+        let count = route == .attention ? session.attention.count : 0
+        let selected = router.route.sidebarItem == route
+        return RailButton(count > 0 ? "\(route.title), \(count) \(count == 1 ? "needs" : "need") you" : route.title, isSelected: selected) { router.show(route) } icon: {
+            SidebarRowIcon(route.icon, isSelected: selected, isQuiet: route == .attention && !session.needsAttention)
+                .overlay(alignment: .topTrailing) {
+                    if count > 0 { Text("\(count)").font(BrandFont.sized(9)).monospacedDigit().foregroundStyle(Theme.secondary).fixedSize().offset(x: 9, y: -6) }
+                }
+        }
+    }
+}
+
+private struct RailButton<Icon: View>: View {
+    var label: String
+    var help: String?
+    var isSelected: Bool
+    var action: () -> Void
+    @ViewBuilder var icon: Icon
+    @Environment(\.brandTheme) private var theme
+
+    init(_ label: String, help: String? = nil, isSelected: Bool = false, action: @escaping () -> Void, @ViewBuilder icon: () -> Icon) {
+        self.label = label
+        self.help = help
+        self.isSelected = isSelected
+        self.action = action
+        self.icon = icon()
+    }
+
+    var body: some View {
+        Button(action: action) {
+            icon.frame(width: 34, height: 32)
+                .background(isSelected ? theme.selected : .clear, in: RoundedRectangle(cornerRadius: BrandLayout.radiusMedium))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.hoverIcon)
+        .focusable(false)
+        .help(help ?? label)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+#endif
+
 /// A project pinned to the sidebar: its client's color and its name.
 private struct PinnedProjectRow: View {
     var project: Project
