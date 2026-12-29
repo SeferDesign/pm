@@ -32,6 +32,8 @@ final class LauncherPanel: NSPanel {
 
     /// Grows for a chat and shrinks again, with the top where it was.
     private func fit(chatting: Bool) {
+        // Into a chat the cursor goes to its box, and back to the search field after: SwiftUI's focus alone does not always land here.
+        defer { ensureFieldFocus() }
         let height = chatting ? LauncherView.chatHeight : LauncherView.height
         guard frame.height != height else { return }
         let next = NSRect(x: frame.minX, y: frame.maxY - height, width: frame.width, height: height)
@@ -116,7 +118,7 @@ final class LauncherPanel: NSPanel {
     }
 }
 
-private extension NSView {
+extension NSView {
     /// The first text field in this view's tree that can be typed in.
     func firstEditableField() -> NSTextField? {
         if let field = self as? NSTextField, field.isEditable, !field.isHidden { return field }

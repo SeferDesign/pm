@@ -227,7 +227,7 @@ private final class KeyWindow: NSWindow {
 }
 
 /// Real key presses to the composer, in a window far off every display.
-@MainActor
+@Suite(.serialized) @MainActor
 struct ChatKeysTests {
     private func press(_ window: NSWindow, _ characters: String, code: UInt16, _ flags: NSEvent.ModifierFlags = []) async {
         if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber, context: nil,
@@ -235,6 +235,42 @@ struct ChatKeysTests {
             window.sendEvent(event)
         }
         try? await Task.sleep(for: .milliseconds(300))
+    }
+
+    @Test func tabFromTheLauncherPutsTheCursorInTheChatBox() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "pm-chat-focus-\(UUID().uuidString)")
+        let model = LauncherModel()
+        model.chats = ChatStore(directory: directory, engine: ScriptedEngine([]))
+        model.reset()
+        let view = LauncherView(model: model, close: {}).environment(Shared.session).environment(Shared.router).brandTheme(.pm)
+        let window = KeyWindow(contentRect: NSRect(x: 0, y: 0, width: 680, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: view)
+        window.setFrameOrigin(NSPoint(x: -20000, y: -20000))
+        window.orderFrontRegardless()
+        defer { window.orderOut(nil) }
+        try? await Task.sleep(for: .milliseconds(500))
+        model.requestFocus()
+        try? await Task.sleep(for: .milliseconds(500))
+
+        // Twice over: into a chat, back to the list, and into one again.
+        for letter in ["h", "i"] {
+            model.tab(back: false)
+            try? await Task.sleep(for: .milliseconds(600))
+            await press(window, letter, code: letter == "h" ? 4 : 34)
+            #expect(model.chats.drafts[""]?.hasSuffix(letter) == true)
+            #expect(model.query.isEmpty)
+            // The panel's fallback, for when SwiftUI's focus does not land: it finds the chat's box.
+            window.makeFirstResponder(nil)
+            let box = try #require(window.contentView?.firstEditableField())
+            window.makeFirstResponder(box)
+            try? await Task.sleep(for: .milliseconds(200))
+            box.currentEditor()?.moveToEndOfDocument(nil)
+            await press(window, "x", code: 7)
+            #expect(model.chats.drafts[""]?.hasSuffix("x") == true)
+            #expect(model.query.isEmpty)
+            model.endChat()
+            try? await Task.sleep(for: .milliseconds(600))
+        }
     }
 
     @Test func returnSendsShiftReturnBreaksTheLineAndEscapeGoesBack() async throws {
