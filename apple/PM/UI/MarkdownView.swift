@@ -21,6 +21,11 @@ nonisolated enum MarkdownBlock: Equatable, Sendable {
     case rule
 }
 
+extension EnvironmentValues {
+    /// Told of a link clicked in Markdown before it opens; false stops it.
+    @Entry var onOpenLink: ((URL) -> Bool)? = nil
+}
+
 /// How a table's column is aligned (`:--`, `:-:`, `--:`; none is leading).
 nonisolated enum MarkdownAlign: Equatable, Sendable { case leading, center, trailing }
 
@@ -638,6 +643,7 @@ struct MarkdownView: View {
     /// pm holds (GitHub, Linear, ClickUp, Jira) alone on its line shows as a chip; a pm link in a line of text opens it in the app.
     /// Links to anything that cannot be read stay as they were written.
     var taskChips = true
+    @Environment(\.onOpenLink) private var onOpenLink
 
     @State private var loader = TaskChipLoader()
     /// A page that gathers pictures from several texts has set the gallery already; else this text's own pictures are it.
@@ -670,6 +676,7 @@ struct MarkdownView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .environment(\.pictureGallery, outerGallery ?? own)
         .environment(\.openURL, OpenURLAction { url in
+            if let onOpenLink, !onOpenLink(url) { return .discarded }
             // The app's own links, and links to pm's web pages (a client, a task, a note), open here and not in a browser.
             if taskChips, url.scheme == AppLink.scheme {
                 Shared.router.handle(url)

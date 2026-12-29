@@ -10,12 +10,50 @@ struct LauncherView: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        #if os(macOS)
+        Group {
+            if model.chatting {
+                @Bindable var model = model
+                ChatView(store: model.chats, chatID: $model.chatID, back: { model.endChat() },
+                         linked: { inApp in
+                             model.leftForLink()
+                             // After the click: a page of pm comes up in the main window, a web page in the browser.
+                             if inApp { DispatchQueue.main.async { close(); MainWindow.show() } }
+                         }, focusRequests: model.focusRequests)
+            } else {
+                list
+            }
+        }
+        .frame(width: 680, height: model.chatting ? LauncherView.chatHeight : LauncherView.height)
+        .floatingCard(radius: 18)
+        #else
+        list
+        #endif
+    }
+
+    #if os(macOS)
+    static let height: CGFloat = 460, chatHeight: CGFloat = 600
+    #endif
+
+    private var list: some View {
         @Bindable var model = model
         let items = model.items
-        let selected = model.selected
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             PaletteField(model.prompt, text: $model.query, focused: $focused, onSubmit: { if let item = model.selected { Task { await model.run(item, close: close) } } }) {
                 if session.overviewError != nil { Chip("API not reachable", tint: Theme.danger) }
+                #if os(macOS)
+                if model.query.isEmpty && model.snooze == .none {
+                    Button { model.startChat() } label: {
+                        HStack(spacing: 5) {
+                            Text("⇥").font(Theme.tiny.weight(.medium)).padding(.horizontal, 5).padding(.vertical, 1)
+                                .background(Theme.hover, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                            Text("Ask AI").font(Theme.small)
+                        }
+                        .foregroundStyle(Theme.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                #endif
             }
             Hairline()
 
@@ -45,10 +83,7 @@ struct LauncherView: View {
                 Text(message).font(Theme.small).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, PaletteMetrics.inset).frame(height: 34)
             }
         }
-        #if os(macOS)
-        .frame(width: 680, height: 460)
-        .floatingCard(radius: 18)
-        #else
+        #if !os(macOS)
         .background(Theme.canvas)
         #endif
         #if os(macOS)

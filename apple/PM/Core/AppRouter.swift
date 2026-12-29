@@ -8,14 +8,18 @@ nonisolated enum AppLink {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, attention, inProgress, week, clientPause, plan, upcoming, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, prWrapUp, scope, waitingSweep, taskViews, sources
+    case today, attention, inProgress, week, clientPause, plan, upcoming, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, prWrapUp, scope, waitingSweep, taskViews, sources, chats
 
     var id: String { rawValue }
 
     /// The sidebar's sections, in the order shown: your day, then Library. The Go menu's ⌘1–⌘7 follow the same order. Needs Me always follows
     /// Today (greyed while nothing needs you), so the numbers never shift.
     static let focus: [Route] = [.today, .attention, .upcoming, .tasks]
+    #if os(macOS)
+    static let work: [Route] = [.clients, .projects, .notes, .chats]
+    #else
     static let work: [Route] = [.clients, .projects, .notes]
+    #endif
     static let sidebarOrder: [Route] = focus + work
     /// Pages the sidebar does not list: Plan is reached from Today, In Progress is a choice of the Tasks filters, Views (every saved view) is
     /// reached from Tasks, and Week (the old Start of Week and Weekly Review, SDC-281) is reached from Plan. The Go menu and the launcher
@@ -47,6 +51,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .waitingSweep: "Follow-ups"
         case .taskViews: "Views"
         case .sources: "Sources"
+        case .chats: "Chats"
         }
     }
 
@@ -72,6 +77,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .waitingSweep: "hourglass"
         case .taskViews: "bookmark"
         case .sources: "plug"
+        case .chats: "messages-square"
         }
     }
 

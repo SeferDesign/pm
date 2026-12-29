@@ -45,6 +45,10 @@ struct LauncherItem: Identifiable, Hashable {
         case wrapUp(PMTask)
         /// A recently opened task.
         case openTask(Int)
+        /// A chat with AI: the one given or a new one, sending `saying` at once (the Mac only).
+        case chat(String?, saying: String?)
+        /// A new chat with this task attached.
+        case chatAbout(PMTask)
         /// New task with this title.
         case newTaskTitled(String)
         /// What ⌘K lists for a task.

@@ -149,6 +149,9 @@ final class AppSession {
     private(set) var overviewError: String?
     /// What Today lists, the open pull requests (those that need something done first) and today's plan: read with the overview.
     var todayTasks: [PMTask] = []
+    /// Today's meetings and plan, as the launcher last read them: what a chat with AI is told about your day.
+    var chatEvents: [CalendarEvent] = []
+    var chatPlanBlocks: [PlanBlock] = []
     var pullRequests: [PMTask] = []
     /// What needs you now (what Needs Me lists), read with the rest: the sidebar shows the page, with the count, only while there is something.
     var attention = Attention.empty {

@@ -56,7 +56,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     /// What is in the topic, by the words on its switches, for search.
     var keywords: String {
         switch self {
-        case .general: "appearance theme dark light app icon login menu bar row preview chips"
+        case .general: "appearance theme dark light app icon login menu bar row preview chips ai chats delete"
         case .account: "sign in out server"
         case .tasks: "open task sidebar page stale"
         case .planning: "calendar calendars google plan ahead lunch working hours work days breaks blocks free time"
@@ -99,6 +99,7 @@ private struct SettingsPaneForm: View {
             case .general:
                 #if os(macOS)
                 GeneralSection()
+                ChatsSection()
                 #endif
                 AppearanceSection()
                 TaskPreviewSection()
@@ -243,6 +244,21 @@ private struct GeneralSection: View {
         launchAtLogin = SMAppService.mainApp.status == .enabled
         if on, SMAppService.mainApp.status == .requiresApproval {
             message = "Allow pm under System Settings → General → Login Items."
+        }
+    }
+}
+
+/// How long the chats with AI are kept.
+private struct ChatsSection: View {
+    @AppStorage(ChatStore.keepDaysKey) private var keepDays = 0
+
+    var body: some View {
+        SettingsSection("Chats") {
+            Picker("Delete after", selection: $keepDays) {
+                Text("Never").tag(0)
+                Text("30 days").tag(30)
+                Text("1 year").tag(365)
+            }
         }
     }
 }
