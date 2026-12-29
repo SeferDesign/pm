@@ -73,4 +73,9 @@ enum MacSidebar {
     static let hiddenKey = "sidebarHidden"
     static let paneWidthKey = "paneWidth"
 }
+#else
+extension View {
+    /// The iPad's side column of a note has no window buttons to keep clear of.
+    func headerRow() -> some View { frame(height: 52).padding(.bottom, BrandLayout.sheetInset) }
+}
 #endif
