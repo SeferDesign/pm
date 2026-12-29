@@ -20,6 +20,7 @@ import DayNav from '../components/DayNav.js';
 import EndOfDay from '../components/EndOfDay.js';
 import { PageHeading } from '@seferdesign/ui';
 import TaskList from '../components/TaskList.js';
+import WorkingLine from '../components/WorkingLine.js';
 
 export const metadata = { title: 'Today' };
 
@@ -86,8 +87,7 @@ async function Listing({ day, now, open, held, finished, links, plan = null, sho
       ) : null}
       {rows.length ? (
         <DaySection header={false} day={day >= now ? day : null}>
-          <CombinedDay rows={rows} day={day} late={late < day ? late : day} links={links} overdue={overdue} booked={plan?.status === 'locked'}
-            planned={plan ? plan.blocks.filter((block) => block.start_local.slice(0, 10) === day).reduce((sum, block) => sum + block.minutes, 0) : null} />
+          <CombinedDay rows={rows} day={day} late={late < day ? late : day} links={links} overdue={overdue} planned={Boolean(plan)} />
         </DaySection>
       ) : null}
       {isToday && !empty ? (
@@ -169,6 +169,7 @@ export default async function TodayPage({ searchParams }) {
         <Listing {...listing} calendar={calendar} />
       </Suspense>
       {isToday ? <Suspense><EndOfDay /></Suspense> : null}
+      {isToday ? <Suspense><WorkingLine day={now} /></Suspense> : null}
     </>
   );
 }

@@ -26,7 +26,7 @@ export const defaultResearchApp = 'claude';
 export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor', 'message', 'read-thread', 'research', 'design'];
 /** The type of agent a launch action is: what "last used" remembers, for the button a task or a new task offers first. */
 export const agentTypeOfAction = { t3: 'coding', claude: 'coding', codex: 'coding', research: 'research', design: 'design' };
-export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'status'];
+export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'status', 'update_sent_at'];
 export const projectFields = ['client_id', 'slug', 'task_key', 'name', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
 
@@ -55,6 +55,7 @@ export function presentClient(row) {
     ...('clickup_workspace' in row && { clickup_workspace: row.clickup_workspace ? json(row.clickup_workspace) : null }),
     ...('rhythm' in row && { rhythm: row.rhythm ? json(row.rhythm) : null }),
     ...('retainer_hours' in row && { retainer_hours: row.retainer_hours === null || row.retainer_hours === undefined ? null : Number(row.retainer_hours) }),
+    ...('update_sent_at' in row && { update_sent_at: isoTime(row.update_sent_at) }),
     created_at: isoTime(row.created_at),
     updated_at: isoTime(row.updated_at),
     ...(row.open_count !== undefined && { open_count: Number(row.open_count), active_count: Number(row.active_count), project_count: Number(row.project_count) }),

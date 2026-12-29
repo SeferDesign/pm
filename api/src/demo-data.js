@@ -8,6 +8,10 @@ import { deflateSync } from 'node:zlib';
 import { decisionFrom } from './decisions.js';
 import { newImageToken } from './images.js';
 import { researchComment } from './research.js';
+import { linkPullRequests } from './links.js';
+import * as realGoogle from './google.js';
+import { encryptToken } from './accounts.js';
+import { addDays as addPlanDays, dayOf, instantAt, weekdayOf } from './planning/time.js';
 
 const addDays = (day, days) => {
   const date = new Date(`${day}T12:00:00Z`);
@@ -47,15 +51,18 @@ const tasks = [
   { project: 'brand-site', source: 'clickup', scope: 'harbor-pine/brand', id: 'cu-86a1b5f', title: 'Set up the 2027 content calendar', due: 20, priority: 'low', status: 'future', hours: 70 },
   { project: 'portfolio', source: 'linear', scope: 'northwind', id: 'NW-18', title: 'Case study layout for the three featured projects', due: 2, priority: 'high', status: 'In Progress', state: 'active', hours: 6, mine: true, by: 'Priya Nair', agent: true },
   { project: 'portfolio', source: 'linear', scope: 'northwind', id: 'NW-21', title: 'Dark mode for the gallery', due: 9, priority: 'normal', status: 'Backlog', hours: 18 },
-  { project: 'portfolio', source: 'linear', scope: 'northwind', id: 'NW-23', title: 'Contact form spam protection', due: 4, priority: 'normal', status: 'Todo', hours: 9 },
+  { project: 'portfolio', source: 'linear', scope: 'northwind', id: 'NW-23', title: 'Contact form spam protection', due: 4, priority: 'normal', status: 'Todo', state: 'active', hours: 9, sleep: 1 },
   { project: 'portfolio', source: 'github', scope: 'northwind/portfolio', id: 'northwind/portfolio#9', title: 'Lazy-load the gallery images', kind: 'pr', due: null, checks: 'pending', mergeable: 'mergeable', head: 'lazy-gallery', hours: 1 },
   { project: 'newsletter', source: 'linear', scope: 'northwind', id: 'NW-30', title: 'Plain-text version of the monthly template', due: -1, priority: 'low', status: 'Todo', hours: 26 },
   { project: 'newsletter', source: 'linear', scope: 'northwind', id: 'NW-31', title: 'Unsubscribe page redesign', due: 15, priority: 'low', status: 'Backlog', hours: 40 },
   { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#112', title: 'Reminders go out an hour late in daylight saving time', due: 0, priority: 'urgent', labels: ['bug', 'notifications'], hours: 8, comments: 5,
     body: 'The SMS reminder is scheduled in UTC and shifted by a fixed offset.\n\nSteps:\n1. Book an appointment for 9:00 on the Monday after the clocks change\n2. The reminder arrives at 9:00 instead of 8:00\n\nUse the clinic\'s time zone when scheduling.' },
-  { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#118', title: 'Let patients move an appointment without calling', due: 7, labels: ['enhancement'], state: 'active', hours: 3, sleep: 1 },
+  { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#118', title: 'Let patients move an appointment without calling', due: 7, labels: ['enhancement'], state: 'active', hours: 3, body: 'Patients call the clinic to move a booking. Let them do it from the confirmation email, up to 24 hours before.' },
+  { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#119', title: 'Confirm the new time by text message', due: null, parent: 'lumenhealth/booking#118', hours: 20 },
+  { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#115', title: 'Pick a new slot from the confirmation email', state: 'done', due: null, parent: 'lumenhealth/booking#118', hours: 40 },
+  { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#116', title: 'Refuse moves within 24 hours', state: 'done', due: null, parent: 'lumenhealth/booking#118', hours: 30 },
   { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#107', title: 'Confirmation email after booking', due: -1, labels: ['enhancement'], state: 'active', hours: 9, merged: 'https://github.com/lumenhealth/booking/pull/109' },
-  { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#121', title: 'Add rescheduling to the booking flow', kind: 'pr', due: null, checks: 'passing', mergeable: 'mergeable', head: 'reschedule-flow', hours: 2 },
+  { project: 'booking-app', source: 'github', scope: 'lumenhealth/booking', id: 'lumenhealth/booking#121', title: 'Add rescheduling to the booking flow', kind: 'pr', due: null, checks: 'passing', mergeable: 'mergeable', head: 'reschedule-flow', hours: 2, body: 'Lets a patient move their appointment.\n\nCloses #118' },
   { project: 'patient-portal', source: 'clickup', scope: 'lumen/portal', id: 'cu-86c7d8e', title: 'Invoices page: download as PDF', due: 5, priority: 'normal', status: 'to do', hours: 15 },
   { project: 'patient-portal', source: 'clickup', scope: 'lumen/portal', id: 'cu-86c7d9f', title: 'Secure messaging: attachments', due: 11, priority: 'high', status: 'to discuss', hours: 22 },
   { project: 'patient-portal', source: 'clickup', scope: 'lumen/portal', id: 'cu-86c7e0a', title: 'Accessibility review of the sign-in flow', due: -3, priority: 'high', status: 'in progress', state: 'active', hours: 10, mine: true, by: 'Dana Whitfield' },
@@ -189,6 +196,75 @@ async function seedAgent(store, taskId, apiUrl) {
   await store.saveThreads([{ task_id: taskId, thread_id: 'demo-case-study', link: 'https://t3.example.com/thread/demo-case-study', title: 'Case study layout for the three featured projects', status: 'idle', reason: 'question', pending_requests: 0, pr_url: '', pr_state: '', images, links: demoLinks, question: decisionFrom(demoQuestion, images.slice(0, 2)) }]);
 }
 
+// An agent that finished the rescheduling work (#118) and one still at work on the brand site.
+async function seedMoreAgents(store, taskIds, apiUrl) {
+  const done = taskIds.get('lumenhealth/booking#118');
+  if (done?.id) {
+    const images = [];
+    for (const [alt, width, height] of [['Rescheduling', 960, 600], ['Phone width', 360, 640]]) {
+      const token = newImageToken();
+      await store.createImage({ token, content_type: 'image/png', data: demoPicture(width, height, [217, 130, 43]) });
+      images.push({ url: `${apiUrl}/v1/images/${token}.png`, alt });
+    }
+    await store.saveThreads([{ task_id: done.id, thread_id: 'demo-reschedule', link: 'https://t3.example.com/thread/demo-reschedule', title: 'Add rescheduling to the booking flow', status: 'idle', pending_requests: 0, pr_url: demoPull.url, pr_state: 'open', images, status_since: new Date(Date.now() - 12 * 60_000).toISOString().slice(0, 19).replace('T', ' ') }]);
+  }
+  const busy = taskIds.get('cu-86a1b5f');
+  if (busy?.id) await store.saveThreads([{ task_id: busy.id, thread_id: 'demo-images', link: 'https://t3.example.com/thread/demo-images', title: 'Set up the 2027 content calendar', status: 'working', pending_requests: 0, pr_url: '', pr_state: '', status_since: new Date(Date.now() - 12 * 60_000).toISOString().slice(0, 19).replace('T', ' ') }]);
+  // Started before it finished (a database keeps the time a thread was first seen).
+  await store.pool?.query("UPDATE task_threads SET created_at = ? WHERE thread_id IN ('demo-reschedule', 'demo-images')", [new Date(Date.now() - 40 * 60_000).toISOString().slice(0, 19).replace('T', ' ')]);
+}
+
+const demoPull = { url: 'https://github.com/lumenhealth/booking/pull/121', external_id: 'lumenhealth/booking#121' };
+
+/** What GitHub would answer about the demo's pull requests and their issues' comments, since nothing is asked of it. */
+export const demoSources = {
+  pullDetails(externalId) {
+    if (externalId !== demoPull.external_id) return null;
+    return {
+      repo: 'lumenhealth/booking', number: 121, url: demoPull.url, title: 'Add rescheduling to the booking flow', body: 'Lets a patient move their appointment.\n\nCloses #118', state: 'open', draft: false,
+      head_ref: 'reschedule-flow', base_ref: 'main', head_sha: '4f0c1d9e7a2b6c8d0e1f2a3b4c5d6e7f8a9b0c1d', author: 'example-dev', created_at: ago(2), updated_at: ago(1), merged_at: null, closed_at: null,
+      additions: 214, deletions: 38, changed_files: 9, commit_count: 4, labels: [], reviewers: [{ name: 'jamie-r', state: 'approved' }],
+      pr_checks: 'passing', pr_review: 'approved', pr_mergeable: 'mergeable', pr_threads: 0, checks: [{ name: 'test', state: 'passing', url: null, suite_id: null }], threads: [], requested_changes: [], dispatch_url: null,
+      can_push: true, merge_method: 'squash', preview_url: 'https://preview.example.com/booking/reschedule'
+    };
+  },
+  comments(externalId) {
+    // Tasks made in pm keep their own comments; the rest have none to read, except the rescheduling issue.
+    if (externalId.startsWith('INT-')) return null;
+    if (externalId !== 'lumenhealth/booking#118') return [];
+    const at = ago(5);
+    return [{ id: '1', author: 'Jamie', avatar_url: null, body: 'Two patients called this morning to move theirs.', created_at: at, updated_at: at, url: null }];
+  }
+};
+
+/** The demo's calendar in place of Google's: lunch every working day, a client meeting today and one tomorrow. */
+export function demoGoogle({ zone = process.env.TZ || 'UTC', now = Date.now } = {}) {
+  const calendar = { google_id: 'demo@example.com', name: 'Work', color: '#4f6bd8', access_role: 'owner', is_primary: true, include_busy: true };
+  const listEvents = async (token, asked, { from, to }) => {
+    const today = dayOf(now(), zone);
+    const events = [];
+    const add = (day, start, minutes, id, title, extra = {}) => {
+      const begins = instantAt(day, start, zone).getTime();
+      events.push(realGoogle.normalizeEvent({ id: `${id}-${day}`, summary: title, start: { dateTime: new Date(begins).toISOString() }, end: { dateTime: new Date(begins + minutes * 60_000).toISOString() }, ...extra }, asked));
+    };
+    for (let day = dayOf(from, zone); day <= dayOf(to, zone); day = addPlanDays(day, 1)) {
+      if ([0, 6].includes(weekdayOf(day))) continue;
+      add(day, 12 * 60, 60, 'lunch', 'Lunch');
+      if (day === today) add(day, 14 * 60, 30, 'harbor', 'Harbor & Pine weekly', { hangoutLink: 'https://meet.example.com/harbor-pine' });
+      if (day === addPlanDays(today, 1)) add(day, 11 * 60, 30, 'lumen', 'Lumen Health weekly check-in', { hangoutLink: 'https://meet.example.com/lumen' });
+    }
+    return events.filter((event) => event.end > from && event.start < to);
+  };
+  return { ...realGoogle, listEvents, listCalendarList: async () => [calendar], calendar };
+}
+
+/** The demo's Google account and calendar, when there is a key to keep its (made-up) token with. */
+async function seedCalendar(store, tokenKey) {
+  if (!tokenKey) return;
+  const account = await store.saveAccount({ provider: 'google', external_id: 'demo-google', login: 'demo@example.com', name: 'Demo Person', avatar_url: null, scopes: null, token_encrypted: encryptToken('demo', tokenKey), refresh_token_encrypted: null, token_expires_at: null });
+  await store.syncCalendars(account.id, [demoGoogle().calendar]);
+}
+
 // The AI's research and design runs that ended, for a task's Agents section: what each did, line by line (SDC-286).
 const runs = [
   { task: 'cu-86a1b2c', action: 'research', ok: true, minutes: 6, hours: 20, message: 'Posted the research as a comment on the task', steps: ['Searching the web: spring journal post ideas for a garden shop', 'Reading harborandpine.example.com/journal', 'Searching the web: seasonal planting guides 2027', 'Reading example.com/planting-guide', 'Searching the web: SEO length for blog posts'] },
@@ -263,9 +339,10 @@ async function seedConnections(store) {
 }
 
 /** Makes the demo clients, projects, tasks and notes when there are no clients yet. Returns what it made, or null when it did nothing. */
-export async function seedDemo(store, { today = new Date().toISOString().slice(0, 10), apiUrl = (process.env.PUBLIC_API_URL || 'http://localhost:3000').replace(/\/+$/, '') } = {}) {
+export async function seedDemo(store, { today = new Date().toISOString().slice(0, 10), apiUrl = (process.env.PUBLIC_API_URL || 'http://localhost:3000').replace(/\/+$/, ''), tokenKey = null } = {}) {
   if ((await store.listClients({ status: 'all' })).length) return null;
   await seedConnections(store);
+  await seedCalendar(store, tokenKey);
   const clientIds = new Map();
   for (const client of clients) clientIds.set(client.slug, (await store.createClient({ ...client, status: 'active' })).id);
   const projectIds = new Map();
@@ -288,7 +365,7 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
       ...(parent && { parent_external_id: parent.id, parent_title: parent.title }), priority: task.priority ?? null, due_date: task.due == null ? null : addDays(today, task.due),
       pr_checks: task.checks ?? null, pr_mergeable: task.mergeable ?? null, pr_head_ref: task.head ?? null,
       author: task.by || 'jamie-r', comment_count: task.comments ?? 0, last_comment_at: task.comments ? ago(task.hours ?? 6) : null,
-      source_created_at: ago(24 * 9), source_updated_at: ago(task.hours ?? 6), seen_at: new Date().toISOString().slice(0, 19).replace('T', ' ')
+      source_created_at: ago(task.opened ?? (task.kind === 'pr' ? 24 * 2 : 24 * 9)), source_updated_at: ago(task.hours ?? 6), seen_at: new Date().toISOString().slice(0, 19).replace('T', ' ')
     }, { quiet: true });
     for (const comment of task.thread || []) await store.addTaskComment(saved.id, { body: comment.body, author: comment.by, at: new Date(ago(comment.hours)) });
     if (task.thread?.length) await store.refreshCommentActivity(saved.id);
@@ -301,6 +378,18 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
     if (task.merged && saved.id) await store.saveThreads([{ task_id: saved.id, thread_id: 'demo-merged', link: 'https://t3.example.com/thread/demo-merged', title: task.title, status: 'settled', pending_requests: 0, pr_url: task.merged, pr_state: 'merged', merged_at: new Date().toISOString().slice(0, 19).replace('T', ' ') }]);
     count += 1;
   }
+  await linkPullRequests(store);
+  await seedMoreAgents(store, taskIds, apiUrl);
+  if (store.createLaunch) {
+    const busy = taskIds.get('INT-2');
+    if (busy?.id) {
+      const launch = await store.createLaunch({ taskId: busy.id, projectId: busy.project_id, action: 'research', title: tasks.find((item) => item.id === 'INT-2').title, options: { prompt: 'Demo' } });
+      await store.claimLaunch();
+      await store.addLaunchProgress(launch.id, ['Drafting the second section']);
+    }
+  }
+  const lumen = clientIds.get('lumen-health');
+  await store.updateClient(lumen, { update_sent_at: new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 19).replace('T', ' ') });
   for (const note of notes) {
     const slug = note.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     await store.createPmNote({ path: `${note.client || 'general'}/${slug}.md`, content: note.content, hash: slug, client_id: note.client ? clientIds.get(note.client) : null });

@@ -53,6 +53,8 @@ struct TaskPullRequestsSection: View {
     @Environment(\.brandCalm) private var calm
     var task: PMTask
     var pulls: [TaskPullRequest]
+    /// GitHub's answer for one of them, which is newer than what pm last saw.
+    var details: PullRequestDetails?
 
     private func look(_ state: String) -> (icon: String, tint: Color) {
         switch state {
@@ -102,23 +104,22 @@ struct TaskPullRequestsSection: View {
         }
     }
 
-    /// Calm: one line, saying where the pull request stands.
+    /// Calm: one line, its number, whether it is open, and where its checks and review stand.
     private func calmRow(_ pull: TaskPullRequest) -> some View {
-        let look = look(pull.state)
-        return HStack(spacing: 12) {
-            Lucide(look.icon, size: 15).foregroundStyle(look.tint).accessibilityHidden(true)
-            PullRequestButton(taskId: task.id, url: pull.url) { Text(pull.number).font(BrandFont.sized(14)).foregroundStyle(Theme.primary) }
-            Text(pull.standing).font(BrandFont.sized(14)).foregroundStyle(Theme.primary).lineLimit(1)
-            Spacer(minLength: 8)
-            if let link = URL(string: pull.url) {
-                Link(destination: link) { Lucide("external-link", size: 15).foregroundStyle(Theme.tertiary).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).accessibilityLabel("Open pull request \(pull.number)").help("Open the pull request where it lives")
-            }
+        var shown = pull
+        if let details, details.url == pull.url {
+            shown.status = details.standing
+            if let state = details.state { shown.state = state }
         }
-        .frame(minHeight: 36)
+        return HStack(spacing: 12) {
+            FlowLayout(spacing: 10) { facts(shown, checked: false) }.font(BrandFont.sized(13))
+            Spacer(minLength: 8)
+            openButton(pull)
+        }
+        .frame(minHeight: 32)
     }
 
-    @ViewBuilder private func facts(_ pull: TaskPullRequest) -> some View {
+    @ViewBuilder private func facts(_ pull: TaskPullRequest, checked shows: Bool = true) -> some View {
         let look = look(pull.state)
         Lucide(look.icon, size: 14).foregroundStyle(look.tint).accessibilityHidden(true)
         PullRequestButton(taskId: task.id, url: pull.url) { Text(pull.number).font(Theme.small.weight(.medium)).foregroundStyle(Theme.primary) }
@@ -129,7 +130,7 @@ struct TaskPullRequestsSection: View {
             if let text = status.threadsText { Text(text).foregroundStyle(Theme.danger) }
             if let text = status.conflictText { Text(text).foregroundStyle(Theme.danger) }
         }
-        if let checked = pull.checkedAt.flatMap(ISO8601DateFormatter.moment) {
+        if shows, let checked = pull.checkedAt.flatMap(ISO8601DateFormatter.moment) {
             Text("checked \(checked.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.tertiary).lineLimit(1)
         }
     }
@@ -156,6 +157,8 @@ struct AgentStartButton: View {
     /// Filled even with an agent already on the task (the calm task, where it is the page's one filled button), and as wide as it is given.
     var filled = false
     var wide = false
+    /// Never filled: something else on the page is the one filled button (Merge).
+    var quiet = false
     /// Connecting a thread that already exists (see ConnectThreadView).
     @State private var connecting = false
 
@@ -171,7 +174,7 @@ struct AgentStartButton: View {
             help: type == .research ? "AI researches it, comments the answer and moves it to In Review"
                 : type == .design ? "AI designs it in your design tools, comments the result and moves it to In Review"
                 : canCode ? "\(threads.isEmpty ? "Starts an agent" : "Starts another agent") for this task in the app chosen in Settings or for the project" : noFolder,
-            prominent: filled || threads.isEmpty,
+            prominent: !quiet && (filled || threads.isEmpty),
             wide: wide,
             groups: [
                 [type != .coding ? code : nil, type != .research && task.canResearch ? research : nil, type != .design && task.canDesign ? design : nil].compactMap { $0 },
@@ -203,6 +206,8 @@ struct TaskThreadsSection: View {
     var showsStart = true
     /// Off where the page asks an agent's question itself (the calm task).
     var showsQuestions = true
+    /// The task page's: one line per agent, with what can be done named on it.
+    var lines = false
     /// Where the screenshots come from; a row shows its own.
     /// The thread being written to (see ThreadMessageView).
     @State private var messaging: TaskThread?
@@ -237,18 +242,21 @@ struct TaskThreadsSection: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Agents").font(Theme.heading)
+                Text("Agents").font(lines ? BrandFont.sized(12, weight: .semibold) : Theme.heading).foregroundStyle(lines ? Theme.secondary : Theme.primary)
                 Spacer(minLength: 8)
                 // A closed task (done, or not planned) has no work to start.
                 if !task.isDone && showsStart { AgentStartButton(task: task, threads: threads) }
             }
-            if !task.isDone && task.kind != "pr" { ScheduleRows(task: task, agentOnly: true) }
+            if !lines && !task.isDone && task.kind != "pr" { ScheduleRows(task: task, agentOnly: true) }
             // The AI's runs have no thread: where each is, and what it is doing as it goes.
             if !runs.isEmpty {
                 BackgroundRunsList(taskId: task.id, initial: runs)
                 if !threads.isEmpty { Hairline() }
             }
-            Group {
+            if lines {
+                ForEach(threads) { thread in agentLine(thread) }
+                if !task.isDone && task.kind != "pr" { ScheduleRows(task: task, agentOnly: true) }
+            } else {
                 ForEach(threads) { thread in
                     // One row each, without the thread's title (it is nearly always the task's own): what it is doing, when pm last looked,
                     // and the button that opens it in T3 Code at the end. Only a very narrow pane wraps it. The screenshots it sent go under.
@@ -272,6 +280,62 @@ struct TaskThreadsSection: View {
                 }
             }
         }
+    }
+
+    /// "Code  Done 12m ago", then each thing to do named: read, message, run a skill, disconnect, open.
+    private func agentLine(_ thread: TaskThread) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) {
+                    lineFacts(thread)
+                    Spacer(minLength: 12)
+                    lineActions(thread)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    FlowLayout(spacing: 10) { lineFacts(thread) }
+                    FlowLayout(spacing: 14) { lineActions(thread) }
+                }
+            }
+            if let left = thread.workLeft {
+                Chip(left.short, icon: "triangle-alert", tint: Theme.inProgress).help("The agent left work only in its worktree: \(left.text)").accessibilityLabel(left.text)
+            }
+        }
+        .font(BrandFont.sized(13))
+        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+    }
+
+    @ViewBuilder private func lineFacts(_ thread: TaskThread) -> some View {
+        Text("Code").foregroundStyle(Theme.primary).fixedSize()
+        Text(Self.standing(thread)).foregroundStyle(thread.status == "working" || thread.status == "needs_you" ? tone(thread.status) : Theme.secondary).fixedSize()
+            .help(thread.checkedAt.flatMap(ISO8601DateFormatter.moment).map { "Checked \($0.formatted(.relative(presentation: .named)))" } ?? "")
+        if let spawned = thread.spawnedText(among: threads) { Text(spawned).foregroundStyle(Theme.tertiary).lineLimit(1) }
+        if thread.adopted == true { Text("Found by its branch").foregroundStyle(Theme.tertiary).fixedSize().help("Found by its branch name. Disconnect if it’s wrong") }
+    }
+
+    /// "Running for 12m", "Done 12m ago".
+    nonisolated static func standing(_ thread: TaskThread, now: Date = Date()) -> String {
+        if let duration = thread.statusDuration(now: now) { return "\(thread.statusText) \(duration)" }
+        guard thread.status == "settled", let since = thread.statusSince.flatMap(ISO8601DateFormatter.moment) else { return thread.statusText }
+        let time = TaskActivityTime.text(since, now: now)
+        return "\(thread.statusText) \(time == "Just now" ? "just now" : time)"
+    }
+
+    @ViewBuilder private func lineActions(_ thread: TaskThread) -> some View {
+        if let threadId = thread.threadId {
+            lineButton("Last message") { Task { await session.readLastMessage(taskId: task.id, threadId: threadId, label: thread.title, link: thread.link) } }
+            if thread.status != "settled" {
+                lineButton("Message") { messaging = thread }
+                Menu { skillItems(thread) } label: { Text("Skill").foregroundStyle(Theme.secondary) }
+                    .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).menuIcons().fixedSize()
+                    .help("Run a skill in this thread").accessibilityLabel("Run a skill")
+            }
+        }
+        if thread.manual == true { lineButton("Disconnect") { Task { await session.disconnectThread(taskId: task.id, thread: thread) } } }
+        if let link = thread.link, !link.isEmpty { lineButton("Open in T3 Code") { AgentLinks.open(link) } }
+    }
+
+    private func lineButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).foregroundStyle(Theme.secondary).contentShape(Rectangle()) }.buttonStyle(.plain).fixedSize()
     }
 
     @ViewBuilder private func threadFacts(_ thread: TaskThread) -> some View {
@@ -324,10 +388,7 @@ struct TaskThreadsSection: View {
         Task { await session.sendThreadMessage(taskId: task.id, threadId: threadId, text: "/\(skill.name)") }
     }
 
-    /// Runs a skill in the thread in two taps, without opening it: the ones run lately, then a searchable list of all of them. It sends `/name`; Message is for adding words.
-    @ViewBuilder private func skillMenu(_ thread: TaskThread) -> some View {
-        if thread.threadId != nil, thread.status != "settled" {
-            Menu {
+    @ViewBuilder private func skillItems(_ thread: TaskThread) -> some View {
                 if let skills, !skills.skills.isEmpty {
                     let recent = skills.recentSkills
                     if !recent.isEmpty {
@@ -341,6 +402,13 @@ struct TaskThreadsSection: View {
                 } else {
                     Text(skills == nil ? "Loading…" : "No skills yet. The Mac helper lists them after starting.")
                 }
+    }
+
+    /// Runs a skill in the thread in two taps, without opening it: the ones run lately, then a searchable list of all of them. It sends `/name`; Message is for adding words.
+    @ViewBuilder private func skillMenu(_ thread: TaskThread) -> some View {
+        if thread.threadId != nil, thread.status != "settled" {
+            Menu {
+                skillItems(thread)
             } label: { Lucide("square-slash").frame(width: 26, height: 22).contentShape(Rectangle()) }
                 // Not `.borderlessButton`: on the Mac it draws the label as a picture, black in dark mode.
                 .menuStyle(.button).buttonStyle(.hoverIcon).menuIndicator(.hidden).menuIcons().fixedSize()

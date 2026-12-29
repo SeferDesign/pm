@@ -30,11 +30,11 @@ export default async function RootLayout({ children }) {
   const demo = ['1', 'true'].includes(process.env.DEMO_DATA || '');
   // The session and the preferences are asked for together (lib/shell-data.js); the sidebar simply opens unfolded if they cannot be
   // read. The page's own fetches do not wait for this: Next.js renders a page alongside its layout.
-  const { session, locale, preferences, attentionCount } = await readShellData({ get: getApiData, token: sessionToken, locale: requestLocale, today: today() });
+  const { session, locale, preferences, attentionCount, attentionProjects } = await readShellData({ get: getApiData, token: sessionToken, locale: requestLocale, today: today() });
   // The pinned projects, in the order they were pinned.
   const pins = preferences.data?.pinned_projects ?? [];
   const projects = pins.length ? (await getApiData('/projects?status=all')).data ?? [] : [];
-  const pinned = pins.map((id) => projects.find((project) => project.id === id)).filter(Boolean).map(({ id, name, client_slug, client_color }) => ({ id, name, client_slug, client_color }));
+  const pinned = pins.map((id) => projects.find((project) => project.id === id)).filter(Boolean).map(({ id, name, client_slug, client_color }) => ({ id, name, client_slug, client_color, count: attentionProjects[id] || 0 }));
   // Counted only when a view asks to be hidden while empty.
   const views = preferences.data?.saved_views ?? [];
   const counted = views.some((view) => view.hide_when_empty) ? (await getApiData(`/tasks/views?today=${today()}`)).data : undefined;

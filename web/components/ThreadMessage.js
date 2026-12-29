@@ -13,12 +13,12 @@ import { Button, Kbd, Textarea, Dialog, DialogContent, DialogDescription, Dialog
  * skill, suggested from the ones on your Mac as in Claude Code (arrows and Enter or Tab choose, Esc closes), and the Skills button puts
  * that `/` in for you. Control or Command with Enter sends. The text goes to the thread as typed.
  */
-export default function ThreadMessage({ taskId, threadId, label }) {
+export default function ThreadMessage({ taskId, threadId, label, text, className = 'size-8 shrink-0 text-muted-foreground' }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" onClick={() => setOpen(true)} title="Message the agent" aria-label="Message the agent">
-        <MessageSquare aria-hidden="true" />
+      <Button type="button" variant="ghost" size={text ? 'sm' : 'icon'} className={className} onClick={() => setOpen(true)} title="Message the agent" aria-label="Message the agent">
+        {text || <MessageSquare aria-hidden="true" />}
       </Button>
       {open ? <MessageDialog taskId={taskId} threadId={threadId} label={label} onOpenChange={setOpen} /> : null}
     </>

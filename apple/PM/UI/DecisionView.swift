@@ -187,6 +187,8 @@ struct DecideHost {
 
 extension EnvironmentValues {
     @Entry var decideHost: DecideHost?
+    /// Whether the card leaves out the task's title above an agent's question (Needs Me's list beside it says it).
+    @Entry var decisionOmitsTitle = false
 }
 
 /// One thing to do about an item (also the Waiting-on sweep's). They are numbered in the order they are listed, and ⌘1, ⌘2… do them.
@@ -330,6 +332,7 @@ private struct TaskDecisionCard: View {
     }
 
     @Environment(\.choiceCard) private var choiceCard
+    @Environment(\.decisionOmitsTitle) private var omitsTitle
 
     var body: some View {
         Group {
@@ -380,7 +383,7 @@ private struct TaskDecisionCard: View {
     @ViewBuilder private func calmBody(_ style: ChoiceCardStyle) -> some View {
         let shown = calmActions
         let pick = recommendation.pick(for: recommendationKey)
-        ChoiceCard(style: style, context: task.projectName ?? task.clientName, subject: asking.isEmpty ? nil : task.title, open: { open() }, words: loaded ? shown.words.map { ChoiceWord($0.title, enabled: $0.enabled, help: $0.help, run: $0.run) } : []) {
+        ChoiceCard(style: style, context: task.projectName ?? task.clientName, subject: asking.isEmpty || omitsTitle ? nil : task.title, open: { open() }, words: loaded ? shown.words.map { ChoiceWord($0.title, enabled: $0.enabled, help: $0.help, run: $0.run) } : []) {
             // Nothing until the task is read, so a card with a question never first offers something else.
             if loaded {
                 if asking.isEmpty {

@@ -228,7 +228,7 @@ export class MemoryStore {
     if (source === 'pm') return 0;
     this.tasks = this.tasks.filter((task) => task.source !== source || liveScopes.includes(task.scope));
   }
-  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, finishedBefore, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, workLeft = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), lateBefore = today, priority, assignee, unplanned = false, sort, activeClients = false, hidden = false } = {}) {
+  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, finishedBefore, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, agentsWorking = false, workLeft = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), lateBefore = today, priority, assignee, unplanned = false, sort, activeClients = false, hidden = false } = {}) {
     const decorated = this.tasks.map((task) => this.decorate(task));
     const found = decorated.filter((task) => (!projectId || task.project_id === projectId) && (!clientId || task.client_id === clientId)
       && (!activeClients || (this.clients.find((client) => client.id === task.client_id)?.status ?? 'active') === 'active')
@@ -238,6 +238,7 @@ export class MemoryStore {
       && (!kind || task.kind === kind)
       && (!agents || ['needs_you', 'working'].includes(task.thread_status))
       && (!agentsWaiting || task.thread_asks || ['needs_you', 'idle'].includes(task.thread_status))
+      && (!agentsWorking || this.threads.some((thread) => thread.task_id === task.id && thread.status === 'working'))
       && (!workLeft || this.threads.some((thread) => thread.task_id === task.id && thread.status !== 'working' && (thread.work_dirty > 0 || thread.work_unpushed > 0)))
       && (!assigned || (task.assigned_at && !task.assigned_ack_at && task.state !== 'done'))
       && (!scheduled || (task.state !== 'done' && (task.planned_for || task.due_date || task.follow_up_on)))
@@ -464,7 +465,7 @@ export class MemoryStore {
       const kept = existing ? { work_dirty: existing.work_dirty ?? null, work_unpushed: existing.work_unpushed ?? null } : {};
       const seen = looked ? { work_dirty: report.status === 'working' ? null : work.dirty, work_unpushed: report.status === 'working' ? null : work.unpushed } : kept;
       if (existing) Object.assign(existing, rest, seen, { images: report.images?.length ? report.images : existing.images || [], links: report.links?.length ? report.links : existing.links || [], pulls: report.pulls?.length ? report.pulls : existing.pulls || [], parent_thread_id: report.parent_thread_id ?? existing.parent_thread_id ?? null, merged_at: existing.merged_at ?? report.merged_at ?? null });
-      else this.threads.push({ id: this.threads.length + 1, ...rest, ...seen });
+      else this.threads.push({ id: this.threads.length + 1, created_at: new Date().toISOString(), ...rest, ...seen });
     }
   }
   async listAgentRuns({ taskId = null, days = null } = {}) {

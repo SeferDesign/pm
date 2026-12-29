@@ -25,6 +25,7 @@ extension AppSession {
             let result: ClientSummary = try await get("/clients/\(slug)/summary")
             Pasteboard.copy(result.markdown)
             show(.success, "Copied the week's summary")
+            await markUpdateSent(slug)
         } catch {
             show(.failure, error.localizedDescription)
         }

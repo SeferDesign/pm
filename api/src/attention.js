@@ -63,20 +63,53 @@ const mentionItem = (mention) => ({ kind: 'mention', key: `mention:${mention.key
 const urgency = (task) => (task.thread_status === 'needs_you' ? 2 : task.thread_asks || task.thread_reason === 'question' ? 1 : 0);
 
 /**
- * `{ count, sections: [{ key, title, items }] }` for `today` (a day). `reviews` are the pull requests asked of the person (the notifier's
+ * The tasks an agent is working on now, each with `line` (the latest thing a research or design run said; null for a coding agent, whose
+ * steps pm does not keep) and `since` (when it started on this). Not part of the count: nothing is asked of the person.
+ */
+async function workingOn(store, threaded, runs) {
+  const byTask = new Map();
+  for (const task of threaded) {
+    const thread = (await store.listThreads(task.id)).find((item) => item.status === 'working');
+    byTask.set(task.id, { task, line: null, since: thread?.status_since || thread?.created_at || null });
+  }
+  for (const [taskId, latest] of runs) {
+    if (!['queued', 'running'].includes(latest.status)) continue;
+    const task = byTask.get(taskId)?.task || await store.getTask(taskId);
+    if (!task || task.state === 'done') continue;
+    const run = (await store.listBackgroundRuns(taskId)).find((item) => ['queued', 'running'].includes(item.status));
+    byTask.set(taskId, { task, line: run?.steps?.at(-1)?.text || null, since: run?.started_at || run?.created_at || latest.created_at || null });
+  }
+  return [...byTask.values()];
+}
+
+/** How many of the items are each project's ({ project id: count }), for the sidebar's pinned projects. */
+function byProject(found) {
+  const counts = {};
+  for (const section of found) {
+    for (const item of section.items) {
+      const id = item.task?.project_id;
+      if (id) counts[id] = (counts[id] || 0) + 1;
+    }
+  }
+  return counts;
+}
+
+/**
+ * `{ count, sections: [{ key, title, items }], projects, working }` for `today` (a day). `reviews` are the pull requests asked of the person (the notifier's
  * last look at GitHub), not tasks: each is `{ repo, number, title, url, author, draft }`. `mentions` are what the notifier found of being
  * @-mentioned (mentions.js): `{ key, source, ref, title, url, by, excerpt, at }`. `email` is the inbox's conversations when the person includes
  * email (email.js, read from Gmail and never saved): `{ id, account_id, subject, from_name, snippet, at, unread, … }`.
  */
 export async function readAttention({ store, reviews = [], mentions = [], email = [], today, lateBefore = today, now = Date.now() }) {
-  const [agents, leftBehind, pulls, assigned, others, wrapUps, runs] = await Promise.all([
+  const [agents, leftBehind, pulls, assigned, others, wrapUps, runs, busy] = await Promise.all([
     store.listTasks({ agentsWaiting: true, limit: 200 }),
     store.listTasks({ workLeft: true, limit: 200 }),
     store.listTasks({ kind: 'pr', limit: 200 }),
     store.listTasks({ assigned: true, limit: 200 }),
     store.listTasks({ attention: today, state: 'open', limit: 2000 }),
     wrapUpQueue(store),
-    store.latestAgentRuns()
+    store.latestAgentRuns(),
+    store.listTasks({ agentsWorking: true, limit: 50 })
   ]);
   const seen = new Set();
   // A task waiting on someone until a later day is not yours to deal with yet: it shows nowhere here until that day (or a reply).
@@ -117,5 +150,8 @@ export async function readAttention({ store, reviews = [], mentions = [], email 
     if (result) item.result = result;
   }));
   const found = sections.map(({ key, title }) => ({ key, title, items: lists[key] })).filter((section) => section.items.length);
-  return { count: found.reduce((sum, section) => sum + section.items.length, 0), sections: found };
+  // One that is also waiting on you is listed there, not as working.
+  const listed = new Set(found.flatMap((section) => section.items.map((item) => item.task?.id)).filter(Boolean));
+  const working = (await workingOn(store, busy.filter((task) => task.state !== 'done'), runs)).filter((item) => !listed.has(item.task.id));
+  return { count: found.reduce((sum, section) => sum + section.items.length, 0), sections: found, projects: byProject(found), working };
 }

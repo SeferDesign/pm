@@ -1331,8 +1331,8 @@ struct SnapshotTests {
             await renderInWindow(ScrollView { CombinedDayView(rows: rows).calmLook() }, name: "today-combined", dark: dark, size: CGSize(width: 1000, height: 560))
             // With no plan: the same list, the events among the tasks, and each task's project.
             await renderInWindow(ScrollView { CombinedDayView(rows: unplanned).calmLook() }, name: "today-unplanned", dark: dark, size: CGSize(width: 1000, height: 460))
-            await renderInWindow(ScrollView { AgendaDayView(rows: unplanned).calmLook() }, name: "today-unplanned-phone", dark: dark, size: CGSize(width: 390, height: 620))
-            await renderInWindow(ScrollView { AgendaDayView(rows: rows).calmLook() }, name: "today-planned-phone", dark: dark, size: CGSize(width: 390, height: 760))
+            await renderInWindow(ScrollView { CombinedDayView(rows: unplanned, stacked: true).calmLook() }, name: "today-unplanned-phone", dark: dark, size: CGSize(width: 390, height: 620))
+            await renderInWindow(ScrollView { CombinedDayView(rows: rows, stacked: true).calmLook() }, name: "today-planned-phone", dark: dark, size: CGSize(width: 390, height: 760))
             #endif
         }
     }

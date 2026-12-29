@@ -5,11 +5,12 @@ import { toast } from 'sonner';
 import { Button } from '@seferdesign/ui';
 
 /** Copies `text`. With `iconOnly` it is just the copy icon (labelled for screen readers), to sit beside the thing it copies. */
-export default function CopyButton({ text, label = 'Copy', iconOnly = false }) {
+export default function CopyButton({ text, label = 'Copy', iconOnly = false, onCopied }) {
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
       toast.success('Copied');
+      onCopied?.();
     } catch (error) {
       toast.error('Could not copy', { description: error.message });
     }

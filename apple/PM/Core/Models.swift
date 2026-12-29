@@ -321,11 +321,13 @@ nonisolated struct TaskDetail: Decodable, Sendable {
     var emails: [TaskEmail]
     /// The AI's answer to a research or design, while it waits to be read.
     var agentResponse: AgentResponse?
+    /// What has happened to it (agents, runs, pull requests, wrap-up), newest first. Comments are not in it.
+    var activity: [TaskActivity]
 
     /// Every pull request the task has, once each (see `TaskPullRequest.of`).
     var pulls: [TaskPullRequest] { TaskPullRequest.of(self) }
 
-    private enum Keys: String, CodingKey { case prompt, branch, subtasks, threadStates, backgroundRuns, pullRequests, wrapUp, emails, agentResponse }
+    private enum Keys: String, CodingKey { case prompt, branch, subtasks, threadStates, backgroundRuns, pullRequests, wrapUp, emails, agentResponse, activity }
 
     init(from decoder: Decoder) throws {
         task = try PMTask(from: decoder)
@@ -339,6 +341,7 @@ nonisolated struct TaskDetail: Decodable, Sendable {
         wrapUp = try container.decodeIfPresent(WrapUpRecord.self, forKey: .wrapUp)
         emails = try container.decodeIfPresent([TaskEmail].self, forKey: .emails) ?? []
         agentResponse = try container.decodeIfPresent(AgentResponse.self, forKey: .agentResponse)
+        activity = try container.decodeIfPresent([TaskActivity].self, forKey: .activity) ?? []
     }
 }
 
@@ -480,6 +483,30 @@ nonisolated struct Client: Codable, Hashable, Identifiable, Sendable {
     var earliestDay: String?
     /// The pause or hand-off in force, or coming.
     var pause: ClientPauseInfo?
+    /// When its weekly summary was last copied to be sent (ISO 8601); nil if never.
+    var updateSentAt: String?
+}
+
+/// GET /clients/:ref/next: the client's next meeting in the coming two weeks, if there is one.
+nonisolated struct ClientNextMeeting: Decodable, Sendable {
+    var nextMeeting: Meeting?
+
+    nonisolated struct Meeting: Decodable, Hashable, Sendable {
+        var title: String
+        var start: String
+        var url: String?
+
+        /// "Today 11:00", "Tue 11:00" within the week, else "Jan 8 11:00".
+        func when(today: String = Day.today()) -> String {
+            guard let moment = ISO8601DateFormatter.moment(start) else { return "" }
+            let day = Day.string(moment)
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: moment)
+            let time = Clock.figures("\(day)T\(Clock.text((parts.hour ?? 0) * 60 + (parts.minute ?? 0)))")
+            let name = day == today ? "Today" : day == Day.adding(1, to: today) ? "Tomorrow"
+                : day > today && day <= Day.adding(6, to: today) ? String(Day.weekday(day).prefix(3)) : Day.short(day)
+            return "\(name) \(time)"
+        }
+    }
 }
 
 nonisolated struct ClientPauseInfo: Codable, Hashable, Sendable {

@@ -11,6 +11,8 @@ struct TaskProperties: View {
     @Environment(AppRouter.self) private var router
     var task: PMTask
     var summaryShown: Bool
+    /// Behind the calm side column's More: only what that column does not show already, with no heading or More of its own.
+    var beside = false
     /// The rows seldom needed are behind "More": an unset priority, estimate or repeat, an assignee who is only you, the source, where it
     /// moved from and the folders.
     @State private var showsMore = false
@@ -31,7 +33,7 @@ struct TaskProperties: View {
     /// first four are already in the line under the title.
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if summaryShown {
+            if summaryShown && !beside {
                 Hairline()
                 Text("Details").font(Theme.heading)
             }
@@ -88,7 +90,7 @@ struct TaskProperties: View {
                 if let plan = task.plannedFor, !task.isWaiting { PropertyRow("Planned", quiet: true) { Text(Day.relative(plan)) } }
                 // One person who also opened it is said once; otherwise who opened it, and who has it where that is not just you.
                 if !task.isAssignedToMeAlone { assigneeRow }
-                if !task.isDone { if !estimateUnset { estimateRow } } else if let minutes = task.shownEstimate { PropertyRow("Estimate", quiet: true) { Text(Clock.duration(minutes)) } }
+                if beside {} else if !task.isDone { if !estimateUnset { estimateRow } } else if let minutes = task.shownEstimate { PropertyRow("Estimate", quiet: true) { Text(Clock.duration(minutes)) } }
                 if let progress = task.progress { PropertyRow("Progress", quiet: true) { Text(progress.title) } }
                 if let blockers = task.blockedBy, !blockers.isEmpty { PropertyRow("Blocked by", quiet: true) { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
                 // A task made in pm can repeat, and any open task can start an agent when it is due; a source's own repeat is only said.
@@ -100,15 +102,15 @@ struct TaskProperties: View {
                 if let parent = task.parentTitle { PropertyRow("Part of", quiet: true) { ParentButton(task: task, title: parent) } }
                 if let start = task.startDate, start <= Day.today() { PropertyRow("Started", quiet: true) { Text(Day.short(start)) } }
                 if let author = task.author, task.assignees != [author] { PropertyRow("Opened by", quiet: true) { Text(author) } }
-                if showsMore { moreRows }
-                Button { withAnimation(BrandMotion.reveal) { showsMore.toggle() } } label: {
+                if showsMore || beside { moreRows }
+                if !beside { Button { withAnimation(BrandMotion.reveal) { showsMore.toggle() } } label: {
                     HStack(spacing: 4) {
                         Text(showsMore ? "Less" : "More")
                         Lucide(showsMore ? "chevron-up" : "chevron-down", size: 10)
                     }
                     .font(Theme.small).foregroundStyle(Theme.secondary).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.plain) }
             }
         }
     }
@@ -137,13 +139,13 @@ struct TaskProperties: View {
 
     @ViewBuilder private var moreRows: some View {
         if priorityUnset { priorityRow }
-        if estimateUnset { estimateRow }
+        if estimateUnset && !beside { estimateRow }
         if repeatUnset { ScheduleRows(task: task) }
         if task.isAssignedToMeAlone { assigneeRow }
-        PropertyRow("Source", quiet: true) { SourceLine(task: task) }
+        if !beside { PropertyRow("Source", quiet: true) { SourceLine(task: task) } }
         if let moved = movedFrom { PropertyRow("Moved from", quiet: true) { Link(destination: moved) { Label("Linear", source: "linear") } } }
         #if os(macOS)
-        if !folders.isEmpty { PropertyRow("Folders", quiet: true) { RepoFolders(paths: folders, wraps: true) } }
+        if !beside, !folders.isEmpty { PropertyRow("Folders", quiet: true) { RepoFolders(paths: folders, wraps: true) } }
         #endif
     }
 
@@ -178,8 +180,6 @@ struct TaskProperties: View {
 struct CalmProperties: View {
     @Environment(AppRouter.self) private var router
     var task: PMTask
-    /// Where they sit under the description (a narrow pane), without the client, labels or More.
-    var short: Bool
     @State private var showsMore = false
 
     private var statusName: String { task.status.map { $0.capitalized } ?? StatusIcon.name(task.shownState) }
@@ -211,7 +211,10 @@ struct CalmProperties: View {
                     Text(priorityName)
                 }
             }
-            if !short, let name = task.clientName {
+            row("Estimate") {
+                if task.isDone { Text(task.shownEstimate.map { Clock.duration($0) } ?? "None") } else { EstimateField(task: task) }
+            }
+            if let name = task.clientName {
                 row("Client") {
                     if let slug = task.clientSlug { link(name, hint: "Opens the client") { go(.client(slug)) } } else { Text(name) }
                 }
@@ -221,16 +224,17 @@ struct CalmProperties: View {
                     if let client = task.clientSlug, let slug = task.projectSlug { link(project, hint: "Opens the project") { go(.project("\(client)/\(slug)")) } } else { Text(project) }
                 }
             }
-            if !short, let labels = task.labels, !labels.isEmpty { row("Labels") { Text(labels.joined(separator: ", ")) } }
+            if let labels = task.labels, !labels.isEmpty { row("Labels") { Text(labels.joined(separator: ", ")) } }
             if let blockers = task.blockedBy, !blockers.isEmpty { row("Blocked by") { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
             if task.isSnoozed { row("Snoozed") { HoldChip(task: task, full: true) } }
-            if !short {
-                if showsMore { TaskProperties(task: task, summaryShown: true).padding(.top, 8) }
-                Button { withAnimation(BrandMotion.reveal) { showsMore.toggle() } } label: {
-                    Text(showsMore ? "Less" : "More").font(BrandFont.sized(13)).foregroundStyle(Theme.tertiary).frame(height: 30).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
+            Hairline().padding(.vertical, 8)
+            TaskNotesProperty(taskId: task.id)
+            TaskSourceProperties(task: task)
+            if showsMore { TaskProperties(task: task, summaryShown: true, beside: true).padding(.top, 8) }
+            Button { withAnimation(BrandMotion.reveal) { showsMore.toggle() } } label: {
+                Text(showsMore ? "Less" : "More").font(BrandFont.sized(13)).foregroundStyle(Theme.tertiary).frame(height: 30).contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
         }
         .font(BrandFont.sized(13))
         .foregroundStyle(Theme.primary)

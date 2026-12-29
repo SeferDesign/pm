@@ -183,6 +183,8 @@ export function useTaskSelection(tasks) {
   return {
     selecting,
     pick,
+    // Turns select mode on from somewhere with no button of its own (a page's menu); null where there are not several tasks to select.
+    start: open.length > 1 ? () => setSelecting(true) : null,
     lead: (task) => (selecting ? <input type="checkbox" className="size-4" checked={chosen.has(task.id)} onChange={() => toggle(task.id)} aria-label={`Select ${task.title}`} /> : null),
     // The button that turns it on: outlined and "Select", filled in while select mode is on (pressing it ends the mode). Its checkbox icon
     // sits in the column of the rows' own checkboxes and status circles (the row's 1px border and 1rem of padding, so `pl-4`).
@@ -219,6 +221,11 @@ export function SelectionBar() {
 /** The Select button of the `TaskSelection` it is in (nothing when there are not several tasks to select). */
 export function SelectButton() {
   return useContext(SelectionContext)?.startButton ?? null;
+}
+
+/** Starts select mode in the `TaskSelection` it is in: a function, or null. */
+export function useSelectionStart() {
+  return useContext(SelectionContext)?.start ?? null;
 }
 
 /** The selection a list uses: the one a page shares through `TaskSelection`, else its own. */

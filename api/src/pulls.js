@@ -108,7 +108,7 @@ export async function addPullRequestStatus(repo, tasks, { token, fetch = globalT
  */
 export async function pullRequestDetails(repo, number, { token, fetch = globalThis.fetch, dispatchWebUrl = process.env.DISPATCH_WEB_URL }) {
   const [owner, name] = repo.split('/');
-  const data = await graphql(`query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+  const data = await graphql(`query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { viewerDefaultMergeMethod viewerPermission pullRequest(number: $number) {
       number title url body state merged isDraft headRefName baseRefName reviewDecision mergeable createdAt updatedAt mergedAt closedAt additions deletions changedFiles
       author { login }
       labels(first: 10) { nodes { name } }
@@ -139,6 +139,9 @@ export async function pullRequestDetails(repo, number, { token, fetch = globalTh
   const requested = (pull.reviewRequests?.nodes || []).map((request) => request.requestedReviewer?.login || request.requestedReviewer?.name).filter((name) => name && !reviewed.some((review) => review.name === name))
     .map((name) => ({ name, state: 'requested' }));
   return {
+    // How a merge from pm would go: the method GitHub offers this account first, and whether this account may at all.
+    merge_method: String(data.repository.viewerDefaultMergeMethod || 'MERGE').toLowerCase(),
+    can_push: ['ADMIN', 'MAINTAIN', 'WRITE'].includes(data.repository.viewerPermission),
     repo, number: Number(number), title: pull.title, url: pull.url, draft: Boolean(pull.isDraft), head_ref: pull.headRefName, base_ref: pull.baseRefName, head_sha: commit?.oid || null,
     // The basics a sidebar shows: where it is (open, merged or closed), who wrote it, what it says, how big it is and who reviews it.
     state: pull.merged ? 'merged' : String(pull.state || 'OPEN').toLowerCase(), author: pull.author?.login || null, body: String(pull.body || '').slice(0, 20_000),
@@ -147,6 +150,38 @@ export async function pullRequestDetails(repo, number, { token, fetch = globalTh
     labels: (pull.labels?.nodes || []).map((label) => label.name), reviewers: [...reviewed, ...requested],
     ...statusFields({ ...pull, commits: { nodes: [{ commit }] } }), checks, dispatch_url: dispatchRunUrl(checks, dispatchWebUrl), threads, requested_changes: asked
   };
+}
+
+/** Whether pm offers to merge: open, ready, free of conflicts, no check failing, and by an account that may. */
+export const canMerge = (details) => Boolean(details.can_push && details.state === 'open' && !details.draft && details.pr_mergeable === 'mergeable' && !details.checks.some((check) => check.state === 'failing'));
+
+/**
+ * Where the pull request's head commit is deployed for review (a preview environment), or null. Asked apart from the rest, so a token
+ * that cannot read deployments only goes without the button.
+ */
+export async function previewUrl(repo, number, { token, fetch = globalThis.fetch }) {
+  const [owner, name] = repo.split('/');
+  try {
+    const data = await graphql(`query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) {
+        commits(last: 1) { nodes { commit { deployments(last: 10) { nodes { environment latestStatus { state environmentUrl } } } } } }
+      } } }`, { owner, name, number: Number(number) }, { token, fetch });
+    const deployments = data?.repository?.pullRequest?.commits?.nodes?.[0]?.commit?.deployments?.nodes || [];
+    return deployments.filter((item) => !/^production$/i.test(item.environment || '') && item.latestStatus?.state === 'SUCCESS' && /^https?:\/\//.test(item.latestStatus.environmentUrl || ''))
+      .at(-1)?.latestStatus.environmentUrl ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Merges the pull request, only if its head is still the commit that was looked at (`sha`). */
+export async function mergePullRequest(details, sha, { token, fetch = globalThis.fetch }) {
+  const response = await fetch(`${endpoint}/repos/${details.repo}/pulls/${details.number}/merge`, {
+    method: 'PUT', headers: githubHeaders(token), body: JSON.stringify({ sha, merge_method: details.merge_method }), signal: AbortSignal.timeout(20_000)
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw Object.assign(new Error(`GitHub ${details.repo}: ${body?.message || `HTTP ${response.status}`}`), { status: response.status });
+  }
 }
 
 /** Asks GitHub to run the failed checks again (one request per check suite that has a failure). Returns how many suites. */

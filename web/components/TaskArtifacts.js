@@ -9,6 +9,7 @@ import { Skeleton } from '@seferdesign/ui';
 import { artifactGroups, decisionArtifacts } from '../lib/pictures.js';
 import CaptionedPictures from './CaptionedPictures.js';
 import ImageThumb from './ImageThumb.js';
+import { useTaskPage } from './TaskPageContext.js';
 
 const Artifacts = createContext(null);
 
@@ -29,6 +30,12 @@ export function TaskArtifactsProvider({ task, enabled = true, children }) {
   }, [task.id, enabled]);
   return <Artifacts.Provider value={found}>{children}</Artifacts.Provider>;
 }
+
+/** What the task's work left to look at, once read; null until then. */
+export const useArtifacts = () => useContext(Artifacts);
+
+/** The screenshots the review card shows: the first few. The full list is below only when there is more than these. */
+export const reviewPictures = (found) => (found?.artifacts || []).filter((item) => item.kind === 'image').slice(0, 4);
 
 /** Small thumbnails of the screenshots from one pull request (`link` is its address), as the Wrap up page lists them. Nothing when there are none. */
 export function PictureStrip({ from, link }) {
@@ -103,8 +110,12 @@ function FileRow({ file }) {
  */
 export function TaskArtifacts() {
   const found = useContext(Artifacts);
-  const groups = artifactGroups(found?.artifacts || []);
+  const page = useTaskPage();
+  const all = found?.artifacts || [];
+  // Under a review card that already shows every one of them, only what could not be read is said.
+  const groups = page?.reviewing && reviewPictures(found).length === all.length ? [] : artifactGroups(all);
   if (!groups.length && !found?.problem) return null;
+  if (!groups.length) return <p className="text-xs text-muted-foreground" role="status">Could not read all artifacts: {found.problem}</p>;
   return (
     <section className="grid gap-3" data-testid="task-artifacts">
       <div className="section-heading"><h2>Artifacts</h2></div>

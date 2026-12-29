@@ -413,6 +413,10 @@ final class LauncherModel {
             if let line = session.retainers.flatMap(RetainerOverview.attention) {
                 list.append(LauncherItem(id: "retainers-attention", section: "Retainers", title: "Retainers: \(line)", subtitle: nil, icon: "timer", tint: Theme.inProgress, kind: .command(.goTo(.clients))))
             }
+            // What agents are at work on now; Needs Me lists it.
+            if let working = session.attention.workingSummary {
+                list.append(LauncherItem(id: "working-line", section: "Agents", title: working.title, subtitle: working.projects.nilIfEmpty, icon: "bot", tint: Theme.inProgress, kind: .command(.goTo(.attention))))
+            }
             if let step = session.updater.progress {
                 list.append(LauncherItem(id: "update-available", section: "Update", title: "Updating PM", subtitle: step.text,
                                          icon: "download", tint: Theme.inProgress, kind: .command(.updateApp)))

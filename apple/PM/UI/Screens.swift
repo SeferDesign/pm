@@ -154,14 +154,11 @@ struct TodayScreen: View {
                     } else {
                         if !rows.isEmpty {
                             Group {
-                                if phone {
-                                    AgendaDayView(rows: rows, day: content.day)
-                                } else {
-                                    CombinedDayView(rows: rows, day: content.day, plan: shown.plan)
-                                }
+                                CombinedDayView(rows: rows, day: content.day, plan: shown.plan, stacked: phone)
                             }
                             .dayDrop(content.day >= today ? content.day : nil)
                         }
+                        if content.day == today { WorkingLine() }
                         if later.contains(where: { $0.count > 0 }) { TaskSections(sections: later, selects: false) }
                     }
                     if phone, planned { PlanActions(day: content.day, plan: content.plan).padding(16) }
@@ -221,6 +218,33 @@ struct TodayScreen: View {
         let due = waiting.filter { $0.followUpDue(today: today) }.sorted { ($0.followUpOn ?? "") < ($1.followUpOn ?? "") }
         let rest = waiting.filter { !$0.followUpDue(today: today) }.sorted { ($0.holdSince ?? "") < ($1.holdSince ?? "") }
         return [TaskSection(title: "Follow up", tasks: due, icon: "hourglass"), TaskSection(title: "Waiting", tasks: rest, icon: "hourglass")]
+    }
+}
+
+/// At the foot of Today: how many tasks an agent is at work on, and in which projects. It opens Needs Me, which lists them.
+struct WorkingLine: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        if let working = session.attention.workingSummary {
+            VStack(alignment: .leading, spacing: 0) {
+                Hairline()
+                Button { router.show(.attention) } label: {
+                    HStack(spacing: 12) {
+                        StatusIcon(state: "active")
+                        (Text(working.title).foregroundStyle(Theme.secondary) + Text(working.projects.isEmpty ? "" : "   \(working.projects)").foregroundStyle(Theme.tertiary))
+                            .font(BrandFont.sized(13)).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens Needs Me")
+            }
+            .padding(.horizontal, Theme.listInset).padding(.top, 16)
+        }
     }
 }
 

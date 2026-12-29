@@ -49,7 +49,7 @@ function Answered({ answer }) {
  * box with what Decide keeps on screen (`DecisionSlots.js`). `deciding` (in Decide) makes the question the
  * card's heading, with the recommended choice filled.
  */
-export default function DecisionRequest({ taskId, thread, onAnswered, named = false, pick = null, deciding = false, pinned = false }) {
+export default function DecisionRequest({ taskId, thread, onAnswered, named = false, pick = null, deciding = false, pinned = false, keyed = false }) {
   const question = openQuestion(thread);
   const [text, setText] = useState('');
   const mine = useSyncExternalStore(subscribe, () => answers.get(thread.id) || null, () => null);
@@ -69,18 +69,23 @@ export default function DecisionRequest({ taskId, thread, onAnswered, named = fa
     if (onAnswered) setTimeout(onAnswered, confirmMs);
   }
 
+  const preferred = Math.max(question.options?.findIndex((option) => option.recommended || pick?.choice === option.label) ?? 0, 0);
+
   const replies = (
     <div className={deciding ? 'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2' : 'contents'}>
       {question.options?.length ? (
         <ul className="grid gap-2" aria-label="Choices">
           {question.options.map((option, index) => {
             const ai = pick?.choice === option.label;
+            // Beside Needs Me's list the choices have keys (NeedsLayout): Return takes the filled one, the others their number.
+            const filled = keyed && index === preferred;
             return (
               <li key={option.label}>
-                <Button type="button" data-decision-choice="" {...((option.recommended || ai) && { 'data-recommended': '' })} variant={deciding ? 'secondary' : 'outline'} onClick={() => answer(`${index + 1}. ${option.label}`)}
+                <Button type="button" data-decision-choice="" {...((option.recommended || ai) && { 'data-recommended': '' })} variant={filled ? 'default' : deciding ? 'secondary' : 'outline'} data-key={keyed ? (filled ? 'Enter' : String(index + 1)) : undefined} onClick={() => answer(`${index + 1}. ${option.label}`)}
                   className="relative h-full w-full flex-col items-start justify-start gap-0.5 whitespace-normal py-2 pr-10 text-left">
                   <span className="font-medium">{option.label}{option.recommended ? ' (recommended)' : ai ? ' (AI recommends)' : ''}</span>
                   {option.detail ? <span className="text-xs font-normal opacity-80">{option.detail}</span> : null}
+                  {keyed ? <kbd aria-hidden="true" className="absolute right-3 top-2.5 font-sans text-xs font-normal opacity-70">{filled ? '↩' : index + 1}</kbd> : null}
                   {ai && pick.reason ? <span className="flex items-start gap-1 text-xs font-normal opacity-80"><Lightbulb className="mt-0.5 size-3 shrink-0" aria-hidden="true" />{pick.reason}</span> : null}
                 </Button>
               </li>
@@ -89,10 +94,13 @@ export default function DecisionRequest({ taskId, thread, onAnswered, named = fa
         </ul>
       ) : null}
       <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); if (text.trim()) answer(text.trim()); }}>
-        <Textarea value={text} rows={deciding ? 1 : 2} className="min-h-0 min-w-0 flex-1 bg-background" aria-label={question.options?.length ? 'Something else' : 'Your answer'}
-          placeholder={question.options?.length ? 'Something else…' : 'Your answer…'} onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (text.trim()) answer(text.trim()); } }} />
-        <Button type="submit" variant="outline" disabled={!text.trim()}><Send aria-hidden="true" /> Send</Button>
+        <div className="relative min-w-0 flex-1">
+        <Textarea value={text} rows={deciding ? 1 : 2} data-reply={keyed ? '' : undefined} className={`min-h-0 min-w-0 bg-background ${keyed ? 'pr-8' : ''}`} aria-label={question.options?.length ? 'Something else' : 'Your answer'}
+          placeholder={keyed ? 'Reply…' : question.options?.length ? 'Something else…' : 'Your answer…'} onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (text.trim()) answer(text.trim()); } if (keyed && event.key === 'Escape') event.currentTarget.blur(); }} />
+        {keyed && !text ? <kbd aria-hidden="true" className="pointer-events-none absolute right-3 top-2.5 font-sans text-xs text-subtle-foreground">R</kbd> : null}
+        </div>
+        {keyed && !text.trim() ? null : <Button type="submit" variant="outline" disabled={!text.trim()}><Send aria-hidden="true" /> Send</Button>}
       </form>
     </div>
   );

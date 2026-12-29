@@ -8,6 +8,9 @@ function prProblem(pr) {
   return pr?.mergeable === 'conflicting' ? 'Merge conflict' : null;
 }
 
+/** Why an item is listed, where the task itself does not say it, by the section it came from. */
+const why = { responses: 'Agent responded', work_left: 'Agent work not saved', woke: 'Snooze ended', follow_up: 'Follow up', in_review: 'In review' };
+
 /** A row's two lines, as the Apple app's `NeedsMeLine` says them: `{ title, detail, danger }`. An agent's question leads, with its task under it. */
 export function needsLine(item) {
   const line = (title, detail = null, danger = false) => ({ title, detail: detail || null, danger });
@@ -21,7 +24,38 @@ export function needsLine(item) {
   if (task.pr_status?.review === 'approved') return line(task.title, 'Approved, ready to merge');
   if (item.section === 'assigned' && task.assigned_by) return line(task.title, `From ${task.assigned_by}`);
   if (item.section === 'overdue' && task.due_date) return line(task.title, `Due ${formatDate(task.due_date)}`, true);
-  return line(task.title, task.project_name || task.client_name);
+  if (task.pr_status?.checks === 'passing' && task.pr_status?.mergeable === 'mergeable') return line(task.title, 'Ready to review');
+  return line(task.title, why[item.section] || task.project_name || task.client_name);
+}
+
+/**
+ * Why a task is your move, in a few words for the end of its row on a client's page: `{ text, tone }`, with `tone` 'danger' for something
+ * wrong, 'primary' for something ready for you, else quiet.
+ */
+export function needsReason(item) {
+  const { task, question } = item;
+  const reason = (text, tone = null) => ({ text, tone });
+  if (question?.title) return reason('Question');
+  const problem = prProblem(task.pr_status);
+  if (problem) return reason(problem, 'danger');
+  if (task.pr_status?.review === 'approved') return reason('Ready to merge', 'primary');
+  if (item.section === 'assigned' && task.assigned_by) return reason(`From ${task.assigned_by}`);
+  if (item.section === 'overdue' && task.due_date) return reason(`Due ${formatDate(task.due_date)}`, 'danger');
+  if (task.pr_status?.checks === 'passing' && task.pr_status?.mergeable === 'mergeable') return reason('Ready to review', 'primary');
+  return why[item.section] ? reason(why[item.section]) : null;
+}
+
+/** Where an open task stands, for the end of its row under its project: merged or ready, held, else its due day (red once past). */
+export function rowWord(task, now, merged = false) {
+  const word = (text, tone = null) => ({ text, tone });
+  if (merged) return word('Merged');
+  const due = task.due_date;
+  if (due && due < now) return word(formatDate(due).replace(`, ${now.slice(0, 4)}`, ''), 'danger');
+  if (task.pr_status?.mergeable === 'mergeable' && task.pr_status?.checks !== 'failing' && task.pr_status?.state !== 'merged') return word('Ready to merge');
+  if (task.hold === 'waiting') return word(task.snoozed ? 'Snoozed' : 'Waiting');
+  if (task.hold === 'in_review') return word('In review');
+  if (!due) return null;
+  return word(due === now ? 'Today' : formatDate(due).replace(`, ${now.slice(0, 4)}`, ''));
 }
 
 /** The selected item: the one with `key`, else (it has gone) whatever now stands where it was, at `index`. */

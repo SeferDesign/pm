@@ -51,6 +51,13 @@ nonisolated struct PullRequestDetails: Decodable, Hashable, Sendable {
     var prReview: String?
     var prMergeable: String?
     var prThreads: Int?
+    /// The commit that was on screen: a merge is refused if more was pushed since.
+    var headSha: String?
+    /// Whether pm offers to merge it (open, ready, free of conflicts, no check failing, by an account that may).
+    var canMerge: Bool?
+    /// A preview deployment of it, where the repository has one.
+    var previewUrl: String?
+    var mergeMethod: String?
 
     nonisolated struct Reviewer: Decodable, Hashable, Sendable, Identifiable {
         var name: String

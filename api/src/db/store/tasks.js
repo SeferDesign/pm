@@ -70,7 +70,7 @@ export const tasksMethods = {
    * or `none`), `unplanned` (no day planned for it) and `sort` (due, updated, priority or title, which replaces the usual order).
    * `activeClients` keeps only the tasks of clients that are active (not paused): what planning and the capacity warnings read.
    */
-  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, finishedBefore, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, workLeft = false, assigned = false, attention = null, stale = null, due, today = localToday(), lateBefore = today, priority, assignee, unplanned = false, sort, limit = 500, activeClients = false, hidden = false } = {}) {
+  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, finishedBefore, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, agentsWorking = false, workLeft = false, assigned = false, attention = null, stale = null, due, today = localToday(), lateBefore = today, priority, assignee, unplanned = false, sort, limit = 500, activeClients = false, hidden = false } = {}) {
     const where = ["c.status <> 'done'", "(p.id IS NULL OR p.status <> 'done')"];
     const values = [];
     // Planning leaves out the tasks of a client that is paused (a holiday, a handed-over or wound-down retainer).
@@ -85,6 +85,7 @@ export const tasksMethods = {
     if (agents) where.push("EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.status IN ('needs_you', 'working'))");
     // An agent that is waiting on you: a question or approval pending (needs_you), or its turn over and the thread idle until you reply.
     if (agentsWaiting) where.push("EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.status IN ('needs_you', 'idle'))");
+    if (agentsWorking) where.push("EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.status = 'working')");
     // A thread that finished or was set aside with work still in its worktree: files not committed, commits not pushed.
     if (workLeft) where.push("EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.status <> 'working' AND (th.work_dirty > 0 OR th.work_unpushed > 0))");
     if (assigned) where.push("t.assigned_at IS NOT NULL AND t.assigned_ack_at IS NULL AND t.state IN ('open', 'active')");

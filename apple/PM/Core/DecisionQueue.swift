@@ -75,6 +75,8 @@ nonisolated struct NeedsMeLine: Equatable, Sendable {
     var title: String
     var detail: String?
     var danger = false
+    /// The why is good news to act on ("Ready to review"), said in the accent where it stands alone.
+    var ready = false
 
     init(_ item: DecisionItem, question: String?) {
         switch item.kind {
@@ -88,6 +90,10 @@ nonisolated struct NeedsMeLine: Equatable, Sendable {
                 danger = true
             } else if pull?.review == "approved" {
                 detail = "Approved, ready to merge"
+                ready = true
+            } else if pull?.checks == "passing" {
+                detail = "Ready to review"
+                ready = true
             } else if item.section == "assigned", let by = task.assignedBy {
                 detail = "From \(by)"
             } else if item.section == "overdue", let due = task.dueDate {

@@ -147,5 +147,13 @@
   ],
   "background_runs": [],
   "wrap_up": null,
+  "activity": [
+    {
+      "kind": "agent",
+      "at": "2026-01-01T00:00:00.000Z",
+      "text": "Agent started",
+      "url": "https://t3.example.com/thread/def"
+    }
+  ],
   "emails": []
 }

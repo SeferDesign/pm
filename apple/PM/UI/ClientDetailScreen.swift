@@ -11,15 +11,6 @@ struct ClientDetailScreen: View {
     @State private var showDone = false
     @State private var summary: SummaryText?
     @Environment(AppRouter.self) private var router
-    @Environment(\.brandCalm) private var calm
-    /// The Mac's calm page.
-    private var designed: Bool {
-        #if os(macOS)
-        calm
-        #else
-        false
-        #endif
-    }
 
     private struct Content: Sendable {
         var detail: ClientDetail
@@ -34,15 +25,7 @@ struct ClientDetailScreen: View {
             return Content(detail: detail, tasks: (try? await tasks) ?? [])
         }, syncScope: { _ in ["client": slug] }) { content, _ in
             let detail = content.detail
-            Group {
-                if designed {
-                    #if os(macOS)
-                    calmPage(content)
-                    #endif
-                } else {
-                    page(content)
-                }
-            }
+            page(content)
             .sheet(isPresented: $addingProject) {
                 ProjectFormView(clientId: detail.client.id) { project in router.path.append(.project(project.ref)) }.environment(session)
             }
@@ -52,35 +35,74 @@ struct ClientDetailScreen: View {
         .sheet(isPresented: $noting) {
             NewNoteView(projectId: nil, clientSlug: slug, taskId: nil) { note in router.path.append(.note(note.id)) }.environment(session)
         }
-        .sheet(item: $summary) { found in SummaryPreview(text: found.text) }
+        .sheet(item: $summary) { found in SummaryPreview(slug: slug, text: found.text) }
     }
 
     private func page(_ content: Content) -> some View {
         let detail = content.detail
+        let client = detail.client
         return VStack(spacing: 0) {
-            PageTitle(title: detail.client.name, subtitle: [(detail.client.status ?? "active") == "active" ? nil : detail.client.status?.capitalized, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }, ClientDraft.describe(detail.client.rhythm).nilIfEmpty.map { "Planned on \($0)" }].compactMap { $0 }.joined(separator: ". ").nilIfEmpty) {
-                HStack(spacing: 8) {
-                    Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet).help("Edit the client").keyboardShortcut("e", modifiers: .command)
-                    Button { Task { await previewSummary() } } label: { Label("Copy weekly summary", icon: "clipboard") }.buttonStyle(.quiet)
-                    MoreMenu { menu(detail) }
+            #if os(macOS)
+            MacHeader {
+                HStack(spacing: 14) {
+                    HeaderBackButton(label: router.backName()) { if !router.path.isEmpty { router.path.removeLast() } }
+                    Text(client.name).font(BrandFont.sized(22, .title2, weight: .semibold)).foregroundStyle(Theme.primary).lineLimit(1).accessibilityAddTraits(.isHeader)
                 }
+            } centre: {
+                EmptyView()
+            } trailing: {
+                actions(content)
             }
-            // Where its active projects live at each source; with several projects each link says which.
-            QuickLinksRow(links: QuickLinks.build(for: detail.projects.filter { ($0.status ?? "active") == "active" }, prefix: false))
-            Hairline()
+            #else
+            PageTitle(title: client.name, newTask: false) { actions(content) }
+            #endif
             ScrollView {
-                VStack(spacing: 0) {
-                    if detail.client.retainerHours != nil { RetainerSection(client: detail.client) }
-                    attention(content.tasks)
-                    ClientUsageSection(slug: detail.client.slug)
+                VStack(alignment: .leading, spacing: 0) {
+                    if let line = subtitle(client) { Text(line).font(BrandFont.sized(12)).foregroundStyle(Theme.secondary).padding(.horizontal, headingInset).padding(.bottom, 10) }
+                    ClientFacts(client: client) { Task { await previewSummary() } }.padding(.horizontal, headingInset).padding(.bottom, 8)
+                    tasks(content)
+                    otherProjects(detail)
                     ClientTimelineSection(projects: detail.projects)
-                    projects(detail)
-                    let own = detail.tasks.filter { !$0.isDone }
-                    if !own.isEmpty { TaskSections(sections: [TaskSection(title: "For the client as a whole", tasks: own)], showClient: false, showProject: false, empty: "") }
-                    NotesSection(clientSlug: detail.client.slug)
+                    ClientUsageSection(slug: client.slug).padding(.horizontal, Theme.rowInset)
+                    NotesSection(clientSlug: client.slug).padding(.horizontal, headingInset - 10)
                 }
+                // In line with the facts and the headings.
+                .environment(\.listCardInset, 0)
+                .frame(maxWidth: 1000, alignment: .leading)
+                .padding(.horizontal, designedInset).padding(.bottom, 24)
+                .frame(maxWidth: .infinity)
             }
             .taskKeys()
+        }
+        .background {
+            Button("Edit") { editing = client }.keyboardShortcut("e", modifiers: .command).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+        }
+    }
+
+    /// Where the task lists' headings start, so the figures and notes line up with them.
+    private var headingInset: CGFloat { 24 }
+
+    private var designedInset: CGFloat {
+        #if os(macOS)
+        24
+        #else
+        4
+        #endif
+    }
+
+    @ViewBuilder private func actions(_ content: Content) -> some View {
+        let detail = content.detail
+        HStack(spacing: 14) {
+            #if os(macOS)
+            Button("Copy weekly summary") { Task { await previewSummary() } }.buttonStyle(.plain).font(BrandFont.sized(13)).foregroundStyle(Theme.secondary).fixedSize()
+            Button { router.startNewTask(client: detail.client.slug) } label: { HeaderIcon("plus") }
+                .buttonStyle(.hoverIcon).help("New task").accessibilityLabel("New task")
+            HeaderMenu(icon: "ellipsis", label: "More") { menu(content) }
+            #else
+            Button { Task { await previewSummary() } } label: { Lucide("clipboard") }.buttonStyle(.hoverIcon).accessibilityLabel("Copy weekly summary")
+            Button { router.startNewTask(client: detail.client.slug) } label: { Lucide("plus") }.buttonStyle(.hoverIcon).accessibilityLabel("New task")
+            MoreMenu { menu(content) }
+            #endif
         }
     }
 
@@ -88,89 +110,100 @@ struct ClientDetailScreen: View {
         [(client.status ?? "active") == "active" ? nil : client.status?.capitalized, client.clickupWorkspace?.name.map { "ClickUp: \($0)" }, ClientDraft.describe(client.rhythm).nilIfEmpty.map { "Planned on \($0)" }].compactMap { $0 }.joined(separator: ". ").nilIfEmpty
     }
 
-    @ViewBuilder private func menu(_ detail: ClientDetail) -> some View {
+    @ViewBuilder private func menu(_ content: Content) -> some View {
+        let detail = content.detail
+        let open = content.tasks.filter { !$0.isDone }
         Section {
-            if designed {
-                Button("Edit", icon: "pencil") { editing = detail.client }
-                Button("Copy weekly summary", icon: "clipboard") { Task { await previewSummary() } }
-            }
-            if designed || detail.projects.isEmpty { Button("Add project", icon: "plus") { addingProject = true } }
+            Button("Edit", icon: "pencil") { editing = detail.client }
+            Button("Copy weekly summary", icon: "clipboard") { Task { await previewSummary() } }
+            Button("Add project", icon: "plus") { addingProject = true }
             Button("New note", icon: "notebook-pen") { noting = true }
             #if os(macOS)
             Button("Record meeting", icon: "mic") { CallTranscription.shared.recordRequest = CTRecordRequest(client: slug) }
                 .disabled(CallTranscription.shared.recorder.isRecording)
             #endif
         }
+        Section {
+            Button("\(detail.client.openCount ?? 0) open tasks", icon: "list-todo") { router.tasksClient = detail.client.slug; router.show(.tasks) }
+            if open.count > 1 {
+                Button(session.bulk.selecting ? "Stop selecting" : "Select", icon: "square-check") { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(open) } }
+            }
+        }
+        // Where its active projects live at each source; with several projects each link says which.
+        Section {
+            ForEach(QuickLinks.build(for: detail.projects.filter { ($0.status ?? "active") == "active" }, prefix: false)) { link in
+                Link(destination: SourceLinks.destination(for: link.url, source: link.source)) { Label("Open \(link.label)", source: link.source) }
+            }
+        }
         Section { Button(detail.client.status == "paused" ? "Resume or hand off" : "Hand off or pause", icon: "circle-pause") { router.clientPauseSlug = slug; router.push(.clientPause) } }
     }
 
-    #if os(macOS)
-    private func calmPage(_ content: Content) -> some View {
-        let detail = content.detail
-        let client = detail.client
-        return VStack(spacing: 0) {
-            MacDetailHeader(back: router.backName()) {
-                Button { Task { await previewSummary() } } label: { HeaderIcon("clipboard") }
-                    .buttonStyle(.hoverIcon).help("Copy weekly summary").accessibilityLabel("Copy weekly summary")
-                Button { router.startNewTask(client: client.slug) } label: { HeaderIcon("plus") }
-                    .buttonStyle(.hoverIcon).help("New task").accessibilityLabel("New task")
-                HeaderMenu(icon: "ellipsis", label: "More") { menu(detail) }
-            }
-            DetailColumns(title: client.name, description: nil) {
-                attention(content.tasks)
-                projects(detail)
-                let own = detail.tasks.filter { !$0.isDone }
-                if !own.isEmpty { TaskSections(sections: [TaskSection(title: "For the client as a whole", tasks: own)], showClient: false, showProject: false, empty: "", selectButton: false) }
-                if client.retainerHours != nil { RetainerSection(client: client).padding(.horizontal, 14) }
-                ClientTimelineSection(projects: detail.projects)
-                ClientUsageSection(slug: client.slug).padding(.horizontal, 14)
-                NotesSection(clientSlug: client.slug)
-            } side: {
-                if let status = client.status, status != "active" { Property("Status") { Text(status.capitalized) } }
-                Property("Open") {
-                    Button("\(client.openCount ?? 0) tasks") { router.tasksClient = client.slug; router.show(.tasks) }.buttonStyle(.plain).help("Open \(client.name)'s tasks")
-                }
-                if let days = ClientDraft.describe(client.rhythm).nilIfEmpty { Property("Planned") { Text(days) } }
-                if let workspace = client.clickupWorkspace?.name { Property("ClickUp") { Text(workspace) } }
-                DetailLinks(links: QuickLinks.build(for: detail.projects.filter { ($0.status ?? "active") == "active" }, prefix: false))
-            }
-            // In line with the task rows.
-            .environment(\.listCardInset, 14)
-            .taskKeys()
+    /// "Your move" (what Needs Me holds for this client), then each active project's open tasks, then what belongs to no project.
+    static func sections(_ detail: ClientDetail, tasks: [PMTask], moves: [ClientMoves.Move]) -> [TaskSection] {
+        let taken = Set(moves.map(\.id))
+        let open = tasks.filter { !$0.isDone && !taken.contains($0.id) }.sorted(by: TaskOrder.urgency)
+        var sections: [TaskSection] = []
+        if !moves.isEmpty {
+            var section = TaskSection(title: "Your move", tasks: moves.map(\.task))
+            section.header = .ruled
+            sections.append(section)
         }
-        .background {
-            Button("Edit") { editing = client }.keyboardShortcut("e", modifiers: .command).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+        for project in detail.projects where (project.status ?? "active") == "active" {
+            var section = TaskSection(title: project.name, tasks: open.filter { $0.projectId == project.id })
+            section.header = .project(ref: "\(detail.client.slug)/\(project.slug)", id: project.id, client: detail.client.slug)
+            section.keepsEmpty = true
+            sections.append(section)
         }
+        let own = detail.tasks.filter { !$0.isDone && !taken.contains($0.id) }
+        if !own.isEmpty {
+            var section = TaskSection(title: "For the client as a whole", tasks: own)
+            section.header = .ruled
+            sections.append(section)
+        }
+        return sections
     }
-    #endif
 
-    /// What is in progress and what is late, whatever project it is in.
-    @ViewBuilder private func attention(_ tasks: [PMTask]) -> some View {
-        let shown = tasks.filter { !$0.isDone && !$0.isWaiting && ($0.isActive || $0.urgency() == .overdue) }.sorted(by: TaskOrder.urgency)
-        if !shown.isEmpty {
-            TaskSections(sections: [TaskSection(title: "In progress and late", tasks: shown, icon: designed ? nil : "circle-dot")], showClient: false, empty: "", selectButton: !designed)
+    @ViewBuilder private func tasks(_ content: Content) -> some View {
+        let moves = ClientMoves.of(session.attention, client: slug)
+        let why = Dictionary(moves.map { ($0.id, ($0.reason, color($0.tone))) }, uniquingKeysWith: { first, _ in first })
+        let sections = Self.sections(content.detail, tasks: content.tasks, moves: moves)
+        if !moves.isEmpty {
+            TaskSections(sections: Array(sections.prefix(1)), showClient: false, empty: "", selectButton: false, note: { why[$0.id] })
+        }
+        let rest = Array(sections.dropFirst(moves.isEmpty ? 0 : 1))
+        if rest.contains(where: { $0.count > 0 }) {
+            TaskSections(sections: rest, showClient: false, showProject: false, empty: "", selectButton: false)
+        } else {
+            // With no open task the projects are still named, to add one to.
+            ForEach(rest) { section in
+                if case .project(let ref, _, _) = section.header { RuledHeading(title: section.title, open: { router.open(.project(ref)) }) }
+            }
         }
     }
 
-    @ViewBuilder private func projects(_ detail: ClientDetail) -> some View {
-        if !detail.projects.isEmpty {
-            let done = detail.projects.filter { $0.status == "done" }
-            let listed = detail.projects.filter { $0.status != "done" }.sorted { (($0.status ?? "active") == "active" ? 0 : 1) < (($1.status ?? "active") == "active" ? 0 : 1) }
-            VStack(spacing: 0) {
-                GroupHeader(title: "Projects", icon: designed ? nil : "folder-kanban", onHover: designed) {
-                    Button { addingProject = true } label: { Lucide("plus") }.buttonStyle(.quiet).help("Add project").accessibilityLabel("Add project")
-                }
-                ForEach(showDone ? listed + done : listed) { project in
+    private func color(_ tone: ClientMoves.Tone) -> Color {
+        switch tone {
+        case .danger: Theme.danger
+        case .ready: Theme.accent
+        case .quiet: Theme.secondary
+        }
+    }
+
+    /// The projects that are not listed with their tasks: paused ones, and done ones behind "Show done".
+    @ViewBuilder private func otherProjects(_ detail: ClientDetail) -> some View {
+        let done = detail.projects.filter { $0.status == "done" }
+        let paused = detail.projects.filter { $0.status != "done" && ($0.status ?? "active") != "active" }
+        if !done.isEmpty || !paused.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                if !paused.isEmpty || showDone { RuledHeading(title: "Other projects") }
+                ForEach(showDone ? paused + done : paused) { project in
                     NavigationLink(value: AppRouter.Destination.project("\(detail.client.slug)/\(project.slug)")) { ProjectRow(project: project, showClient: false, marksStatus: true) }.buttonStyle(.plain)
-                    if !designed { Hairline() }
                 }
                 if !done.isEmpty {
                     Button(showDone ? "Hide done" : "Show done", icon: showDone ? "chevron-up" : "chevron-down") { showDone.toggle() }
-                        .buttonStyle(.quiet).padding(.horizontal, designed ? 0 : 14).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
-                    if !designed { Hairline() }
+                        .buttonStyle(.quiet).padding(.horizontal, Theme.rowInset).padding(.vertical, 8)
                 }
             }
-            .listCard()
         }
     }
 
@@ -193,6 +226,7 @@ private struct SummaryText: Identifiable {
 private struct SummaryPreview: View {
     @Environment(AppSession.self) private var session
     @Environment(\.dismiss) private var dismiss
+    var slug: String
     @State var text: String
 
     var body: some View {
@@ -203,7 +237,7 @@ private struct SummaryPreview: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
-                Button { Pasteboard.copy(text); session.show(.success, "Copied the week's summary"); dismiss() } label: { Label("Copy", icon: "copy") }
+                Button { Pasteboard.copy(text); session.show(.success, "Copied the week's summary"); Task { await session.markUpdateSent(slug) }; dismiss() } label: { Label("Copy", icon: "copy") }
                     .keyboardShortcut(.return, modifiers: .command).buttonStyle(.prominent)
             }
         }

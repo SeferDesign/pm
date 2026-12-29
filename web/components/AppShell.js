@@ -127,6 +127,7 @@ function PinnedProjects({ pathname, projects }) {
                   <Link href={href} aria-current={pathname === href ? 'page' : undefined} onClick={() => setOpenMobile(false)}>
                     <span className="flex size-4 shrink-0 items-center justify-center"><ColorDot color={clientColor(project)} className="size-2" /></span>
                     <span>{project.name}</span>
+                    {project.count ? <span className="ml-auto px-1 text-xs text-subtle-foreground tabular-nums group-data-[collapsible=icon]:hidden" aria-label={`${project.count} need${project.count === 1 ? 's' : ''} you`}>{project.count}</span> : null}
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>

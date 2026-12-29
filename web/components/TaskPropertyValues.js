@@ -4,8 +4,6 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { FolderInput, ChevronDown, ExternalLink, FolderKanban } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
-import { linkTarget, sourceLabels } from '../lib/format.js';
-import BrandIcon from './BrandIcon.js';
 import MoveDialog from './MoveDialog.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger, Button } from '@seferdesign/ui';
 
@@ -29,16 +27,5 @@ export function ProjectMenuValue({ task, change }) {
       </DropdownMenu>
       {moving ? <MoveDialog task={task} open={moving} onOpenChange={setMoving} onMove={(project) => change({ project })} /> : null}
     </>
-  );
-}
-
-/** The source's logo, which opens the task there; a task with no address says its source in words. */
-export function SourceLink({ task, href }) {
-  const name = `${sourceLabels[task.source] || task.source}${task.kind === 'pr' ? ' pull request' : ''}`;
-  if (!href) return <><BrandIcon source={task.source} className="size-3.5 shrink-0" /><span>{name}</span></>;
-  return (
-    <a href={href} {...linkTarget(href)} aria-label={`Open in ${name}`} title={`Open in ${name}`} className="inline-flex items-center rounded-sm p-0.5 hover:bg-accent">
-      <BrandIcon source={task.source} className="size-4 shrink-0" />
-    </a>
   );
 }
