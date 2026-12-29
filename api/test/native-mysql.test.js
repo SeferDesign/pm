@@ -197,7 +197,7 @@ test('the name Linear had for you on a moved task becomes your pm name, once (SD
   const other = await make('Someone else', ['dxlee']);
   await store.addTaskComment(both, { body: 'From Linear', author: 'd_lee' });
 
-  await pool.query('DELETE FROM schema_migrations WHERE version >= 126');
+  await pool.query('DELETE FROM schema_migrations WHERE version BETWEEN 126 AND 129');
   await initializeSchema(pool);
 
   const read = async (id) => { const task = await store.getTask(id); return [task.assignees, task.author]; };
