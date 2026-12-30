@@ -1,4 +1,6 @@
-import { autocompletion } from '@codemirror/autocomplete';
+import { autocompletion, closeCompletion, completionStatus } from '@codemirror/autocomplete';
+import { StateEffect, StateField } from '@codemirror/state';
+import { tooltips } from '@codemirror/view';
 import { __iconData as calendarDays } from 'lucide-react/icons/calendar-days';
 import { __iconData as circle } from 'lucide-react/icons/circle';
 import { __iconData as code } from 'lucide-react/icons/code';
@@ -16,7 +18,7 @@ import { __iconData as table } from 'lucide-react/icons/table';
 import { __iconData as users } from 'lucide-react/icons/users';
 import { apiFetch } from '../lib/client-api.js';
 import { today } from '../lib/format.js';
-import { blockText, matchBlocks, mentionLink } from '../lib/editor-blocks.js';
+import { blockText, matchBlocks, mentionAt, mentionLink } from '../lib/editor-blocks.js';
 
 // The editor's two menus, as CodeMirror completions: "/" at the start of a line (or after a space) lists blocks to insert, and "@" (or "[[")
 // searches pm for a client, project, task or note and writes a link to it (lib/editor-blocks.js says what each writes).
@@ -78,20 +80,44 @@ async function searchPm(query) {
   ];
 }
 
+// Esc closes the menu for that "@": it stays closed while the character is there.
+const dismiss = StateEffect.define();
+const dismissed = StateField.define({
+  create: () => null,
+  update(at, transaction) {
+    let next = at === null ? null : transaction.changes.mapPos(at, 1);
+    for (const effect of transaction.effects) if (effect.is(dismiss)) next = effect.value;
+    return next !== null && /^[@[]/.test(transaction.state.sliceDoc(next, next + 1)) ? next : null;
+  }
+});
+
+function mentionBefore(state, pos) {
+  const line = state.doc.lineAt(pos);
+  const found = mentionAt(line.text.slice(0, pos - line.from));
+  return found && { ...found, from: line.from + found.from };
+}
+
+/** Closes an open "@" menu as Esc does; false when there is none. */
+export function dismissMention(view) {
+  if (completionStatus(view.state) === null) return false;
+  const found = mentionBefore(view.state, view.state.selection.main.head);
+  if (!found) return false;
+  view.dispatch({ effects: dismiss.of(found.from) });
+  closeCompletion(view);
+  return true;
+}
+
 async function mentionSource(context) {
-  const line = context.state.doc.lineAt(context.pos);
-  const before = line.text.slice(0, context.pos - line.from);
-  const found = /(^|[\s(])(@|\[\[)([^@[\]\n]{0,40})$/.exec(before);
-  if (!found) return null;
-  const from = context.pos - found[2].length - found[3].length;
+  const found = mentionBefore(context.state, context.pos);
+  if (!found || found.from === context.state.field(dismissed, false)) return null;
   // Wait for a pause in typing before asking pm.
   await new Promise((resolve) => { setTimeout(resolve, 180); });
   if (context.aborted) return null;
-  const results = await searchPm(found[3]);
+  const results = await searchPm(found.query);
   if (context.aborted || !results.length) return null;
   const origin = window.location.origin;
   return {
-    from,
+    from: found.from,
     filter: false,
     options: results.map(({ kind, item, title, detail }) => ({
       label: title,
@@ -105,9 +131,24 @@ async function mentionSource(context) {
   };
 }
 
-export const editorMenus = autocompletion({
-  override: [slashSource, mentionSource],
+// A dialog clips what reaches past its fields, so a menu in one is kept within the editor's width.
+const inside = tooltips({
+  tooltipSpace: (view) => {
+    const screen = { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth };
+    if (!view.dom.closest('[role="dialog"]')) return screen;
+    const { left, right } = view.dom.getBoundingClientRect();
+    return { ...screen, left, right };
+  }
+});
+
+const menus = (sources) => [dismissed, inside, autocompletion({
+  override: sources,
   icons: false,
   closeOnBlur: true,
   addToOptions: [{ position: 20, render: (completion) => { const holder = document.createElement('span'); holder.className = 'cm-menu-icon'; holder.append(iconElement(completion.type)); return holder; } }]
-});
+})];
+
+/** A note's menus. */
+export const editorMenus = menus([slashSource, mentionSource]);
+/** Only linking, for a description or comment kept in pm. */
+export const linkMenus = menus([mentionSource]);

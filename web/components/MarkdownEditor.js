@@ -11,7 +11,8 @@ import { tags } from '@lezer/highlight';
 import { toast } from 'sonner';
 import { checklistEnter } from '../lib/checklist-enter.js';
 import { checkboxes, toggleCaretBox } from './editor-checkboxes.js';
-import { editorMenus } from './editor-complete.js';
+import { completionStatus } from '@codemirror/autocomplete';
+import { dismissMention, editorMenus, linkMenus } from './editor-complete.js';
 import { linkSelection, pasteLink, shiftList, toggleMark } from '../lib/markdown-format.js';
 import { imageFilesOf, imageMarkdown, uploadImage, uploadingMarkdown } from '../lib/images.js';
 
@@ -48,7 +49,10 @@ const theme = EditorView.theme({
   // The "/" and "@" menus.
   // eslint-disable-next-line brand/no-color-literals -- a shadow: the brand has no shadow role yet
   '.cm-tooltip.cm-tooltip-autocomplete': { fontFamily: 'var(--font-sans, inherit)', backgroundColor: 'var(--popover, var(--card))', color: 'var(--popover-foreground, var(--foreground))', border: '1px solid var(--border)', borderRadius: '10px', padding: '4px', boxShadow: '0 8px 24px rgb(0 0 0 / 0.25)' },
-  '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-sans, inherit)', maxHeight: '18em', maxWidth: '32em' },
+  // A long title is cut short rather than pushing what it belongs to off the end.
+  '.cm-tooltip-autocomplete .cm-completionLabel': { minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  // No wider than a phone (less the margins of a dialog around the editor, which would clip it).
+  '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-sans, inherit)', maxHeight: '18em', maxWidth: 'min(32em, calc(100vw - 5rem))', minWidth: 'min(250px, calc(100vw - 5rem))' },
   '.cm-tooltip-autocomplete > ul > li': { display: 'flex', alignItems: 'center', gap: '8px', padding: '5px 8px', borderRadius: '6px', lineHeight: '1.3' },
   '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--accent)', color: 'var(--accent-foreground, var(--foreground))' },
   '.cm-menu-icon': { display: 'inline-flex', color: 'var(--muted-foreground)' },
@@ -95,7 +99,8 @@ const writingKeys = [
 // Enter in a checklist item: the next item, or the end of the list on an empty one (lib/checklist-enter.js).
 function enterInChecklist(view) {
   const range = view.state.selection.main;
-  if (!range.empty) return false;
+  // An open menu takes Enter.
+  if (!range.empty || completionStatus(view.state) === 'active') return false;
   const line = view.state.doc.lineAt(range.head);
   const action = checklistEnter(line.text, range.head - line.from);
   if (!action) return false;
@@ -169,14 +174,15 @@ const pictures = EditorView.domEventHandlers({
 /**
  * A Markdown editor (CodeMirror 6). `onChange(text)` on every edit; `onSelection(text)` with the highlighted text ('' for
  * none). The initial `value` is read once; give the component a new `key` to load other text. `minHeight` (a CSS length)
- * keeps a short text from collapsing the box, and the whole box takes the click. `menus` adds the "/" and "@" menus and clickable checklist boxes (for a note).
+ * keeps a short text from collapsing the box, and the whole box takes the click. `menus` adds the "/" and "@" menus and clickable checklist boxes (for a note); `links` only the "@" one, for text that stays in pm.
  * `controls` is a ref the editor fills with `replaceText(text)`; `onCaret(from, to)` says where the caret or selection is; `onSaveClose` is ⌘↩; `spellcheck` turns the browser's off; `autoFocus` puts the cursor at the end of the text as it opens. A picture pasted or dropped in is shrunk, kept
  * by pm and written into the text as `![image](address)`.
  */
-export default function MarkdownEditor({ value, onChange, onSelection, onCaret, onSave, onSaveClose, controls, menus = false, find = false, spellcheck = true, placeholder = 'Start writing…', className = '', ariaLabel = 'Note', minHeight = null, autoFocus = false }) {
+export default function MarkdownEditor({ value, onChange, onSelection, onCaret, onSave, onSaveClose, controls, menus = false, links = false, find = false, spellcheck = true, placeholder = 'Start writing…', className = '', ariaLabel = 'Note', minHeight = null, autoFocus = false }) {
   const host = useRef(null);
   const view = useRef(null);
   const spelling = useRef(new Compartment());
+  const linking = useRef(new Compartment());
   const handlers = useRef({ onChange, onSelection, onCaret, onSave, onSaveClose });
   handlers.current = { onChange, onSelection, onCaret, onSave, onSaveClose };
 
@@ -188,7 +194,7 @@ export default function MarkdownEditor({ value, onChange, onSelection, onCaret, 
         extensions: [
           minimalSetup,
           // The menus come first, so Enter chooses an entry while one is open.
-          ...(menus ? [editorMenus] : []),
+          linking.current.of(menus ? editorMenus : links ? linkMenus : []),
           Prec.highest(keymap.of([{ key: 'Enter', run: enterInChecklist }])),
           Prec.high(keymap.of([...writingKeys,
             ...(onSave ? [{ key: 'Mod-s', preventDefault: true, run: () => { handlers.current.onSave?.(); return true; } }] : []),
@@ -223,6 +229,22 @@ export default function MarkdownEditor({ value, onChange, onSelection, onCaret, 
     return () => { if (controls) controls.current = null; view.current = null; editor.destroy(); };
     // The editor owns its text after the first render; a new `key` starts it over.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Where the text goes can change while it is written (New task's place), and with it whether it can link.
+  useEffect(() => {
+    view.current?.dispatch({ effects: linking.current.reconfigure(menus ? editorMenus : links ? linkMenus : []) });
+  }, [menus, links]);
+
+  // Esc closes an open menu and nothing else: a dialog around the editor hears the key first unless it is taken here.
+  useEffect(() => {
+    const onEscape = (event) => {
+      if (event.key !== 'Escape' || !view.current?.hasFocus || !dismissMention(view.current)) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener('keydown', onEscape, true);
+    return () => window.removeEventListener('keydown', onEscape, true);
   }, []);
 
   // Spellcheck can be turned off and on while the editor stays as it is.

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Something in pm that can be put into a chat: typing `@` in the box lists these.
+/// Something in pm that can be put into a text: typing `@` or `#` lists these.
 nonisolated struct ChatReference: Hashable, Identifiable, Sendable {
     var kind: ChatAttachment.Kind
     var number: Int
@@ -20,19 +20,25 @@ nonisolated struct ChatReference: Hashable, Identifiable, Sendable {
         }
     }
 
-    /// What is typed after the last `@`, when that `@` starts a word and is still being written; nil otherwise.
-    static func query(in draft: String) -> String? {
-        guard let at = draft.lastIndex(of: "@") else { return nil }
-        if at != draft.startIndex, !draft[draft.index(before: at)].isWhitespace { return nil }
-        let after = draft[draft.index(after: at)...]
-        guard after.count <= 40, !after.contains(where: \.isNewline), after.first?.isWhitespace != true, !after.hasSuffix("  ") else { return nil }
-        return String(after)
+    private var target: TaskLink.Target {
+        switch kind {
+        case .client: .client(slug ?? "")
+        case .project: .project(number)
+        case .note: .note(number)
+        default: .task(number)
+        }
     }
 
-    /// The draft without the `@…` that chose a reference.
-    static func removingQuery(from draft: String) -> String {
-        guard query(in: draft) != nil, let at = draft.lastIndex(of: "@") else { return draft }
-        return String(draft[..<at])
+    /// Its page on the web app; the app's own link when the web app's address is not known.
+    func address(web: String?) -> String {
+        guard let web, let path = target.webPath else { return link }
+        return (web.hasSuffix("/") ? String(web.dropLast()) : web) + path
+    }
+
+    /// `[Title](address)`, with the title's brackets escaped.
+    func markdown(web: String?) -> String {
+        let label = title.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
+        return "[\(label)](\(address(web: web)))"
     }
 
     static func matches(_ query: String, tasks: [PMTask], projects: [Project], clients: [Client], notes: [PMNote], limit: Int = 7) -> [ChatReference] {
@@ -42,7 +48,7 @@ nonisolated struct ChatReference: Hashable, Identifiable, Sendable {
         var found: [ChatReference] = []
         found += tasks.filter { fits([$0.title, $0.clientName, $0.projectName]) }.prefix(limit).map { ChatReference(kind: .task, number: $0.id, title: $0.title, detail: $0.projectName) }
         // Everything else needs a word to go on.
-        if !needle.isEmpty {
+        if !needle.isEmpty || found.isEmpty {
             found += projects.filter { fits([$0.name, $0.clientName]) }.prefix(3).map { ChatReference(kind: .project, number: $0.id, title: $0.name, detail: $0.clientName) }
             found += clients.filter { fits([$0.name]) }.prefix(3).map { ChatReference(kind: .client, number: $0.id, title: $0.name, detail: "Client", slug: $0.slug) }
             found += notes.prefix(3).map { ChatReference(kind: .note, number: $0.id, title: $0.title, detail: "Note") }

@@ -2,7 +2,7 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
-/// What the note editor's "Insert" menu and the lists a typed `/` or `@` open are made of: the blocks to put in, and the places to link to.
+/// What the note editor's "Insert" menu and its typed `/` list are made of: the blocks to put in, and the places to link to.
 
 /// The Insert menu: each block with its icon, in groups, then "Link to…".
 struct NoteInsertMenu: View {
@@ -24,18 +24,30 @@ struct NoteInsertMenu: View {
     }
 }
 
-/// A sheet with a search box over a list: the shell of both pickers. ↑ and ↓ (or Tab and Shift-Tab) move the highlighted row, ↩ takes it,
-/// Esc leaves. `typed` is the `/` or `@` that opened it: leaving, or typing a space first, keeps it in the note as the character it was.
+/// The `/` list: the blocks, narrowed by what is typed next.
+@MainActor
+final class NoteBlockSource: AutocompleteSource {
+    let triggers = [AutocompleteTrigger(character: "/", place: .emptyLine)]
+    private let insert: (NoteBlock) -> Void
+
+    init(insert: @escaping (NoteBlock) -> Void) { self.insert = insert }
+
+    func items(for token: AutocompleteToken) -> [AutocompleteItem] {
+        NoteBlock.matching(token.query).map { block in
+            AutocompleteItem(id: block.id, title: block.title, icon: block.icon, run: { [insert] in insert(block) })
+        }
+    }
+}
+
+/// A sheet with a search box over a list: the shell of the link picker. ↑ and ↓ (or Tab and Shift-Tab) move the highlighted row, ↩ takes
+/// it, Esc leaves.
 private struct PickerSheet<Content: View>: View {
     var title: String
     var prompt: String
-    var typed: String?
     @Binding var query: String
     @Binding var selected: Int
     var count: Int
     var submit: () -> Void
-    /// Called with the text to keep in the note when the picker is left without choosing.
-    var keep: (String) -> Void
     @ViewBuilder var content: Content
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
@@ -57,7 +69,6 @@ private struct PickerSheet<Content: View>: View {
             list
             Hairline()
             HStack {
-                if let typed { Text("Esc types “\(typed)”").font(Theme.small).foregroundStyle(Theme.secondary) }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.cancel)
             }
@@ -75,7 +86,7 @@ private struct PickerSheet<Content: View>: View {
             }
             .background(Theme.canvas)
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(typed.map { "Type “\($0)”" } ?? "Cancel") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
         .onAppear { focused = true }
         #endif
@@ -102,14 +113,7 @@ private struct PickerSheet<Content: View>: View {
         }
         .padding(.horizontal, 10).frame(height: 32)
         .background(Theme.hover, in: RoundedRectangle(cornerRadius: 7))
-        .onChange(of: query) { _, now in
-            selected = 0
-            // A space before anything else: it was a `/` or `@` meant as itself.
-            if let typed, now.hasPrefix(" ") {
-                keep(typed + " ")
-                dismiss()
-            }
-        }
+        .onChange(of: query) { selected = 0 }
     }
 }
 
@@ -139,42 +143,11 @@ private struct PickerRow: View {
     }
 }
 
-/// What a typed `/` opens: the blocks, narrowed by what is typed next; ↩ takes the first.
-struct NoteBlockPicker: View {
-    /// The `/` that opened it, when typing did: it stays in the note unless a block is chosen.
-    var typed: String?
-    var keep: (String) -> Void = { _ in }
-    var pick: (NoteBlock) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-    @State private var selected = 0
-
-    private var shown: [NoteBlock] { NoteBlock.matching(query) }
-
-    var body: some View {
-        PickerSheet(title: "Insert", prompt: "Heading, checklist, table…", typed: typed, query: $query, selected: $selected, count: shown.count,
-                    submit: { if shown.indices.contains(selected) { choose(shown[selected]) } }, keep: keep) {
-            ForEach(Array(shown.enumerated()), id: \.offset) { index, block in
-                PickerRow(icon: AnyView(Lucide(block.icon, size: 14).foregroundStyle(Theme.secondary)), title: block.title, highlighted: index == selected) { choose(block) }.id(index)
-            }
-            if shown.isEmpty { Text("No block matches.").font(Theme.small).foregroundStyle(Theme.secondary).padding(12) }
-        }
-    }
-
-    private func choose(_ block: NoteBlock) {
-        dismiss()
-        pick(block)
-    }
-}
-
-/// What a typed `@` (or the menu's "Link to…") opens: clients, projects, tasks and notes to link to. Nothing typed: the clients and the latest notes.
+/// What the menu's "Link to…" opens: clients, projects, tasks and notes to link to. Nothing typed: the clients and the latest notes.
 struct NoteLinkPicker: View {
     var clients: [Client]
     /// The note being written, left out of the list of notes.
     var except: Int
-    /// The `@` that opened it, when typing did: it stays in the note unless something is chosen.
-    var typed: String?
-    var keep: (String) -> Void = { _ in }
     var pick: (NoteLinkTarget) -> Void
     @Environment(AppSession.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -184,8 +157,8 @@ struct NoteLinkPicker: View {
     @State private var selected = 0
 
     var body: some View {
-        PickerSheet(title: "Link to", prompt: "Search clients, projects, tasks and notes", typed: typed, query: $query, selected: $selected, count: found.count,
-                    submit: { if found.indices.contains(selected) { choose(found[selected]) } }, keep: keep) {
+        PickerSheet(title: "Link to", prompt: "Search clients, projects, tasks and notes", query: $query, selected: $selected, count: found.count,
+                    submit: { if found.indices.contains(selected) { choose(found[selected]) } }) {
             ForEach(Array(found.enumerated()), id: \.offset) { index, target in
                 PickerRow(icon: AnyView(mark(target.kind)), title: target.title, detail: target.detail, highlighted: index == selected) { choose(target) }.id(index)
             }

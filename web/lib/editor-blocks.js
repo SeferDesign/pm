@@ -1,4 +1,4 @@
-// What the editor's "/" menu inserts, and the Markdown link its "@" menu writes. Pure text, so the menu itself (components/editor-complete.js)
+// What the editor's "/" menu inserts, and when its "@" menu opens and the Markdown link it writes. Pure text, so the menu itself (components/editor-complete.js)
 // only has to show it.
 
 /**
@@ -30,6 +30,12 @@ export function matchBlocks(query) {
 export function blockText(block, date) {
   const text = block.insert ?? date;
   return { text, cursor: block.cursor ?? text.length };
+}
+
+/** What is being looked for at the end of `before` (a line up to the cursor), after "@" or "[[" at the start of a word; `from` is where the trigger starts. */
+export function mentionAt(before) {
+  const found = /(^|[\s(])(@|\[\[)([^@[\]\n]{0,40})$/.exec(before);
+  return found && { from: found.index + found[1].length, trigger: found[2], query: found[3] };
 }
 
 /** The pm page a link in a note points at, as a path. */

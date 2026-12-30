@@ -100,7 +100,7 @@ function Comment({ task, comment, onTask, onSubtask, onSaved, onDeleted }) {
       className={ai ? '-mx-2 rounded-md bg-info-soft/50 px-2 py-1.5' : undefined}
       detail={editing ? (
         <div className="grid gap-2 text-foreground">
-          <MarkdownField value={draft} onChange={setDraft} ariaLabel="Edit comment" minHeight="5rem" onSubmit={() => { if (!saving && draft.trim()) save(); }} />
+          <MarkdownField value={draft} onChange={setDraft} ariaLabel="Edit comment" minHeight="5rem" links onSubmit={() => { if (!saving && draft.trim()) save(); }} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(false)}>Cancel</Button>
             <Button type="button" size="sm" onClick={save} disabled={saving || !draft.trim()}>{saving ? 'Saving…' : 'Save'}</Button>

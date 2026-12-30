@@ -120,21 +120,6 @@ struct NoteEditingTests {
         #expect(TaskLink.opening(in: "see [Plan](https://pm.example.com/notes/4) here", webURLs: web, infos: [:]) == "see [Plan](seferpm://note/4) here")
     }
 
-    // MARK: Triggers
-
-    @Test func slashOpensTheBlocksOnAnEmptyLineAndAtAfterASpaceOrAtTheStart() {
-        #expect(EditorTrigger.typed("/", in: "", at: 0) == .blocks)
-        #expect(EditorTrigger.typed("/", in: "one\n\ntwo", at: 4) == .blocks)
-        #expect(EditorTrigger.typed("/", in: "  ", at: 2) == .blocks)
-        #expect(EditorTrigger.typed("/", in: "and/or", at: 3) == nil)
-        #expect(EditorTrigger.typed("/", in: "a b", at: 1) == nil)
-        #expect(EditorTrigger.typed("@", in: "", at: 0) == .link)
-        #expect(EditorTrigger.typed("@", in: "hi ", at: 3) == .link)
-        #expect(EditorTrigger.typed("@", in: "hi\n", at: 3) == .link)
-        #expect(EditorTrigger.typed("@", in: "me", at: 2) == nil)
-        #expect(EditorTrigger.typed("x", in: "", at: 0) == nil)
-    }
-
     // MARK: Diff
 
     @Test func aDiffShowsOnlyTheLinesThatDiffer() {

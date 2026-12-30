@@ -77,13 +77,6 @@ nonisolated struct ChatCommand: Equatable, Identifiable, Sendable {
         return (facts, lines[(end + 1)...].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// What is typed after a `/` that starts the message, while its name is still being written; nil otherwise.
-    static func query(in draft: String) -> String? {
-        guard draft.first == "/" else { return nil }
-        let name = draft.dropFirst()
-        return name.contains { $0.isWhitespace || $0 == "/" } ? nil : String(name)
-    }
-
     /// Fuzzy: the letters in order anywhere in the name, the closest first; then the ones whose description has the words.
     static func matches(_ query: String, in commands: [ChatCommand]) -> [ChatCommand] {
         let needle = query.lowercased()
@@ -120,5 +113,23 @@ nonisolated struct ChatCommand: Equatable, Identifiable, Sendable {
             return words.indices.contains(number - 1) ? words[number - 1] : ""
         }
         return "<command name=\"\(command.name)\">\n\(body.prefix(40_000))\n</command>"
+    }
+}
+
+/// The `/` list of a chat.
+@MainActor
+final class ChatCommandSource: AutocompleteSource {
+    let triggers = [AutocompleteTrigger(character: "/", place: .textStart, spaces: false, limit: 80)]
+    private let load: () -> [ChatCommand]
+    private var commands: [ChatCommand]?
+
+    init(_ load: @escaping () -> [ChatCommand]) { self.load = load }
+
+    func items(for token: AutocompleteToken) -> [AutocompleteItem] {
+        // Read again each time a `/` is typed.
+        if commands == nil || token.query.isEmpty { commands = load() }
+        return ChatCommand.matches(token.query, in: commands ?? []).map {
+            AutocompleteItem(id: $0.id, title: "/\($0.name)", subtitle: $0.detail, icon: "terminal", insert: "/\($0.name) ", leavesReturn: $0.name == token.query)
+        }
     }
 }
