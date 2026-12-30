@@ -55,8 +55,10 @@ struct ChatView: View {
         .onChange(of: focusRequests) { writing = false; DispatchQueue.main.async { writing = true } }
         .background(WindowReader { window = $0 })
         .dropsFiles(attach)
+        // The message field's Esc arrives here too (the field itself is not asked), so an open list is closed first.
         .onKeyPress(.escape) {
-            if deleting != nil { deleting = nil } else if replying, let chatID { store.stop(chatID) } else if let back { back() } else { return .ignored }
+            if autocomplete.isOpen { autocomplete.dismiss() }
+            else if deleting != nil { deleting = nil } else if replying, let chatID { store.stop(chatID) } else if let back { back() } else { return .ignored }
             return .handled
         }
         .environment(\.onOpenLink) { url in
@@ -243,7 +245,7 @@ struct ChatView: View {
                         .textFieldStyle(.plain).lineLimit(1...6).font(Theme.body).focused($writing)
                         .padding(.vertical, 5)
                         // ↩ sends; ⌥↩ starts a new line as in any field, and so does ⇧↩.
-                        .onKeyPress(keys: [.return, .tab, .upArrow, .downArrow, .escape], phases: .down) { press in key(press) }
+                        .onKeyPress(keys: [.return, .tab, .upArrow, .downArrow], phases: .down) { press in key(press) }
                     Button {
                         if replying, let chatID { store.stop(chatID) } else { send(draft.wrappedValue) }
                     } label: {
@@ -300,7 +302,6 @@ struct ChatView: View {
             switch press.key {
             case .upArrow: autocomplete.move(-1); return .handled
             case .downArrow: autocomplete.move(1); return .handled
-            case .escape: autocomplete.dismiss(); return .handled
             // ↩ on a command typed in full sends it.
             case .return where item.leavesReturn: break
             default: accept(); return .handled
