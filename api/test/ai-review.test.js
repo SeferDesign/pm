@@ -45,6 +45,21 @@ test('a review nothing will answer is shown as failed', () => {
   assert.equal(presentReview({ ...row, launch_status: 'running', created_at: '2026-01-01T00:00:00Z' }).status, 'failed');
 });
 
+test('the reviewer is told to group itself with the T3 thread that did the work, without reading it', async () => {
+  const link = 'https://app.t3.codes/threads/env/mcp%3Aauthor';
+  const promptFor = async (thread) => {
+    const { store, report, reviews } = await setup({ project: { ai_review: true } });
+    await report(thread);
+    return (await store.getLaunch((await reviews())[0].launch_id)).options.prompt;
+  };
+  const grouped = await promptFor({ thread_id: 'mcp:author', link });
+  assert.match(grouped, /`mcp:author`, with `t3_thread_group`/);
+  assert.match(grouped, /"Move appointments" as `name`/);
+  assert.match(grouped, /Do not read that thread/);
+  // Work done outside T3 has no thread to sit beside.
+  assert.doesNotMatch(await promptFor({ link: null }), /t3_thread_group/);
+});
+
 test('AI review is off unless turned on, and with it on the agent is not told to merge', async () => {
   const off = await setup();
   await off.report();
