@@ -28,6 +28,8 @@ struct TaskDescription: View {
         #endif
     }
 
+    /// Links by `@`, only where the text stays in pm: a source would get a link others cannot open.
+    @State private var completions = Autocomplete.pmLinks()
     private var source: String { ticked ?? task.body ?? "" }
     /// Boxes can be ticked where the description can be changed.
     private var toggle: ((Int) -> Void)? {
@@ -51,7 +53,7 @@ struct TaskDescription: View {
                     if previewing {
                         MarkdownPreview(source: text).padding(12)
                     } else {
-                        MarkdownTextEditor(text: $text, selection: $selection, handle: handle, onSubmit: save)
+                        MarkdownTextEditor(text: $text, selection: $selection, handle: handle, autocomplete: task.source == "pm" ? completions : nil, onSubmit: save)
                             .onAppear { Task { handle.focus() } }
                     }
                 }

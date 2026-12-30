@@ -43,6 +43,8 @@ struct NewTaskView: View {
     @State private var project = 0
     @State private var destinations: [TaskDestination]?
     @State private var destination = ""
+    /// `@` in the description, where the task stays in pm.
+    @State private var completions = Autocomplete.pmLinks()
     @State private var assignees: [String: String] = [:]
     @State private var title = ""
     @State private var details = ""
@@ -433,7 +435,8 @@ struct NewTaskView: View {
                 MarkdownPreview(source: details)
             } else {
                 // The editor insets its text 16 and 14 pt (and 5 more at the line's start); the title above it is 4 in, so pull it back to line up.
-                MarkdownTextEditor(text: $details, selection: $detailsSelection, selectionAction: nil, tabMovesFocus: true)
+                MarkdownTextEditor(text: $details, selection: $detailsSelection, selectionAction: nil,
+                                   autocomplete: (parent?.source ?? chosen?.source) == "pm" ? completions : nil, tabMovesFocus: true)
                     .overlay(alignment: .topLeading) {
                         if details.isEmpty { Text("Add a description…").font(Theme.body).foregroundStyle(Theme.tertiary).padding(.leading, Self.editorInset.x).padding(.top, Self.editorInset.y).allowsHitTesting(false) }
                     }

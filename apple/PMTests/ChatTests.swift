@@ -195,11 +195,6 @@ struct ChatAttachmentTests {
     }
 
     @Test func anAtSignAsksForSomethingInPm() {
-        #expect(ChatReference.query(in: "@") == "")
-        #expect(ChatReference.query(in: "Look at @checkout fail") == "checkout fail")
-        #expect(ChatReference.query(in: "me@example.com") == nil)
-        #expect(ChatReference.query(in: "see @ noon") == nil)
-        #expect(ChatReference.removingQuery(from: "Look at @check") == "Look at ")
         let task = PMTask(id: 7, title: "Fix checkout", source: "github", state: "open", focus: false)
         let found = ChatReference.matches("check", tasks: [task, task], projects: [], clients: [], notes: [])
         #expect(found.map(\.link) == ["seferpm://task/7"])
@@ -370,9 +365,6 @@ struct ChatCommandTests {
         #expect(ChatCommand.matches("", in: commands).count == 4)
         #expect(ChatCommand.matches("rev", in: commands).map(\.name) == ["code-review"])
         #expect(ChatCommand.matches("cu", in: commands).map(\.name) == ["clickup"])
-        #expect(ChatCommand.query(in: "/cli") == "cli")
-        #expect(ChatCommand.query(in: "/clickup 12") == nil)
-        #expect(ChatCommand.query(in: "a /cli") == nil)
     }
 
     @Test func onlyPmWritesACommandBlock() {

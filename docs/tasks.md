@@ -31,7 +31,7 @@ A task can live in pm itself, with no source behind it: an identifier like `SDC-
 
 ## Notes
 
-Notes are written in pm (web, Mac, iPhone, iPad, `pm note`) and tied to a client, project or task. pm keeps a copy of each as a Markdown file in `~/.pm/notes` on your Mac, which you can edit in any editor; it never makes tasks from them on its own. In the editor, `/` inserts a block (headings, checklist, quote, code, table, today's date), `@` links a client, project, task or note, a click ticks a checklist box, **Make a task** turns an unticked box into a task and links the line to it, and ⌘↩ saves and closes. A note with checkboxes shows "3 of 5 done" (also in the list), and when your Mac and pm change a note at once, the copy shows what differs and you keep either version.
+Notes are written in pm (web, Mac, iPhone, iPad, `pm note`) and tied to a client, project or task. pm keeps a copy of each as a Markdown file in `~/.pm/notes` on your Mac, which you can edit in any editor; it never makes tasks from them on its own. In the editor, `/` inserts a block (headings, checklist, quote, code, table, today's date), `@` links a client, project, task or note, a click ticks a checklist box, **Make a task** turns an unticked box into a task and links the line to it, and ⌘↩ saves and closes. `@` links the same way in a task made in pm: its description (also on New task) and its comments (on the web, only when editing one). **Esc** closes the list. A note with checkboxes shows "3 of 5 done" (also in the list), and when your Mac and pm change a note at once, the copy shows what differs and you keep either version.
 
 ## Today
 

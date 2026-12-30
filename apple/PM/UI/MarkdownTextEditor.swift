@@ -26,8 +26,8 @@ struct MarkdownTextEditor: View {
     var range: Binding<NSRange>?
     /// Not editable for now (a preview covers it), without losing its undo history.
     var paused = false
-    /// Typing `/` on an empty line, or `@` after a space or at a line's start, is not typed: the page is told, and shows the list to pick from.
-    var onTrigger: ((EditorTrigger) -> Void)?
+    /// The lists that open under the cursor as you type (`@` to link, `/` for blocks); the page owns it and says what is in them.
+    var autocomplete: Autocomplete?
     /// Mac: Tab (outside a list item) moves on to the next field and Shift-Tab back, as in a form, instead of writing a tab (New task's description, so the
     /// whole form can be done from the keyboard). The web editor always does this.
     var tabMovesFocus = false
@@ -38,30 +38,7 @@ struct MarkdownTextEditor: View {
 
     var body: some View {
         Representable(text: $text, selection: $selection, selectionAction: selectionAction, readOnly: readOnly, followEnd: followEnd,
-                      handle: handle, range: range, paused: paused, onTrigger: onTrigger, tabMovesFocus: tabMovesFocus, onSubmit: onSubmit, roomy: roomy)
-    }
-}
-
-/// What typing in the text asks for: the list of blocks (`/`) or the list of places to link to (`@`).
-nonisolated enum EditorTrigger: Equatable, Sendable {
-    case blocks, link
-
-    /// What typing `typed` at `location` in `text` asks for, if anything: `/` on a line with nothing else on it, `@` at the start of the text, of a line, or after a space.
-    static func typed(_ typed: String, in text: String, at location: Int) -> EditorTrigger? {
-        let all = text as NSString
-        guard location <= all.length else { return nil }
-        switch typed {
-        case "/":
-            let line = all.lineRange(for: NSRange(location: location, length: 0))
-            let before = all.substring(with: NSRange(location: line.location, length: location - line.location))
-            let after = all.substring(with: NSRange(location: location, length: NSMaxRange(line) - location))
-            return before.trimmingCharacters(in: .whitespaces).isEmpty && after.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .blocks : nil
-        case "@":
-            guard location > 0 else { return .link }
-            return all.substring(with: NSRange(location: location - 1, length: 1)).rangeOfCharacter(from: .whitespacesAndNewlines) != nil ? .link : nil
-        default:
-            return nil
-        }
+                      handle: handle, range: range, paused: paused, autocomplete: autocomplete, tabMovesFocus: tabMovesFocus, onSubmit: onSubmit, roomy: roomy)
     }
 }
 
@@ -78,14 +55,6 @@ final class MarkdownEditorHandle {
     /// Makes the edits, in the order given. With `keepingSelection` the cursor stays where it was (moved along by an edit before it) instead of going where the last edit says.
     func apply(_ edits: [MarkdownFormatting.Edit], keepingSelection: Bool = false) { applier?(edits, keepingSelection) }
     func apply(_ edit: MarkdownFormatting.Edit) { applier?([edit], false) }
-    /// True while a `/` or `@` is being put back as the character it is: it must not open the list it was typed for again.
-    fileprivate(set) var writingLiterally = false
-    /// Makes the edit as plain text, whatever it holds (a `/` or `@` that opened a list and was then left is not a request for the list again).
-    func applyLiterally(_ edit: MarkdownFormatting.Edit) {
-        writingLiterally = true
-        defer { writingLiterally = false }
-        applier?([edit], false)
-    }
     func focus() { focuser?() }
     fileprivate var ender: (() -> Void)?
     /// Puts the cursor after the last character, ready to type.
@@ -349,7 +318,7 @@ private struct Representable: NSViewRepresentable {
     var handle: MarkdownEditorHandle?
     var range: Binding<NSRange>?
     var paused = false
-    var onTrigger: ((EditorTrigger) -> Void)?
+    var autocomplete: Autocomplete?
     var tabMovesFocus = false
     var onSubmit: (() -> Void)?
     var roomy = false
@@ -398,6 +367,7 @@ private struct Representable: NSViewRepresentable {
         textView.string = text
         if let storage = textView.textStorage { MarkdownHighlighter.apply(to: storage, roomy: roomy) }
         textView.isEditable = !readOnly && !paused
+        context.coordinator.attach(textView)
         handle?.applier = { [weak textView] edits, keep in textView?.apply(edits, keepingSelection: keep) }
         handle?.reader = { [weak textView] in textView?.selectedRange() ?? NSRange(location: 0, length: 0) }
         handle?.focuser = { [weak textView] in textView.map { $0.window?.makeFirstResponder($0) } }
@@ -410,9 +380,15 @@ private struct Representable: NSViewRepresentable {
         return scroll
     }
 
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        coordinator.presenter.hide()
+    }
+
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let textView = scroll.documentView as? NSTextView else { return }
+        context.coordinator.attach(textView)
+        if paused { autocomplete?.close() }
         (textView as? PasteTextView)?.onSubmit = onSubmit
         if !readOnly {
             let editable = !paused
@@ -456,15 +432,34 @@ private struct Representable: NSViewRepresentable {
         var parent: Representable
         /// The page itself is changing the text (so the text it holds is already the new one, and nothing typed is meant).
         var quiet = false
+        let presenter = AutocompletePresenter()
+        private weak var attached: Autocomplete?
         init(_ parent: Representable) { self.parent = parent }
 
-        /// `/` and `@` that ask for a list are not typed: the page shows the list instead.
-        func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
-            guard !quiet, !parent.readOnly, parent.handle?.writingLiterally != true, let onTrigger = parent.onTrigger, range.length == 0, let typed = replacementString,
-                  let trigger = EditorTrigger.typed(typed, in: textView.string, at: range.location) else { return true }
-            DispatchQueue.main.async { onTrigger(trigger) }
-            return false
+        /// Draws the page's list under the cursor whenever it changes.
+        func attach(_ textView: NSTextView) {
+            if parent.autocomplete == nil { attached?.close(); attached = nil }
+            guard !parent.readOnly, let autocomplete = parent.autocomplete, autocomplete !== attached else { return }
+            attached = autocomplete
+            autocomplete.changed = { [weak self, weak textView, weak autocomplete] in
+                guard let self, let textView, let autocomplete else { return }
+                presenter.show(autocomplete, under: textView) { [weak self, weak textView] index in
+                    if let textView { self?.accept(index, in: textView) }
+                }
+            }
         }
+
+        private func accept(_ index: Int? = nil, in textView: NSTextView) {
+            guard let autocomplete = attached, let (range, item) = autocomplete.choose(index), let view = textView as? PasteTextView else { return }
+            let cursor = range.location + (item.cursor ?? (item.insert as NSString).length)
+            // What is put in is not typing: it opens no list of its own.
+            attached = nil
+            view.apply(MarkdownFormatting.Edit(range: range, insert: item.insert, selection: NSRange(location: cursor, length: 0)))
+            attached = autocomplete
+            item.run?()
+        }
+
+        func textDidEndEditing(_ notification: Notification) { attached?.close() }
 
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
@@ -479,7 +474,12 @@ private struct Representable: NSViewRepresentable {
             }
             textView.scrollRangeToVisible(textView.selectedRange())
             textView.typingAttributes = MarkdownHighlighter.base(roomy: parent.roomy)
-            if !quiet { parent.text = textView.string }
+            if !quiet {
+                parent.text = textView.string
+                attached?.update(text: textView.string, caret: textView.selectedRange().location)
+            } else {
+                attached?.close()
+            }
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
@@ -487,10 +487,20 @@ private struct Representable: NSViewRepresentable {
             let range = textView.selectedRange()
             parent.selection = range.length > 0 ? (textView.string as NSString).substring(with: range) : ""
             if let binding = parent.range, binding.wrappedValue != range { binding.wrappedValue = range }
+            if attached?.token != nil { attached?.update(text: textView.string, caret: range.length == 0 ? range.location : 0) }
         }
 
         /// Return in a list item: the next item, or the end of the list on an empty one.
         func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if let autocomplete = attached, autocomplete.isOpen {
+                switch selector {
+                case #selector(NSResponder.moveUp(_:)): autocomplete.move(-1); return true
+                case #selector(NSResponder.moveDown(_:)): autocomplete.move(1); return true
+                case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:)): accept(in: view); return true
+                case #selector(NSResponder.cancelOperation(_:)), #selector(NSTextView.complete(_:)): autocomplete.dismiss(); return true
+                default: break
+                }
+            }
             // Tab and Shift-Tab move the list items selected; anywhere else they keep their usual meaning.
             if !parent.readOnly, selector == #selector(NSResponder.insertTab(_:)) || selector == #selector(NSResponder.insertBacktab(_:)) {
                 let direction = selector == #selector(NSResponder.insertTab(_:)) ? 1 : -1
@@ -543,6 +553,8 @@ private final class PasteTextView: UITextView, UIGestureRecognizerDelegate {
     var onImage: ((Data) -> Void)?
     var onSubmit: (() -> Void)?
     var writesMarkdown = false
+    /// The list open above the keyboard, for a hardware keyboard's arrows.
+    var listing: Autocomplete?
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
@@ -601,6 +613,14 @@ private final class PasteTextView: UITextView, UIGestureRecognizerDelegate {
     // A hardware keyboard: ⌘B, ⌘I and ⇧⌘K write Markdown, and ⌘↩ sends where the text is something to send.
     override var keyCommands: [UIKeyCommand]? {
         guard writesMarkdown else { return super.keyCommands }
+        if listing?.isOpen == true {
+            let keys = [(UIKeyCommand.inputUpArrow, #selector(listUp)), (UIKeyCommand.inputDownArrow, #selector(listDown)), (UIKeyCommand.inputEscape, #selector(listClose))]
+            return keys.map { input, action in
+                let command = UIKeyCommand(input: input, modifierFlags: [], action: action)
+                command.wantsPriorityOverSystemBehavior = true
+                return command
+            }
+        }
         var send: [UIKeyCommand] = []
         if onSubmit != nil {
             let command = UIKeyCommand(title: "Send", action: #selector(submit), input: "\r", modifierFlags: .command)
@@ -615,6 +635,9 @@ private final class PasteTextView: UITextView, UIGestureRecognizerDelegate {
     }
 
     @objc private func submit() { onSubmit?() }
+    @objc private func listUp() { listing?.move(-1) }
+    @objc private func listDown() { listing?.move(1) }
+    @objc private func listClose() { listing?.dismiss() }
     @objc private func bold() { apply(MarkdownFormatting.toggle("**", in: text, selection: selectedRange)) }
     @objc private func italic() { apply(MarkdownFormatting.toggle("_", in: text, selection: selectedRange)) }
     @objc private func linkSelection() { apply(MarkdownFormatting.link(in: text, selection: selectedRange)) }
@@ -652,7 +675,7 @@ private struct Representable: UIViewRepresentable {
     var handle: MarkdownEditorHandle?
     var range: Binding<NSRange>?
     var paused = false
-    var onTrigger: ((EditorTrigger) -> Void)?
+    var autocomplete: Autocomplete?
     /// Only the Mac editor moves focus on Tab (the iPhone and iPad have no tab key to write).
     var tabMovesFocus = false
     var onSubmit: (() -> Void)?
@@ -690,6 +713,7 @@ private struct Representable: UIViewRepresentable {
             }
         }
         textView.isEditable = !readOnly && !paused
+        context.coordinator.attach(textView)
         handle?.applier = { [weak textView] edits, keep in textView?.apply(edits, keepingSelection: keep) }
         handle?.reader = { [weak textView] in textView?.selectedRange ?? NSRange(location: 0, length: 0) }
         handle?.focuser = { [weak textView] in _ = textView?.becomeFirstResponder() }
@@ -704,6 +728,8 @@ private struct Representable: UIViewRepresentable {
 
     func updateUIView(_ textView: UITextView, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.attach(textView)
+        if paused { autocomplete?.close() }
         (textView as? PasteTextView)?.onSubmit = onSubmit
         if !readOnly {
             let editable = !paused
@@ -730,20 +756,53 @@ private struct Representable: UIViewRepresentable {
         var parent: Representable
         /// The page itself is changing the text (so the text it holds is already the new one, and nothing typed is meant).
         var quiet = false
+        private let presenter = AutocompletePresenter()
+        private weak var attached: Autocomplete?
         init(_ parent: Representable) { self.parent = parent }
+
+        /// Draws the page's list above the keyboard whenever it changes.
+        func attach(_ textView: UITextView) {
+            if parent.autocomplete == nil { attached?.close(); attached = nil }
+            guard !parent.readOnly, let autocomplete = parent.autocomplete, autocomplete !== attached else { return }
+            attached = autocomplete
+            (textView as? PasteTextView)?.listing = autocomplete
+            autocomplete.changed = { [weak self, weak textView, weak autocomplete] in
+                guard let self, let textView, let autocomplete else { return }
+                presenter.show(autocomplete, under: textView) { [weak self, weak textView] index in
+                    if let textView { self?.accept(index, in: textView) }
+                }
+            }
+        }
+
+        private func accept(_ index: Int? = nil, in textView: UITextView) {
+            guard let autocomplete = attached, let (range, item) = autocomplete.choose(index), let view = textView as? PasteTextView else { return }
+            let cursor = range.location + (item.cursor ?? (item.insert as NSString).length)
+            // What is put in is not typing: it opens no list of its own.
+            attached = nil
+            view.apply(MarkdownFormatting.Edit(range: range, insert: item.insert, selection: NSRange(location: cursor, length: 0)))
+            attached = autocomplete
+            item.run?()
+        }
+
+        func textViewDidEndEditing(_ textView: UITextView) { attached?.close() }
 
         func textViewDidChange(_ textView: UITextView) {
             let selected = textView.selectedRange
             MarkdownHighlighter.apply(to: textView.textStorage)
             textView.selectedRange = selected
             textView.typingAttributes = MarkdownHighlighter.base
-            if !quiet { parent.text = textView.text }
+            if !quiet {
+                parent.text = textView.text
+                attached?.update(text: textView.text, caret: textView.selectedRange.location)
+            } else {
+                attached?.close()
+            }
         }
 
-        /// `/` and `@` that ask for a list are not typed: the page shows the list instead. Return in a list item: the next item, or the end of the list on an empty one.
+        /// Return takes the list's line; in a list item it starts the next item, or ends the list on an empty one.
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String) -> Bool {
-            if !quiet, !parent.readOnly, parent.handle?.writingLiterally != true, let onTrigger = parent.onTrigger, range.length == 0, let trigger = EditorTrigger.typed(replacement, in: textView.text, at: range.location) {
-                DispatchQueue.main.async { onTrigger(trigger) }
+            if replacement == "\n" || replacement == "\t", attached?.isOpen == true {
+                accept(in: textView)
                 return false
             }
             guard replacement == "\n", range.length == 0, !parent.readOnly else { return true }
@@ -767,6 +826,7 @@ private struct Representable: UIViewRepresentable {
             let range = textView.selectedRange
             parent.selection = range.length > 0 ? (textView.text as NSString).substring(with: range) : ""
             if let binding = parent.range, binding.wrappedValue != range { binding.wrappedValue = range }
+            if attached?.token != nil { attached?.update(text: textView.text, caret: range.length == 0 ? range.location : 0) }
         }
 
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {

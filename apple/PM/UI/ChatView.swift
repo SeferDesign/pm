@@ -28,17 +28,7 @@ struct ChatView: View {
     @State private var problem: String?
     /// Attachments still being read from pm.
     @State private var loading: [ChatReference] = []
-    /// What `@` found beyond what the app already holds.
-    @State private var found = SearchResults.empty
-    @State private var notes: [PMNote] = []
-    @State private var clients: [Client] = []
-    @State private var highlighted = 0
-    /// Esc closed the list for this `@`.
-    @State private var dismissed: String?
-    /// Your commands and skills, read when a `/` is typed.
-    @State private var commands: [ChatCommand] = []
-    /// Esc closed the list for this `/`.
-    @State private var dismissedSlash: String?
+    @State private var autocomplete = Autocomplete()
     @State private var window: NSWindow?
     @State private var monitor: Any?
 
@@ -65,8 +55,10 @@ struct ChatView: View {
         .onChange(of: focusRequests) { writing = false; DispatchQueue.main.async { writing = true } }
         .background(WindowReader { window = $0 })
         .dropsFiles(attach)
+        // The message field's Esc arrives here too (the field itself is not asked), so an open list is closed first.
         .onKeyPress(.escape) {
-            if deleting != nil { deleting = nil } else if replying, let chatID { store.stop(chatID) } else if let back { back() } else { return .ignored }
+            if autocomplete.isOpen { autocomplete.dismiss() }
+            else if deleting != nil { deleting = nil } else if replying, let chatID { store.stop(chatID) } else if let back { back() } else { return .ignored }
             return .handled
         }
         .environment(\.onOpenLink) { url in
@@ -199,26 +191,36 @@ struct ChatView: View {
     // MARK: Writing
 
     private var draft: Binding<String> {
-        Binding { store.drafts[chatID ?? ""] ?? "" } set: { store.drafts[chatID ?? ""] = $0; highlighted = 0 }
+        Binding { store.drafts[chatID ?? ""] ?? "" } set: { store.drafts[chatID ?? ""] = $0 }
     }
 
     private var attached: [ChatAttachment] { store.pending[chatID ?? ""] ?? [] }
 
-    /// What is being looked for after an `@`, while its list is open.
-    private var mention: String? {
-        ChatReference.query(in: draft.wrappedValue).flatMap { $0 == dismissed ? nil : $0 }
+    /// The text view behind the box while you write in it, where it says what is in it.
+    private var editor: NSTextView? {
+        guard let editor = window?.firstResponder as? NSTextView, editor.string == draft.wrappedValue else { return nil }
+        return editor
     }
 
-    private var matches: [ChatReference] {
-        guard let mention else { return [] }
-        let overview = session.overview
-        let held = session.todayTasks + (overview?.focus ?? []) + (overview?.active ?? []) + session.attentionTasks + session.waitingTasks
-        return ChatReference.matches(mention, tasks: held + found.tasks, projects: session.projects + found.projects, clients: found.clients + clients, notes: notes)
+    private func complete() {
+        let text = draft.wrappedValue
+        autocomplete.update(text: text, caret: editor?.selectedRange().location ?? text.utf16.count)
     }
 
-    /// What is being looked for after a `/` at the start, while its list is open.
-    private var slash: String? {
-        ChatCommand.query(in: draft.wrappedValue).flatMap { $0 == dismissedSlash ? nil : $0 }
+    /// The `@`, `#` and `/` lists.
+    private var sources: [any AutocompleteSource] {
+        let references = PMReferenceSource(triggers: [AutocompleteTrigger(character: "@"), AutocompleteTrigger(character: "#")], session: session) { source, reference, token in
+            var item = PMReferenceSource.item(reference)
+            // `@` attaches what it names; `#` writes its address. Notes are only attached.
+            if token.trigger.character == "#" {
+                guard reference.kind != .note else { return nil }
+                item.insert = reference.address(web: source.web) + " "
+            } else {
+                item.run = { attachReference(reference) }
+            }
+            return item
+        }
+        return [references, ChatCommandSource { store.commands() }]
     }
 
     private var sendable: Bool {
@@ -227,11 +229,8 @@ struct ChatView: View {
 
     private var composer: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        let matches = matches
-        let offered = slash.map { ChatCommand.matches($0, in: commands) } ?? []
         return VStack(alignment: .leading, spacing: 6) {
-            if !matches.isEmpty { mentionList(matches) }
-            if !offered.isEmpty { commandList(offered) }
+            if autocomplete.isOpen { AutocompleteList(autocomplete: autocomplete, choose: accept) }
             if let problem { ChatMarker(icon: "triangle-alert", text: problem, tint: Theme.danger).padding(.horizontal, 6) }
             VStack(alignment: .leading, spacing: 6) {
                 if !attached.isEmpty || !loading.isEmpty {
@@ -246,7 +245,7 @@ struct ChatView: View {
                         .textFieldStyle(.plain).lineLimit(1...6).font(Theme.body).focused($writing)
                         .padding(.vertical, 5)
                         // ↩ sends; ⌥↩ starts a new line as in any field, and so does ⇧↩.
-                        .onKeyPress(keys: [.return, .tab, .upArrow, .downArrow, .escape], phases: .down) { press in key(press, matches, offered) }
+                        .onKeyPress(keys: [.return, .tab, .upArrow, .downArrow], phases: .down) { press in key(press) }
                     Button {
                         if replying, let chatID { store.stop(chatID) } else { send(draft.wrappedValue) }
                     } label: {
@@ -264,10 +263,13 @@ struct ChatView: View {
             .overlay(shape.strokeBorder(writing ? Theme.accent.opacity(0.6) : Theme.divider))
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
-        .task(id: mention) { await search(mention) }
-        .onChange(of: slash != nil, initial: true) { _, open in
-            if open { commands = store.commands() } else if ChatCommand.query(in: draft.wrappedValue) == nil { dismissedSlash = nil }
+        .onAppear { autocomplete.sources = sources }
+        .onChange(of: draft.wrappedValue) { complete() }
+        // The cursor moved away from what was being completed.
+        .onReceive(NotificationCenter.default.publisher(for: NSTextView.didChangeSelectionNotification)) { note in
+            if autocomplete.token != nil, let editor, note.object as? NSTextView === editor { complete() }
         }
+        .onChange(of: chatID) { autocomplete.reset(); autocomplete.sources = sources }
     }
 
     private var addMenu: some View {
@@ -276,7 +278,6 @@ struct ChatView: View {
             Button("Something in pm", icon: "at-sign") {
                 let text = draft.wrappedValue
                 draft.wrappedValue = text + (text.isEmpty || text.last?.isWhitespace == true ? "@" : " @")
-                dismissed = nil
                 writing = true
             }
         } label: { Lucide("plus", size: 16).foregroundStyle(Theme.secondary).frame(width: 26, height: 26) }
@@ -284,75 +285,26 @@ struct ChatView: View {
             .accessibilityLabel("Attach").help("Attach a file, or type @ for something in pm")
     }
 
-    private func mentionList(_ matches: [ChatReference]) -> some View {
-        VStack(spacing: 0) {
-            ForEach(Array(matches.enumerated()), id: \.element.id) { index, reference in
-                Button { choose(reference) } label: {
-                    PaletteRow(reference.title, trailing: reference.detail, selected: index == min(highlighted, matches.count - 1)) {
-                        Lucide(ChatAttachment(kind: reference.kind, name: "").icon, size: 15).foregroundStyle(Theme.secondary)
-                    }
-                }
-                .buttonStyle(.plain)
-                .onHover { if $0 { highlighted = index } }
-            }
+    /// Takes a line of the list.
+    private func accept(_ index: Int? = nil) {
+        guard let (range, item) = autocomplete.choose(index) else { return }
+        if let editor {
+            editor.insertText(item.insert, replacementRange: range)
+        } else {
+            draft.wrappedValue = (draft.wrappedValue as NSString).replacingCharacters(in: range, with: item.insert)
         }
-        .padding(.vertical, 6)
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.divider))
-    }
-
-    private func commandList(_ offered: [ChatCommand]) -> some View {
-        let selected = min(highlighted, offered.count - 1)
-        return ScrollViewReader { proxy in
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(Array(offered.enumerated()), id: \.element.id) { index, command in
-                        Button { choose(command) } label: {
-                            PaletteRow("/\(command.name)", subtitle: command.detail, selected: index == selected) {
-                                Lucide("terminal", size: 15).foregroundStyle(Theme.secondary)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .onHover { if $0 { highlighted = index } }
-                        .help(command.detail)
-                        .id(command.id)
-                    }
-                }
-                .padding(.vertical, 6)
-            }
-            .onChange(of: selected) { proxy.scrollTo(offered[selected].id) }
-        }
-        // Six rows and a bit, so it shows there is more.
-        .frame(height: min(CGFloat(offered.count) * 38 + 12, 256))
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.divider))
-    }
-
-    private func choose(_ command: ChatCommand) {
-        draft.wrappedValue = "/\(command.name) "
+        item.run?()
         writing = true
     }
 
-    private func key(_ press: KeyPress, _ matches: [ChatReference], _ offered: [ChatCommand]) -> KeyPress.Result {
-        if !offered.isEmpty {
-            let index = min(highlighted, offered.count - 1)
+    private func key(_ press: KeyPress) -> KeyPress.Result {
+        if let item = autocomplete.current {
             switch press.key {
-            case .upArrow: highlighted = max(index - 1, 0); return .handled
-            case .downArrow: highlighted = min(index + 1, offered.count - 1); return .handled
-            case .escape: dismissedSlash = slash; return .handled
-            // ↩ on a name typed in full sends it; otherwise it fills in the one chosen.
-            case .return where offered[index].name == slash: break
-            default: choose(offered[index]); return .handled
-            }
-        }
-        if !matches.isEmpty {
-            let index = min(highlighted, matches.count - 1)
-            switch press.key {
-            case .upArrow: highlighted = max(index - 1, 0); return .handled
-            case .downArrow: highlighted = min(index + 1, matches.count - 1); return .handled
-            case .escape: dismissed = mention; return .handled
-            default: choose(matches[index]); return .handled
+            case .upArrow: autocomplete.move(-1); return .handled
+            case .downArrow: autocomplete.move(1); return .handled
+            // ↩ on a command typed in full sends it.
+            case .return where item.leavesReturn: break
+            default: accept(); return .handled
             }
         }
         guard press.key == .return, !press.modifiers.contains(.option) else { return .ignored }
@@ -364,24 +316,8 @@ struct ChatView: View {
         return .handled
     }
 
-    /// Reads what `@` is looking for from the server, a moment after typing stops.
-    private func search(_ query: String?) async {
-        guard let query else { dismissed = nil; return }
-        if clients.isEmpty { clients = (try? await session.get("/clients") as [Client]) ?? [] }
-        guard query.count >= 2 else { found = .empty; notes = []; return }
-        try? await Task.sleep(for: .milliseconds(150))
-        if Task.isCancelled { return }
-        async let results = try? session.get("/search", query: ["q": query]) as SearchResults
-        async let written = try? session.get("/notes/pm", query: ["q": query, "limit": "3"]) as [PMNote]
-        let (tasks, others) = await (results, written)
-        if Task.isCancelled { return }
-        found = tasks ?? .empty
-        notes = others ?? []
-    }
-
-    private func choose(_ reference: ChatReference) {
+    private func attachReference(_ reference: ChatReference) {
         let id = chatID
-        draft.wrappedValue = ChatReference.removingQuery(from: draft.wrappedValue)
         guard !(store.pending[id ?? ""] ?? []).contains(where: { $0.link == reference.link }), !loading.contains(reference) else { return }
         loading.append(reference)
         Task {

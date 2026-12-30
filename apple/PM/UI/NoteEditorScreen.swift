@@ -59,10 +59,8 @@ struct NoteEditorScreen: View {
     /// How the page edits the text view (the Insert menu, a task link after an item) as edits that can be undone, and where its cursor is.
     @State private var editorHandle = MarkdownEditorHandle()
     @State private var selectedRange = NSRange(location: 0, length: 0)
-    @State private var insertingBlock = false
+    @State private var completions = Autocomplete()
     @State private var linkingTo = false
-    /// The `/` or `@` that opened a picker: put back in the note when the picker is left without choosing, since it is a character like any other.
-    @State private var typedTrigger: String?
     @State private var itemTasks: ItemTasks?
     /// Ticked and total checklist items of the text as it is now.
     @State private var checks: (done: Int, total: Int)?
@@ -182,11 +180,11 @@ struct NoteEditorScreen: View {
                           onMade: { made in Task { await linkMade(made, from: found.lines) } })
                 .environment(session)
         }
-        .sheet(isPresented: $insertingBlock, onDismiss: pickerClosed) {
-            NoteBlockPicker(typed: typedTrigger, keep: { typedTrigger = $0 }) { block in typedTrigger = nil; insert(block) }
+        .sheet(isPresented: $linkingTo, onDismiss: { editorHandle.focus() }) {
+            NoteLinkPicker(clients: clients, except: id) { target in Task { await insertLink(target) } }.environment(session)
         }
-        .sheet(isPresented: $linkingTo, onDismiss: pickerClosed) {
-            NoteLinkPicker(clients: clients, except: id, typed: typedTrigger, keep: { typedTrigger = $0 }) { target in typedTrigger = nil; Task { await insertLink(target) } }.environment(session)
+        .onChange(of: id, initial: true) {
+            completions.sources = [PMReferenceSource.links(session: session, except: id), NoteBlockSource { insert($0) }]
         }
         #if os(macOS)
         .sheet(isPresented: $renaming) {
@@ -512,16 +510,6 @@ struct NoteEditorScreen: View {
     /// The unticked checklist items the cursor is on, or the highlighted lines hold, that are not tasks yet.
     private var taskLines: [NoteChecklist.TaskLine] { NoteChecklist.taskLines(in: text, selection: selectedRange) }
 
-    /// A picker that was left without choosing: what was typed to open it goes into the note after all.
-    private func pickerClosed() {
-        if let typed = typedTrigger {
-            let range = editorHandle.selectedRange
-            editorHandle.applyLiterally(.init(range: range, insert: typed, selection: NSRange(location: range.location + (typed as NSString).length, length: 0)))
-            typedTrigger = nil
-        }
-        editorHandle.focus()
-    }
-
     private func insert(_ block: NoteBlock) {
         editorHandle.apply(block.edit(in: text, selection: editorHandle.selectedRange, today: Day.today()))
     }
@@ -568,12 +556,7 @@ struct NoteEditorScreen: View {
         ZStack {
             MarkdownTextEditor(text: $text, selection: $selection, selectionAction: (title: "Make tasks with AI", run: { Task { await askAI() } }),
                                handle: editorHandle, range: $selectedRange, paused: preview,
-                               onTrigger: { trigger in
-                                   switch trigger {
-                                   case .blocks: typedTrigger = "/"; insertingBlock = true
-                                   case .link: typedTrigger = "@"; linkingTo = true
-                                   }
-                               }, roomy: designed)
+                               autocomplete: completions, roomy: designed)
                 .opacity(preview ? 0 : 1).allowsHitTesting(!preview).accessibilityHidden(preview)
                 // A comfortable column: long paragraphs do not run the width of a wide window.
                 .frame(maxWidth: designed ? Self.calmColumn : Self.column).frame(maxWidth: .infinity, alignment: designed ? .center : .leading)

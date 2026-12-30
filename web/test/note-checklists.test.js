@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { boxIn, checkCounts, checkLabel, taskItems, withTaskLinks } from '../lib/checklist.js';
 import { changedLines, lineDiff } from '../lib/line-diff.js';
-import { blockText, blocks, matchBlocks, mentionLink } from '../lib/editor-blocks.js';
+import { blockText, blocks, matchBlocks, mentionAt, mentionLink } from '../lib/editor-blocks.js';
 
 test('a text says how many of its boxes are ticked', () => {
   assert.equal(checkCounts('# Plain'), null);
@@ -56,4 +56,10 @@ test('the @ menu writes a link in the page\'s own address', () => {
   assert.equal(mentionLink('task', { id: 51 }, 'Fix [the] login', 'https://pm.example.com'), '[Fix \\[the\\] login](https://pm.example.com/tasks/51)');
   assert.equal(mentionLink('client', { slug: 'acme-co' }, 'Acme Co', 'https://pm.example.com'), '[Acme Co](https://pm.example.com/clients/acme-co)');
   assert.equal(mentionLink('note', { id: 4 }, '', 'https://pm.example.com'), '[Link](https://pm.example.com/notes/4)');
+});
+
+test('"@" and "[[" ask for a link; "#" is left to headings', () => {
+  assert.deepEqual(mentionAt('(@acme co'), { from: 1, trigger: '@', query: 'acme co' });
+  assert.deepEqual(mentionAt('see [[web'), { from: 4, trigger: '[[', query: 'web' });
+  for (const other of ['# Plan', '#web', 'see #web', 'a@b']) assert.equal(mentionAt(other), null, other);
 });

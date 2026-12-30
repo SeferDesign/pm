@@ -408,7 +408,7 @@ export default function NewTaskDialog({ icon = false, client = null, project = n
               <div className="-mt-1 border-t border-border/70" aria-hidden="true" />
               {/* A fixed height that scrolls inside: a description that grew the dialog moved it (it is centred) on every new line. */}
               <div className="max-h-[min(12rem,35vh)] overflow-y-auto">
-                <MarkdownField key={bodyKey} value={body} onChange={setBody} ariaLabel="Description" placeholder="Add a description…" minHeight="min(12rem, 35vh)" compact />
+                <MarkdownField key={bodyKey} value={body} onChange={setBody} ariaLabel="Description" placeholder="Add a description…" minHeight="min(12rem, 35vh)" compact links={(parent ? parent.source : chosenDestination?.source) === 'pm'} />
               </div>
               {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
               {open && !parent && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Add a client with a project first.</p> : null}

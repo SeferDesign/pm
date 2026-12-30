@@ -116,13 +116,15 @@ private struct NewCommentBox: View {
     var focus = false
     var onAdded: (TaskComment) -> Void
     @State private var handle = MarkdownEditorHandle()
+    /// Only for a comment pm keeps: a source would get a link others cannot open. `@ai` here asks AI, so it lists nothing.
+    @State private var completions = Autocomplete.pmLinks(ignoring: ["ai"])
 
     var body: some View {
         Group {
             if draft.previewing {
                 MarkdownPreview(source: draft.text).padding(12)
             } else {
-                MarkdownTextEditor(text: $draft.text, selection: $draft.selection, handle: handle, onSubmit: send)
+                MarkdownTextEditor(text: $draft.text, selection: $draft.selection, handle: handle, autocomplete: task.source == "pm" ? completions : nil, onSubmit: send)
                     .onAppear { if focus { Task { handle.focus() } } }
             }
         }
@@ -175,6 +177,7 @@ struct TaskCommentRow: View {
     @State private var selection = ""
     @State private var saving = false
     @State private var deleting = false
+    @State private var completions = Autocomplete.pmLinks(ignoring: ["ai"])
 
     private var hasText: Bool { !comment.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -209,7 +212,7 @@ struct TaskCommentRow: View {
 
     @ViewBuilder private var content: some View {
         if editing {
-            MarkdownTextEditor(text: $draft, selection: $selection, onSubmit: save)
+            MarkdownTextEditor(text: $draft, selection: $selection, autocomplete: completions, onSubmit: save)
                 .frame(minHeight: 80)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.radiusSmall))
                 .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))

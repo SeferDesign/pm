@@ -68,7 +68,7 @@ export default function TaskDescription({ task }) {
       {draft !== null ? (
         // ⌘↩ saves and Esc cancels; Esc goes no further, so nothing around it closes and loses the text.
         <div className="grid gap-2" role="presentation" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (!saving) setDraft(null); } }}>
-          <MarkdownField value={draft} onChange={setDraft} ariaLabel="Description" placeholder="Describe the task…" autoFocus onSubmit={() => { if (!saving && draft !== body) save(draft); }} />
+          <MarkdownField value={draft} onChange={setDraft} ariaLabel="Description" placeholder="Describe the task…" autoFocus links={task.source === 'pm'} onSubmit={() => { if (!saving && draft !== body) save(draft); }} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setDraft(null)} disabled={saving}>Cancel</Button>
             <Button type="button" onClick={() => save(draft)} disabled={saving || draft === body}>{saving ? 'Saving…' : 'Save'}</Button>
