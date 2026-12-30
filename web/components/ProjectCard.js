@@ -21,7 +21,7 @@ export default function ProjectCard({ project, links, hideClient = false, pinned
           <span className="ml-auto"><LateChip day={project.earliest_day} /></span>
         </CardTitle>
         <CardDescription className="flex flex-wrap gap-x-3">
-          {hideClient ? null : <Link href={`/clients/${project.client_slug}`} className="hover:text-foreground">{project.client_name}</Link>}
+          {hideClient ? null : <Link href={`/clients/${project.client_slug}`} className="hover:text-foreground" title={project.client_name} aria-label={project.client_name}>{project.client_abbreviation || project.client_name}</Link>}
           <span>{plural(Number(project.open_count), 'open task')}</span>
         </CardDescription>
       </CardHeader>

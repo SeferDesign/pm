@@ -13,7 +13,7 @@ import TieField from './TieField.js';
 /** Creates a client, or edits one when `client` is given. */
 export default function ClientForm({ client, initial = {} }) {
   const router = useRouter();
-  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.color || '', clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', rhythm: client?.rhythm || [], retainer_hours: client?.retainer_hours ?? '', retainer_period: client?.retainer_period || 'monthly', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), status: client?.status || 'active' });
+  const [values, setValues] = useState({ name: client?.name || initial.name || '', abbreviation: client?.abbreviation || '', color: client?.color || '', clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', rhythm: client?.rhythm || [], retainer_hours: client?.retainer_hours ?? '', retainer_period: client?.retainer_period || 'monthly', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), status: client?.status || 'active' });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value }));
@@ -45,6 +45,11 @@ export default function ClientForm({ client, initial = {} }) {
       <label className="form-field">
         <span className="form-label">Name</span>
         <Input value={values.name} onChange={set('name')} required />
+      </label>
+      <label className="form-field">
+        <span className="form-label">Abbreviation</span>
+        <Input value={values.abbreviation} onChange={(event) => setValues((previous) => ({ ...previous, abbreviation: event.target.value.toUpperCase() }))}
+          minLength={2} maxLength={3} pattern="[A-Za-z0-9]{2,3}" placeholder="Auto" className="w-24" />
       </label>
       <div className="form-field">
         <span className="form-label">Status</span>

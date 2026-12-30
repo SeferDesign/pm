@@ -1,4 +1,6 @@
 // Migrations for tasks that live in pm (SDC-288), numbered on from schema.js (a file is kept to a size). Never edit one that has shipped; add another.
+import { deriveAbbreviation } from '../abbreviation.js';
+
 // The one person who uses this pm (`pm_name`) beside what a connected Linear account calls them (`alias`, and `pattern` to search JSON for it).
 // Empty when pm has more than one user, as nothing says which of them a Linear account is.
 const linearAliases = `(SELECT a.login AS alias, REPLACE(REPLACE(a.login, '%', '\\\\%'), '_', '\\\\_') AS pattern, TRIM(CONCAT_WS(' ', NULLIF(TRIM(u.first_name), ''), NULLIF(TRIM(u.last_name), ''))) AS pm_name
@@ -119,5 +121,16 @@ export const nativeMigrations = [
     finished_at DATETIME NULL,
     INDEX reviews_task_idx (task_id, id),
     CONSTRAINT reviews_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // A client's short name (abbreviation.js), unique among clients; those there already are given one, the oldest first.
+  [134, 'ALTER TABLE clients ADD COLUMN abbreviation VARCHAR(3) NULL AFTER name, ADD UNIQUE INDEX clients_abbreviation_unique (abbreviation)'],
+  [135, async (connection) => {
+    const [clients] = await connection.query('SELECT id, name, abbreviation FROM clients ORDER BY id');
+    const taken = clients.map((client) => client.abbreviation).filter(Boolean);
+    for (const client of clients.filter((item) => !item.abbreviation)) {
+      const abbreviation = deriveAbbreviation(client.name, taken);
+      taken.push(abbreviation);
+      await connection.query('UPDATE clients SET abbreviation = ?, updated_at = updated_at WHERE id = ?', [abbreviation, client.id]);
+    }
+  }]
 ];

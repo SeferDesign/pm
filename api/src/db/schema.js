@@ -711,7 +711,8 @@ export async function initializeSchema(pool = getPool()) {
     const applied = new Set(rows.map((row) => Number(row.version)));
     for (const [version, statement] of [...migrations, ...nativeMigrations]) {
       if (applied.has(version)) continue;
-      await connection.query(statement);
+      // A function is for what SQL can't work out.
+      await (typeof statement === 'function' ? statement(connection) : connection.query(statement));
       await connection.query('INSERT INTO schema_migrations (version) VALUES (?)', [version]);
     }
     await connection.query("SELECT RELEASE_LOCK('pm_schema_migrations')");

@@ -483,7 +483,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           </div>
           <div className="task-meta">
             {highlight && current.focus && !closed ? <span className="inline-flex items-center text-warning" title="Focus"><Target className="size-3" aria-hidden="true" /><span className="sr-only">Focus</span></span> : null}
-            {client && !project ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
+            {client && !project ? <ClientPill slug={current.client_slug} name={current.client_name} short={current.client_abbreviation} task={current} /> : null}
             {project ? <ProjectPill id={current.project_id} name={current.project_name} client={client ? current.client_name : undefined} color={client ? clientColor(current) : undefined} /> : null}
             {assigned && show('assigned') && assignedLabel(current) && !(bareAssigner && !current.assigned_by) ? (
               <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info" title={`${assignedLabel(current)}${current.assigned_at ? `, ${timeAgo(current.assigned_at)}` : ''}`}>

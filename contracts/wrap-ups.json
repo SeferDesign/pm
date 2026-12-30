@@ -61,6 +61,7 @@
         "legacy_url": null,
         "client_slug": "acme",
         "client_name": "Acme",
+        "client_abbreviation": "ACM",
         "client_color": null,
         "project_slug": "site",
         "project_name": "Site",

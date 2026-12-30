@@ -1,4 +1,5 @@
 import { presentClient, clientRow, countColumns } from './shared.js';
+import { deriveAbbreviation } from '../../abbreviation.js';
 
 // Clients: part of the flat MySqlStore API (see ../store.js).
 export const clientsMethods = {
@@ -33,14 +34,23 @@ export const clientsMethods = {
     return presentClient(row);
   },
 
+  /** An abbreviation for this name that no client but `exceptId` has. */
+  async freeAbbreviation(name, exceptId = null) {
+    const rows = await this.query('SELECT id, abbreviation FROM clients WHERE abbreviation IS NOT NULL');
+    return deriveAbbreviation(name, rows.filter((row) => Number(row.id) !== Number(exceptId)).map((row) => row.abbreviation));
+  },
+
   async createClient(input) {
     const fields = clientRow(input);
+    fields.abbreviation ||= await this.freeAbbreviation(fields.name);
     const [result] = await this.pool.query('INSERT INTO clients SET ?', [fields]);
     return this.getClient(result.insertId);
   },
 
   async updateClient(id, input) {
     const fields = clientRow(input);
+    // Cleared: pm picks one again, from the name it has now.
+    if (fields.abbreviation === null) fields.abbreviation = await this.freeAbbreviation(fields.name ?? (await this.getClient(id)).name, id);
     if (Object.keys(fields).length) await this.pool.query('UPDATE clients SET ? WHERE id = ?', [fields, id]);
     return this.getClient(id);
   },

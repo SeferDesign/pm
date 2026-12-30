@@ -26,7 +26,7 @@ export const defaultResearchApp = 'claude';
 export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor', 'message', 'read-thread', 'research', 'design', 'review'];
 /** The type of agent a launch action is: what "last used" remembers, for the button a task or a new task offers first. */
 export const agentTypeOfAction = { t3: 'coding', claude: 'coding', codex: 'coding', research: 'research', design: 'design' };
-export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'status', 'update_sent_at'];
+export const clientFields = ['slug', 'name', 'abbreviation', 'color', 'biz_client_id', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'status', 'update_sent_at'];
 export const projectFields = ['client_id', 'slug', 'task_key', 'name', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'ai_review', 'review_provider', 'review_model', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
 
@@ -260,7 +260,7 @@ export function pick(input, fields) {
 }
 
 // With the parent task (when pm has it) and how many of the task's own subtasks are still open.
-export const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, c.color AS client_color,
+export const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, c.abbreviation AS client_abbreviation, c.color AS client_color,
   p.slug AS project_slug, p.name AS project_name, p.repos AS project_repos, p.assigned_only AS project_assigned_only,
   COALESCE(t.open_pr_override, p.auto_pr, c.auto_pr, FALSE) AS open_pr,
   -- AI review needs a pull request to read. With it on the agent does not merge: the review would still be running.

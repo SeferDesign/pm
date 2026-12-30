@@ -18,6 +18,7 @@ nonisolated struct PlanBlock: Codable, Hashable, Identifiable, Sendable {
     var tasks: [TaskRef]? = nil
     /// Whose work it is, for the block's name and color (an older server leaves them out).
     var client: String? = nil
+    var clientAbbreviation: String? = nil
     var clientColor: String? = nil
 }
 

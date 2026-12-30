@@ -81,8 +81,10 @@ struct PriorityIcon: View {
 /// A client as a chip: one icon everywhere, tinted with the client's colour.
 struct ClientChip: View {
     var name: String
+    /// Shown in the name's place in a list row (the name is in its tooltip and VoiceOver label).
+    var short: String? = nil
     var color: Color?
-    var body: some View { Chip(name, icon: "users", iconTint: color) }
+    var body: some View { Chip(short ?? name, icon: "users", iconTint: color).help(name).accessibilityLabel(name) }
 }
 
 /// A project as a chip: one icon everywhere. In a list row it also stands for the client, whose color tints the icon (the name is in its
@@ -339,7 +341,7 @@ struct TaskRow: View {
         if showAssigned, preview.shows(.assigned), task.assignedLabel != nil, let who = task.assignedBy { MetaText(who).help(task.assignedText) }
         // A phone's width has no room for what it belongs to.
         let room = !isNarrow || (width ?? 0) >= 520
-        if room, showClient, preview.shows(.client), let client = task.clientName { MetaText(client) }
+        if room, showClient, preview.shows(.client), let client = task.clientName { MetaText(task.clientShort ?? client).help(client).accessibilityLabel(client) }
         if room, !inColumns, showProject, preview.shows(.project), let project = task.projectName { MetaText(project) }
     }
 
@@ -426,7 +428,7 @@ struct TaskRow: View {
         let client = showClient && preview.shows(.client) ? task.clientName : nil
         let color = Color(hex: task.clientColor)
         let project = showProject && preview.shows(.project) ? task.projectName : nil
-        if let client, project == nil || color == nil { ClientChip(name: client, color: task.clientColorValue) }
+        if let client, project == nil || color == nil { ClientChip(name: client, short: task.clientAbbreviation, color: task.clientColorValue) }
         if let project { ProjectChip(name: project, client: color == nil ? nil : client, color: client == nil ? nil : color) }
     }
 

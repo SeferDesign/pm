@@ -3,6 +3,7 @@
     "id": 1,
     "slug": "acme",
     "name": "Acme",
+    "abbreviation": "ACM",
     "status": "active",
     "color": null,
     "biz_client_id": null,

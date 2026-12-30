@@ -30,7 +30,7 @@ struct NoteRow: View {
                             Text([task.externalId, task.title].compactMap { $0 }.joined(separator: " ")).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1)
                         }
                     }
-                    if showOwner, let client = note.client { ClientChip(name: client.name, color: Color(hex: client.color)) }
+                    if showOwner, let client = note.client { ClientChip(name: client.name, short: client.abbreviation, color: Color(hex: client.color)) }
                     if showOwner, let project = note.project { ProjectChip(name: project.name) }
                     // In a list the ones in step are the norm, so only the exceptions are marked.
                     if !deleted, let checks = note.checks {

@@ -361,7 +361,7 @@ final class LauncherModel {
         // Where it stands: who it waits on, or in review, else the status its source gives it (not once it is done: the date says so).
         let hold: String? = task.isWaiting ? task.waitingText() : task.isInReview ? "In review" : task.isDone ? nil : task.status?.capitalized
         return LauncherItem(id: "task-\(section)-\(task.id)", section: section, title: task.title,
-                            subtitle: [problem, assigned, agent, task.clientName, task.projectName, hold].compactMap { $0 }.joined(separator: ", "),
+                            subtitle: [problem, assigned, agent, task.clientShort, task.projectName, hold].compactMap { $0 }.joined(separator: ", "),
                             trailing: date, icon: task.sourceIcon, tint: problem != nil || task.isOverdue ? Theme.danger : Theme.secondary,
                             state: task.shownState, trailingTint: task.isOverdue ? Theme.danger : nil, kind: .task(task))
     }
@@ -388,12 +388,12 @@ final class LauncherModel {
         let pool = (overview?.agents ?? []) + (overview?.focus ?? []) + (overview?.active ?? []) + session.todayTasks + session.attentionTasks + session.waitingTasks + session.pullRequests
         var seen = Set<Int>()
         return Array(pool.filter { task in
-            seen.insert(task.id).inserted && [task.title, task.clientName, task.projectName].compactMap { $0 }.joined(separator: " ").lowercased().contains(text)
+            seen.insert(task.id).inserted && [task.title, task.clientName, task.clientAbbreviation, task.projectName].compactMap { $0 }.joined(separator: " ").lowercased().contains(text)
         }.prefix(10))
     }
 
     private func localProjects(_ text: String) -> [Project] {
-        Shared.session.projects.filter { ($0.name + " " + ($0.clientName ?? "")).lowercased().contains(text) }.prefix(5).map { $0 }
+        Shared.session.projects.filter { ($0.name + " " + ($0.clientName ?? "") + " " + ($0.clientAbbreviation ?? "")).lowercased().contains(text) }.prefix(5).map { $0 }
     }
 
     /// Builds the lines from the query and what is known now. Called when either changes, not when the view reads.
@@ -537,7 +537,7 @@ final class LauncherModel {
         list += upNext.filter { $0.title.lowercased().contains(text) }.map { eventItem($0, section: "Today's events") }
         let answered = resultsQuery == text
         list += (answered ? results.tasks : localTasks(text)).map { taskItem($0, section: "Tasks") }
-        list += (answered ? results.projects : localProjects(text)).map { LauncherItem(id: "project-\($0.id)", section: "Projects", title: $0.name, subtitle: [$0.clientName, $0.targetDate.map { "Target \(Day.short($0))" }].compactMap { $0 }.joined(separator: ", ").nilIfEmpty, icon: "folder-kanban", kind: .project($0)) }
+        list += (answered ? results.projects : localProjects(text)).map { LauncherItem(id: "project-\($0.id)", section: "Projects", title: $0.name, subtitle: [$0.clientShort, $0.targetDate.map { "Target \(Day.short($0))" }].compactMap { $0 }.joined(separator: ", ").nilIfEmpty, icon: "folder-kanban", kind: .project($0)) }
         if answered { list += results.clients.map { LauncherItem(id: "client-\($0.id)", section: "Clients", title: $0.name, subtitle: pausedNote($0.id), icon: "users", kind: .client($0)) } }
         let typed = query.trimmingCharacters(in: .whitespaces)
         list.append(line("new-titled", "Create", "New task “\(typed)”", icon: "circle-plus", tint: Theme.accent, .newTaskTitled(typed)))

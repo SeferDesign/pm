@@ -1,4 +1,5 @@
 // An in-memory stand-in for MySqlStore with just enough behavior for the sync and route tests.
+import { deriveAbbreviation } from '../src/abbreviation.js';
 import { externalKey, prStatus } from '../src/db/store.js';
 import { dueMatches, priorityLevelOf, sortTasks } from '../src/task-filters.js';
 import { agentTypeOfAction, idleDays, newReply, presentRun, progressChars, progressKept } from '../src/db/store/shared.js';
@@ -48,11 +49,14 @@ export class MemoryStore {
   }
   async createClient(input) {
     const client = { id: this.clients.length + 1, color: null, status: 'active', rhythm: null, retainer_hours: null, retainer_period: 'monthly', ...input };
+    client.abbreviation ||= deriveAbbreviation(client.name, this.clients.map((item) => item.abbreviation));
     this.clients.push(client);
     return client;
   }
   async updateClient(id, input) {
-    Object.assign(await this.getClient(id), input);
+    const client = await this.getClient(id);
+    Object.assign(client, input);
+    if (input.abbreviation === null) client.abbreviation = deriveAbbreviation(client.name, this.clients.filter((item) => item !== client).map((item) => item.abbreviation));
     return this.getClient(id);
   }
   async listClients({ status } = {}) {
@@ -66,7 +70,7 @@ export class MemoryStore {
     const project = this.projects.find((item) => item.id === Number(ref) || item.slug === String(ref));
     if (!project) return null;
     const client = await this.getClient(project.client_id);
-    return { ...project, repo_path: project.repos?.[0] ?? null, github_repo: project.github_repos?.[0] ?? null, client_slug: client.slug, client_name: client.name, ...this.timelineOf(project) };
+    return { ...project, repo_path: project.repos?.[0] ?? null, github_repo: project.github_repos?.[0] ?? null, client_slug: client.slug, client_name: client.name, client_abbreviation: client.abbreviation, ...this.timelineOf(project) };
   }
   // The timeline a project shows (timeline.js), from its marks and the tasks it has, as MySqlStore's `withTimelines` gives it.
   timelineOf(project) {
@@ -136,7 +140,7 @@ export class MemoryStore {
     const project = this.projects.find((item) => item.id === task.project_id);
     const client = this.clients.find((item) => item.id === task.client_id);
     return {
-      project_name: project?.name ?? null, client_name: client?.name ?? null, client_slug: client?.slug ?? null, client_color: client?.color ?? null,
+      project_name: project?.name ?? null, client_name: client?.name ?? null, client_abbreviation: client?.abbreviation ?? null, client_slug: client?.slug ?? null, client_color: client?.color ?? null,
       project_repos: project?.repos ?? [], project_repo_path: project?.repos?.[0] ?? null, project_assigned_only: project ? Boolean(project.assigned_only ?? true) : null,
       ...task, external_key: key, parent_id: parent?.id ?? null, parent_title: parent?.title ?? task.parent_title ?? null,
       subtask_count: subtasks.filter((item) => item.state !== 'done').length, pr_count: prs.length, pr_url: prs.at(-1)?.url ?? null,
@@ -293,7 +297,7 @@ export class MemoryStore {
     const openPr = task.open_pr_override ?? project?.auto_pr ?? client.auto_pr ?? false;
     const aiReview = Boolean(openPr && (task.ai_review_override ?? project?.ai_review));
     const autoMerge = !aiReview && (task.auto_merge_override ?? project?.auto_merge ?? false);
-    return this.decorate({ ...task, client_name: client.name, client_slug: client.slug, client_color: client.color ?? null, project_name: project?.name ?? null, labels: task.labels || [], open_pr: openPr, auto_merge: autoMerge, ai_review: aiReview, client_instructions: client.instructions ?? null, project_instructions: project?.instructions ?? null });
+    return this.decorate({ ...task, client_name: client.name, client_abbreviation: client.abbreviation, client_slug: client.slug, client_color: client.color ?? null, project_name: project?.name ?? null, labels: task.labels || [], open_pr: openPr, auto_merge: autoMerge, ai_review: aiReview, client_instructions: client.instructions ?? null, project_instructions: project?.instructions ?? null });
   }
   async getTaskByExternalId(source, externalId) {
     const task = this.tasks.find((item) => item.source === source && item.external_id === externalId);

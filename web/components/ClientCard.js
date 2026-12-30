@@ -27,6 +27,7 @@ export default function ClientCard({ client, retainers }) {
       <ColorDot color={clientColor(client)} className="size-2" />
       {/* Its ::after covers the row, so the whole row opens the client; the open count sits above it. */}
       <Link href={`/clients/${client.slug}`} data-list-open className="text-sm font-medium after:absolute after:inset-0">{client.name}</Link>
+      {client.abbreviation ? <span className="text-xs text-muted-foreground">{client.abbreviation}</span> : null}
       {client.status !== 'active' ? <span className="text-sm capitalize text-muted-foreground">{client.status}</span> : null}
       {client.pause?.ends_on ? <span className="text-sm text-muted-foreground">Until {dayWord(client.pause.ends_on)}</span> : null}
       <span className="ml-auto flex items-center gap-3">

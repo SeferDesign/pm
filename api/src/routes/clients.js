@@ -18,9 +18,16 @@ export function clientsRoutes({ accountInput, credentialsNow, fetch, findClient,
     const status = req.query.status === undefined || req.query.status === '' ? undefined : req.query.status === 'all' || clientStatuses.includes(req.query.status) ? req.query.status : fail(400, `Status must be one of ${clientStatuses.join(', ')}, or all`);
     res.json(await store.listClients({ status }));
   });
+  /** No two clients share an abbreviation. */
+  async function unusedAbbreviation(abbreviation, clientId = null) {
+    if (!abbreviation) return;
+    const other = (await store.listClients({ status: 'all' })).find((client) => client.abbreviation === abbreviation && client.id !== clientId);
+    if (other) fail(409, `${other.name} is already ${abbreviation}`);
+  }
   v1.post('/clients', async (req, res) => {
     const input = clientInput(req.body || {}, { creating: true });
     if (await store.getClient(input.slug)) fail(409, `A client called ${input.slug} already exists`);
+    await unusedAbbreviation(input.abbreviation);
     res.status(201).json(await store.createClient(input));
   });
   v1.get('/clients/:ref', async (req, res) => {
@@ -78,6 +85,7 @@ export function clientsRoutes({ accountInput, credentialsNow, fetch, findClient,
     const client = await findClient(req.params.ref);
     const input = clientInput(req.body || {}, { creating: false });
     if (input.slug && input.slug !== client.slug && await store.getClient(input.slug)) fail(409, `A client called ${input.slug} already exists`);
+    await unusedAbbreviation(input.abbreviation, client.id);
     if (input.biz_client_id) {
       const other = await store.getClientByBizId(input.biz_client_id);
       if (other && other.id !== client.id) fail(409, `That Biz client is already tied to ${other.name}`);

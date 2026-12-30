@@ -268,7 +268,7 @@ struct DayTimeline: View {
         let tint = warning ?? Color(hex: block.clientColor) ?? Theme.accent
         let note: String? = held.map { "\(Clock.label(Clock.text($0.start)))–\(Clock.label(Clock.text($0.start + $0.minutes)))" + ($0.how == .overlap ? ", overlaps another block" : $0.how == .busy ? ", not free time" : $0.how == .blocked ? ", past midnight" : "") }
         // Under the title: whose it is where the title does not already say, else its times where there is room.
-        let client = calm ? nil : block.client.flatMap { block.title.localizedCaseInsensitiveContains($0) ? nil : $0 }
+        let client = calm ? nil : block.client.flatMap { block.title.localizedCaseInsensitiveContains($0) ? nil : block.clientAbbreviation ?? $0 }
         let radius = calm ? BrandLayout.radiusMedium : Theme.radiusSmall
         return VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .top, spacing: 4) {

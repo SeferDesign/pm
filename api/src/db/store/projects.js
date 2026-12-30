@@ -13,7 +13,7 @@ export const projectsMethods = {
       const like = `%${String(q).replace(/[\\%_]/g, '\\$&')}%`;
       values.push(like, like, like, like);
     }
-    const rows = await this.query(`SELECT p.*, c.auto_pr AS client_auto_pr, c.slug AS client_slug, c.name AS client_name, c.color AS client_color,
+    const rows = await this.query(`SELECT p.*, c.auto_pr AS client_auto_pr, c.slug AS client_slug, c.name AS client_name, c.abbreviation AS client_abbreviation, c.color AS client_color,
         ${countColumns},
         MAX(COALESCE(t.source_updated_at, t.updated_at)) AS last_activity_at
       FROM projects p JOIN clients c ON c.id = p.client_id LEFT JOIN tasks t ON t.project_id = p.id
