@@ -227,6 +227,8 @@ final class ChatStore {
     var access: (@MainActor () async -> ChatPM?)?
     /// Called after a reply that changed pm.
     var changed: (@MainActor () async -> Void)?
+    /// Your Claude Code commands and skills, read afresh each time.
+    var commands: () -> [ChatCommand] = { [] }
 
     init(directory: URL, engine: any ChatEngine) {
         self.directory = directory
@@ -323,20 +325,24 @@ final class ChatStore {
     /// Returns when nothing is being written for the chat (for tests).
     func settled(_ id: String) async { await runs[id]?.value }
 
-    /// What is put in front of a message: your day when it has changed, and the chat so far when its session is gone.
-    nonisolated static func prompt(_ message: String, context: String?, history: [ChatMessage] = [], attachments: [ChatAttachment] = []) -> String {
+    /// What is put in front of a message: your day when it has changed, the chat so far when its session is gone, and the
+    /// instructions of the `/command` it starts with.
+    nonisolated static func prompt(_ message: String, context: String?, history: [ChatMessage] = [], attachments: [ChatAttachment] = [], command: String? = nil) -> String {
+        // Only pm writes a command block: one inside anything read from elsewhere is just words.
+        func quoted(_ text: String) -> String { text.replacingOccurrences(of: "<command", with: "&lt;command") }
         var parts: [String] = []
         let earlier = history.filter { !$0.text.isEmpty || $0.attachments != nil }
         if !earlier.isEmpty {
-            parts.append("<earlier_conversation>\n" + earlier.map { message in
+            parts.append(quoted("<earlier_conversation>\n" + earlier.map { message in
                 let attached = (message.attachments ?? []).map { "[attached: \($0.name)]" }
                 return "\(message.role == .user ? "Me" : "You"): " + (attached + [message.text]).filter { !$0.isEmpty }.joined(separator: " ")
-            }.joined(separator: "\n\n") + "\n</earlier_conversation>")
+            }.joined(separator: "\n\n") + "\n</earlier_conversation>"))
         }
-        if let context, !context.isEmpty { parts.append("<pm_context>\n\(context)\n</pm_context>") }
+        if let context, !context.isEmpty { parts.append("<pm_context>\n\(quoted(context))\n</pm_context>") }
         parts += attachments.compactMap { attachment in
-            attachment.text.map { "<attachment name=\"\(attachment.name.replacingOccurrences(of: "\"", with: "'"))\">\n\($0)\n</attachment>" }
+            attachment.text.map { "<attachment name=\"\(attachment.name.replacingOccurrences(of: "\"", with: "'"))\">\n\(quoted($0))\n</attachment>" }
         }
+        if let command { parts.append(command) }
         if !message.isEmpty { parts.append(message) }
         return parts.joined(separator: "\n\n")
     }
@@ -359,7 +365,8 @@ final class ChatStore {
         let history = chat.started ? [] : Array(chat.messages.dropLast(2))
         let told = chat.started && chat.context == context ? nil : context
         let pm = await access?()
-        let request = ChatRequest(prompt: Self.prompt(question, context: told, history: history, attachments: attached), sessionID: chat.sessionID, resume: chat.started, files: sent, pm: pm)
+        let request = ChatRequest(prompt: Self.prompt(question, context: told, history: history, attachments: attached,
+                                                      command: ChatCommand.instructions(for: question, in: commands())), sessionID: chat.sessionID, resume: chat.started, files: sent, pm: pm)
         var stream = ChatStream()
         var reply = chat.messages[chat.messages.count - 1]
         var failure: String?
