@@ -49,7 +49,7 @@ export default function PmNotesList({ notes, pills = true, empty = 'No notes yet
             {deleted ? <span className="task-title">{note.title}</span> : <Link href={`/notes/${note.id}`} data-list-open className="task-title hover:underline">{note.title}</Link>}
             {note.snippet ? <p className="truncate text-xs text-muted-foreground">{note.snippet}</p> : null}
             <div className="task-meta">
-              {pills && note.client ? <ClientPill slug={note.client.slug} name={note.client.name} color={note.client.color} /> : null}
+              {pills && note.client ? <ClientPill slug={note.client.slug} name={note.client.name} short={note.client.abbreviation} color={note.client.color} /> : null}
               {pills && note.project ? <ProjectPill id={note.project.id} name={note.project.name} /> : null}
               {note.task ? <TaskPill task={note.task} /> : null}
               {note.follow_up === 'pending' ? (

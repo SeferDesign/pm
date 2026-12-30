@@ -86,7 +86,7 @@ export default function SearchPalette({ children }) {
   const typed = query.trim().length >= 2;
   const found = results && typed ? [
     ['Tasks', ListTodo, results.tasks.map(taskItem('t'))],
-    ['Projects', FolderKanban, results.projects.map((project) => ({ key: `p${project.id}`, label: project.name, hint: [project.client_name, project.target_date && `Target ${formatDate(project.target_date)}`].filter(Boolean).join(', '), href: `/projects/${project.id}` }))],
+    ['Projects', FolderKanban, results.projects.map((project) => ({ key: `p${project.id}`, label: project.name, hint: [project.client_abbreviation || project.client_name, project.target_date && `Target ${formatDate(project.target_date)}`].filter(Boolean).join(', '), href: `/projects/${project.id}` }))],
     ['Clients', Users, results.clients.map((client) => ({ key: `c${client.id}`, label: client.name, href: `/clients/${client.slug}` }))]
   ] : [];
   const listed = new Set(attention.flatMap(([, items]) => items.map((item) => item.task?.id)));

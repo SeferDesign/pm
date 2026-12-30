@@ -191,6 +191,10 @@ in the client's form (web and the Apple Edit sheet: **Retainer**), (`0` clears i
 To point pm at some other Biz, set both `BIZ_WEB_URL` (where you approve pm) and `BIZ_INTERNAL_URL` (its API, as the pm
 container reaches it) in `.env`; they win over the menu.
 
+## Client abbreviations
+
+Every client has an abbreviation of two or three letters or digits that no other client has. pm chooses it from the name, ignoring endings such as LLC and Inc (Blue River Bakery LLC is `BRB`); change it in the client's settings, or clear it to have pm choose again. It stays when the client is renamed. It stands in for the name in task and project rows, the plan's timeline, notes and search results, and search finds the client by it.
+
 ## From another device (Tailscale)
 
 pm can be used over your tailnet, for example with `tailscale serve --https=8443 http://127.0.0.1:9102`. The web app's

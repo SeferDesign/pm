@@ -8,6 +8,8 @@ nonisolated struct PMNote: Decodable, Hashable, Identifiable, Sendable {
         var id: Int
         var slug: String?
         var name: String
+        /// A client's short name.
+        var abbreviation: String?
         var color: String?
     }
 

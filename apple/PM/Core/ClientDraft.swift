@@ -10,6 +10,8 @@ nonisolated struct ClientDraft: Equatable, Sendable {
     static let statuses = ["active", "paused", "done"]
 
     var name = ""
+    /// Two or three letters or digits; "" has the server choose one from the name.
+    var abbreviation = ""
     /// active, paused or done. Only the Clients page's default list and what is hidden everywhere (done) depend on it.
     var status = "active"
     /// "#rrggbb", or "" for none.
@@ -28,6 +30,7 @@ nonisolated struct ClientDraft: Equatable, Sendable {
         retainerPeriod = client.retainerPeriod ?? "monthly"
 
         name = client.name
+        abbreviation = client.abbreviation ?? ""
         status = client.status ?? "active"
         color = HexColor.normalize(client.color) ?? ""
         rhythm = Dictionary(uniqueKeysWithValues: (client.rhythm ?? []).map { ($0.day, $0.part ?? "") })
@@ -53,7 +56,7 @@ nonisolated struct ClientDraft: Equatable, Sendable {
 
     func isValid() -> Bool {
         let hours = retainerHours.trimmingCharacters(in: .whitespaces)
-        return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (hours.isEmpty || retainerHoursValue != nil)
+        return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (abbreviation.isEmpty || abbreviation.wholeMatch(of: /[A-Za-z0-9]{2,3}/) != nil) && (hours.isEmpty || retainerHoursValue != nil)
     }
 
     /// The body for POST /clients and PATCH /clients/:slug.
@@ -61,7 +64,7 @@ nonisolated struct ClientDraft: Equatable, Sendable {
         let days: [JSONValue] = rhythm.keys.sorted().map { day in
             rhythm[day, default: ""].isEmpty ? .object(["day": .int(day)]) : .object(["day": .int(day), "part": .string(rhythm[day, default: ""])])
         }
-        return ["name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines)), "status": .string(status), "color": .string(HexColor.normalize(color) ?? ""), "rhythm": days.isEmpty ? .null : .array(days),
+        return ["name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines)), "abbreviation": .string(abbreviation.uppercased()), "status": .string(status), "color": .string(HexColor.normalize(color) ?? ""), "rhythm": days.isEmpty ? .null : .array(days),
                 "retainer_hours": retainerHoursValue.map { .double($0) } ?? .null, "retainer_period": .string(retainerPeriod)]
     }
 }

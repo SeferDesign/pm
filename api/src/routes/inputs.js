@@ -1,4 +1,5 @@
 // What the routes check and read from request bodies: validation helpers, shared constants and the error they throw.
+import { normalizeAbbreviation } from '../abbreviation.js';
 import { agentApps, clientStatuses, projectStatuses, researchApps } from '../db/store.js';
 import { normalizeLinearTarget } from '../sources/linear.js';
 import { normalizeClickupTarget } from '../sources/clickup.js';
@@ -31,6 +32,9 @@ export function clientInput(body, { creating }) {
   const input = {};
   if (body.name !== undefined) input.name = text(body.name) || fail(400, 'A client needs a name');
   if (body.slug !== undefined || creating) input.slug = slugify(body.slug || body.name) || fail(400, 'A client needs a name');
+  if (body.abbreviation !== undefined) {
+    input.abbreviation = text(body.abbreviation) === null ? null : normalizeAbbreviation(body.abbreviation) || fail(400, 'An abbreviation is two or three letters or digits');
+  }
   if (body.color !== undefined) input.color = body.color ? (colorPattern.test(body.color) ? body.color : fail(400, 'Color must look like #3a7bd5')) : null;
   if (body.instructions !== undefined) input.instructions = text(body.instructions);
   if (body.status !== undefined) input.status = clientStatuses.includes(body.status) ? body.status : fail(400, `Status must be one of ${clientStatuses.join(', ')}`);

@@ -21,7 +21,7 @@ export function createSearchIndex({ store, pulse, limits = { tasks: 12, projects
     return {
       tasks: tasks.map((task) => ({ id: task.id, text: fold([task.title, task.external_id, task.section].join('\n')) })),
       projects: projects.map((project) => ({ project, text: fold([project.name, project.slug, project.client_name].join('\n')) })),
-      clients: clients.map((client) => ({ client, text: fold([client.name, client.slug].join('\n')) }))
+      clients: clients.map((client) => ({ client, text: fold([client.name, client.slug, client.abbreviation].join('\n')) }))
     };
   }
 

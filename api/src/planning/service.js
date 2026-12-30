@@ -738,7 +738,7 @@ export async function describePlan(deps, plan, { now = Date.now() } = {}) {
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
   const live = plan.blocks.filter((block) => !block.removed);
   const units = await unitsFor(deps, context);
-  const unitColor = (id) => { const unit = units.find((item) => item.blockId === id); return { client: unit?.client ?? null, client_color: unit?.client_color ?? null }; };
+  const unitColor = (id) => { const unit = units.find((item) => item.blockId === id); return { client: unit?.client ?? null, client_abbreviation: unit?.client_abbreviation ?? null, client_color: unit?.client_color ?? null }; };
   const revising = plan.status === 'drafting' && Boolean(plan.request?.revise);
   return {
     id: plan.id, kind: plan.kind, by: plan.plan_by || 'task', origin: plan.origin || null, start_date: plan.start_date, end_date: plan.end_date, status: plan.status, source: plan.source, summary: localizeTimes(plan.summary, deps.locale),

@@ -140,7 +140,7 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
                 <span className={cn('min-w-0 flex-1 font-semibold', tinted && (item.height < 52 ? 'line-clamp-1' : 'line-clamp-2'))}>{block.title}</span>
                 {block.pinned ? <Lock className="mt-px size-3 shrink-0" aria-label="Locked" /> : null}
               </span>
-              {tinted && !dragging && block.client && item.height >= 36 ? <span className="block truncate text-muted-foreground">{block.client}</span> : null}
+              {tinted && !dragging && block.client && item.height >= 36 ? <span className="block truncate text-muted-foreground">{block.client_abbreviation || block.client}</span> : null}
               {dragging ? <span className="block opacity-80">{clock12(shownStart)}–{clock12(shownEnd)}{dragging.how === 'overlap' ? ', overlaps another block' : dragging.how === 'busy' ? ', not free time' : dragging.how === 'blocked' ? ', past midnight' : ''}</span> : !tinted && item.height > 36 && lanes[index].lanes === 1 ? <span className={cn('block text-muted-foreground', compact && 'md:hidden')}>{clock12(block.start_local)}–{clock12(block.end_local)}</span> : null}
             </div>
           );

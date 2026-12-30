@@ -181,7 +181,7 @@ export function presentNote(note, { clients = [], projects = [], tasks = [], con
       ? (Number(note.check_open) + Number(note.check_done) ? { done: Math.round(Number(note.check_done)), total: Math.round(Number(note.check_open) + Number(note.check_done)) } : null)
       : checkCounts(note.content),
     tie: task ? 'task' : project ? 'project' : client ? 'client' : 'none',
-    client: client ? { id: client.id, slug: client.slug, name: client.name, color: client.color ?? null } : null,
+    client: client ? { id: client.id, slug: client.slug, name: client.name, abbreviation: client.abbreviation ?? null, color: client.color ?? null } : null,
     project: project ? { id: project.id, name: project.name } : null,
     task: task ? { id: task.id, title: task.title, external_id: task.external_id, source: task.source } : null,
     // A meeting note's follow-through: `pending` until its action items have been gone through (`done`) or skipped. Null for every other note.
@@ -204,7 +204,7 @@ export function noteOutline(note, { client = null, projects = [], tasks = [] } =
   const chosen = projects.filter((project) => (limit ? project.id === limit : project.status !== 'done'));
   const limited = limit ? chosen[0] : null;
   return {
-    client: { id: client.id, slug: client.slug, name: client.name, color: client.color ?? null },
+    client: { id: client.id, slug: client.slug, name: client.name, abbreviation: client.abbreviation ?? null, color: client.color ?? null },
     project: limited ? { id: limited.id, name: limited.name } : null,
     projects: chosen.map((project) => ({ id: project.id, name: project.name, status: project.status, tasks: mine(project) })),
     tasks: limit ? [] : tasks.filter((task) => !task.project_id).map(shown)

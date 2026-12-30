@@ -38,6 +38,7 @@
     "client_auto_pr": false,
     "client_slug": "acme",
     "client_name": "Acme",
+    "client_abbreviation": "ACM",
     "client_color": null,
     "open_count": 1,
     "active_count": 0,

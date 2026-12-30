@@ -69,6 +69,10 @@ struct ClientFormView: View {
         Form {
             Section {
                 TextField(creating ? "Client name" : "Name", text: $draft.name).focused($naming)
+                LabeledContent("Abbreviation") {
+                    TextField("Abbreviation", text: Binding(get: { draft.abbreviation }, set: { draft.abbreviation = String($0.uppercased().prefix(3)) }), prompt: Text("Auto"))
+                        .labelsHidden().multilineTextAlignment(.trailing).frame(maxWidth: 120).autocorrectionDisabled()
+                }
                 if let taken {
                     HStack {
                         Text("Already a client").font(Theme.small).foregroundStyle(Theme.danger)

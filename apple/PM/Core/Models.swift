@@ -42,6 +42,7 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var clientId: Int?
     var clientSlug: String?
     var clientName: String?
+    var clientAbbreviation: String?
     var clientColor: String?
     var projectId: Int?
     var projectSlug: String?
@@ -364,6 +365,7 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var clientId: Int?
     var clientSlug: String?
     var clientName: String?
+    var clientAbbreviation: String?
     var clientColor: String?
     var githubRepo: String?
     /// Every GitHub repository the project follows (`githubRepo` is the first).
@@ -476,6 +478,8 @@ nonisolated struct Client: Codable, Hashable, Identifiable, Sendable {
     let id: Int
     var slug: String
     var name: String
+    /// Two or three letters or digits, no two clients the same; shown where the name doesn't fit.
+    var abbreviation: String?
     var color: String?
     var status: String? // active, paused or done; nil reads as active
     var projectCount: Int?
@@ -886,4 +890,13 @@ nonisolated struct CreatedTask: Decodable, Sendable {
 extension Project {
     /// Whether an agent opens a pull request for its tasks: the project's own choice, else its client's.
     var opensPullRequests: Bool { autoPr ?? clientAutoPr ?? false }
+}
+
+extension PMTask {
+    /// The client where space is tight: its abbreviation, else (from an older server) its name.
+    nonisolated var clientShort: String? { clientAbbreviation ?? clientName }
+}
+
+extension Project {
+    nonisolated var clientShort: String? { clientAbbreviation ?? clientName }
 }

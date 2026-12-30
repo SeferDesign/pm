@@ -73,7 +73,7 @@ export function rankCandidates(tasks, { days, today, limit = 40 }) {
     if (priorityBonus(task.priority) >= 20) why.push(`${String(task.priority).toLowerCase()} priority`);
     const estimate = task.estimate_minutes ?? task.source_estimate_minutes ?? null;
     found.push({
-      id: task.id, title: task.title, client: task.client_name || null, project: task.project_name || null, client_id: task.client_id ?? null, client_color: task.client_color ?? null, project_id: task.project_id ?? null, state: task.state,
+      id: task.id, title: task.title, client: task.client_name || null, project: task.project_name || null, client_id: task.client_id ?? null, client_abbreviation: task.client_abbreviation ?? null, client_color: task.client_color ?? null, project_id: task.project_id ?? null, state: task.state,
       due, planned, priority: task.priority || null, source: task.source, url: task.url || null,
       estimate, estimated: estimate === null, subtasks: Number(task.subtask_count || 0),
       // No estimate and no subtasks: its time can stretch or shrink to the gap it is planned in.
@@ -103,7 +103,7 @@ export function groupByProject(candidates, { defaultMinutes, maxMinutes }) {
     const [lead] = tasks; // candidates arrive best first
     const minutes = tasks.reduce((sum, task) => sum + (task.estimate ?? defaultMinutes), 0);
     return {
-      id: lead.id, title: projectLabel(lead), client: lead.client, project: lead.project, client_id: lead.client_id, client_color: lead.client_color ?? null, project_id: lead.project_id,
+      id: lead.id, title: projectLabel(lead), client: lead.client, project: lead.project, client_id: lead.client_id, client_abbreviation: lead.client_abbreviation ?? null, client_color: lead.client_color ?? null, project_id: lead.project_id,
       state: tasks.some((task) => task.state === 'active') ? 'active' : lead.state,
       due: earliest(tasks.map((task) => task.due)), planned: earliest(tasks.map((task) => task.planned)), priority: lead.priority,
       source: lead.source, url: null, rhythm: lead.rhythm ?? null,
@@ -128,7 +128,7 @@ export function projectUnits(tasks, { defaultMinutes, maxMinutes }) {
     .map((task) => {
       const estimate = task.estimate_minutes ?? task.source_estimate_minutes ?? null;
       return {
-        id: task.id, title: task.title, client: task.client_name || null, project: task.project_name || null, client_id: task.client_id ?? null, client_color: task.client_color ?? null, project_id: task.project_id ?? null,
+        id: task.id, title: task.title, client: task.client_name || null, project: task.project_name || null, client_id: task.client_id ?? null, client_abbreviation: task.client_abbreviation ?? null, client_color: task.client_color ?? null, project_id: task.project_id ?? null,
         state: task.state, due: task.due_date || null, planned: task.planned_for || null, priority: task.priority || null, source: task.source, url: task.url || null,
         estimate, estimated: estimate === null, flexible: estimate === null && !Number(task.subtask_count || 0), score: 0, why: ['added by you']
       };
@@ -147,7 +147,7 @@ export function projectUnits(tasks, { defaultMinutes, maxMinutes }) {
 /** Whose work a plan's block is, for its name and color: its task's client, or none once the task is no longer one to plan. */
 export function blockClient(tasks, taskId) {
   const task = tasks.find((item) => item.id === taskId);
-  return { client: task?.client_name ?? null, client_color: task?.client_color ?? null };
+  return { client: task?.client_name ?? null, client_abbreviation: task?.client_abbreviation ?? null, client_color: task?.client_color ?? null };
 }
 
 // A block for a project or client with no task to hang it on has an id below zero that names which: even for a project, odd for a client.
@@ -169,7 +169,7 @@ export function addableUnits({ clients, projects, tasks, by, defaultMinutes, max
   ].map(({ key, id, client, project }) => {
     const found = work.get(key);
     return {
-      key, blockId: id, client_id: client.id, project_id: project?.id ?? null, client: client.name, project: project?.name ?? null, client_color: client.color ?? null,
+      key, blockId: id, client_id: client.id, project_id: project?.id ?? null, client: client.name, client_abbreviation: client.abbreviation ?? null, project: project?.name ?? null, client_color: client.color ?? null,
       id: found?.id ?? id, title: projectLabel({ client: client.name, project: project?.name }), tasks: found?.tasks, task_ids: found?.task_ids ?? [],
       estimate: found?.estimate ?? defaultMinutes
     };

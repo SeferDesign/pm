@@ -31,7 +31,7 @@ struct ProjectRow: View {
         HStack(spacing: 12) {
             Circle().fill(Color(hex: project.clientColor) ?? Theme.tertiary).frame(width: 8, height: 8).frame(width: 15)
             Text(project.name).font(BrandFont.sized(14)).lineLimit(2)
-            if showClient, let client = project.clientName { MetaText(client) }
+            if showClient, let client = project.clientName { MetaText(project.clientShort ?? client).help(client).accessibilityLabel(client) }
             Spacer(minLength: 8)
             if marksStatus, let status = project.status, status != "active" { MetaText(status.capitalized) }
             if let late = project.earliestDay, late < Day.today() { MetaText("Late \(Day.short(late))", isDanger: true) }
@@ -48,7 +48,7 @@ struct ProjectRow: View {
         HStack(spacing: 10) {
             Circle().fill(Color(hex: project.clientColor) ?? Theme.tertiary).frame(width: 8, height: 8)
             Text(project.name).font(Theme.body).lineLimit(2)
-            if showClient, let client = project.clientName { Text(client).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+            if showClient, let client = project.clientName { Text(project.clientShort ?? client).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1).accessibilityLabel(client) }
             Spacer(minLength: 4)
             if let target = project.targetDate {
                 Chip(Day.short(target), icon: target < Day.today() ? "calendar-x" : "flag", tint: target < Day.today() ? Theme.danger : Theme.secondary)
@@ -708,6 +708,7 @@ private struct ClientRow: View {
         HStack(spacing: designed ? 12 : 10) {
             Circle().fill(Color(hex: client.color) ?? Theme.tertiary).frame(width: 8, height: 8).frame(width: designed ? 15 : 8)
             Text(client.name).font(designed ? BrandFont.sized(14) : Theme.body).lineLimit(2)
+            if let short = client.abbreviation { Text(short).font(Theme.small).foregroundStyle(Theme.secondary) }
             if let ends = client.pause?.endsOn {
                 Text("Until \(Day.short(ends))").font(Theme.small).foregroundStyle(Theme.secondary)
             } else if let status = client.status, status != "active" {
