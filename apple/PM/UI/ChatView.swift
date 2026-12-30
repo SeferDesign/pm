@@ -407,6 +407,7 @@ struct ChatAttachmentChip: View {
     var remove: (() -> Void)?
     @Environment(\.openURL) private var openURL
     @Environment(\.onOpenLink) private var onOpenLink
+    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -427,8 +428,9 @@ struct ChatAttachmentChip: View {
             }
         }
         .padding(.leading, 8).padding(.trailing, remove == nil ? 10 : 4).padding(.vertical, 2)
-        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.divider))
+        .background(hovering ? Theme.hover : Theme.canvas, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(hovering ? Theme.tertiary : Theme.divider))
+        .onHover { hovering = $0 }
     }
 
     private func open() {
@@ -513,10 +515,7 @@ struct ChatMessageView: View {
         var result = AttributedString(text)
         let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
         for match in detector?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? [] {
-            if let url = match.url, let range = Range(match.range, in: text), let found = Range(range, in: result) {
-                result[found].link = url
-                result[found].underlineStyle = .single
-            }
+            if let url = match.url, let range = Range(match.range, in: text), let found = Range(range, in: result) { result[found].link = url }
         }
         return result
     }
@@ -529,7 +528,7 @@ struct ChatMessageView: View {
                 }
                 if !message.text.isEmpty {
                     // As written, with its addresses clickable.
-                    Text(Self.linked(message.text)).font(Theme.body).foregroundStyle(Theme.primary).tint(Theme.accent).textSelection(.enabled)
+                    SelectableMarkdown(pieces: [.paragraph(Self.linked(message.text))], hugs: true)
                         .padding(.horizontal, 14).padding(.vertical, 9)
                         .background(Theme.selected, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .environment(\.openURL, OpenURLAction { url in
@@ -595,7 +594,7 @@ struct ChatText: View {
     @State private var shown = 0
 
     var body: some View {
-        MarkdownView(source: writing && !reduceMotion ? String(text.prefix(shown)) : text)
+        MarkdownView(source: writing && !reduceMotion ? String(text.prefix(shown)) : text, flowing: true)
             .task(id: text) {
                 guard writing, !reduceMotion else { shown = text.count; return }
                 while shown < text.count, !Task.isCancelled {

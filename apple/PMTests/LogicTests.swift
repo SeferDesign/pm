@@ -298,6 +298,8 @@ struct LogicTests {
         #expect(TaskLink.pmTarget(of: "https://pm.example.com/tasks/51", webURLs: web) == .task(51))
         #expect(TaskLink.pmTarget(of: "https://pm.example.com/tasks/51/", webURLs: web) == .task(51))
         #expect(TaskLink.pmTarget(of: "seferpm://task/51", webURLs: []) == .task(51))
+        #expect(TaskLink.pmTarget(of: "seferpm://projects/7", webURLs: []) == .project(7))
+        #expect(TaskLink.links(in: "see seferpm://tasks/51, then", webURLs: []).map(\.target) == [.task(51)])
     }
 
     @Test func anyOfTheAddressesPmIsKnownByCounts() {

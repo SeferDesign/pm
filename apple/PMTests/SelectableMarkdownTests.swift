@@ -40,6 +40,43 @@ struct SelectableMarkdownTests {
         #expect(coordinator.size(of: one, tickable: false, width: 300) == short)
     }
 
+    @Test @MainActor func oneSelectionCoversCodeTablesAndAlerts() {
+        let content = SelectableMarkdown.build([
+            .paragraph("Before."),
+            .table(header: ["Task", "Due"], aligns: [.leading, .trailing], rows: [["Post", "Friday"]]),
+            .alert(kind: "tip", text: "Test it."),
+            .code("a()\nb()", language: "js"),
+            .rule,
+            .paragraph("After.")
+        ], tickable: false)
+        let copied = MarkdownTextView.copied(content.text, range: NSRange(location: 0, length: content.text.length))
+        #expect(copied == "Before.\nTask\tDue\nPost\tFriday\nTip\nTest it.\na()\nb()\n---\nAfter.")
+        #expect(content.codes.map(\.text) == ["a()\nb()"])
+    }
+
+    @Test @MainActor func aLinkWithSomethingToShowIsAChipThatCopiesAsItsTitle() throws {
+        let long = "Reminders go out an hour late in daylight saving time for every single clinic"
+        let text = try AttributedString(markdown: "See [x](seferpm://task/16), [the notes](seferpm://note/2) and [a page](https://example.com).")
+        let chips = ["seferpm://task/16": TaskChipInfo(id: 16, title: long)]
+        let content = SelectableMarkdown.build([.paragraph(text)], tickable: false, chips: chips)
+        var shown: [TaskChipInfo.Kind] = []
+        content.text.enumerateAttribute(.chip, in: NSRange(location: 0, length: content.text.length)) { value, _, _ in
+            if let chip = value as? MarkdownChip { shown.append(chip.info.kind) }
+        }
+        #expect(shown == [.task, .note])
+        // Its title is cut short on screen, and copied whole.
+        #expect(content.text.string.contains("…"))
+        #expect(MarkdownTextView.copied(content.text, range: NSRange(location: 0, length: content.text.length)) == "See \(long), the notes and a page.")
+    }
+
+    @Test @MainActor func aReplyStillBeingWrittenKeepsTheSelection() {
+        let view = MarkdownTextView.make()
+        view.show(SelectableMarkdown.build([.paragraph("The first line.")], tickable: false), onToggle: nil)
+        view.setSelectedRange(NSRange(location: 4, length: 5))
+        view.show(SelectableMarkdown.build([.paragraph("The first line."), .paragraph("And more.")], tickable: false), onToggle: nil)
+        #expect(view.selectedRange() == NSRange(location: 4, length: 5))
+    }
+
     @Test @MainActor func aBreakInsideABlockStaysInOneParagraph() {
         let content = SelectableMarkdown.build([.quote(AttributedString("one\ntwo"))], tickable: false)
         #expect(content.text.string == "one\u{2028}two")
