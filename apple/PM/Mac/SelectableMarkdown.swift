@@ -209,6 +209,8 @@ struct SelectableMarkdown: NSViewRepresentable {
                             block.setBorderColor(NSColor(Theme.divider))
                         }
                         if row == 0 { block.backgroundColor = NSColor(Theme.raised) }
+                        // The space above the table, as a margin on its first row: a cell's paragraph keeps no space before it.
+                        if row == 0, index > 0 { block.setWidth(space, type: .absoluteValueType, for: .margin, edge: .minY) }
                         let cellStyle = NSMutableParagraphStyle()
                         cellStyle.textBlocks = [block]
                         let align = aligns.indices.contains(column) ? aligns[column] : .leading

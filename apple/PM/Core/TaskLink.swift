@@ -83,7 +83,10 @@ nonisolated enum TaskLink {
     static func links(in text: String, webURLs: [String]) -> [Found] {
         // `[words](address)` and `[address](<address>)` (which is how a phone writes a pasted link down), `<address>`, or a bare address.
         let pattern = /\[([^\]]*)\]\(<?([^)>\s]*)>?\)|<((?:https?|seferpm):\/\/[^\s<>]+)>|(?:https?|seferpm):\/\/[^\s<>)\]`*]*[^\s<>)\]`*.,;:!?]/
+        let code = codeSpans(in: text)
         return text.matches(of: pattern).compactMap { match in
+            // An address written as code is an example, not a link.
+            guard !code.contains(where: { $0.contains(match.range.lowerBound) }) else { return nil }
             let label = match.output.1.map(String.init)
             let address = match.output.2.map(String.init) ?? match.output.3.map(String.init) ?? String(match.output.0)
             if let target = pmTarget(of: address, webURLs: webURLs) { return Found(range: match.range, label: label, address: address, target: target) }
@@ -91,6 +94,38 @@ nonisolated enum TaskLink {
             guard looksLikeSourceLink(address) else { return nil }
             return Found(range: match.range, label: label, address: address, target: .source(address))
         }
+    }
+
+    /// The inline code spans: a run of backticks up to the next run of the same length. Looked for a line at a time, so a stray
+    /// backtick does not hide the links further down.
+    private static func codeSpans(in text: String) -> [Range<String.Index>] {
+        var spans: [Range<String.Index>] = []
+        for line in text.split(whereSeparator: \.isNewline) {
+            var index = line.startIndex
+            func run() -> Int {
+                let start = index
+                while index < line.endIndex, line[index] == "`" { line.formIndex(after: &index) }
+                return line.distance(from: start, to: index)
+            }
+            while index < line.endIndex {
+                if line[index] == "\\" {
+                    index = line.index(index, offsetBy: 2, limitedBy: line.endIndex) ?? line.endIndex
+                } else if line[index] == "`" {
+                    let start = index
+                    let length = run()
+                    let after = index
+                    var closed = false
+                    while !closed, let next = line[index...].firstIndex(of: "`") {
+                        index = next
+                        closed = run() == length
+                    }
+                    if closed { spans.append(start..<index) } else { index = after }
+                } else {
+                    line.formIndex(after: &index)
+                }
+            }
+        }
+        return spans
     }
 
     /// What a line is made of, when it holds nothing but such links (the line is shown as chips); nil for any other line.
@@ -164,9 +199,12 @@ final class TaskChipLoader {
     private var asked: Set<TaskLink.Target> = []
     private var askedForWebURL = false
     private let session: AppSession
+    /// Stands in for the server (tests).
+    private let reader: ((TaskLink.Target) async -> TaskChipInfo?)?
 
-    init(session: AppSession = Shared.session) {
+    init(session: AppSession = Shared.session, reader: ((TaskLink.Target) async -> TaskChipInfo?)? = nil) {
         self.session = session
+        self.reader = reader
     }
 
     func loadWebURL() async {
@@ -182,32 +220,30 @@ final class TaskChipLoader {
         for target in targets where !asked.contains(target) {
             if case .note = target { continue }
             asked.insert(target)
-            let found: TaskChipInfo?
-            switch target {
-            case .task(let id):
-                found = (try? await session.get("/tasks/\(id)") as PMTask).map { TaskChipInfo(id: $0.id, title: $0.title, state: $0.shownState) }
-            case .client(let slug):
-                found = (try? await session.get("/clients/\(slug)", query: ["brief": "true"]) as Client).map {
-                    TaskChipInfo(kind: .client, id: $0.id, title: $0.name, color: $0.color, route: $0.slug)
-                }
-            case .project(let id):
-                found = (try? await session.get("/projects/\(id)", query: ["brief": "true"]) as Project).map {
-                    TaskChipInfo(kind: .project, id: $0.id, title: $0.name, route: "\($0.clientSlug ?? "")/\($0.slug)", detail: $0.clientName)
-                }
-            case .note:
-                found = nil
-            case .source(let address):
-                found = (try? await session.get("/tasks/lookup", query: ["url": address]) as PMTask.Lookup).map { TaskChipInfo(id: $0.id, title: $0.title, state: $0.outcome == "not_planned" && $0.state == "done" ? "dropped" : $0.state, source: $0.source) }
+            // A task of its own, which a new set of links does not cancel: a text still being written restarts `load`, and the new
+            // one leaves what is already asked for to this one.
+            let found = await Task { await read(target) }.value
+            if let found { tasks[target] = found } else { missing.insert(target) }
+        }
+    }
+
+    private func read(_ target: TaskLink.Target) async -> TaskChipInfo? {
+        if let reader { return await reader(target) }
+        switch target {
+        case .task(let id):
+            return (try? await session.get("/tasks/\(id)") as PMTask).map { TaskChipInfo(id: $0.id, title: $0.title, state: $0.shownState) }
+        case .client(let slug):
+            return (try? await session.get("/clients/\(slug)", query: ["brief": "true"]) as Client).map {
+                TaskChipInfo(kind: .client, id: $0.id, title: $0.name, color: $0.color, route: $0.slug)
             }
-            if let found {
-                tasks[target] = found
-            } else if Task.isCancelled {
-                // The text changed while this was being read (a reply still being written): ask again, rather than call it missing.
-                asked.remove(target)
-                return
-            } else {
-                missing.insert(target)
+        case .project(let id):
+            return (try? await session.get("/projects/\(id)", query: ["brief": "true"]) as Project).map {
+                TaskChipInfo(kind: .project, id: $0.id, title: $0.name, route: "\($0.clientSlug ?? "")/\($0.slug)", detail: $0.clientName)
             }
+        case .note:
+            return nil
+        case .source(let address):
+            return (try? await session.get("/tasks/lookup", query: ["url": address]) as PMTask.Lookup).map { TaskChipInfo(id: $0.id, title: $0.title, state: $0.outcome == "not_planned" && $0.state == "done" ? "dropped" : $0.state, source: $0.source) }
         }
     }
 }

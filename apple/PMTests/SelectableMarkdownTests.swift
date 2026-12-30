@@ -54,6 +54,20 @@ struct SelectableMarkdownTests {
         #expect(content.codes.map(\.text) == ["a()\nb()"])
     }
 
+    @Test @MainActor func aTableKeepsItsDistanceFromWhatIsAboveIt() {
+        func margins(_ pieces: [SelectableMarkdown.Piece]) -> [CGFloat] {
+            let text = SelectableMarkdown.build(pieces, tickable: false).text
+            var found: [CGFloat] = []
+            text.enumerateAttribute(.paragraphStyle, in: NSRange(location: 0, length: text.length)) { value, _, _ in
+                for case let block as NSTextTableBlock in (value as? NSParagraphStyle)?.textBlocks ?? [] { found.append(block.width(for: .margin, edge: .minY)) }
+            }
+            return found
+        }
+        let table = SelectableMarkdown.Piece.table(header: ["A"], aligns: [.leading], rows: [["b"]])
+        #expect(margins([.paragraph("Above."), table]) == [8, 0])
+        #expect(margins([table]) == [0, 0])
+    }
+
     @Test @MainActor func aLinkWithSomethingToShowIsAChipThatCopiesAsItsTitle() throws {
         let long = "Reminders go out an hour late in daylight saving time for every single clinic"
         let text = try AttributedString(markdown: "See [x](seferpm://task/16), [the notes](seferpm://note/2) and [a page](https://example.com).")

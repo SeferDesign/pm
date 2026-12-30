@@ -302,6 +302,36 @@ struct LogicTests {
         #expect(TaskLink.links(in: "see seferpm://tasks/51, then", webURLs: []).map(\.target) == [.task(51)])
     }
 
+    @Test func anAddressInCodeIsNotALink() {
+        for code in ["`https://pm.example.com/tasks/51`", "``a ` seferpm://task/51``", "`[one](seferpm://task/51)`"] {
+            #expect(TaskLink.links(in: "Try \(code) now", webURLs: web).isEmpty)
+            #expect(TaskLink.opening(in: "Try \(code) now", webURLs: web, infos: [:]) == "Try \(code) now")
+        }
+        // Beside code, after a stray or escaped backtick, or on a later line, a link still counts.
+        for text in ["`a` seferpm://task/51", "It`s seferpm://task/51", "\\`seferpm://task/51`", "a ` here\nseferpm://task/51 and ` there",
+                     "[`code`](seferpm://task/51)"] {
+            #expect(TaskLink.links(in: text, webURLs: web).map(\.target) == [.task(51)], "\(text)")
+        }
+    }
+
+    @Test @MainActor func aLinkStillBeingReadWhenTheTextChangesIsRead() async {
+        var held: CheckedContinuation<Void, Never>?
+        let loader = TaskChipLoader { target in
+            guard case .task(let id) = target else { return nil }
+            if id == 1 { await withCheckedContinuation { held = $0 } }
+            return Task.isCancelled ? nil : TaskChipInfo(id: id, title: "Task \(id)")
+        }
+        let first = Task { await loader.load([.task(1)]) }
+        while held == nil { await Task.yield() }
+        // As `.task(id:)` does when a reply writes another link.
+        first.cancel()
+        await loader.load([.task(1), .task(2)])
+        held?.resume()
+        await first.value
+        #expect(loader.tasks.count == 2)
+        #expect(loader.missing.isEmpty)
+    }
+
     @Test func anyOfTheAddressesPmIsKnownByCounts() {
         let both = ["http://localhost:9102", "https://pm.example.com"]
         #expect(TaskLink.pmTarget(of: "https://pm.example.com/tasks/51", webURLs: both) == .task(51))
