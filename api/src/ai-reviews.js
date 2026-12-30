@@ -9,6 +9,7 @@ const retryMs = 5 * 60_000;
 const clip = (text, length) => (String(text).length > length ? `${String(text).slice(0, length - 1)}…` : String(text));
 const refuse = (status, message) => { throw Object.assign(new Error(message), { status }); };
 const open = (state) => String(state || '').toLowerCase() === 'open';
+const inT3 = (thread) => /^(https:\/\/app\.t3\.codes|t3code:\/)\/threads\//.test(thread.link || '') && /^[\w:.-]+$/.test(thread.thread_id || '');
 const at = (value) => Date.parse(String(value).includes('T') ? value : `${String(value).replace(' ', 'T')}Z`);
 
 export function createAiReviews({ store, readPullRequest, demo = null, fetch }) {
@@ -20,6 +21,13 @@ export function createAiReviews({ store, readPullRequest, demo = null, fetch }) 
     if (task.kind === 'pr' && task.state !== 'done') urls.push(task.url);
     else urls.push(...(await store.listLinkedPullRequests(task)).map((pull) => pull.url));
     return [...new Set(urls.filter(Boolean))];
+  }
+
+  /** The T3 thread a review is grouped with: the one that opened the pull request, else the task's newest. */
+  function authorThread(threads, url) {
+    const inT3s = threads.filter(inT3);
+    const opened = inT3s.find((thread) => thread.pr_url === url || (thread.pulls || []).some((pull) => pull.url === url));
+    return (opened || inT3s[0])?.thread_id ?? null;
   }
 
   async function details(task, url) {
@@ -49,7 +57,7 @@ export function createAiReviews({ store, readPullRequest, demo = null, fetch }) 
     const launch = await store.createLaunch({
       taskId: task.id, projectId: project.id, action: 'review', title: task.title,
       options: {
-        review_id: review.id, prompt: reviewPrompt(task, { url: chosen, base: read.base_ref, sha: read.head_sha }), schema: reviewSchema,
+        review_id: review.id, prompt: reviewPrompt(task, { url: chosen, base: read.base_ref, sha: read.head_sha, thread: authorThread(threads, chosen) }), schema: reviewSchema,
         repos: project.repos, repository: read.repo, number: read.number, sha: read.head_sha, ...(provider && { provider, model })
       }
     });

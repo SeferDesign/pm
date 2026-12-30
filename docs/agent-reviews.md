@@ -5,6 +5,7 @@ A second agent reads a pull request and says what it would not merge. You decide
 ## The reviewer
 
 - A new T3 thread with none of the author's conversation. It gets the task and its description, the client's and project's instructions and the pull request's commits, not the pull request's own description.
+- With T3 Code's **Thread groups** on, it sits in one group with the thread that opened the pull request (else the task's newest T3 thread). The reviewer groups itself, as the `t3` command cannot; if it does not, the review is unaffected. Not a side chat: T3 Code's side chat is a fork of the author's conversation.
 - Its own worktree at the pull request's head, so it can run tests without touching the author's.
 - It is told to change nothing: no commits, pushes, comments or merges. That is an instruction, not a lock.
 - It answers in a fixed shape (`t3 thread start --output-schema`): whether the work does what the task asked, and findings, each *Must fix* or *Consider* with file, line, title and why. It passes when nothing is *Must fix*.
