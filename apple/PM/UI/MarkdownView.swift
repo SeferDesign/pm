@@ -26,6 +26,23 @@ extension EnvironmentValues {
     @Entry var onOpenLink: ((URL) -> Bool)? = nil
 }
 
+/// How an alert of each kind looks.
+struct MarkdownAlert {
+    var title: String
+    var icon: String
+    var color: Color
+
+    init(_ kind: String) {
+        (title, icon, color) = switch kind {
+        case "tip": ("Tip", "lightbulb", Theme.success)
+        case "important": ("Important", "message-square-warning", Theme.primary)
+        case "warning": ("Warning", "triangle-alert", Theme.inProgress)
+        case "caution": ("Caution", "circle-alert", Theme.danger)
+        default: ("Note", "info", Theme.accent)
+        }
+    }
+}
+
 /// How a table's column is aligned (`:--`, `:-:`, `--:`; none is leading).
 nonisolated enum MarkdownAlign: Equatable, Sendable { case leading, center, trailing }
 
@@ -231,95 +248,6 @@ struct ChecklistBox: View {
         }
         .frame(width: 18, height: 18)
         .contentShape(Rectangle())
-    }
-}
-
-/// A link shown as a chip, the whole chip a button. A pm task: its state as a circle and its title; a client: its name in its color; a
-/// project: its name. Each opens in the app. An issue at its source opens where it was linked (in its app when it is installed) and
-/// carries its source's logo.
-struct TaskChip: View {
-    var info: TaskChipInfo?
-    var target: TaskLink.Target
-    @Environment(\.openURL) private var openURL
-
-    private var placeholder: String {
-        switch target {
-        case .task(let id): "Task \(id)"
-        case .client(let slug): slug
-        case .project(let id): "Project \(id)"
-        case .note(let id): "Note \(id)"
-        case .source: "Loading…"
-        }
-    }
-
-    private func open() {
-        switch target {
-        case .task(let id): Shared.router.openTask(id)
-        case .client(let slug): Shared.router.open(.client(slug))
-        case .project: if let route = info?.route { Shared.router.open(.project(route)) }
-        case .note(let id): Shared.router.open(.note(id))
-        case .source(let address):
-            guard let url = URL(string: address) else { return }
-            openURL(SourceLinks.destination(for: url, source: info?.source ?? ""))
-        }
-    }
-
-    @ViewBuilder private var mark: some View {
-        switch info?.kind ?? kindOfTarget {
-        case .client: Lucide("users", size: 13).foregroundStyle(Color(hex: info?.color) ?? Theme.tertiary)
-        case .project: Lucide("folder-kanban", size: 13).foregroundStyle(Theme.secondary)
-        case .task: StatusIcon(state: info?.state ?? "open", size: 14)
-        }
-    }
-
-    private var kindOfTarget: TaskChipInfo.Kind {
-        switch target {
-        case .client: .client
-        case .project: .project
-        default: .task
-        }
-    }
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 6) {
-                mark
-                Text(info?.title ?? placeholder).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
-                if let source = info?.source { SourceLogo(source: source, size: 12).opacity(0.75) }
-            }
-            .padding(.horizontal, 9).padding(.vertical, 4)
-            .background(Theme.raised, in: Capsule())
-            .overlay(Capsule().strokeBorder(Theme.divider))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityHint(info?.source == nil ? "Opens it" : "Opens the issue")
-        .contextMenu {
-            Group {
-                Button { open() } label: {
-                    if let source = info?.source { Label("Open", source: source) } else { Label("Open", menuIcon: "external-link") }
-                }
-                if let info, info.source != nil { Button("Open in pm", icon: "panel-right") { Shared.router.openTask(info.id) } }
-                Button("Copy URL", icon: "link-2") { copyURL() }
-                if let title = info?.title { Button("Copy title", icon: "copy") { Pasteboard.copy(title) } }
-            }
-            .menuIcons()
-        }
-    }
-
-    private var label: String {
-        guard let info else { return placeholder }
-        switch info.kind {
-        case .task: return "\(info.title), \(StatusIcon.name(info.state))"
-        case .client: return "\(info.title), client"
-        case .project: return "\(info.title), project"
-        }
-    }
-
-    /// A pm page's address on the web app, or the link an issue at its source was written with.
-    private func copyURL() {
-        if let path = target.webPath { Task { await Shared.session.copyURL(path: path) } } else if case .source(let address) = target { Pasteboard.copy(address) }
     }
 }
 
@@ -643,6 +571,9 @@ struct MarkdownView: View {
     /// pm holds (GitHub, Linear, ClickUp, Jira) alone on its line shows as a chip; a pm link in a line of text opens it in the app.
     /// Links to anything that cannot be read stay as they were written.
     var taskChips = true
+    /// A chat's answer (Mac): every link to something in pm is a chip where it stands, and code, tables, alerts and rules are part of
+    /// the text too, so one selection runs through all of it but its pictures.
+    var flowing = false
     @Environment(\.onOpenLink) private var onOpenLink
 
     @State private var loader = TaskChipLoader()
@@ -660,7 +591,7 @@ struct MarkdownView: View {
             ForEach(Array(segments(blocks).enumerated()), id: \.offset) { _, segment in
                 switch segment {
                 case .text(let pieces):
-                    SelectableMarkdown(pieces: pieces, onToggle: onToggle)
+                    SelectableMarkdown(pieces: pieces, chips: flowing && taskChips ? chipInfos : nil, onToggle: onToggle)
                         .padding(.top, pieces.first.map { if case .heading = $0 { 4 } else { 0 } } ?? 0)
                 case .block(let block):
                     view(for: block).textSelection(.enabled)
@@ -718,8 +649,27 @@ struct MarkdownView: View {
         case .item(let marker, let text, let indent): chips(in: text) == nil ? .item(marker: marker, text: inline(text), indent: indent) : nil
         case .task(let checked, let text, let indent, let line): .task(checked: checked, text: inline(text), indent: indent, line: line, label: text)
         case .quote(let text): .quote(inline(text))
-        case .alert, .code, .table, .image, .rule: nil
+        case .alert(let kind, let text): flowing ? .alert(kind: kind, text: inline(text)) : nil
+        case .code(let text, let language): flowing ? .code(text, language: language) : nil
+        case .table(let header, let aligns, let rows): flowing ? .table(header: header.map { inline($0) }, aligns: aligns, rows: rows.map { $0.map { inline($0) } }) : nil
+        case .rule: flowing ? .rule : nil
+        case .image: nil
         }
+    }
+
+    /// What each rewritten link's chip shows, by the address it now has.
+    private var chipInfos: [String: TaskChipInfo] {
+        var chips: [String: TaskChipInfo] = [:]
+        for (target, info) in loader.tasks {
+            switch target {
+            case .task(let id): chips["\(AppLink.scheme)://task/\(id)"] = info
+            case .client(let slug): chips["\(AppLink.scheme)://client/\(slug)"] = info
+            case .project: if let route = info.route { chips["\(AppLink.scheme)://project/\(route)"] = info }
+            case .source(let address): chips[address] = info
+            case .note: break
+            }
+        }
+        return chips
     }
     #endif
 
@@ -731,9 +681,17 @@ struct MarkdownView: View {
 
     /// A line made only of links to tasks the server can read: the tasks, to show as chips. Anything else is text.
     private func chips(in text: String) -> [TaskLink.Target]? {
-        guard taskChips, let web = loader.webURLs, let targets = TaskLink.onlyTasks(in: text, webURLs: web),
+        guard taskChips, !inFlow, let web = loader.webURLs, let targets = TaskLink.onlyTasks(in: text, webURLs: web),
               targets.allSatisfy({ !loader.missing.contains($0) }) else { return nil }
         return targets
+    }
+
+    private var inFlow: Bool {
+        #if os(macOS)
+        flowing
+        #else
+        false
+        #endif
     }
 
     private func chipRow(_ targets: [TaskLink.Target]) -> some View {
@@ -795,13 +753,7 @@ struct MarkdownView: View {
 
     /// GitHub's alert: a colored edge, its kind as a title with an icon (color is never the only sign), then its text.
     private func alert(_ kind: String, _ text: String) -> some View {
-        let look: (title: String, icon: String, color: Color) = switch kind {
-        case "tip": ("Tip", "lightbulb", Theme.success)
-        case "important": ("Important", "message-square-warning", Theme.primary)
-        case "warning": ("Warning", "triangle-alert", Theme.inProgress)
-        case "caution": ("Caution", "circle-alert", Theme.danger)
-        default: ("Note", "info", Theme.accent)
-        }
+        let look = MarkdownAlert(kind)
         return HStack(spacing: 0) {
             Rectangle().fill(look.color).frame(width: 3)
             VStack(alignment: .leading, spacing: 4) {
@@ -845,7 +797,7 @@ struct MarkdownView: View {
     }
 
     private func inline(_ text: String) -> AttributedString {
-        let text = taskChips && loader.webURLs != nil ? TaskLink.opening(in: text, webURLs: loader.webURLs ?? [], infos: loader.tasks, except: loader.missing) : text
+        let text = taskChips && loader.webURLs != nil ? TaskLink.opening(in: text, webURLs: loader.webURLs ?? [], infos: loader.tasks, except: loader.missing, titlingSources: inFlow) : text
         // Only a text with a line break in it keeps its whitespace.
         return (try? AttributedString(markdown: text, options: .init(interpretedSyntax: text.contains("\n") ? .inlineOnlyPreservingWhitespace : .inlineOnly))) ?? AttributedString(text)
     }

@@ -334,3 +334,49 @@ struct ChatKeysTests {
     }
 }
 #endif
+
+@MainActor
+struct ChatCommandTests {
+    private let home = FileManager.default.temporaryDirectory.appending(path: "pm-command-tests-\(UUID().uuidString)")
+
+    private func write(_ path: String, _ text: String) throws {
+        let file = home.appending(path: path)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: file, atomically: true, encoding: .utf8)
+    }
+
+    @Test func yourCommandsSkillsAndPluginsAreFound() throws {
+        // A skills folder kept elsewhere and linked, as some are.
+        try write("elsewhere/status/SKILL.md", "---\nname: status\ndescription: >\n  A short\n  status.\n---\nWrite a status for $ARGUMENTS. First word: $1.")
+        try write("elsewhere/hidden/SKILL.md", "---\nuser-invocable: false\n---\nNo")
+        try FileManager.default.createDirectory(at: home.appending(path: ".claude"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: home.appending(path: ".claude/skills"), withDestinationURL: home.appending(path: "elsewhere"))
+        try write(".claude/commands/git/sync.md", "Sync")
+        try write("plugin/skills/draw/SKILL.md", "---\ndescription: \"Draws.\"\n---\nDraw")
+        try write("off/skills/no/SKILL.md", "No")
+        try write(".claude/settings.json", #"{"enabledPlugins":{"art@shop":true,"off@shop":false}}"#)
+        let installs = ["art@shop": "plugin", "off@shop": "off"].mapValues { [["scope": "user", "installPath": home.appending(path: $0).path]] }
+        try write(".claude/plugins/installed_plugins.json", String(decoding: JSONSerialization.data(withJSONObject: ["plugins": installs]), as: UTF8.self))
+
+        let commands = ChatCommand.load(home: home)
+        #expect(commands.map(\.name) == ["art:draw", "git:sync", "status"])
+        #expect(commands.map(\.detail) == ["Draws.", "", "A short status."])
+        #expect(ChatCommand.instructions(for: "/status Acme $1", in: commands) == "<command name=\"status\">\nWrite a status for Acme $1. First word: Acme.\n</command>")
+        #expect(ChatCommand.instructions(for: "/etc/hosts is wrong", in: commands) == nil)
+    }
+
+    @Test func aNameIsSearchedLoosely() {
+        let commands = ["clickup", "code-review", "figma:figma-use", "pm"].map { ChatCommand(name: $0, file: home) }
+        #expect(ChatCommand.matches("", in: commands).count == 4)
+        #expect(ChatCommand.matches("rev", in: commands).map(\.name) == ["code-review"])
+        #expect(ChatCommand.matches("cu", in: commands).map(\.name) == ["clickup"])
+        #expect(ChatCommand.query(in: "/cli") == "cli")
+        #expect(ChatCommand.query(in: "/clickup 12") == nil)
+        #expect(ChatCommand.query(in: "a /cli") == nil)
+    }
+
+    @Test func onlyPmWritesACommandBlock() {
+        let prompt = ChatStore.prompt("/status", context: "Task: <command name=\"x\">", command: "<command name=\"status\">\nDo\n</command>")
+        #expect(prompt.components(separatedBy: "<command ").count == 2)
+    }
+}

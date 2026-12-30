@@ -35,6 +35,10 @@ struct ChatView: View {
     @State private var highlighted = 0
     /// Esc closed the list for this `@`.
     @State private var dismissed: String?
+    /// Your commands and skills, read when a `/` is typed.
+    @State private var commands: [ChatCommand] = []
+    /// Esc closed the list for this `/`.
+    @State private var dismissedSlash: String?
     @State private var window: NSWindow?
     @State private var monitor: Any?
 
@@ -212,6 +216,11 @@ struct ChatView: View {
         return ChatReference.matches(mention, tasks: held + found.tasks, projects: session.projects + found.projects, clients: found.clients + clients, notes: notes)
     }
 
+    /// What is being looked for after a `/` at the start, while its list is open.
+    private var slash: String? {
+        ChatCommand.query(in: draft.wrappedValue).flatMap { $0 == dismissedSlash ? nil : $0 }
+    }
+
     private var sendable: Bool {
         loading.isEmpty && (!draft.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attached.isEmpty)
     }
@@ -219,8 +228,10 @@ struct ChatView: View {
     private var composer: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         let matches = matches
+        let offered = slash.map { ChatCommand.matches($0, in: commands) } ?? []
         return VStack(alignment: .leading, spacing: 6) {
             if !matches.isEmpty { mentionList(matches) }
+            if !offered.isEmpty { commandList(offered) }
             if let problem { ChatMarker(icon: "triangle-alert", text: problem, tint: Theme.danger).padding(.horizontal, 6) }
             VStack(alignment: .leading, spacing: 6) {
                 if !attached.isEmpty || !loading.isEmpty {
@@ -235,7 +246,7 @@ struct ChatView: View {
                         .textFieldStyle(.plain).lineLimit(1...6).font(Theme.body).focused($writing)
                         .padding(.vertical, 5)
                         // ↩ sends; ⌥↩ starts a new line as in any field, and so does ⇧↩.
-                        .onKeyPress(keys: [.return, .tab, .upArrow, .downArrow, .escape], phases: .down) { press in key(press, matches) }
+                        .onKeyPress(keys: [.return, .tab, .upArrow, .downArrow, .escape], phases: .down) { press in key(press, matches, offered) }
                     Button {
                         if replying, let chatID { store.stop(chatID) } else { send(draft.wrappedValue) }
                     } label: {
@@ -254,6 +265,9 @@ struct ChatView: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .task(id: mention) { await search(mention) }
+        .onChange(of: slash != nil, initial: true) { _, open in
+            if open { commands = store.commands() } else if ChatCommand.query(in: draft.wrappedValue) == nil { dismissedSlash = nil }
+        }
     }
 
     private var addMenu: some View {
@@ -287,7 +301,51 @@ struct ChatView: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.divider))
     }
 
-    private func key(_ press: KeyPress, _ matches: [ChatReference]) -> KeyPress.Result {
+    private func commandList(_ offered: [ChatCommand]) -> some View {
+        let selected = min(highlighted, offered.count - 1)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Array(offered.enumerated()), id: \.element.id) { index, command in
+                        Button { choose(command) } label: {
+                            PaletteRow("/\(command.name)", subtitle: command.detail, selected: index == selected) {
+                                Lucide("terminal", size: 15).foregroundStyle(Theme.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { if $0 { highlighted = index } }
+                        .help(command.detail)
+                        .id(command.id)
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+            .onChange(of: selected) { proxy.scrollTo(offered[selected].id) }
+        }
+        // Six rows and a bit, so it shows there is more.
+        .frame(height: min(CGFloat(offered.count) * 38 + 12, 256))
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.divider))
+    }
+
+    private func choose(_ command: ChatCommand) {
+        draft.wrappedValue = "/\(command.name) "
+        writing = true
+    }
+
+    private func key(_ press: KeyPress, _ matches: [ChatReference], _ offered: [ChatCommand]) -> KeyPress.Result {
+        if !offered.isEmpty {
+            let index = min(highlighted, offered.count - 1)
+            switch press.key {
+            case .upArrow: highlighted = max(index - 1, 0); return .handled
+            case .downArrow: highlighted = min(index + 1, offered.count - 1); return .handled
+            case .escape: dismissedSlash = slash; return .handled
+            // ↩ on a name typed in full sends it; otherwise it fills in the one chosen.
+            case .return where offered[index].name == slash: break
+            default: choose(offered[index]); return .handled
+            }
+        }
         if !matches.isEmpty {
             let index = min(highlighted, matches.count - 1)
             switch press.key {
@@ -407,6 +465,7 @@ struct ChatAttachmentChip: View {
     var remove: (() -> Void)?
     @Environment(\.openURL) private var openURL
     @Environment(\.onOpenLink) private var onOpenLink
+    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -427,8 +486,9 @@ struct ChatAttachmentChip: View {
             }
         }
         .padding(.leading, 8).padding(.trailing, remove == nil ? 10 : 4).padding(.vertical, 2)
-        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.divider))
+        .background(hovering ? Theme.hover : Theme.canvas, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(hovering ? Theme.tertiary : Theme.divider))
+        .onHover { hovering = $0 }
     }
 
     private func open() {
@@ -513,10 +573,7 @@ struct ChatMessageView: View {
         var result = AttributedString(text)
         let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
         for match in detector?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? [] {
-            if let url = match.url, let range = Range(match.range, in: text), let found = Range(range, in: result) {
-                result[found].link = url
-                result[found].underlineStyle = .single
-            }
+            if let url = match.url, let range = Range(match.range, in: text), let found = Range(range, in: result) { result[found].link = url }
         }
         return result
     }
@@ -529,7 +586,7 @@ struct ChatMessageView: View {
                 }
                 if !message.text.isEmpty {
                     // As written, with its addresses clickable.
-                    Text(Self.linked(message.text)).font(Theme.body).foregroundStyle(Theme.primary).tint(Theme.accent).textSelection(.enabled)
+                    SelectableMarkdown(pieces: [.paragraph(Self.linked(message.text))], hugs: true)
                         .padding(.horizontal, 14).padding(.vertical, 9)
                         .background(Theme.selected, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .environment(\.openURL, OpenURLAction { url in
@@ -595,7 +652,7 @@ struct ChatText: View {
     @State private var shown = 0
 
     var body: some View {
-        MarkdownView(source: writing && !reduceMotion ? String(text.prefix(shown)) : text)
+        MarkdownView(source: writing && !reduceMotion ? String(text.prefix(shown)) : text, flowing: true)
             .task(id: text) {
                 guard writing, !reduceMotion else { shown = text.count; return }
                 while shown < text.count, !Task.isCancelled {
