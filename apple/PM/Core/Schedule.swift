@@ -26,6 +26,49 @@ nonisolated struct ScheduleAgent: Codable, Hashable, Sendable {
     var after: Int?
 }
 
+/// A list's short form of a task's timed agent.
+nonisolated struct DueAgent: Codable, Hashable, Sendable {
+    /// "coding", "research" or "design".
+    var type: String
+    var time: String
+    /// Not run yet, or queued or running.
+    var pending: Bool
+}
+
+extension PMTask {
+    /// A repeating task whose agent is still to run by itself: there is nothing to do on it until then, so it is not featured. One an agent
+    /// is already on (started by hand) is not waiting. The web's `awaitsScheduledRun`.
+    var awaitsScheduledRun: Bool { recurring == true && dueAgent?.pending == true && threadStatus == nil }
+
+    /// A row's words for a repeating task: how often, for one made in pm; a source's own repeat is only said to be one.
+    var repeatText: String? {
+        guard recurring == true, !isDone else { return nil }
+        return source == "pm" ? recurringLabel ?? "Recurring" : "Recurring"
+    }
+
+    /// "AI research at 9 AM" on a task's page, when an agent is set to start on the due day.
+    var scheduledAgentText: String? {
+        guard !isDone, let agent = schedule?.agent, agent.after == nil else { return nil }
+        return "\(Self.agentName(agent.type)) at \(Clock.label(agent.time))"
+    }
+
+    /// "AI research": the agent still to start by itself on the task's due day.
+    var dueAgentText: String? {
+        guard let agent = dueAgent, agent.pending, !isDone else { return nil }
+        return Self.agentName(agent.type)
+    }
+
+    /// A row's date with the time that agent starts: "9 AM on Dec 20", "9 AM today"; the time alone where the row says no day. With no
+    /// agent to come, the date as it is. The web's `agentDateText`.
+    func agentDateText(_ date: String?) -> String? {
+        guard dueAgentText != nil, let time = dueAgent.map({ Clock.label($0.time) }) else { return date }
+        guard let date else { return time }
+        return ["Today", "Tomorrow", "Yesterday"].contains(date) ? "\(time) \(date.lowercased())" : "\(time) on \(date)"
+    }
+
+    private static func agentName(_ type: String) -> String { "AI \(type == "research" ? "research" : type == "design" ? "design" : "coding")" }
+}
+
 nonisolated struct TaskSchedule: Codable, Hashable, Sendable {
     var `repeat`: RepeatRule?
     /// Days before its due day that a task of the series first shows; nil: at once.

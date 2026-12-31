@@ -139,7 +139,10 @@ export class MemoryStore {
     const leftBehind = this.threads.filter((thread) => thread.task_id === task.id && (thread.work_dirty > 0 || thread.work_unpushed > 0)).at(-1);
     const project = this.projects.find((item) => item.id === task.project_id);
     const client = this.clients.find((item) => item.id === task.client_id);
+    const schedule = this.schedules.find((item) => item.task_id === task.id && item.agent && !item.agent.after);
+    const launched = schedule?.launch_id ? this.launches?.find((item) => item.id === schedule.launch_id) : null;
     return {
+      due_agent: schedule ? { type: schedule.agent.type, time: schedule.agent.time, pending: !schedule.ran_at || ['queued', 'running'].includes(launched?.status) } : null,
       project_name: project?.name ?? null, client_name: client?.name ?? null, client_abbreviation: client?.abbreviation ?? null, client_slug: client?.slug ?? null, client_color: client?.color ?? null,
       project_repos: project?.repos ?? [], project_repo_path: project?.repos?.[0] ?? null, project_assigned_only: project ? Boolean(project.assigned_only ?? true) : null,
       ...task, external_key: key, parent_id: parent?.id ?? null, parent_title: parent?.title ?? task.parent_title ?? null,

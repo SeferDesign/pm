@@ -207,7 +207,7 @@ struct TaskNotesProperty: View {
     }
 }
 
-/// The side column's Source line ("#118", which opens it there) and, on the Mac, the project's folders with a button that copies each path.
+/// The side column's Source line ("#118", which opens it there).
 struct TaskSourceProperties: View {
     var task: PMTask
 
@@ -232,9 +232,5 @@ struct TaskSourceProperties: View {
                 }
             }
         }
-        #if os(macOS)
-        let folders = task.projectRepos ?? task.projectRepoPath.map { [$0] } ?? []
-        if !folders.isEmpty { Property("Folder") { RepoFolders(paths: folders, wraps: true) } }
-        #endif
     }
 }

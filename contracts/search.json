@@ -79,6 +79,7 @@
       "thread_since": null,
       "thread_dirty": null,
       "thread_unpushed": null,
+      "due_agent": null,
       "project_repo_path": null,
       "pr_status": null,
       "outcome": null,

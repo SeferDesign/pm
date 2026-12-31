@@ -58,18 +58,15 @@
       @apply w-36 shrink-0 overflow-hidden whitespace-nowrap;
     }
 
+    /* Wide enough for a timed agent's "9:30 AM on Dec 20". */
     .row-lane-date {
-      @apply w-20 shrink-0 justify-end whitespace-nowrap;
+      @apply w-32 shrink-0 justify-end whitespace-nowrap;
     }
   }
 
-  /* In a group's card the lists run edge to edge, one after the other; whatever else is in it (Show more, an empty note) is set in as a row is. */
+  /* A group's lists run one after the other; whatever else is in it (Show more, an empty note) is set in as a row is. */
   .task-group-body > .grid {
     @apply gap-0!;
-  }
-
-  .task-group-body > * + * {
-    @apply border-t border-border;
   }
 
   .task-group-body > :not(.task-list, .grid),
@@ -79,7 +76,7 @@
 
   /* "Show more" is the list's last line, not a block of its own. */
   .task-group-body .task-list + button {
-    @apply m-0! h-10 w-full justify-start! justify-self-stretch! rounded-none! border-t border-border;
+    @apply m-0! h-10 w-full justify-start! justify-self-stretch! rounded-none!;
     padding-inline: var(--row-inset);
   }
 

@@ -157,6 +157,21 @@ struct LogicTests {
         #expect(NextTask.isFeatured(due("2026-12-14"), today: "2026-12-13", workdays: [0, 1]))
     }
 
+    @Test func aRepeatingTaskWhoseAgentIsStillToRunIsNotFeatured() {
+        var waiting = PMTask(id: 1, title: "T", source: "pm", state: "open", dueDate: "2026-12-14", focus: false)
+        waiting.recurring = true
+        waiting.dueAgent = DueAgent(type: "research", time: "09:00", pending: true)
+        let other = PMTask(id: 2, title: "U", source: "pm", state: "open", dueDate: "2026-12-14", focus: false)
+        #expect(NextTask.pick([waiting, other], today: "2026-12-14")?.id == 2)
+        #expect(!NextTask.isFeatured([waiting], today: "2026-12-14"))
+        var ran = waiting
+        ran.dueAgent?.pending = false
+        #expect(NextTask.pick([ran], today: "2026-12-14")?.id == 1)
+        var started = waiting
+        started.threadStatus = "idle"
+        #expect(NextTask.pick([started], today: "2026-12-14")?.id == 1)
+    }
+
     @Test func theDayHeadsItsLateTasksAndTheRest() {
         func task(_ id: Int, _ planned: String) -> PMTask { PMTask(id: id, title: "T\(id)", source: "github", state: "open", plannedFor: planned, focus: false) }
         let rows = CombinedDay.rows(day: "2026-12-14", today: "2026-12-14", tasks: [task(1, "2026-12-11"), task(2, "2026-12-14")], events: [], blocks: [])

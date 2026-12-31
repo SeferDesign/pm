@@ -56,3 +56,27 @@ export const showValue = (days) => (days === null || days === undefined ? 'now' 
 export const showDays = (value) => (value === 'now' ? null : Number(value));
 
 export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** A row's words for a repeating task: how often, for one made in pm; a source's own repeat is only said to be one. */
+export function repeatMarkText(task) {
+  if (!task.recurring || task.state === 'done') return null;
+  return (task.source === 'pm' && task.recurring_label) || 'Recurring';
+}
+
+/** "AI research": the agent still to start by itself on the task's due day, or null. */
+export function agentMarkText(task) {
+  const agent = task.due_agent;
+  if (!agent?.pending || task.state === 'done') return null;
+  return `AI ${{ research: 'research', design: 'design' }[agent.type] || 'coding'}`;
+}
+
+/**
+ * A row's date with the time that agent starts: "9 AM on Dec 20", "9 AM today"; the time alone where the row says no day. With no agent
+ * to come, the date as it is. `clock` writes a time the reader's way.
+ */
+export function agentDateText(task, date, clock) {
+  if (!agentMarkText(task)) return date;
+  const time = clock(task.due_agent.time);
+  if (!date) return time;
+  return /^(today|tomorrow|yesterday)$/i.test(date) ? `${time} ${date.toLowerCase()}` : `${time} on ${date}`;
+}

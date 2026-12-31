@@ -530,7 +530,7 @@ struct SnapshotTests {
         for dark in [true, false] {
             await renderInWindow(ScrollView { PlanBody(plan: plan, onChange: { _ in }, onDiscard: {}) }, name: "plan-proposed", dark: dark, size: CGSize(width: 1000, height: 760))
             let calm = PlanBody(plan: plan, onChange: { _ in }, onDiscard: {}, top: { actions in AnyView(PageTitle(title: "Plan", detail: "Mon, Dec 14", newTask: false) { actions }) }, calm: true)
-            await renderInWindow(calm.calmLook(), name: "plan-calm", dark: dark, size: CGSize(width: 1000, height: 760))
+            await renderInWindow(calm, name: "plan-calm", dark: dark, size: CGSize(width: 1000, height: 760))
         }
     }
 
@@ -657,7 +657,7 @@ struct SnapshotTests {
         await renderInWindow(TaskDetailBody(detail: linear, artifacts: pictures), name: "task-page-linear-wide", dark: false, size: CGSize(width: 1040, height: 420))
         for dark in [false, true] {
             // The calm Mac's own page of a subtask: its parent is named above the title.
-            await renderInWindow(TaskDetailBody(detail: detail, asPage: true, artifacts: pictures).calmLook(), name: "task-page-subtask", dark: dark, size: CGSize(width: 1040, height: 640))
+            await renderInWindow(TaskDetailBody(detail: detail, asPage: true, artifacts: pictures), name: "task-page-subtask", dark: dark, size: CGSize(width: 1040, height: 640))
             await renderInWindow(TaskDetailBody(detail: detail, artifacts: pictures), name: "task-page-wide", dark: dark, size: CGSize(width: 1040, height: 760))
             await renderInWindow(TaskDetailBody(detail: detail, artifacts: pictures), name: "task-page-pane", dark: dark, size: CGSize(width: 440, height: 1100))
             await renderInWindow(TaskDetailBody(detail: detail, artifacts: pictures), name: "task-page-narrow", dark: dark, size: CGSize(width: 360, height: 1100))
@@ -1330,11 +1330,11 @@ struct SnapshotTests {
         let unplanned = CombinedDay.rows(day: today, today: today, tasks: tasks, events: [event("a", "Workout", "08:30", "09:30"), event("b", "Meeting with Ron Worth", "13:00", "13:30")], blocks: [])
         for dark in [true, false] {
             #if os(macOS)
-            await renderInWindow(ScrollView { CombinedDayView(rows: rows).calmLook() }, name: "today-combined", dark: dark, size: CGSize(width: 1000, height: 560))
+            await renderInWindow(ScrollView { CombinedDayView(rows: rows) }, name: "today-combined", dark: dark, size: CGSize(width: 1000, height: 560))
             // With no plan: the same list, the events among the tasks, and each task's project.
-            await renderInWindow(ScrollView { CombinedDayView(rows: unplanned).calmLook() }, name: "today-unplanned", dark: dark, size: CGSize(width: 1000, height: 460))
-            await renderInWindow(ScrollView { CombinedDayView(rows: unplanned, stacked: true).calmLook() }, name: "today-unplanned-phone", dark: dark, size: CGSize(width: 390, height: 620))
-            await renderInWindow(ScrollView { CombinedDayView(rows: rows, stacked: true).calmLook() }, name: "today-planned-phone", dark: dark, size: CGSize(width: 390, height: 760))
+            await renderInWindow(ScrollView { CombinedDayView(rows: unplanned) }, name: "today-unplanned", dark: dark, size: CGSize(width: 1000, height: 460))
+            await renderInWindow(ScrollView { CombinedDayView(rows: unplanned, stacked: true) }, name: "today-unplanned-phone", dark: dark, size: CGSize(width: 390, height: 620))
+            await renderInWindow(ScrollView { CombinedDayView(rows: rows, stacked: true) }, name: "today-planned-phone", dark: dark, size: CGSize(width: 390, height: 760))
             #endif
         }
     }

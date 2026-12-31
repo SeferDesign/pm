@@ -3,12 +3,18 @@ import { shortDay, timeAgo, today as todayDay } from './format.js';
 import { addDays, scheduledDay } from './schedule.js';
 
 /**
+ * A repeating task whose agent is still to run by itself: there is nothing to do on it until then, so it is not featured. One an agent is
+ * already on (started by hand) is not waiting. The Apple app's `awaitsScheduledRun`.
+ */
+export const awaitsScheduledRun = (task) => Boolean(task.recurring && task.due_agent?.pending && !task.thread_status);
+
+/**
  * The task to start next, the rule of "Start next task" (the Apple app's `NextTask.pick`): of Today's lists, in the order given (overdue,
- * then today, then tomorrow, each as listed), the first that is not done, not a pull request, and whose agent is neither working nor waiting
- * for you.
+ * then today, then tomorrow, each as listed), the first that is not done, not a pull request, whose agent is neither working nor waiting
+ * for you, and that is not waiting for its own scheduled run.
  */
 export function pickNextTask(...lists) {
-  return lists.flat().find((task) => task.state !== 'done' && task.kind !== 'pr' && !['working', 'needs_you'].includes(task.thread_status)) ?? null;
+  return lists.flat().find((task) => task.state !== 'done' && task.kind !== 'pr' && !['working', 'needs_you'].includes(task.thread_status) && !awaitsScheduledRun(task)) ?? null;
 }
 
 /**
@@ -19,7 +25,7 @@ export function hasFeaturedTask(tasks, { today, workdays = [1, 2, 3, 4, 5] }) {
   const last = workdays.includes(new Date(`${today}T12:00:00Z`).getUTCDay()) ? addDays(today, 1) : today;
   return tasks.some((task) => {
     const day = scheduledDay(task);
-    return task.state !== 'done' && Boolean(day) && day <= last;
+    return task.state !== 'done' && !awaitsScheduledRun(task) && Boolean(day) && day <= last;
   });
 }
 

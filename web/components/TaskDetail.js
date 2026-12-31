@@ -52,8 +52,9 @@ function FolderName({ repo }) {
 
 /**
  * A task's properties as labelled rows in a column beside it (two or three columns under the description where the page is narrow):
- * its status, due day, priority, estimate, client, project and labels; then its notes, its number at the source and its folder. A row with
- * nothing to say is left out. Behind "More": the plan, who it is for, how long it has been going and the rest.
+ * its status, due day, repeat, timed agent, priority, estimate, client, project and labels; then its notes and its number at the source.
+ * A row with nothing to say is left out. Behind "More": an unset priority or estimate, the folder, the plan, who it is for, how long it
+ * has been going and the rest.
  */
 function TaskProperties({ task, links, change, notes, className = '' }) {
   const now = today();
@@ -80,6 +81,19 @@ function TaskProperties({ task, links, change, notes, className = '' }) {
   // When an agent starts by itself: shown when one is set, else under "More".
   const schedulable = open && task.kind !== 'pr';
   const agentSchedule = schedulable ? <div className="col-span-full"><ScheduleProperties task={task} only="agent" /></div> : null;
+  // How it repeats and the agent it starts are up with the due day once set; unset, they are behind "More" with the rest.
+  const repeating = Boolean(task.recurring || task.schedule?.repeat);
+  // A task made in pm can set its repeat; a source's own repeat is only said.
+  const repeatRows = !open || task.kind === 'pr' || task.source !== 'pm'
+    ? (task.recurring ? <Property label="Repeats">{task.recurring_label || 'On a schedule'}</Property> : null)
+    : <ScheduleProperties task={task} Property={Property} />;
+  const timed = Boolean(task.schedule?.agent);
+  // So are a priority and an estimate: nothing to say, nothing up front.
+  const prioritized = Boolean(priorityLevel(task.priority));
+  const priorityRow = canChangePriority(task) && open
+    ? <Property label="Priority"><PriorityMenu task={task} onChange={(priority) => change({ priority })} /></Property>
+    : prioritized ? <Property label="Priority"><PriorityMark priority={task.priority} />{priorityLabel(task.priority)}</Property> : null;
+  const estimateRow = open ? <Property label="Estimate"><EstimateField bare task={task} onChange={(minutes) => change({ estimate_minutes: minutes })} /></Property> : estimate ? <Property label="Estimate">{estimate}</Property> : null;
   return (
     <aside aria-label="Properties" className={className}>
       <dl className={rows}>
@@ -90,10 +104,10 @@ function TaskProperties({ task, links, change, notes, className = '' }) {
         {canChangeDueDate(task) && open
           ? <Property label="Due"><DueMenu task={task} withDate bare onChange={(day) => change({ due_date: day })} /></Property>
           : task.due_date ? <Property label="Due"><span title={task.state === 'done' ? undefined : 'Set at its source'}>{dayWord(task.due_date)}</span></Property> : null}
-        {canChangePriority(task) && open
-          ? <Property label="Priority"><PriorityMenu task={task} onChange={(priority) => change({ priority })} /></Property>
-          : priorityLevel(task.priority) ? <Property label="Priority"><PriorityMark priority={task.priority} />{priorityLabel(task.priority)}</Property> : null}
-        {open ? <Property label="Estimate"><EstimateField bare task={task} onChange={(minutes) => change({ estimate_minutes: minutes })} /></Property> : estimate ? <Property label="Estimate">{estimate}</Property> : null}
+        {repeating ? repeatRows : null}
+        {timed ? agentSchedule : null}
+        {prioritized ? priorityRow : null}
+        {estimate ? estimateRow : null}
         {task.client_slug ? <Property label="Client"><ClientPill slug={task.client_slug} name={task.client_name} task={task} /></Property> : null}
         {task.project_id ? <Property label="Project">{canMoveProject(task) ? <ProjectMenuValue task={task} change={change} /> : <ProjectPill id={task.project_id} name={task.project_name} />}</Property> : null}
         {(task.labels || []).length ? <Property label="Labels">{task.labels.slice(0, 6).map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}</Property> : null}
@@ -101,15 +115,16 @@ function TaskProperties({ task, links, change, notes, className = '' }) {
       <dl className={`${rows} mt-4 border-t border-divider pt-4`}>
         {notes?.length ? <Property label="Notes">{notes.map((note) => <Link key={note.id} href={`/notes/${note.id}`} className="min-w-0 truncate hover:underline">{note.title}</Link>)}</Property> : null}
         <Property label="Source"><SourceNumber task={task} href={href} /></Property>
-        {repos.length ? <Property label="Folder">{repos.map((repo) => <FolderName key={repo} repo={repo} />)}</Property> : null}
         {showsMore ? (
           <>
+            {prioritized ? null : priorityRow}
+            {estimate ? null : estimateRow}
+            {repos.length ? <Property label="Folder">{repos.map((repo) => <FolderName key={repo} repo={repo} />)}</Property> : null}
             {open ? <Property label="Planned"><PlanMenu task={task} withDate bare onPlan={(day) => change({ planned_for: day })} /></Property> : null}
             {assigneeRow}
             {progressChip(task) ? <Property label="Progress">{progressChip(task).title}</Property> : null}
-            {/* A task made in pm can repeat, and any open task can start an agent when it is due; a source's own repeat is only said. */}
-            {!open || task.kind === 'pr' || task.source !== 'pm' ? (task.recurring ? <Property label="Repeats">{task.recurring_label || 'On a schedule'}</Property> : null) : <ScheduleProperties task={task} Property={Property} />}
-            {task.schedule?.agent ? null : agentSchedule}
+            {repeating ? null : repeatRows}
+            {timed ? null : agentSchedule}
             {open && task.show_on > now ? <Property label="Shows from">{dayWord(task.show_on)}</Property> : null}
             {task.parent_title ? <Property label="Part of">{task.parent_id ? <Link href={`/tasks/${task.parent_id}`} className="hover:underline">{task.parent_title}</Link> : task.parent_title}</Property> : null}
             {task.section ? <Property label="Section">{task.section}</Property> : null}
@@ -119,7 +134,6 @@ function TaskProperties({ task, links, change, notes, className = '' }) {
             {repos.length ? null : <div className="col-span-full text-sm text-muted-foreground" data-testid="task-repos">Add a repository to the project to launch work.</div>}
           </>
         ) : null}
-        {task.schedule?.agent ? agentSchedule : null}
         {/* What blocks it or sets it aside is never folded away. */}
         {held ? <Property label={task.hold === 'in_review' ? 'In review' : 'Snoozed'}><HoldBadge task={task} /></Property> : null}
         {task.blocked_by?.length ? <Property label="Blocked by"><span className="text-warning" title={`Waiting on ${task.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}`}>{task.blocked_by.map((blocker) => blocker.id).join(', ')}</span></Property> : null}

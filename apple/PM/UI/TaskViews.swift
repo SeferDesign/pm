@@ -198,14 +198,11 @@ struct TaskSections: View {
             ForEach(Array(visible.enumerated()), id: \.element.id) { lane, section in
                 // Each lane arrives with a fade and a small rise, a beat after the one above (only the first few, so a long page is not slow).
                 let arriving = !settled && lane < Motion.staggered / 2
-                // A group is a card: the heading is the top of it, and its end is drawn over the last row, so no room is left under it.
                 let open = !isFolded(section) && section.count > 0
                 Section {
                     if section.headerless && open {
                         Color.clear.frame(height: Theme.listGap / 2)
-                        GroupCardStart()
                     }
-                    Group {
                     if !isFolded(section) {
                         if !section.birthdays.isEmpty {
                             BirthdayStrip(entries: section.birthdays, showDay: section.entries == nil).reveal(order: lane * 2 + 1, enabled: arriving)
@@ -249,15 +246,12 @@ struct TaskSections: View {
                         // Calm: a group that starts folded says how much it holds, as a row.
                         moreRow("\(section.count) more", in: section) { setFolded(section, false) }
                     }
-                    }
-                    .groupCardBody()
                 } header: {
                     if !section.headerless {
                         header(section).groupCardHeader(folded: !open).padding(.top, calm ? 0 : Theme.listGap / 2).background(Theme.canvas)
                             .dayDrop(section.day).reveal(order: lane * 2, enabled: arriving)
                     }
                 } footer: {
-                    if open { GroupCardEnd() }
                     Color.clear.frame(height: calm ? 16 : Theme.listGap / 2)
                 }
             }
@@ -502,6 +496,8 @@ struct TaskDetailBody: View {
             .fixedSize()
             DueChip(task: task)
             ClientProjectChips(task: task)
+            // The agent's time is said here, not beside the due chip's day.
+            ForEach(task.scheduleMarks, id: \.icon) { mark in Chip(mark.icon == "bot" ? task.scheduledAgentText ?? mark.text : mark.text, icon: mark.icon, tint: mark.tint).help(mark.tooltip) }
         }
     }
 

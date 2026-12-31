@@ -18,7 +18,7 @@ struct AIReviewSnapshotTests {
     /// `scrolled` moves the view's first scrolling part down by that much (the Mac only).
     private func draw(_ view: some View, name: String, size: CGSize, dark: Bool = false, scrolled: CGFloat = 0) async {
         guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
-        let content = view.frame(width: size.width, height: size.height, alignment: .top).background(Theme.canvas).calmLook()
+        let content = view.frame(width: size.width, height: size.height, alignment: .top).background(Theme.canvas)
             .environment(Shared.session).environment(Shared.router).brandTheme(.pm)
         let file = URL(fileURLWithPath: directory).appending(path: "\(name)-\(dark ? "dark" : "light").png")
         #if os(macOS)

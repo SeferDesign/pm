@@ -279,14 +279,12 @@ struct ProjectGroup<Header: View>: View {
                             .contextMenu { ProjectMenu(project: project) { edit(project) } }
                         if !designed && project.id != projects.last?.id { Hairline() }
                     }
-                    .groupCardBody()
                     .id(project.id)
                 }
             }
         } header: {
             header.groupCardHeader(folded: folded).padding(.top, Theme.listGap / 2).background(Theme.canvas)
         } footer: {
-            if !folded { GroupCardEnd() }
             Color.clear.frame(height: Theme.listGap / 2)
         }
     }

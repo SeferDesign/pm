@@ -6,6 +6,7 @@ import { blockLabel, blockProjectId } from '../lib/combined.js';
 import { minutesOfLocal } from '../lib/plan.js';
 import { durationText, linkTarget } from '../lib/format.js';
 import { eventEnded, scheduledDay } from '../lib/schedule.js';
+import { awaitsScheduledRun } from '../lib/next-task.js';
 import { isBirthday } from '../lib/birthday.js';
 import BirthdayStrip from './BirthdayStrip.js';
 import EventDetails from './EventDetails.js';
@@ -194,7 +195,7 @@ export default function CombinedDay({ rows: all, day, late = day, links, planned
             ) : (
               <>
                 <div className={cn('min-w-0', isNow && tasks.length && 'rounded-lg bg-accent-soft p-1 @max-2xl:mt-1')}>
-                  {tasks.length ? <TaskRows tasks={tasks} links={links} highlight compact showClient={false} showProject={false} extra={(task) => (isNow && task.id === tasks[0].id && task.state !== 'done' ? { featured: true } : null)} /> : null}
+                  {tasks.length ? <TaskRows tasks={tasks} links={links} highlight compact showClient={false} showProject={false} extra={(task) => (isNow && task.id === tasks.find((item) => !awaitsScheduledRun(item))?.id && task.state !== 'done' ? { featured: true } : null)} /> : null}
                 </div>
                 <div className="min-w-0 @max-2xl:order-first @2xl:pl-4">{row.kind === 'slot' ? <BlockCard block={row.block} tasks={row.tasks} now={now} /> : headsLate ? <div className="flex justify-end @max-2xl:hidden">{moveAll}</div> : null}</div>
               </>

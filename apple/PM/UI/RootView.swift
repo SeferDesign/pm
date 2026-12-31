@@ -132,7 +132,6 @@ struct RootView: View {
     private func window(router: AppRouter) -> some View {
         columnsView
         .background(Theme.chrome.ignoresSafeArea())
-        .calmLook()
         #if os(macOS)
         .background(ClearsInitialFocus())
         #endif
@@ -316,7 +315,7 @@ struct Sidebar: View {
             }
             // The window does not open with a focus ring on it.
             .focusable(false)
-            .padding(.horizontal, SidebarMetrics.calmPadding).padding(.bottom, 12)
+            .padding(.horizontal, SidebarMetrics.listPadding).padding(.bottom, 12)
             #if os(macOS)
             // Up to just under the window's buttons.
             .padding(.top, -3)

@@ -285,7 +285,7 @@ export default function AppShell({ children, version, readOnly = false, demo = f
         <header className="flex h-12 shrink-0 items-center gap-2 bg-background px-4 md:hidden md:bg-chrome md:px-2 md:group-has-data-[collapsible=icon]/sidebar-wrapper:flex md:group-has-data-[collapsible=icon]/sidebar-wrapper:h-10">
           <SidebarTrigger />
         </header>
-        <ContentSheet data-calm id="content" ref={listRef} tabIndex={-1} className={`min-w-0 gap-6 p-4 outline-none md:p-6${arriving ? ' motion-arrive' : ''}`}>{children}</ContentSheet>
+        <ContentSheet id="content" ref={listRef} tabIndex={-1} className={`min-w-0 gap-6 p-4 outline-none md:p-6${arriving ? ' motion-arrive' : ''}`}>{children}</ContentSheet>
         <BrowserNotifications />
         <DecisionsAhead count={attentionCount} />
         <ScopeWatcher />

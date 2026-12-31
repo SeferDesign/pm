@@ -87,8 +87,6 @@ struct PhoneRoot: View {
         .onChange(of: router.taskViewRequests) { follow(.tasks) }
         .onChange(of: tab) { _, tab in report(tab) }
         .onAppear { follow(router.route) }
-        // Last, so the sheets above are calm too.
-        .calmLook()
     }
 
     /// Tapping the tab you are on again goes back to its top level: the More list, from a page of it and what that pushed.
