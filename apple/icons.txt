@@ -176,3 +176,5 @@ loader-circle
 at-sign
 message-circle
 scan-search
+zap
+book-open
