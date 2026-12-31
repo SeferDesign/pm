@@ -66,6 +66,26 @@ export function rowWord(task, now, merged = false) {
   return word(due === now ? 'Today' : formatDate(due).replace(`, ${now.slice(0, 4)}`, ''));
 }
 
+// Needs Me's list beside the card is grouped by what each item asks of you (as the Apple app's).
+const groups = [
+  { key: 'review', title: 'Review', sections: ['work_left', 'pull_requests', 'reviews', 'ai_review', 'in_review'] },
+  { key: 'answer', title: 'Answer', sections: ['agents', 'responses', 'mentions', 'replies', 'email'] },
+  { key: 'new', title: 'New to you', sections: ['assigned', 'woke'] },
+  { key: 'late', title: 'Late', sections: ['follow_up', 'overdue'] }
+];
+
+const groupOf = (item) => (item.question ? 'answer' : groups.find((group) => group.sections.includes(item.section))?.key ?? 'new');
+
+/** `items` (a decision queue without Wrap up) as `[{ key, title, items }]`, empty groups left out. */
+export function needsGroups(items) {
+  return groups.map(({ key, title }) => ({ key, title, items: items.filter((item) => groupOf(item) === key) })).filter((group) => group.items.length);
+}
+
+/** The queue in the order the list shows it: by group, Wrap up last. ↑ and ↓ and "what's next" follow it. */
+export function needsOrder(items) {
+  return [...needsGroups(items.filter((item) => item.section !== 'wrap_up')).flatMap((group) => group.items), ...items.filter((item) => item.section === 'wrap_up')];
+}
+
 /** The selected item: the one with `key`, else (it has gone) whatever now stands where it was, at `index`. */
 export function selectedItem(items, key, index = 0) {
   return items.find((item) => item.key === key) ?? items[Math.min(Math.max(index, 0), items.length - 1)] ?? null;

@@ -17,9 +17,9 @@ struct PlanStart: View {
     @State private var recent: [String] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 6) {
-                TextField("Notes for the plan", text: $instruction, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
+        VStack(alignment: .leading, spacing: 0) {
+            FieldRow("Notes") {
+                TextField("Notes for the plan", text: $instruction, prompt: Text("Optional"), axis: .vertical).labelsHidden().lineLimit(1...4).textFieldStyle(.plain)
                     .onKeyPress(.return, phases: .down) { press in
                         guard press.modifiers.contains(.command), busy == nil, !past else { return .ignored }
                         Task { await make(claude: true) }
@@ -38,25 +38,25 @@ struct PlanStart: View {
                 Button("") { Task { await make(claude: true) } }.keyboardShortcut(.return, modifiers: .command)
                     .disabled(busy != nil || past).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
             }
-            LabeledContent("Plan by") {
+            FieldRow("Plan by") {
                 RichMenuPicker(selection: $by, options: [
                     .init("project", "Project", mark: .symbol("folder-kanban")),
                     .init("task", "Task", mark: .symbol("list-todo"))
                 ])
             }
-            .fixedSize()
             if past {
-                Text("Plans cannot be made for \(kind == "week" ? "a week" : "a day") before today.").font(Theme.small).foregroundStyle(Theme.danger)
+                Text("Plans cannot be made for \(kind == "week" ? "a week" : "a day") before today.").font(Theme.small).foregroundStyle(Theme.danger).padding(.top, 12)
             }
             AgentSplitButton(title: busy == nil ? "Plan my \(kind)" : "Planning…", icon: "calendar-clock", help: "Nothing is booked until you approve", prominent: true,
                              groups: [[.init(id: "rules", title: "Plan without AI", icon: "list-checks") { Task { await make(claude: false) } }]],
                              menuLabel: "More ways to plan") { Task { await make(claude: true) } }
                 .disabled(busy != nil || past)
+                .padding(.top, 16)
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: 560, alignment: .leading)
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: BrandLayout.formWidth, alignment: .leading)
+        .padding(.horizontal, 24).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task {
             if let settings: PlanningSettings = try? await session.get("/planning/settings"), let planBy = settings.planBy { by = planBy }
             recent = (try? await session.get("/plans/notes") as PlanNotes)?.notes ?? []

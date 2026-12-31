@@ -28,7 +28,7 @@ struct WaitingSweepScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             PageTitle("Follow-ups").syncToolbar()
-            Hairline()
+            HeaderRule()
             if !loaded {
                 EmptyNote(text: "Loading…")
                 Spacer(minLength: 0)
@@ -45,15 +45,17 @@ struct WaitingSweepScreen: View {
                     })
                         .id(front.id)
                         .padding(.horizontal, 18).padding(.vertical, 16)
-                        .frame(maxWidth: 640, alignment: .leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                    .scrollColumn(BrandLayout.formWidth, inset: 24)
                 Hairline()
                 footer
             } else {
                 recap
             }
         }
+        .environment(\.brandHeaderWidth, BrandLayout.formWidth)
         .task { await load() }
     }
 

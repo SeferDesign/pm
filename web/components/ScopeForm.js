@@ -15,7 +15,7 @@ import MarkdownField, { PreviewToggle } from './MarkdownField.js';
 import { NewRepoFields, useNewRepo } from './NewGithubRepo.js';
 import { fileText, readable } from '../lib/file-text.js';
 import { patchScope, readScope, runScope, saveScope, scopeRun } from '../lib/scope-session.js';
-import { ColorDot, RichSelect, Button, Input, Spinner, Textarea } from '@seferdesign/ui';
+import { ColorDot, RichSelect, Button, Input, Spinner, Textarea, FieldRow } from '@seferdesign/ui';
 
 const pollEvery = 2000;
 const giveUpAfter = 4 * 60 * 1000;
@@ -292,7 +292,7 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
     const note = notes.find((item) => String(item.id) === noteId);
     const ready = clientSlug && (from === 'note' ? note : text.trim());
     return (
-      <form ref={form} className="grid max-w-3xl gap-5" onSubmit={(event) => { if (ready && phase !== 'asking') ask(event); else event.preventDefault(); }}>
+      <form ref={form} className="grid max-w-[var(--form-width,40rem)] gap-5" onSubmit={(event) => { if (ready && phase !== 'asking') ask(event); else event.preventDefault(); }}>
         <div className="flex gap-2" role="radiogroup" aria-label="Source">
           {[['paste', 'Paste'], ['note', 'Note']].map(([value, label]) => (
             <button key={value} type="button" role="radio" aria-checked={from === value} disabled={phase === 'asking'} onClick={() => setFrom(value)}
@@ -318,17 +318,15 @@ export default function ScopeForm({ clients, projects, notes, githubConnected, i
               options={notes.map((item) => ({ value: String(item.id), label: item.title, description: item.client?.name, icon: <NotebookPen /> }))} />
           </div>
         )}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-1 text-sm">
-            <span className="form-label">Client</span>
+        <div>
+          <FieldRow as="div" label="Client">
             <RichSelect aria-label="Client" value={clientSlug} disabled={phase === 'asking'} onValueChange={(slug) => { setClientSlug(slug); setProjectId(newProject); }} placeholder="Choose a client…"
               options={clients.map((item) => ({ value: item.slug, label: item.name, icon: <ColorDot color={item.color} /> }))} />
-          </div>
-          <div className="grid gap-1 text-sm">
-            <span className="form-label">Project</span>
+          </FieldRow>
+          <FieldRow as="div" label="Project">
             <RichSelect aria-label="Project" value={projectId} onValueChange={setProjectId} disabled={!clientSlug || phase === 'asking'}
               options={[{ value: newProject, label: 'A new project', icon: <Plus /> }, ...clientProjects.map((item) => ({ value: String(item.id), label: item.name, icon: <ColorDot color={client?.color} /> }))]} />
-          </div>
+          </FieldRow>
         </div>
         {phase === 'asking' ? <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Spinner /> Asking AI…</p> : null}
         {phase === 'none' ? <p className="text-sm text-muted-foreground" role="status">No tasks or milestones found. Add more detail.</p> : null}

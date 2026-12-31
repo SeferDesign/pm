@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keyAfter, needsLine, selectedItem, steppedKey } from '../lib/needs.js';
+import { keyAfter, needsGroups, needsLine, needsOrder, selectedItem, steppedKey } from '../lib/needs.js';
 
 const items = [{ key: 'a' }, { key: 'b' }, { key: 'c' }];
 
@@ -27,4 +27,11 @@ test('a row leads with the question, else says what is wrong or who it is from',
   assert.equal(task({}).detail, 'P');
   assert.equal(needsLine({ kind: 'review_request', request: { title: 'R', repo: 'acme/site', number: 4, author: 'sam' } }).detail, 'acme/site#4 by sam');
   assert.equal(needsLine({ kind: 'mention', mention: { title: 'M', ref: 'ENG-1' } }).detail, 'ENG-1');
+});
+
+test('the list beside the card is grouped by what each item asks of you, and the arrows follow it', () => {
+  const item = (key, section, extra = {}) => ({ key, section, ...extra });
+  const queue = [item('late', 'overdue'), item('pr', 'pull_requests'), item('ask', 'assigned', { question: { title: 'Q' } }), item('new', 'assigned'), item('wrap', 'wrap_up')];
+  assert.deepEqual(needsGroups(queue.slice(0, 4)).map((group) => [group.title, group.items.map((entry) => entry.key)]), [['Review', ['pr']], ['Answer', ['ask']], ['New to you', ['new']], ['Late', ['late']]]);
+  assert.deepEqual(needsOrder(queue).map((entry) => entry.key), ['pr', 'ask', 'new', 'late', 'wrap']);
 });

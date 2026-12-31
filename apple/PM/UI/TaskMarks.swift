@@ -65,6 +65,7 @@ struct TaskMarks: View {
     var task: PMTask
     var preview: TaskPreview
     @Environment(\.saysPullProblems) private var saysProblems
+    @Environment(\.brandCalm) private var calm
 
     var body: some View {
         if preview.shows(.agent), let mark = task.agentMark { icon(mark) }
@@ -78,7 +79,10 @@ struct TaskMarks: View {
     }
 
     @ViewBuilder private func icon(_ mark: TaskMark) -> some View {
-        if mark.badge {
+        if mark.badge, calm {
+            // Words, not a capsule: the ones that ask something of you are in the accent.
+            Text(mark.text).font(BrandFont.detail).foregroundStyle(mark.tint == Theme.inProgress ? Theme.accent : Theme.secondary).help(mark.tooltip)
+        } else if mark.badge {
             Chip(mark.text, icon: mark.icon, tint: mark.tint).help(mark.tooltip).accessibilityLabel(mark.text)
         } else {
             Lucide(mark.icon, size: 12).foregroundStyle(mark.tint).help(mark.tooltip).accessibilityLabel(mark.text)

@@ -15,10 +15,10 @@ struct ChatsScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             PageTitle(title: "Chats", newTask: false) {
-                if let id = shown, let chat = store.chat(id) { Button("Delete", icon: "trash-2") { deleting = chat } }
-                Button("New chat", icon: "plus") { composingNew = true; chosen = nil }
+                if let id = shown, let chat = store.chat(id) { WordButton("Delete", icon: "trash-2") { deleting = chat } }
+                WordButton("New chat", icon: "plus") { composingNew = true; chosen = nil }
             }
-            Hairline()
+            HeaderRule()
             HStack(spacing: 0) {
                 if !store.chats.isEmpty {
                     list.frame(width: 260)

@@ -23,9 +23,9 @@ struct UsageScreen: View {
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
             }
-            Hairline()
+            HeaderRule()
             if let summary {
-                ScrollView { UsageContent(summary: summary) }
+                ScrollView { UsageContent(summary: summary) }.scrollColumn(inset: 24)
             } else if let failure {
                 EmptyNote(text: failure)
                 Spacer(minLength: 0)
@@ -56,11 +56,13 @@ struct UsageContent: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(summary.totals.costText).font(BrandFont.sized(26, .title, weight: .semibold)).monospacedDigit()
-                        Text("\(Day.short(summary.from)) to \(Day.short(summary.to))").font(Theme.small).foregroundStyle(Theme.secondary)
+                        Text("\(Day.short(summary.from)) – \(Day.short(summary.to)), \(summary.totals.tokensText) tokens").font(Theme.small).foregroundStyle(Theme.secondary)
+                            .help("\(Usage.tokens(summary.totals.inputTokens)) in, \(Usage.tokens(summary.totals.outputTokens)) out, \(Usage.tokens(summary.totals.cachedTokens)) cached")
                     }
                     .help("Estimated: tokens at each model's list price")
-                    Text("\(summary.totals.tokensText) tokens: \(Usage.tokens(summary.totals.inputTokens)) in, \(Usage.tokens(summary.totals.outputTokens)) out, \(Usage.tokens(summary.totals.cachedTokens)) cached." + (summary.totals.unpricedTokens > 0 ? " \(Usage.tokens(summary.totals.unpricedTokens)) tokens are for models with no price, so the cost leaves them out." : ""))
-                        .font(Theme.small).foregroundStyle(Theme.secondary)
+                    if summary.totals.unpricedTokens > 0 {
+                        Text("\(Usage.tokens(summary.totals.unpricedTokens)) tokens are for models with no price, so the cost leaves them out.").font(Theme.small).foregroundStyle(Theme.secondary)
+                    }
                 }
             }
             if summary.series.isEmpty {
@@ -75,13 +77,20 @@ struct UsageContent: View {
                 }
             }
             group("By model", summary.byModel) { UsageGroupRow(name: $0.model ?? "", totals: $0.totals) }
-            group("Busiest tasks", summary.topTasks) { item in
-                if let id = item.taskId {
-                    Button { Shared.router.openTask(id) } label: { UsageGroupRow(name: item.title ?? "", totals: item.totals) }.buttonStyle(.plain).hoverFill()
+            if !summary.topTasks.isEmpty || summary.notTiedToATask.totalTokens > 0 {
+                VStack(alignment: .leading, spacing: 0) {
+                    SectionHeading("By task", inset: 0)
+                    ForEach(summary.topTasks) { item in
+                        if let id = item.taskId {
+                            Button { Shared.router.openTask(id) } label: { UsageGroupRow(name: item.title ?? "", totals: item.totals) }.buttonStyle(.plain).hoverFill()
+                            Hairline()
+                        }
+                    }
+                    if summary.notTiedToATask.totalTokens > 0 {
+                        UsageGroupRow(name: "Not tied to a task", totals: summary.notTiedToATask).help("Work on other branches")
+                        Hairline()
+                    }
                 }
-            }
-            if summary.notTiedToATask.totalTokens > 0 {
-                Text("Not tied to a task (work on other branches): \(summary.notTiedToATask.costText), \(summary.notTiedToATask.tokensText) tokens.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
         }
         .padding(20).frame(maxWidth: .infinity, alignment: .leading)
@@ -90,7 +99,7 @@ struct UsageContent: View {
     @ViewBuilder private func group(_ title: String, _ items: [UsageGroup], @ViewBuilder row: @escaping (UsageGroup) -> some View) -> some View {
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(Theme.heading).padding(.bottom, 6)
+                SectionHeading(title, inset: 0)
                 ForEach(items) { item in
                     row(item)
                     Hairline()
@@ -117,9 +126,9 @@ struct UsageChart: View {
                 ForEach(series) { item in
                     Rectangle()
                         .fill(Theme.accent.opacity(chosen == nil || chosen == item.period ? 1 : 0.45))
-                        .frame(maxWidth: 40).frame(height: max(2, 96 * item.totals.costUsd / most))
+                        .frame(maxWidth: .infinity).frame(height: max(2, 96 * item.totals.costUsd / most))
                         // The whole column answers, not only the bar.
-                        .frame(maxWidth: 40, maxHeight: .infinity, alignment: .bottom).contentShape(Rectangle())
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).contentShape(Rectangle())
                         .onHover { inside in if inside { chosen = item.period } else if chosen == item.period { chosen = nil } }
                         .onTapGesture { chosen = item.period }
                         .help(figures(item))
@@ -129,7 +138,6 @@ struct UsageChart: View {
             .frame(height: 96)
             if let first = series.first?.period, let last = series.last?.period, first != last {
                 HStack { Text(Self.label(first)); Spacer(); Text(Self.label(last)) }.font(Theme.tiny).foregroundStyle(Theme.tertiary)
-                    .frame(maxWidth: CGFloat(series.count) * 42)
             }
         }
     }

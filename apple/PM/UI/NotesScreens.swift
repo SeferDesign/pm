@@ -404,7 +404,7 @@ struct NotesScreen: View {
                 #endif
             } else {
             PageTitle(title: "Notes") { newButton }
-            Hairline()
+            HeaderRule()
             if !showDeleted { NotesSyncBar() }
             FilterBar(isActive: filtered || showDeleted, onClear: { search = ""; searched = ""; client = ""; project = 0; showDeleted = false }) {
                 SearchField("Search", text: $search, focus: $searching).frame(maxWidth: 360)

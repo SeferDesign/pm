@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ColorDot } from '@seferdesign/ui';
 import { decisionQueue } from '../lib/decision.js';
-import { clientColor } from '../lib/format.js';
-import { keyAfter, needsLine, selectedItem, steppedKey } from '../lib/needs.js';
+import { clientColor, shortDay } from '../lib/format.js';
+import { keyAfter, needsGroups, needsLine, needsOrder, selectedItem, steppedKey } from '../lib/needs.js';
 import { useListSelection } from './BulkBar.js';
 import { DecisionCard } from './DecisionMode.js';
 import WrapUpList from './WrapUpList.js';
@@ -19,6 +19,10 @@ const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLa
 
 function Row({ item, selected, onSelect, box = null, onPick = null }) {
   const { title, detail, danger } = needsLine(item);
+  // The project on the left, why it is here on the right. Late is said by the group, so only its day.
+  const project = item.task?.project_name || null;
+  const late = item.section === 'overdue' && item.task?.due_date ? shortDay(item.task.due_date) : null;
+  const reason = late ?? (item.question?.title ? 'Agent asked' : detail === project ? null : detail);
   return (
     <div className={`flex items-start gap-2.5 rounded-lg px-3 ${selected ? 'bg-selected' : 'hover:bg-hover'}`}>
       {box ?? <span className="flex h-9 items-center"><ColorDot color={item.task ? clientColor(item.task) : undefined} className="size-2" /></span>}
@@ -29,13 +33,18 @@ function Row({ item, selected, onSelect, box = null, onPick = null }) {
           if (onPick && item.task && (event.shiftKey || event.metaKey || event.ctrlKey)) { event.preventDefault(); onPick(item.task.id, event.shiftKey); } else onSelect(item.key);
         }}>
         <span className="truncate text-sm">{title}</span>
-        {detail ? <span className={`truncate text-xs ${danger ? 'text-danger' : 'text-muted-foreground'}`}>{detail}</span> : null}
+        {project || reason ? (
+          <span className="flex min-w-0 gap-3 text-xs text-muted-foreground">
+            {project ? <span className="truncate">{project}</span> : null}
+            {reason ? <span className={`ml-auto shrink-0 ${danger ? 'text-danger' : ''}`}>{reason}</span> : null}
+          </span>
+        ) : null}
       </button>
     </div>
   );
 }
 
-/** The list beside the card: everything that is your move in one group, but Wrap up with its bar in its own; then what the AI is working on. */
+/** The list beside the card: everything that is your move, grouped by what it asks (`needsGroups`), but Wrap up with its bar in its own; then what the AI is working on. */
 function NeedsList({ sections, working, selected, onSelect }) {
   const items = decisionQueue(sections);
   const { lead, pick } = useListSelection([]);
@@ -44,15 +53,15 @@ function NeedsList({ sections, working, selected, onSelect }) {
   const wrapping = sections.find((section) => section.key === 'wrap_up');
   return (
     <>
-      {yours.length ? (
-        <section aria-labelledby="needs-yours" className="grid gap-0.5">
-          <h2 id="needs-yours" className="px-3 pb-1 text-xs font-semibold text-muted-foreground">Your move</h2>
-          {yours.map((item) => row(item, item.task ? lead(item.task) : null))}
+      {needsGroups(yours).map((group) => (
+        <section key={group.key} aria-labelledby={`needs-${group.key}`} className="grid gap-0.5">
+          <h2 id={`needs-${group.key}`} className="px-3 pb-1 text-[0.78125rem] font-semibold text-muted-foreground">{group.title}</h2>
+          {group.items.map((item) => row(item, item.task ? lead(item.task) : null))}
         </section>
-      ) : null}
+      ))}
       {wrapping ? (
         <section aria-labelledby="needs-wrap_up" className="grid gap-0.5">
-          <h2 id="needs-wrap_up" className="px-3 pb-1 text-xs font-semibold text-muted-foreground">{wrapping.title}</h2>
+          <h2 id="needs-wrap_up" className="px-3 pb-1 text-[0.78125rem] font-semibold text-muted-foreground">{wrapping.title}</h2>
           <div><WrapUpList items={wrapping.items} row={(entry, box) => row(items.find((item) => item.task?.id === entry.task.id) ?? { ...entry, section: 'wrap_up' }, box)} /></div>
         </section>
       ) : null}
@@ -80,7 +89,7 @@ export default function NeedsLayout({ sections, working = [], top, children }) {
     return () => watcher.disconnect();
   }, []);
 
-  const items = decisionQueue(sections);
+  const items = needsOrder(decisionQueue(sections));
   const [chosen, setChosen] = useState(null);
   const place = useRef(0);
   const current = selectedItem(items, chosen, place.current);

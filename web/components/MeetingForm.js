@@ -8,7 +8,7 @@ import { addDays } from '../lib/schedule.js';
 import { useClock } from './LocaleProvider.js';
 import { guestNames } from '../lib/meeting-events.js';
 import { previousPath } from '../lib/history.js';
-import { ColorDot, RichSelect, Button, Input } from '@seferdesign/ui';
+import { ColorDot, RichSelect, Button, Input, FieldRow } from '@seferdesign/ui';
 
 const wholeClient = 'client';
 const lastClient = 'pm.meeting.client';
@@ -148,34 +148,27 @@ export default function MeetingForm({ clients, projects, initial = {} }) {
 
   return (
     <div className="grid gap-6">
-    <form ref={form} className="grid max-w-2xl gap-4" onSubmit={start}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="grid gap-1 text-sm">
-          <span className="form-label" title={initial.why && known && clientSlug === initial.client ? initial.why : undefined}>Client</span>
+    <form ref={form} className="grid max-w-[var(--form-width,40rem)] gap-4" onSubmit={start}>
+      <div>
+        <FieldRow as="div" label={<span title={initial.why && known && clientSlug === initial.client ? initial.why : undefined}>Client</span>}>
           <RichSelect aria-label="Client" value={clientSlug} onValueChange={(slug) => { setClientSlug(slug); setProjectId(wholeClient); }} placeholder="Choose a client…"
             options={clients.map((item) => ({ value: item.slug, label: item.name, icon: <ColorDot color={item.color} /> }))} />
-        </div>
-        <div className="grid gap-1 text-sm">
-          <span className="form-label">Project</span>
+        </FieldRow>
+        <FieldRow as="div" label="Project">
           <RichSelect aria-label="Project" value={projectId} onValueChange={setProjectId} disabled={!clientSlug}
             options={[{ value: wholeClient, label: 'The client in general', icon: <ColorDot color={color[clientSlug]} /> },
               ...options.map((item) => ({ value: String(item.id), label: item.name, icon: <ColorDot color={color[clientSlug]} /> }))]} />
-        </div>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1 text-sm">
-          <span className="form-label">Date</span>
+        </FieldRow>
+        <FieldRow label="Date">
           <Input type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
-        </label>
-        <label className="grid gap-1 text-sm">
-          <span className="form-label">Title</span>
+        </FieldRow>
+        <FieldRow label="Title">
           <Input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80} />
-        </label>
+        </FieldRow>
+        <FieldRow label="Attendees">
+          <Input value={attendees} onChange={(event) => setAttendees(event.target.value)} maxLength={1000} title="Separate names with commas" />
+        </FieldRow>
       </div>
-      <label className="grid gap-1 text-sm">
-        <span className="form-label">Attendees</span>
-        <Input value={attendees} onChange={(event) => setAttendees(event.target.value)} maxLength={1000} title="Separate names with commas" />
-      </label>
       <Suggestions client={clientSlug} value={attendees} onChange={setAttendees} />
       {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
       <div><Button type="submit" disabled={busy || !clientSlug || !date}>{busy ? 'Starting…' : 'Start note'}</Button></div>

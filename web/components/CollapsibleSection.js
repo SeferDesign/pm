@@ -45,11 +45,11 @@ export default function CollapsibleSection({ id, title, note, titleClassName, le
   return (
     <section {...drop} className={cn(small ? 'grid gap-2' : 'task-group', onDropTask && 'drop-target', className)}>
       <div className={small ? 'flex items-center gap-2' : 'task-group-head'}>
-        <Heading className={cn('text-sm font-medium', titleClassName)}>
+        <Heading className={cn('text-[0.78125rem] font-semibold text-muted-foreground', titleClassName)}>
           <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={body}
             className="group -mx-1 inline-flex items-center gap-1.5 rounded-md px-1 text-left hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-            <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', collapsed && '-rotate-90')} />
             {title}
+            <ChevronDown aria-hidden="true" className={cn('size-3.5 shrink-0 transition-transform motion-reduce:transition-none', collapsed && '-rotate-90')} />
           </button>
         </Heading>
         {note ? <span className={small ? 'text-sm font-normal text-muted-foreground' : 'section-note tabular-nums'}>{note}</span> : null}

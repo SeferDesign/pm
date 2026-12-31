@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { Alert, AlertDescription, Button, Card, CardContent, CardHeader, CardTitle, Input, Spinner } from '@seferdesign/ui';
+import { Alert, AlertDescription, Button, Card, CardContent, CardHeader, CardTitle, Input, Spinner, FieldRow } from '@seferdesign/ui';
 
 export default function AccountProfileForm({ initialUser }) {
   const [firstName, setFirstName] = useState(initialUser?.first_name || '');
@@ -37,31 +37,17 @@ export default function AccountProfileForm({ initialUser }) {
           <CardTitle>Profile</CardTitle>
         </CardHeader>
         <CardContent>
-          <form className="grid gap-4 sm:grid-cols-2" onSubmit={submit}>
-            <label className="form-field">
-              <span className="form-label">First name</span>
-              <Input
-                name="first_name"
-                type="text"
-                autoComplete="given-name"
-                maxLength={255}
-                value={firstName}
-                onChange={(event) => setFirstName(event.target.value)}
-              />
-            </label>
-            <label className="form-field">
-              <span className="form-label">Last name</span>
-              <Input
-                name="last_name"
-                type="text"
-                autoComplete="family-name"
-                maxLength={255}
-                value={lastName}
-                onChange={(event) => setLastName(event.target.value)}
-              />
-            </label>
-            {error && <Alert className="sm:col-span-2" variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-            <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <form className="grid gap-4" onSubmit={submit}>
+            <div className="max-w-[var(--form-width,35rem)]">
+              <FieldRow label="First name">
+                <Input name="first_name" type="text" autoComplete="given-name" maxLength={255} value={firstName} onChange={(event) => setFirstName(event.target.value)} />
+              </FieldRow>
+              <FieldRow label="Last name">
+                <Input name="last_name" type="text" autoComplete="family-name" maxLength={255} value={lastName} onChange={(event) => setLastName(event.target.value)} />
+              </FieldRow>
+            </div>
+            {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+            <div className="flex flex-wrap gap-2">
               <Button aria-busy={busy} type="submit" disabled={busy}>{busy ? <Spinner /> : <Save className="size-4" aria-hidden="true" />}{busy ? 'Saving...' : 'Save profile'}</Button>
             </div>
           </form>

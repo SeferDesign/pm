@@ -152,7 +152,7 @@ struct ProjectsScreen: View {
                         Button { creating = true } label: { Label("Add project", icon: "plus") }.buttonStyle(.quiet)
                     }
                 }
-                Hairline()
+                HeaderRule()
                 Loaded(load: { session in try await session.get("/projects", query: ["status": "all"]) as [Project] }) { all, _ in
                     let needle = search.trimmingCharacters(in: .whitespaces)
                     let projects = all.filter { project in
@@ -200,6 +200,7 @@ struct ProjectsScreen: View {
                         }
                         .padding(.horizontal, designed ? 14 : Theme.listInset)
                     }
+                        .scrollColumn(inset: 24)
                     .listKeys(groups.filter { !folded.contains($0.key) }.flatMap { $0.value.map(\.id) }, selection: $cursor) { id in
                         if let project = projects.first(where: { $0.id == id }) { router.open(.project(project.ref)) }
                     }
@@ -382,7 +383,7 @@ struct ProjectDetailScreen: View {
             QuickLinksRow(links: QuickLinks.build(for: [detail.project])) {
                 ClientLinkChip(project: detail.project) { slug in router.open(.client(slug)) }
             }
-            Hairline()
+            HeaderRule()
             ScrollView {
                 VStack(spacing: 0) {
                     ProjectTimelineSection(project: detail.project)
@@ -412,6 +413,7 @@ struct ProjectDetailScreen: View {
                     ProjectNotificationsSection(project: detail.project)
                 }
             }
+                .scrollColumn(inset: 24)
             .taskKeys()
         }
     }
@@ -457,10 +459,29 @@ struct ProjectDetailScreen: View {
     }
 
     #if os(macOS)
+    /// The client, the target and where the project lives, on one line.
+    private func facts(_ project: Project) -> some View {
+        FlowLayout(spacing: 14) {
+            ClientLinkChip(project: project) { router.open(.client($0)) }
+            if let status = project.status, status != "active" { Text(status.capitalized) }
+            if let day = project.targetDate {
+                Button("Target \(Day.short(day))") { pickTarget(project) }.buttonStyle(.plain).help("Set target date")
+                    .foregroundStyle(day < Day.today() ? Theme.danger : Theme.secondary)
+            }
+            ForEach(QuickLinks.build(for: [project])) { link in
+                Link(destination: SourceLinks.destination(for: link.url, source: link.source)) {
+                    HStack(spacing: 6) { SourceLogo(source: link.source, size: 13); Text(link.label).lineLimit(1) }
+                }
+                .buttonStyle(.plain).help(link.url.absoluteString).accessibilityLabel("\(TaskSource.name(link.source)): \(link.label)")
+            }
+        }
+        .font(BrandFont.sized(13)).foregroundStyle(Theme.secondary)
+    }
+
     private func calmPage(_ detail: ProjectDetail) -> some View {
         let project = detail.project
         return VStack(spacing: 0) {
-            MacDetailHeader(back: router.backName(client: project.clientName)) {
+            MacDetailHeader(back: router.backName(client: project.clientName), title: project.name) {
                 HeaderMenu(icon: "list-filter", label: "Tasks shown", on: state != "open") {
                     Picker("Tasks", selection: $state) {
                         Text("Open").tag("open")
@@ -475,48 +496,30 @@ struct ProjectDetailScreen: View {
                     .buttonStyle(.hoverIcon).help("New task").accessibilityLabel("New task")
                 HeaderMenu(icon: "ellipsis", label: "More") { menu(detail) }
             }
-            DetailColumns(title: project.name, description: project.description) {
-                Group {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let description = project.description, !description.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Text(description).font(BrandFont.sized(14)).foregroundStyle(Theme.secondary).textSelection(.enabled).padding(.horizontal, 24).padding(.bottom, 6)
+                    }
+                    facts(project).padding(.horizontal, 24).padding(.bottom, 12)
+                    Hairline().padding(.horizontal, 24).padding(.bottom, 8)
                     if state == "open" && detail.tasks.allSatisfy(\.isDone) {
                         Text("No open tasks.").font(BrandFont.sized(14)).foregroundStyle(Theme.secondary).padding(.horizontal, 24).padding(.vertical, 12)
                     } else {
                         TaskSections(sections: sections(detail), showClient: false, showProject: false, empty: "No tasks.", selectButton: false)
                     }
                     if Timeline.hasTimeline(project) {
-                        GroupHeader(title: "Timeline").padding(.horizontal, 14).padding(.top, 16)
+                        SectionHeading("Timeline", inset: 24).padding(.top, 16)
                         ProjectTimelineView(projects: [project]).padding(.horizontal, 24)
                     }
                     NotesSection(projectId: project.id)
                     ProjectNotificationsSection(project: project)
                 }
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .onAppear { editingProjectId = project.id }
-            } side: {
-                if let status = project.status, status != "active" { Property("Status") { Text(status.capitalized) } }
-                if let name = project.clientName, let slug = project.clientSlug {
-                    Property("Client") {
-                        Button(name) { router.open(.client(slug)) }.buttonStyle(.plain).help("Open \(name)")
-                    }
-                }
-                if let day = project.targetDate {
-                    Property("Target") {
-                        Button(Day.short(day)) { pickTarget(project) }.buttonStyle(.plain).help("Set target date")
-                            .foregroundStyle(day < Day.today() ? Theme.danger : Theme.primary)
-                    }
-                }
-                let links = QuickLinks.build(for: [project])
-                let repos = links.filter { $0.source == "github" }
-                if !repos.isEmpty {
-                    Property(repos.count > 1 ? "Repos" : "Repo") {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(repos) { repo in
-                                Link(repo.label.split(separator: "/").last.map(String.init) ?? repo.label, destination: repo.url)
-                                    .buttonStyle(.plain).help(repo.label)
-                            }
-                        }
-                    }
-                }
-                DetailLinks(links: links.filter { $0.source != "github" })
             }
+            .scrollColumn(inset: 24)
             // In line with the task rows.
             .environment(\.listCardInset, 14)
             .taskKeys()
@@ -589,13 +592,13 @@ struct ClientsScreen: View {
                         }
                     }
                 }
-                Hairline()
+                HeaderRule()
                 Loaded(load: { session in try await session.get("/clients", query: ["status": "all"]) as [Client] }) { all, _ in
                     let clients = all.filter { status == "all" || ($0.status ?? "active") == status }
                     if clients.isEmpty {
                         Text("No \(status == "all" ? "" : status + " ")clients.").font(Theme.body).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(14)
                     }
-                    ScrollView { ClientsList(clients: clients, retainers: session.retainers ?? [], cursor: cursor, edit: { editing = $0 }, note: { noting = $0 }).padding(.vertical, designed ? 12 : 0) }
+                    ScrollView { ClientsList(clients: clients, retainers: session.retainers ?? [], cursor: cursor, edit: { editing = $0 }, note: { noting = $0 }).padding(.vertical, designed ? 12 : 0) }.scrollColumn(inset: 24)
                         .listKeys(clients.map(\.slug), selection: $cursor) { router.open(.client($0)) }
                 }
             }

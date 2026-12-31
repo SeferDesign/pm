@@ -32,7 +32,7 @@ function Timeline({ project }) {
   return (
     <section aria-label="Timeline" className="grid gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 className="text-sm font-semibold">Timeline</h2>
+        <h2 className="text-[0.78125rem] font-semibold text-muted-foreground">Timeline</h2>
         {summary ? <p className="text-sm text-muted-foreground">{summary}</p> : null}
       </div>
       <ProjectTimeline projects={[project]} today={now} />
@@ -89,7 +89,7 @@ export default async function ProjectPage({ params, searchParams }) {
           ) : null}
           {groups.map(([name, list]) => (
             <section key={name ?? 'all'} aria-label={name ?? 'Tasks'} className="grid gap-1">
-              {name ? <h2 className="text-xs font-semibold text-muted-foreground">{name}</h2> : null}
+              {name ? <h2 className="text-[0.78125rem] font-semibold text-muted-foreground">{name}</h2> : null}
               <TaskList tasks={list} links={links} showClient={false} showProject={false}
                 empty={state === 'open' ? <>No open tasks. <NewTaskDialog client={{ slug: project.client_slug }} project={{ id: project.id }} /></> : 'No tasks.'} />
             </section>

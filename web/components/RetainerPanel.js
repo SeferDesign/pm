@@ -14,7 +14,7 @@ export default async function RetainerPanel({ client }) {
   const { data, error } = await getApiData(`/clients/${encodeURIComponent(client.slug)}/retainer`);
   const period = periodNames[client.retainer_period] || 'month';
   const heading = (
-    <h2 className="flex items-center gap-2 text-lg font-semibold"><Gauge className="size-4 text-muted-foreground" aria-hidden="true" />Retainer</h2>
+    <h2 className="flex items-center gap-2 text-[0.78125rem] font-semibold text-muted-foreground"><Gauge className="size-4 text-muted-foreground" aria-hidden="true" />Retainer</h2>
   );
   if (error || !data?.available) return null;
   const [variant, label] = paceBadges[data.pace] || paceBadges.on_track;

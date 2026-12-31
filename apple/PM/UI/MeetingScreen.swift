@@ -38,7 +38,7 @@ struct MeetingScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             PageTitle("New Meeting")
-            Hairline()
+            HeaderRule()
             Form {
                 Section {
                     LabeledContent("Client") {
@@ -50,9 +50,9 @@ struct MeetingScreen: View {
                                            + options.map { .init($0.id, $0.name, mark: .color(Color(hex: $0.clientColor))) })
                             .disabled(client.isEmpty)
                     }
-                    DatePicker("Date", selection: $date, displayedComponents: .date)
-                    TextField("Title (optional)", text: $title)
-                    TextField("Attendees (optional)", text: $attendees).focused($typingPeople)
+                    LabeledContent("Date") { DatePicker("Date", selection: $date, displayedComponents: .date).labelsHidden().fixedSize() }
+                    LabeledContent("Title") { TextField("Title", text: $title, prompt: Text("Optional")).labelsHidden().textFieldStyle(.plain) }
+                    LabeledContent("Attendees") { TextField("Attendees", text: $attendees, prompt: Text("Optional")).labelsHidden().textFieldStyle(.plain).focused($typingPeople) }
                     let suggested = typingPeople ? MeetingAttendees.suggestions(for: attendees, from: past) : []
                     if !suggested.isEmpty {
                         FlowLayout(spacing: 6) {
@@ -98,6 +98,7 @@ struct MeetingScreen: View {
             }
             .pageForm()
         }
+        .environment(\.brandHeaderWidth, BrandLayout.formWidth)
         .task {
             // Opened from a calendar event: its title, day and guests are in at once, the client once the clients are read.
             let prefill = router.meetingPrefill

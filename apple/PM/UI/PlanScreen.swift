@@ -76,6 +76,8 @@ struct PlanScreen: View {
         #if !os(macOS)
         .navigationDestination(isPresented: $showingWeek) { WeekScreen(week: start).background(Theme.canvas) }
         #endif
+        // Before there is a plan the page is its form.
+        .environment(\.brandHeaderWidth, plan == nil && loaded ? BrandLayout.formWidth : BrandLayout.pageWidth)
         .task(id: "\(kind)-\(start)-\(session.revision)") { await load() }
         .onChange(of: router.todayRequests) { date = Day.today() }
         // It does not offer to plan a day off: opened on one, it shows the next day that is not.
@@ -127,7 +129,7 @@ struct PlanScreen: View {
                 }
                 if let actions { actions }
             }
-            Hairline()
+            HeaderRule()
             }
             if !past {
                 // What is planned for the day (or week) against what it holds; the planner's own blocks are the plan, this is the tasks' days.
@@ -168,6 +170,7 @@ struct PlanScreen: View {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(40)
                 }
             }
+            .scrollColumn(inset: 20)
             .refreshable { await load() }
         }
     }

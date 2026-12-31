@@ -12,11 +12,12 @@ struct ClientHandoffScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             PageTitle(title: "Hand Off or Pause a Client") { EmptyView() }
-            Hairline()
+            HeaderRule()
             Loaded(load: { session in try await session.get("/clients", query: ["status": "all"]) as [Client] }) { clients, _ in
                 ClientHandoffContent(clients: clients.filter { $0.status != "done" }, start: router.clientPauseSlug)
             }
         }
+        .environment(\.brandHeaderWidth, BrandLayout.formWidth)
         .background(Theme.canvas)
     }
 }
@@ -40,8 +41,9 @@ struct ClientHandoffContent: View {
                     if slug.isEmpty { PausedClients(clients: clients) }
                 }
             }
-            .padding(16).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
+            .padding(.horizontal, 24).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
         }
+            .scrollColumn(BrandLayout.formWidth, inset: 24)
         .task { if slug.isEmpty, let start, clients.contains(where: { $0.slug == start }) { slug = start } }
         .task(id: slug) {
             guard !slug.isEmpty else { open = nil; return }
@@ -155,22 +157,20 @@ struct HandoffSteps: View {
     }
 
     private var who: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Client").font(Theme.small).foregroundStyle(Theme.secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            FieldRow("Client") {
                 RichMenuPicker(selection: $slug, options: clients.map { .init($0.slug, $0.name, detail: $0.status == "paused" ? "Paused" : nil, mark: .color(Color(hex: $0.color))) }, placeholder: "Choose a client…")
             }
-            Picker("Type", selection: $kind) { ForEach(Self.kinds, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.segmented).labelsHidden()
-            FlowLayout(spacing: 16) {
-                DatePicker("From", selection: $from, displayedComponents: .date).fixedSize()
-                returnDay
+            FieldRow("Type") {
+                Picker("Type", selection: $kind) { ForEach(Self.kinds, id: \.0) { Text($0.1).tag($0.0) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Covered by").font(Theme.small).foregroundStyle(Theme.secondary)
-                TextField(kind == "handoff" ? "Name" : "Name (optional)", text: $handedTo).textFieldStyle(.roundedBorder)
+            FieldRow("From") { DatePicker("From", selection: $from, displayedComponents: .date).labelsHidden().fixedSize() }
+            FieldRow("Back") { returnDay }
+            FieldRow("Covered by") {
+                TextField(kind == "handoff" ? "Name" : "Name (optional)", text: $handedTo).textFieldStyle(.plain)
                     .accessibilityLabel("Covered by")
             }
-            if client?.status == "paused" { Text("\(client?.name ?? "") is already paused.").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if client?.status == "paused" { Text("\(client?.name ?? "") is already paused.").font(Theme.small).foregroundStyle(Theme.secondary).padding(.top, 8) }
         }
     }
 
@@ -183,7 +183,7 @@ struct HandoffSteps: View {
                 Button("2 weeks", icon: "calendar-range") { back = Day.date(Day.adding(14, to: fromDay)); picking = false }
                 Button("Pick a day", icon: "calendar") { back = back ?? Day.date(Day.adding(7, to: fromDay)); picking = true }
             } label: { Label(toDay.map { "Back \(Day.label($0))" } ?? "No return date", icon: "calendar-check").labelStyle(.titleAndIcon) }
-            .menuIcons().menuStyle(.button).buttonStyle(.quiet).fixedSize()
+            .menuIcons().menuStyle(.button).buttonStyle(.hover).fixedSize()
             if picking { DatePicker("Back on", selection: Binding(get: { back ?? from }, set: { back = $0 }), displayedComponents: .date).labelsHidden().fixedSize() }
         }
     }
@@ -199,7 +199,7 @@ struct HandoffSteps: View {
     }
 
     private var tasksStep: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             if list == nil { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Reading what is open…").font(Theme.small).foregroundStyle(Theme.secondary) } }
             if let list {
                 group("Open", list.tasks.open)
@@ -217,15 +217,14 @@ struct HandoffSteps: View {
 
     @ViewBuilder private func group(_ title: String, _ items: [PMTask]) -> some View {
         if !items.isEmpty {
-            HStack {
-                Text(title).font(Theme.heading).foregroundStyle(Theme.primary)
-                Spacer()
+            SectionHeading(title, inset: 0) {
                 Menu {
                     Section { choices { pickAll(items, $0) } }
                     Section { Button("Drop", icon: "trash-2", role: .destructive) { pickAll(items, "drop") } }
                 } label: { Label("Set all", icon: "chevron-down").labelStyle(.titleAndIcon) }
-                .menuIcons().menuStyle(.borderlessButton).fixedSize()
+                .menuIcons().menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             }
+            .padding(.top, 14)
             ForEach(items) { task in row(task) }
         }
     }
@@ -241,14 +240,14 @@ struct HandoffSteps: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(task.title).font(BrandFont.sized(13, .footnote, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+                    Text(task.title).font(BrandFont.sized(14)).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
                     if task.isWaiting { Text("Waiting on \(task.holdNote ?? "someone")\(task.followUpOn.map { ", follow up \(Day.label($0))" } ?? "")").font(Theme.small).foregroundStyle(Theme.secondary) }
                 }
                 Spacer()
                 Menu {
                     Section { choices { pick(task, $0) } }
                     Section { Button("Drop", icon: "trash-2", role: .destructive) { pick(task, "drop") } }
-                } label: { Text(Self.label(chosen)) }
+                } label: { Text(Self.label(chosen)).foregroundStyle(chosen == "drop" ? Theme.danger : Theme.secondary) }
                 .menuIcons().menuStyle(.borderlessButton).fixedSize()
             }
             if chosen == "snooze" || chosen == "hand_over" {
@@ -256,9 +255,9 @@ struct HandoffSteps: View {
                     .font(Theme.small)
             }
         }
-        .padding(10)
-        .background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
-        .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(chosen == "drop" ? Theme.danger.opacity(0.5) : Theme.divider, lineWidth: 1))
+        .padding(.vertical, 8)
+        .frame(minHeight: 40)
+        .overlay(alignment: .bottom) { Hairline() }
     }
 
     private static func label(_ action: String) -> String {

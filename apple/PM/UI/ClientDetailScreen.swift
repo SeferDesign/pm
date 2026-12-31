@@ -59,7 +59,7 @@ struct ClientDetailScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let line = subtitle(client) { Text(line).font(BrandFont.sized(12)).foregroundStyle(Theme.secondary).padding(.horizontal, headingInset).padding(.bottom, 10) }
-                    ClientFacts(client: client) { Task { await previewSummary() } }.padding(.horizontal, headingInset).padding(.bottom, 8)
+                    ClientFacts(client: client, topRule: subtitle(client) != nil) { Task { await previewSummary() } }.padding(.horizontal, headingInset).padding(.bottom, 8)
                     tasks(content)
                     otherProjects(detail)
                     ClientTimelineSection(projects: detail.projects)
@@ -67,11 +67,11 @@ struct ClientDetailScreen: View {
                     NotesSection(clientSlug: client.slug).padding(.horizontal, headingInset - 10)
                 }
                 // In line with the facts and the headings.
-                .environment(\.listCardInset, 0)
-                .frame(maxWidth: 1000, alignment: .leading)
-                .padding(.horizontal, designedInset).padding(.bottom, 24)
-                .frame(maxWidth: .infinity)
+                .environment(\.listCardInset, 14)
+                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+                .scrollColumn(inset: 24)
             .taskKeys()
         }
         .background {
@@ -81,14 +81,6 @@ struct ClientDetailScreen: View {
 
     /// Where the task lists' headings start, so the figures and notes line up with them.
     private var headingInset: CGFloat { 24 }
-
-    private var designedInset: CGFloat {
-        #if os(macOS)
-        24
-        #else
-        4
-        #endif
-    }
 
     @ViewBuilder private func actions(_ content: Content) -> some View {
         let detail = content.detail

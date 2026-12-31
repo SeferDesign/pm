@@ -19,8 +19,6 @@ import { Clocked } from './Clocked.js';
 
 // Times, tasks and each block's card, in the room the page has (not the window's width). Narrower, a block's card heads its tasks.
 const threeColumns = 'grid @2xl:grid-cols-[4.75rem_minmax(0,1fr)_17.25rem]';
-const twoColumns = 'grid @2xl:grid-cols-[4.75rem_minmax(0,1fr)]';
-const outlined = 'relative flex min-h-[34px] items-center gap-2.5 rounded-md border border-border px-3 text-[13px] hover:bg-hover';
 // The button or link covers its whole cell.
 const covering = 'truncate text-left after:absolute after:inset-0 after:rounded-md focus-visible:outline-none focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50';
 
@@ -38,24 +36,6 @@ function BlockCard({ block, tasks, now }) {
       </div>
       <div className="mt-0.5 text-xs text-muted-foreground tabular-nums"><Clocked from={block.start_local} to={block.end_local} /></div>
     </div>
-  );
-}
-
-/** An event in the plan's column: its title, Join until it is over, and when. It opens the event's details. */
-export function EventCell({ event, day, now, date = null }) {
-  const [open, setOpen] = useState(false);
-  const ended = eventEnded(event, day, now);
-  return (
-    <>
-      <div className={cn(outlined, ended && 'opacity-55')} data-event={event.key} data-ended={ended || undefined} title={[event.calendar, event.location].filter(Boolean).join(', ') || undefined}>
-        <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" className={cn(covering, 'min-w-0 cursor-pointer')}>
-          {ended ? <span className="sr-only">Ended: </span> : null}{event.title}
-        </button>
-        {event.video_url && !ended ? <a href={event.video_url} {...linkTarget(event.video_url)} className="relative z-10 shrink-0 font-medium text-primary hover:underline">Join</a> : null}
-        <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">{date ? `${date}, ` : ''}{event.all_day ? 'All day' : <Clocked from={event.start_local} to={event.end_local} />}</span>
-      </div>
-      {open ? <EventDetails event={event} day={day} open={open} onOpenChange={setOpen} /> : null}
-    </>
   );
 }
 
@@ -85,6 +65,18 @@ function LineLabel({ row, day, now }) {
   );
 }
 
+/** An event or a free stretch as a line among task rows: when it starts, then what it is. `date` heads it on a list of several days. */
+export function TimeLine({ row, day, now, date = null }) {
+  const clock = useClock();
+  const start = startOf(row);
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      <span className="w-16 shrink-0 text-xs text-muted-foreground tabular-nums">{date ? <span className="block">{date}</span> : null}{start ? clock(start) : null}</span>
+      <div className="min-w-0 flex-1 [&>div]:px-0"><LineLabel row={row} day={day} now={now} /></div>
+    </div>
+  );
+}
+
 /** What identifies a row of the combined view while its tasks come and go. */
 function rowKey(row) {
   if (row.kind === 'free') return `free-${row.free.start_local}`;
@@ -100,17 +92,57 @@ function startOf(row) {
   return row.kind === 'task' ? null : (row.free || row.lunch).start_local;
 }
 
+/** How many late tasks show before the rest fold, so the day itself is in sight. */
+const LATE_SHOWN = 4;
+
+/** A day with no plan: what is late under its own heading, then the day's tasks by the clock, with each event a line among them. */
+function DayList({ rows, day, now, links, isLate, moveAll }) {
+  const [all, setAll] = useState(false);
+  const late = rows.filter(isLate).map((row) => row.task);
+  const hidden = all ? 0 : Math.max(0, late.length - LATE_SHOWN);
+  // Tasks that follow each other share a list; an event or a free stretch is a line between lists.
+  const parts = [];
+  for (const row of rows) {
+    if (isLate(row)) continue;
+    const tasks = row.kind === 'task' ? [row.task] : row.kind === 'slot' ? row.tasks : null;
+    const last = parts.at(-1);
+    if (!tasks) parts.push({ row });
+    else if (last?.tasks) last.tasks.push(...tasks);
+    else parts.push({ tasks: [...tasks] });
+  }
+  const heading = (title, className, action = null) => (
+    <div className="flex min-h-8 items-center justify-between gap-2">
+      <h2 className={cn('text-[0.78125rem] font-semibold', className)}>{title}</h2>
+      {action}
+    </div>
+  );
+  return (
+    <div className="grid gap-1">
+      {late.length ? (
+        <>
+          {heading('Late', 'text-danger', <span className="-mr-3">{moveAll}</span>)}
+          <TaskRows tasks={late.slice(0, late.length - hidden)} links={links} highlight showClient={false} />
+          {hidden ? <button type="button" onClick={() => setAll(true)} className="justify-self-start py-1 pl-7 text-sm text-muted-foreground hover:text-foreground">{hidden} more</button> : null}
+          {parts.length ? heading('Today', 'mt-3 text-muted-foreground') : null}
+        </>
+      ) : moveAll ? <div className="flex justify-end">{moveAll}</div> : null}
+      {parts.map((part) => (part.tasks
+        ? <TaskRows key={`tasks-${part.tasks[0].id}`} tasks={part.tasks} links={links} highlight showClient={false} />
+        : <TimeLine key={rowKey(part.row)} row={part.row} day={day} now={now} />))}
+    </div>
+  );
+}
+
 /**
  * A day on Today. With a plan (`planned`), one band per booked block: the block's tasks, then its card. Late tasks with no block are a band on
  * top, lunch, meetings and free time are thin lines, and in the current block the first task is featured (see `combinedRows` for the order).
- * Without a plan the tasks are rows and the events thin lines among them. `late` is the first day that is not late; `overdue` are the tasks
+ * Without a plan it is `DayList`. `late` is the first day that is not late; `overdue` are the tasks
  * "Move all" moves. As the Apple app's `CombinedDayView`.
  */
 export default function CombinedDay({ rows: all, day, late = day, links, planned = false, overdue = [] }) {
   const clock = useClock();
   // The clock is read in the browser only, so the server's minute never disagrees with it.
   const now = useNowLocal()?.slice(0, 16) ?? null;
-  const columns = planned ? threeColumns : twoColumns;
   // Birthdays are a small strip above the rows, not rows among them.
   const birthdays = all.filter((row) => row.kind === 'event' && isBirthday(row.event)).map((row) => row.event);
   // Kept from render to render: useLeaving takes a new list as a change.
@@ -123,8 +155,16 @@ export default function CombinedDay({ rows: all, day, late = day, links, planned
   // Where the late tasks end, so what follows does not read as late too.
   const firstCurrent = firstLate && rows.find((row) => row.kind === 'task' && !isLate(row));
   const moveAll = overdue.length ? <MoveOverdue tasks={overdue} /> : null;
+  if (!planned) {
+    return (
+      <section aria-label="Tasks">
+        <BirthdayStrip events={birthdays} />
+        <DayList rows={rows} day={day} now={now} links={links} isLate={isLate} moveAll={moveAll} />
+      </section>
+    );
+  }
   return (
-    <section aria-label={planned ? 'Tasks and plan' : 'Tasks'} className="@container">
+    <section aria-label="Tasks and plan" className="@container">
       <BirthdayStrip events={birthdays} />
       {/* Everything late is in a block: "Move all" has no late band to sit in. */}
       {moveAll && !firstLate ? <div className="flex justify-end">{moveAll}</div> : null}
@@ -137,34 +177,26 @@ export default function CombinedDay({ rows: all, day, late = day, links, planned
         const line = ['event', 'lunch', 'free'].includes(row.kind);
         const time = start ? clock(start) : null;
         return (
-          <Fold key={rowKey(row)} leaving={leaving} className={cn(columns, !line && 'py-1')}>
+          <Fold key={rowKey(row)} leaving={leaving} className={cn(threeColumns, !line && 'py-1')}>
             <div className={cn('pr-4 text-right text-xs tabular-nums @max-2xl:order-first', line ? 'flex items-center justify-end' : '@2xl:pt-3', isNow ? 'font-semibold text-primary' : headsLate ? 'font-medium text-danger' : 'text-muted-foreground',
               label ? '@max-2xl:flex @max-2xl:items-center @max-2xl:justify-between @max-2xl:px-3 @max-2xl:text-left @max-2xl:font-semibold' : '@max-2xl:hidden')}>
               {label ?? time}
-              {headsLate ? <span className={planned ? '@2xl:hidden' : undefined}>{moveAll}</span> : null}
+              {headsLate ? <span className="@2xl:hidden">{moveAll}</span> : null}
             </div>
             {line ? (
-              planned ? (
-                <>
-                  <div aria-hidden="true" className="flex items-center px-3 @max-2xl:hidden"><span className="h-px flex-1 bg-divider" /></div>
-                  <div className="flex min-w-0 items-center">
-                    <span className="shrink-0 pl-3 text-xs text-muted-foreground tabular-nums @2xl:hidden">{time}</span>
-                    <div className="min-w-0 flex-1"><LineLabel row={row} day={day} now={now} /></div>
-                  </div>
-                </>
-              ) : (
-                <div className="flex min-w-0 items-center gap-1 px-3">
-                  <span className="shrink-0 pr-2 text-xs text-muted-foreground tabular-nums @2xl:hidden">{time}</span>
-                  <span aria-hidden="true" className="h-px min-w-4 flex-1 bg-divider" />
-                  <div className="min-w-0 max-w-[75%] shrink-0"><LineLabel row={row} day={day} now={now} /></div>
+              <>
+                <div aria-hidden="true" className="flex items-center px-3 @max-2xl:hidden"><span className="h-px flex-1 bg-divider" /></div>
+                <div className="flex min-w-0 items-center">
+                  <span className="shrink-0 pl-3 text-xs text-muted-foreground tabular-nums @2xl:hidden">{time}</span>
+                  <div className="min-w-0 flex-1"><LineLabel row={row} day={day} now={now} /></div>
                 </div>
-              )
+              </>
             ) : (
               <>
                 <div className={cn('min-w-0', isNow && tasks.length && 'rounded-lg bg-accent-soft p-1 @max-2xl:mt-1')}>
-                  {tasks.length ? <TaskRows tasks={tasks} links={links} highlight compact showClient={false} showProject={!planned} extra={(task) => (isNow && task.id === tasks[0].id && task.state !== 'done' ? { featured: true } : null)} /> : null}
+                  {tasks.length ? <TaskRows tasks={tasks} links={links} highlight compact showClient={false} showProject={false} extra={(task) => (isNow && task.id === tasks[0].id && task.state !== 'done' ? { featured: true } : null)} /> : null}
                 </div>
-                {planned ? <div className="min-w-0 @max-2xl:order-first @2xl:pl-4">{row.kind === 'slot' ? <BlockCard block={row.block} tasks={row.tasks} now={now} /> : headsLate ? <div className="flex justify-end @max-2xl:hidden">{moveAll}</div> : null}</div> : null}
+                <div className="min-w-0 @max-2xl:order-first @2xl:pl-4">{row.kind === 'slot' ? <BlockCard block={row.block} tasks={row.tasks} now={now} /> : headsLate ? <div className="flex justify-end @max-2xl:hidden">{moveAll}</div> : null}</div>
               </>
             )}
           </Fold>

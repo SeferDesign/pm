@@ -12,6 +12,9 @@ struct CombinedDayView: View {
     /// Stacked whatever the width (the iPhone); otherwise the width decides.
     var stacked = false
     @State private var width: CGFloat = 1000
+    /// The late tasks past the first few, shown.
+    @State private var allLate = false
+    private static let lateShown = 4
 
     private var isCompact: Bool { stacked || width < 560 }
     // An open iPhone Duo splits the two at the fold.
@@ -37,11 +40,16 @@ struct CombinedDayView: View {
 
     @ViewBuilder private func band(_ band: DayBand) -> some View {
         switch band {
-        case .tasks(let label, let tasks):
+        case .tasks(let label, let every):
+            // A long late list folds, so the day is in sight.
+            let folded = label == "Late" && !allLate && every.count > Self.lateShown + 1
+            let tasks = folded ? Array(every.prefix(Self.lateShown)) : every
+            let more = every.count - tasks.count
             if isCompact {
                 VStack(spacing: 0) {
                     if let label { heading(label, tint: label == "Late" ? Theme.danger : Theme.secondary) { if label == "Late" { moveAll } } }
                     taskList(tasks).padding(.horizontal, 10)
+                    if folded { moreLate(more).padding(.horizontal, 10) }
                 }
             } else {
                 columns {
@@ -53,7 +61,10 @@ struct CombinedDayView: View {
                         if label == "Late" { moveAll }
                     }
                 } left: {
-                    taskList(tasks)
+                    VStack(spacing: 0) {
+                        taskList(tasks)
+                        if folded { moreLate(more) }
+                    }
                 } right: {
                     Color.clear
                 }
@@ -93,6 +104,14 @@ struct CombinedDayView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Free for \(span.length), \(Clock.label(span.startLocal)) to \(Clock.label(span.endLocal))")
         }
+    }
+
+    private func moreLate(_ count: Int) -> some View {
+        Button { allLate = true } label: {
+            HStack(spacing: 12) { Lucide("chevron-right", size: 15).frame(width: 15); Text("\(count) more").font(BrandFont.sized(14)) }
+                .foregroundStyle(Theme.secondary).padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel("Show \(count) more late tasks")
     }
 
     @ViewBuilder private var moveAll: some View {

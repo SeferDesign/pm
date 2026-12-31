@@ -33,11 +33,8 @@ struct TaskSections: View {
     var showClient = true
     var showProject = true
     var showAssigned = false
-    /// The project and the day are columns at the end of each row (the calm Tasks page).
-    var columns = false
-    /// The calm Upcoming: a group is a line with its name and date at the left, its tasks beside them and its events in a column of their own.
-    var days = false
-    @State private var width: CGFloat = 0
+    /// The calm Upcoming: a day's heading says its date.
+    var dated = false
     var empty = "Nothing here."
     /// Whether the list carries its own Select button above the rows (the Tasks page puts it in its filter row instead).
     var selectButton = true
@@ -96,7 +93,7 @@ struct TaskSections: View {
             if selecting { SelectionBox(checked: session.bulk.contains(task.id)).padding(.leading, 14).padding(.top, 12) }
             let said = note?(task)
             TaskRow(task: task, showClient: showClient, showProject: showProject, showAssigned: showAssigned, isSelected: !selecting && router.selectedTaskID == task.id, highlight: highlight, groupDay: groupDay,
-                    note: said?.0, noteTint: said?.1 ?? Theme.secondary, noteOnly: said != nil, columns: columns)
+                    note: said?.0, noteTint: said?.1 ?? Theme.secondary, noteOnly: said != nil)
         }
         .contentShape(Rectangle())
         .hoverActions { if !selecting && !task.isDone { TaskRowActions(task: task) } }
@@ -134,7 +131,7 @@ struct TaskSections: View {
                     }
                     .padding(.leading, Theme.listInset).padding(.top, Theme.listGap / 2)
                 }
-                if days { dayLines(visible) } else { list(visible) }
+                list(visible)
             }
             .preference(key: ListRowsKey.self, value: rows)
             .onAppear {
@@ -145,14 +142,15 @@ struct TaskSections: View {
 
     @ViewBuilder private func header(_ section: TaskSection) -> some View {
         let collapsed = Binding(get: { isFolded(section) }, set: { setFolded(section, $0) })
+        let title = dated && section.day != nil ? "\(section.title), \(Day.short(section.day ?? ""))" : section.title
         switch section.header {
         case nil:
             // Calm: while the "N more" row offers to open it, the heading is only its name.
-            GroupHeader(title: section.title, icon: section.icon, collapsed: calm && section.foldedAtStart && isFolded(section) ? nil : collapsed)
+            GroupHeader(title: title, icon: section.icon, collapsed: calm && section.foldedAtStart && isFolded(section) ? nil : collapsed)
         case .moveOverdue:
-            GroupHeader(title: section.title, icon: section.icon, collapsed: collapsed, onHover: calm) { MoveOverdueButton(tasks: section.allTasks) }
+            GroupHeader(title: title, icon: section.icon, collapsed: collapsed) { MoveOverdueButton(tasks: section.allTasks, plain: calm) }
         case .add(let day):
-            GroupHeader(title: section.title, icon: section.icon, collapsed: collapsed, onHover: true) {
+            GroupHeader(title: title, icon: section.icon, collapsed: collapsed, onHover: true) {
                 addButton("New task due \(Day.relative(day))") { router.startNewTask(due: day) }
             }
         case .ruled:
@@ -186,64 +184,12 @@ struct TaskSections: View {
         Button(action: action) { Lucide("plus") }.buttonStyle(.quiet).help(label).accessibilityLabel(label)
     }
 
-    /// Where there is no room for the events' own column, they go under the day's tasks.
-    private func dayLines(_ visible: [TaskSection]) -> some View {
-        let beside = width >= 720
-        let eventWidth = min(340, max(width * 0.34, 260))
-        return LazyVStack(spacing: 0) {
-            ForEach(visible) { section in
-                let open = !isFolded(section)
-                Theme.divider.frame(height: 1)
-                HStack(alignment: .top, spacing: 0) {
-                    dayName(section).frame(width: 120, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 0) {
-                        if open {
-                            let limit = section.limit.flatMap { opened.contains("\(section.id)/all") ? nil : $0 }
-                            ForEach(section.tasks.prefix(limit ?? .max).map { Scoped(section: section.id, item: $0) }) { scoped in
-                                row(scoped.item, id: scoped.id, groupDay: section.day)
-                            }
-                            if let limit, section.tasks.count > limit { moreRow("\(section.tasks.count - limit) more") { opened.insert("\(section.id)/all") } }
-                        } else {
-                            moreRow("\(section.count) more") { setFolded(section, false) }
-                        }
-                        if !beside && open { dayEvents(section).padding(.top, 4) }
-                    }
-                    .padding(.vertical, 8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if beside {
-                        VStack(spacing: 4) { if open { dayEvents(section) } }
-                            .padding(.leading, 24).padding(.top, 9).padding(.bottom, 8)
-                            .frame(width: eventWidth)
-                            .frame(maxHeight: .infinity, alignment: .top)
-                            .overlay(alignment: .leading) { Theme.divider.frame(width: 1) }
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                .contentShape(Rectangle())
-                .dayDrop(section.day)
-            }
-        }
-        .padding(.horizontal, 24)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .rowsLeaving(visible.flatMap { section in section.allTasks.map { "\(section.id)/\($0.id)" } })
-    }
-
-    private func moreRow(_ title: String, action: @escaping () -> Void) -> some View {
+    private func moreRow(_ title: String, in section: TaskSection, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 12) { Lucide("chevron-right", size: 15).frame(width: 15); Text(title).font(BrandFont.sized(14)) }
                 .foregroundStyle(Theme.secondary).padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-    }
-
-    private func dayName(_ section: TaskSection) -> some View {
-        DayName(section: section) { day in router.startNewTask(due: day) }
-    }
-
-    @ViewBuilder private func dayEvents(_ section: TaskSection) -> some View {
-        if !section.birthdays.isEmpty { BirthdayStrip(entries: section.birthdays, showDay: section.day == nil) }
-        ForEach(section.targets.map { Scoped(section: section.id, item: $0) }) { DayTargetCard(project: $0.item) }
-        ForEach(section.events.filter { !$0.event.isBirthday }.map { Scoped(section: section.id, item: $0) }) { DayEventCard(entry: $0.item, showDay: section.day == nil) }
+        .buttonStyle(.plain).accessibilityLabel("Show \(title) in \(section.title)")
     }
 
     private func list(_ visible: [TaskSection]) -> some View {
@@ -291,17 +237,17 @@ struct TaskSections: View {
                             RowRule()
                         }
                         if let limit, (section.entries?.count ?? section.tasks.count) > limit {
-                            Button("Show more", icon: "chevron-down") { opened.insert("\(section.id)/all") }
-                                .buttonStyle(.quiet).padding(.horizontal, Theme.rowInset).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+                            if calm {
+                                moreRow("\((section.entries?.count ?? section.tasks.count) - limit) more", in: section) { opened.insert("\(section.id)/all") }
+                            } else {
+                                Button("Show more", icon: "chevron-down") { opened.insert("\(section.id)/all") }
+                                    .buttonStyle(.quiet).padding(.horizontal, Theme.rowInset).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+                            }
                             RowRule()
                         }
                     } else if calm, section.foldedAtStart, section.count > 0 {
                         // Calm: a group that starts folded says how much it holds, as a row.
-                        Button { setFolded(section, false) } label: {
-                            HStack(spacing: 12) { Lucide("chevron-right", size: 15).frame(width: 15); Text("\(section.count) more").font(BrandFont.sized(14)) }
-                                .foregroundStyle(Theme.secondary).padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain).accessibilityLabel("Show \(section.count) more in \(section.title)")
+                        moreRow("\(section.count) more", in: section) { setFolded(section, false) }
                     }
                     }
                     .groupCardBody()
@@ -317,37 +263,11 @@ struct TaskSections: View {
             }
         }
         .padding(.horizontal, calm ? 14 : Theme.listInset)
-        .padding(.top, columns ? 14 : 0)
         .rowsLeaving(listed)
         .task(id: listed.isEmpty) {
             guard !listed.isEmpty, !settled else { return }
             Motion.hasArrived = true; try? await Task.sleep(for: .seconds(1)); settled = true
         }
-    }
-}
-
-/// A day of the calm Upcoming: its name, its date, and on hover a new task for it; Overdue has Move all.
-private struct DayName: View {
-    var section: TaskSection
-    var add: (String) -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 6) {
-                Text(section.title).font(BrandFont.sized(13, weight: .semibold)).accessibilityAddTraits(.isHeader)
-                if let day = section.day {
-                    Button { add(day) } label: { Lucide("plus", size: 13).foregroundStyle(Theme.secondary).frame(width: 16, height: 16).contentShape(Rectangle()) }
-                        .buttonStyle(.plain).opacity(hovering ? 1 : 0).help("New task due \(Day.relative(day))").accessibilityLabel("New task due \(Day.relative(day))")
-                }
-            }
-            if let day = section.day { Text(Day.short(day)).font(BrandFont.sized(12)).foregroundStyle(Theme.tertiary) }
-            if section.header == .moveOverdue { MoveOverdueButton(tasks: section.allTasks, plain: true).padding(.top, 4) }
-        }
-        .padding(.top, 16).padding(.bottom, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
     }
 }
 

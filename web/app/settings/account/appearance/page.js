@@ -10,12 +10,12 @@ export default async function AppearanceSettingsPage() {
   const theme = themeOf((await cookies()).get(themeCookie('pm'))?.value);
   return (
     <section className="grid max-w-3xl gap-4">
-      <h2 className="text-lg font-semibold">Appearance</h2>
+      <h2 className="text-[0.78125rem] font-semibold text-muted-foreground">Appearance</h2>
       <div className="grid gap-2" title="This browser only">
         <span id="theme-label" className="text-sm font-medium">Theme</span>
         <ThemeSwitch app="pm" initial={theme} />
       </div>
-      <h3 className="border-t border-border pt-4 text-base font-semibold" title="Shown in task lists, on all your devices">Tasks</h3>
+      <h3 className="border-t border-divider pt-4 text-[0.78125rem] font-semibold text-muted-foreground" title="Shown in task lists, on all your devices">Tasks</h3>
       <div className="grid gap-1">
         <h4 className="text-sm font-medium">Preview</h4>
         <TaskPreviewSettings sample={<TaskSample />} />

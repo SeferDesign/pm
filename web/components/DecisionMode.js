@@ -195,7 +195,7 @@ function TaskCard({ item, onDecided, pane = false }) {
       <Asked pane={pane} id={current.id} onAnswered={onDecided} onLoaded={setDetail} pickFor={open?.id} pick={pick} replying={replying} onReplied={() => { router.refresh(); onDecided(); }} />
       <Pinned slot="actions">
       <Recommendation pick={questions.length ? null : pick} pending={pending} />
-      <div className={`${actions} ${pane ? '[&>*]:order-4' : ''}`} role="group" aria-label="Decide">
+      <div className={pane ? 'decision-actions needs-actions' : actions} role="group" aria-label="Decide">
         {wrapping ? (
           <>
             <Button {...marked('Wrap up')} type="button" variant="outline" disabled={busy} onClick={() => wrapUp(false)}><PackageCheck aria-hidden="true" /> Wrap up</Button>
@@ -212,7 +212,7 @@ function TaskCard({ item, onDecided, pane = false }) {
         {pullUrl ? <Button asChild variant="outline"><a href={pullUrl} target="_blank" rel="noopener noreferrer"><GitPullRequest aria-hidden="true" /> Open pull request</a></Button> : null}
         {replyable ? <Button {...marked('Reply')} type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button> : null}
         {statusChangeable ? (
-          <Button {...marked('Mark done')} type="button" variant="outline" className={pane ? 'order-3!' : undefined} onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
+          <Button {...marked('Mark done')} type="button" variant="outline" data-quiet onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
         ) : null}
         {item.section === 'assigned' ? (
           <Button {...marked('Got it')} type="button" variant="outline" onClick={async () => { if (await change({ assignment_seen: true })) onDecided(); }}><Check aria-hidden="true" /> Got it</Button>
@@ -223,14 +223,14 @@ function TaskCard({ item, onDecided, pane = false }) {
             <Button {...marked('Wait 3 days')} type="button" variant="outline" onClick={waitAgain}><Hourglass aria-hidden="true" /> Wait 3 days</Button>
           </>
         ) : null}
-        {closed ? null : <SnoozeMenu task={current} labeled buttonProps={{ ...marked('Snooze'), ...(pane && { className: 'order-1!' }) }} onSnooze={(day, at) => act({ snooze: day, ...(at && { snooze_at: at }) })} />}
+        {closed ? null : <SnoozeMenu task={current} labeled buttonProps={{ ...marked('Snooze'), 'data-quiet': true }} onSnooze={(day, at) => act({ snooze: day, ...(at && { snooze_at: at }) })} />}
         {hasThread && current.thread_link ? (
           <Button {...marked('Chat with Agent')} asChild variant="outline"><a href={appLink(current.thread_link)} onClick={onDecided}><MessageSquare aria-hidden="true" /> Chat with Agent</a></Button>
         ) : closed ? null : (
           <Button {...marked('Start an agent')} type="button" variant="outline" disabled={!canLaunch} title={canLaunch ? 'Start an agent for this task in a new worktree' : 'Set the project\'s repository folder to launch work'}
             onClick={() => { launch({ taskId: current.id, repos: current.project_repos }); onDecided(); }}><Rocket aria-hidden="true" /> Start an agent</Button>
         )}
-        {statusChangeable && current.hold !== 'waiting' ? <Button {...marked('Waiting…')} type="button" variant="outline" className={pane ? 'order-2!' : undefined} onClick={() => setWaiting(true)}><Hourglass aria-hidden="true" /> Waiting…</Button> : null}
+        {statusChangeable && current.hold !== 'waiting' ? <Button {...marked('Waiting…')} type="button" variant="outline" data-quiet onClick={() => setWaiting(true)}><Hourglass aria-hidden="true" /> Waiting…</Button> : null}
       </div>
       </Pinned>
       {pane ? <DecisionArtifacts taskId={current.id} asking={(detail?.asking) || []} /> : null}

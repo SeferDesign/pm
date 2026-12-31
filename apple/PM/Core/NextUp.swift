@@ -28,7 +28,9 @@ nonisolated struct DayCapacity: Decodable, Hashable, Sendable {
     var plannedMinutes: Int
 
     var text: String? {
-        working && capacityMinutes > 0 ? "\(Clock.duration(plannedMinutes)) of \(Clock.duration(capacityMinutes))" : nil
+        guard working && capacityMinutes > 0 else { return nil }
+        if plannedMinutes > capacityMinutes { return "\(Clock.duration(plannedMinutes - capacityMinutes)) over" }
+        return "\(Clock.duration(plannedMinutes)) of \(Clock.duration(capacityMinutes))"
     }
 }
 

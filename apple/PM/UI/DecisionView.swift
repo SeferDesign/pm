@@ -383,7 +383,10 @@ private struct TaskDecisionCard: View {
     @ViewBuilder private func calmBody(_ style: ChoiceCardStyle) -> some View {
         let shown = calmActions
         let pick = recommendation.pick(for: recommendationKey)
-        ChoiceCard(style: style, context: task.projectName ?? task.clientName, subject: asking.isEmpty || omitsTitle ? nil : task.title, open: { open() }, words: loaded ? shown.words.map { ChoiceWord($0.title, enabled: $0.enabled, help: $0.help, run: $0.run) } : []) {
+        // Where there is width, the actions are one row: the choices as buttons, then the quiet words and Skip.
+        let inRow = !style.full && asking.isEmpty && choosing == nil
+        let card = inRow ? ChoiceCardStyle(sheet: style.sheet, full: style.full, keys: style.keys) : style
+        ChoiceCard(style: card, context: task.projectName ?? task.clientName, subject: asking.isEmpty || omitsTitle ? nil : task.title, open: { open() }, words: loaded && !inRow ? shown.words.map { ChoiceWord($0.title, enabled: $0.enabled, help: $0.help, run: $0.run) } : []) {
             // Nothing until the task is read, so a card with a question never first offers something else.
             if loaded {
                 if asking.isEmpty {
@@ -404,10 +407,15 @@ private struct TaskDecisionCard: View {
                         }
                     }
                 }
-                DecisionArtifactsView(items: artifacts.found?.deciding(asking) ?? [])
-                ForEach(Array(shown.choices.enumerated()), id: \.element.id) { index, action in
-                    ChoiceOption(title: action.title, detail: pick?.choice == action.title ? pick?.reason : nil, index: index, style: style, enabled: action.enabled, run: action.run)
-                        .help(action.help ?? action.title)
+                if inRow {
+                    actionRow(shown.choices, words: shown.words, skip: style.skip, pick: pick?.choice == shown.choices.first?.title ? pick?.reason : nil)
+                    DecisionArtifactsView(items: artifacts.found?.deciding(asking) ?? [])
+                } else {
+                    DecisionArtifactsView(items: artifacts.found?.deciding(asking) ?? [])
+                    ForEach(Array(shown.choices.enumerated()), id: \.element.id) { index, action in
+                        ChoiceOption(title: action.title, detail: pick?.choice == action.title ? pick?.reason : nil, index: index, style: style, enabled: action.enabled, run: action.run)
+                            .help(action.help ?? action.title)
+                    }
                 }
                 if replying { AgentReplyView(task: task, sent: decided) }
             }
@@ -417,6 +425,27 @@ private struct TaskDecisionCard: View {
             shown.choices[index].run()
             return true
         }
+    }
+
+    /// The choices side by side (the first filled, with ↩), then what can always be done, quietly. `pick` is why AI put the first one first.
+    private func actionRow(_ choices: [DecisionAction], words: [DecisionAction], skip: (() -> Void)?, pick: String?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            FlowLayout(spacing: 8) {
+                ForEach(Array(choices.enumerated()), id: \.element.id) { index, action in
+                    let button = Button(action: action.run) {
+                        HStack(spacing: 8) { Text(action.title); if index == 0 { Text("↩").accessibilityHidden(true) } }
+                    }
+                    .disabled(!action.enabled).help(action.help ?? action.title)
+                    if index == 0 { button.buttonStyle(.prominent) } else { button.buttonStyle(.quiet) }
+                }
+                ForEach(words) { word in
+                    Button(action: word.run) { Text(word.title).frame(minHeight: 30) }.buttonStyle(.hover).foregroundStyle(Theme.secondary).disabled(!word.enabled).help(word.help ?? word.title)
+                }
+                if let skip { Button(action: skip) { Text("Skip").frame(minHeight: 30) }.buttonStyle(.hover).foregroundStyle(Theme.secondary).keyboardShortcut(.rightArrow, modifiers: .command).help("It comes back at the end (⌘→)") }
+            }
+            if let pick { Label(pick, icon: "wand").font(Theme.small).foregroundStyle(Theme.secondary) }
+        }
+        .padding(.bottom, 16)
     }
 
     private var standard: some View {

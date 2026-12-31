@@ -116,3 +116,50 @@ nonisolated struct NeedsMeLine: Equatable, Sendable {
         }
     }
 }
+
+/// Needs Me's list in four lots, by what is asked of you. The server's sections keep their order within each.
+nonisolated enum NeedsMeGroup: Int, CaseIterable, Sendable {
+    case review, answer, new, late
+
+    var title: String {
+        switch self {
+        case .review: "Review"
+        case .answer: "Answer"
+        case .new: "New to you"
+        case .late: "Late"
+        }
+    }
+
+    init(section: String) {
+        switch section {
+        case "agents", "responses": self = .answer
+        case "overdue", "follow_up", "follow_ups": self = .late
+        case "mentions", "email", "replies", "assigned", "woke": self = .new
+        default: self = .review
+        }
+    }
+
+    /// The items as the list shows them, so the arrows go down it in order.
+    static func ordered(_ items: [DecisionItem]) -> [DecisionItem] {
+        allCases.flatMap { group in items.filter { NeedsMeGroup(section: $0.section) == group } }
+    }
+}
+
+extension NeedsMeLine {
+    /// Whose it is (under the title, at the start) and why it is here (at the end). `question` is what an agent asks, the title then.
+    static func parts(_ item: DecisionItem, line: NeedsMeLine, question: String?) -> (context: String?, why: String?) {
+        let context: String? = switch item.kind {
+        case .task(let task): task.projectName ?? task.clientName
+        case .review(let request): request.id
+        case .mention(let mention): mention.ref
+        case .email: nil
+        }
+        if question != nil { return (context, "Agent asked") }
+        if case .review(let request) = item.kind { return (context, request.author) }
+        if let detail = line.detail, detail != context {
+            let short = ["From ", "Due "].first { detail.hasPrefix($0) }.map { String(detail.dropFirst($0.count)) }
+            return (context, short ?? detail)
+        }
+        return (context, item.section == "responses" ? "Agent responded" : item.section == "woke" ? "Snooze ended" : item.section.hasPrefix("follow_up") ? "Follow up" : nil)
+    }
+}

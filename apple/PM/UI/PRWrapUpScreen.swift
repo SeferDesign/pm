@@ -237,7 +237,7 @@ private struct WrapUpQueueView: View {
     var body: some View {
         VStack(spacing: 0) {
             PageTitle("Wrap Up")
-            Hairline()
+            HeaderRule()
             Loaded(load: { session in try await session.get("/wrap-ups") as WrapUpQueue }) { queue, _ in
                 ScrollView {
                     if queue.items.isEmpty {
@@ -249,6 +249,7 @@ private struct WrapUpQueueView: View {
                         .listCard()
                     }
                 }
+                    .scrollColumn(inset: 24)
                 // ↑↓ move, Space ticks, Return opens the details.
                 .listKeys(queue.items.map(\.id), selection: $cursor, keys: [.space: { id in if picked.contains(id) { picked.remove(id) } else { picked.insert(id) } }], open: open)
             }
@@ -287,7 +288,7 @@ private struct WrapUpFlow: View {
             PageTitle(title: "Wrap Up") {
                 Button(action: back) { Label("All merged work", icon: "chevron-left") }.buttonStyle(.quiet)
             }
-            Hairline()
+            HeaderRule()
             if let result, let details {
                 ResultView(task: details.task, result: result, back: back, leave: leave)
             } else if let details {
@@ -572,5 +573,6 @@ private struct ResultView: View {
             }
             .padding(20)
         }
+            .scrollColumn(inset: 24)
     }
 }

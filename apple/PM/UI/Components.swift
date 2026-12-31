@@ -188,312 +188,6 @@ struct RowFacts: View {
     }
 }
 
-/// One task as a line: status, title, then where it is from and when it is due. Used in every list.
-struct TaskRow: View {
-    @Environment(AppSession.self) private var session
-    var task: PMTask
-    var showClient = true
-    var showProject = true
-    /// Whether a subtask says what it is part of (left out under its parent's own page, which already says so).
-    var showParent = true
-    /// Whether the row says who put the task on your list (Needs Me does).
-    var showAssigned = false
-    var isSelected = false
-    /// On Today: a task planned for a day that has passed shows that day in red, and no plan chip is shown.
-    var highlight = false
-    /// The day the row is listed under ("Today", "Tomorrow"): a date equal to it is left out.
-    var groupDay: String?
-    /// Why the task is listed (End of Day's "Planned today"), as a chip after the others; red when `noteTint` says so.
-    var note: String?
-    var noteTint: Color = Theme.secondary
-    /// Calm: the note is all the row says beside its title (the client page's "Your move").
-    var noteOnly = false
-    /// The width below which the row is laid out as two lines (a half-width column holding fewer chips can ask for less).
-    var narrowBelow = TaskRow.narrow
-    /// Calm: the project and the day are columns at the end of the row, when it is wide enough.
-    var columns = false
-    @Environment(\.brandCalm) private var calm
-    @State private var hovering = false
-    /// How wide the row is, which (not the device) decides its layout: a regular-width iPad or a Mac window can still give a list a
-    /// narrow column (beside the sidebar and an open task, or Split View), where one line would squeeze the title away.
-    @State private var width: CGFloat?
-    #if !os(macOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
-
-    /// Below this the chips no longer fit beside the title on one line.
-    static let narrow: CGFloat = 560
-    /// What a wide row spends before its status circle, apart from the gap after it: the source's column when the row shows it (Settings → Appearance → Preview), and nothing otherwise.
-    /// An event's row leaves it empty so the two line up. It follows the setting, or the icons would part when the source is turned off.
-    static func leadingColumns(source: Bool) -> CGFloat { source ? 12 : 0 }
-    /// The width a wide row spends before its status circle, the gap included: what the rows under it (reply outcomes) are indented by.
-    static func leadingInset(source: Bool) -> CGFloat { source ? leadingColumns(source: true) + 10 : 0 }
-
-    private var isNarrow: Bool {
-        // A calm row's facts sit beside the title, and touch text is larger: they need more room there.
-        if let width { return width < (calm && Theme.scale > 1 ? max(narrowBelow, 640) : narrowBelow) }
-        #if !os(macOS)
-        return sizeClass == .compact
-        #else
-        return false
-        #endif
-    }
-
-    private var preview: TaskPreview { session.taskPreview }
-    private var saysSnoozeEnded: Bool { showAssigned && task.isSnoozed && !task.isAsleep }
-    private var urgency: TaskUrgency? { highlight ? task.urgency() : nil }
-    /// The day it is planned for, as a chip. On Today the list is already by day, so none is shown (nor the time of day: where a task sits says it).
-    private var shownPlan: String? {
-        guard let plan = task.plannedFor, !task.isDone, !task.isWaiting else { return nil }
-        return highlight || plan == groupDay ? nil : plan
-    }
-
-    /// Why the task is listed, and the day it was planned for when that has passed (red, like a late due date).
-    @ViewBuilder private var markers: some View {
-        if let note { Chip(note, tint: noteTint) }
-        if urgency == .overdue, !(task.isOverdue && preview.shows(.dates)), let day = task.plannedFor ?? task.dueDate {
-            Chip(Day.short(day), icon: "calendar-x", tint: Theme.danger).accessibilityLabel("Overdue \(Day.short(day))")
-        }
-    }
-
-    /// An urgent or high priority task says so with its priority icon.
-    @ViewBuilder private var priorityMark: some View {
-        if !task.isDone, PriorityIcon.level(of: task.priority) >= 3 {
-            PriorityIcon(priority: task.priority).help("\(task.priority?.capitalized ?? "") priority")
-        }
-    }
-
-    @ViewBuilder private var focusMark: some View {
-        if task.focus { Lucide("target", size: 12).foregroundStyle(Theme.inProgress).help("Focus").accessibilityLabel("Focus") }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Group { if calm { boxed { calmBody } } else if isNarrow { boxed { phoneBody } } else { boxed { wideBody } } }
-                // A snoozed task stays in the list, dimmed, until its day.
-                .opacity(task.isAsleep ? 0.55 : 1)
-            // A reply to what a task was waiting on: its outcomes under the row (outside the row's combined VoiceOver element, so each is its own button).
-            if ReplyOutcomes.applies(to: task) {
-                boxed {
-                    ReplyOutcomes(task: task)
-                        .padding(.leading, Theme.rowInset + (isNarrow ? 22 : TaskRow.leadingInset(source: preview.shows(.source)))).padding(.trailing, Theme.rowInset).padding(.bottom, 8)
-                }
-            }
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-    }
-
-    /// The calm row: status, title, and at the end only what tells rows apart, as plain text (red for what is late).
-    private var calmBody: some View {
-        HStack(spacing: 12) {
-            if preview.shows(.source) { SourceMark(task: task, plain: !preview.shows(.sourceLogo), size: 12).frame(width: 12).help(task.sourceName) }
-            boxed { StatusMenu(task: task) }
-            // In a narrow column the title wraps and only when it is stays at the end; the rest is a line under the title.
-            VStack(alignment: .leading, spacing: 2) {
-                title.fixedSize(horizontal: false, vertical: true)
-                if isNarrow { boxed { FlowLayout(spacing: 10) { calmContext } } }
-            }
-            Spacer(minLength: 8)
-            if isNarrow {
-                boxed { HStack(spacing: 10) { calmWhen }.lineLimit(1).fixedSize() }
-            } else {
-                boxed { HStack(spacing: 10) { calmContext; calmWhen }.lineLimit(1) }.layoutPriority(-1)
-            }
-            if inColumns {
-                if showProject, preview.shows(.project) {
-                    MetaText(task.projectName ?? "").lineLimit(1).frame(width: 170, alignment: .leading).padding(.leading, task.projectName == nil ? 0 : 2)
-                }
-                if preview.shows(.dates) { dayColumn.lineLimit(1).frame(width: 56, alignment: .trailing) }
-            }
-        }
-        .lineRow(isSelected: isSelected, inset: 10, margin: 0)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var inColumns: Bool { columns && !isNarrow && (width ?? 0) >= narrowBelow }
-
-    /// The day the task is for, in its column: nothing for today, the weekday within the week, red when late.
-    @ViewBuilder private var dayColumn: some View {
-        let today = Day.today()
-        if let day = task.scheduledDay, day != today, !task.isDone {
-            let soon = day > today && day <= Day.adding(6, to: today)
-            let late = day < Day.lateBefore()
-            MetaText(soon ? String(Day.weekday(day).prefix(3)) : Day.short(day), isDanger: late)
-                .accessibilityLabel(late ? "Overdue \(Day.short(day))" : Day.short(day))
-        }
-    }
-
-    /// What the task is part of and where it stands.
-    @ViewBuilder private var calmContext: some View {
-        if let note {
-            Text(note).font(BrandFont.sized(12)).foregroundStyle(noteTint)
-        }
-        if noteOnly {} else { calmMarks }
-    }
-
-    @ViewBuilder private var calmMarks: some View {
-        if !saysSnoozeEnded && (task.isSnoozed || task.isWaiting) { MetaText(task.waitingText(), isDanger: task.isWaiting && task.followUpDue()) }
-        if !saysSnoozeEnded && !task.isSnoozed && !task.isWaiting && task.isInReview { MetaText("In review") }
-        if showParent, let parent = task.parentTitle { MetaText(parent.count > 30 ? "\(parent.prefix(29))…" : parent, icon: "corner-down-right").help("Part of \(parent)") }
-        if let progress = task.progress { MetaText(progress.text, icon: "list-checks").help(progress.title) }
-        if let text = task.commentChipText { MetaText(text, icon: "message-square").help(task.lastCommentText ?? "") }
-        TaskMarks(task: task, preview: preview)
-        if showAssigned, preview.shows(.assigned), task.assignedLabel != nil, let who = task.assignedBy { MetaText(who).help(task.assignedText) }
-        // A phone's width has no room for what it belongs to.
-        let room = !isNarrow || (width ?? 0) >= 520
-        if room, showClient, preview.shows(.client), let client = task.clientName { MetaText(task.clientShort ?? client).help(client).accessibilityLabel(client) }
-        if room, !inColumns, showProject, preview.shows(.project), let project = task.projectName { MetaText(project) }
-    }
-
-    /// When it is for, and what marks it out.
-    @ViewBuilder private var calmWhen: some View {
-        if !noteOnly { calmDays }
-    }
-
-    @ViewBuilder private var calmDays: some View {
-        if urgency == .overdue, !(task.isOverdue && preview.shows(.dates)), let day = task.plannedFor ?? task.dueDate {
-            MetaText(Day.short(day), isDanger: true).accessibilityLabel("Overdue \(Day.short(day))")
-        }
-        if !inColumns, preview.shows(.dates) {
-            // One day, not two, where it is planned for the day it is due.
-            if let plan = shownPlan, plan != task.dueDate { MetaText(Day.relative(plan)) }
-            if let due = task.dueText, task.dueDate != groupDay {
-                MetaText(due, isDanger: task.isOverdue).accessibilityLabel("\(task.isOverdue ? "Overdue" : "Due") \(due)")
-            }
-            if let idle = task.idleText { MetaText(idle) }
-        }
-        focusMark
-        priorityMark
-    }
-
-    /// In a narrow column (the iPhone, a narrow iPad pane) a task is two lines: its title (which may wrap), then what it belongs to and when.
-    private var phoneBody: some View {
-        HStack(alignment: .top, spacing: 10) {
-            StatusMenu(task: task).padding(.top, 2)
-            VStack(alignment: .leading, spacing: 5) {
-                title.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-                FlowLayout(spacing: 6) {
-                    markers
-                    belonging
-                    assignedChip
-                    if !saysSnoozeEnded { HoldChip(task: task) }
-                    parentChip
-                    dateChips
-                    RowFacts(task: task)
-                    TaskMarks(task: task, preview: preview)
-                    if preview.shows(.source) { SourceMark(task: task, plain: !preview.shows(.sourceLogo), size: 12) }
-                }
-            }
-            focusMark.padding(.top, 2)
-            priorityMark.padding(.top, 3)
-        }
-        // The same side margin as the wide row, the group headers and the page title.
-        .padding(.horizontal, Theme.rowInset).padding(.vertical, 10)
-        .frame(minHeight: Theme.rowHeight)
-        .background(isSelected ? Theme.selected : .clear)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-
-    private var title: some View {
-        Text(task.title).font(calm ? BrandFont.sized(14) : Theme.rowTitle).foregroundStyle(task.isDone ? Theme.tertiary : Theme.primary).strikethrough(task.isDone)
-    }
-
-    /// The source and the status circle that open a wide row.
-    private var leading: some View {
-        HStack(spacing: 10) {
-            if preview.shows(.source) { SourceMark(task: task, plain: !preview.shows(.sourceLogo), size: 12).frame(width: 12).help(task.sourceName) }
-            StatusMenu(task: task)
-        }
-    }
-
-    @ViewBuilder private var dateChips: some View {
-        if preview.shows(.dates) {
-            if let plan = shownPlan { Chip(Day.relative(plan), icon: "calendar") }
-            if let due = task.dueText, task.dueDate != groupDay {
-                Chip(due, icon: task.isOverdue ? "calendar-x" : "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary)
-                    .accessibilityLabel("\(task.isOverdue ? "Overdue" : "Due") \(due)")
-            }
-            if let idle = task.idleText { Chip(idle, icon: "hourglass") }
-        }
-    }
-
-    @ViewBuilder private var assignedChip: some View {
-        if showAssigned, preview.shows(.assigned), task.assignedLabel != nil, let who = task.assignedBy { Chip(who, icon: "user-round").help(task.assignedText) }
-    }
-
-    /// Where it belongs, in one chip: the project, its icon in the client's color. The client has a chip of its own when there is no project to
-    /// show, or it has no color to stand for it.
-    @ViewBuilder private var belonging: some View {
-        let client = showClient && preview.shows(.client) ? task.clientName : nil
-        let color = Color(hex: task.clientColor)
-        let project = showProject && preview.shows(.project) ? task.projectName : nil
-        if let client, project == nil || color == nil { ClientChip(name: client, short: task.clientAbbreviation, color: task.clientColorValue) }
-        if let project { ProjectChip(name: project, client: color == nil ? nil : client, color: client == nil ? nil : color) }
-    }
-
-    /// A subtask names its parent.
-    @ViewBuilder private var parentChip: some View {
-        if showParent, let parent = task.parentTitle { Chip("Part of \(parent.count > 40 ? parent.prefix(39) + "…" : parent)", icon: "corner-down-right").help(parent) }
-    }
-
-    /// One line: the whole title, then the chips.
-    private var oneLine: some View {
-        HStack(spacing: 10) {
-            leading
-            priorityMark
-            title.lineLimit(1).fixedSize()
-            Spacer(minLength: 8)
-            focusMark
-            markers
-            if !saysSnoozeEnded { HoldChip(task: task) }
-            parentChip
-            dateChips
-            RowFacts(task: task)
-            TaskMarks(task: task, preview: preview)
-            assignedChip
-            belonging
-        }
-        .padding(.horizontal, Theme.rowInset)
-        .frame(minHeight: Theme.rowHeight)
-    }
-
-    /// When the title and the chips do not fit on one line, the title has the width (and wraps) and the chips go under it.
-    private var twoLines: some View {
-        HStack(alignment: .top, spacing: 10) {
-            leading.frame(height: 24)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    priorityMark
-                    title.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-                    focusMark
-                }
-                .frame(minHeight: 24)
-                FlowLayout(spacing: 6) {
-                    markers
-                    if !saysSnoozeEnded { HoldChip(task: task) }
-                    parentChip
-                    dateChips
-                    RowFacts(task: task)
-                    TaskMarks(task: task, preview: preview)
-                    assignedChip
-                    belonging
-                }
-            }
-        }
-        // The same side margin and first line as `oneLine`, so a two-line row stays in step with the rows around it.
-        .padding(.horizontal, Theme.rowInset).padding(.vertical, 8)
-    }
-
-    private var wideBody: some View {
-        ViewThatFits(in: .horizontal) { oneLine; twoLines }
-            .background(isSelected ? Theme.selected : hovering ? Theme.hover : .clear)
-            .contentShape(Rectangle())
-            .onHover { hovering = $0 }
-            .accessibilityElement(children: .combine)
-    }
-}
-
 /// A part of a large view, held on the heap. A real iPhone's main thread has 1 MB of stack and `make install-iphone` builds Debug,
 /// which keeps several copies of every view value on it, each as large as all it holds (a task is over 1 KB): with every part in one
 /// type, opening a task overflowed it and the app closed (SDC-362, `StackDepthTests`). Box a new part of a task's page or row too.
@@ -541,20 +235,33 @@ struct GroupHeader<Accessory: View>: View {
             accessory.opacity(shows ? 1 : 0)
         }
         .padding(.horizontal, calm ? 10 : Theme.rowInset)
+        .padding(.top, calm ? 6 : 0)
         .frame(minHeight: calm ? 28 : Theme.headerHeight)
         .background(calm ? .clear : Theme.raised)
         .onHover { hovering = $0 }
     }
 
-    private func row(folded: Bool?) -> some View {
-        HStack(spacing: 8) {
-            if let folded, !calm || folded || hovering { Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary).rotationEffect(.degrees(folded ? -90 : 0)) }
-            if let icon { Lucide(icon, size: 14).foregroundStyle(Theme.secondary) }
-            Text(title).font(calm ? BrandFont.sized(12, weight: .semibold) : Theme.heading).foregroundStyle(calm ? Theme.secondary : Theme.primary)
-            Spacer()
+    /// Calm: the brand's one section heading, small and quiet, red for what is late; no icon, and a chevron only while folded or
+    /// under the pointer.
+    @ViewBuilder private func row(folded: Bool?) -> some View {
+        if calm {
+            HStack(spacing: 6) {
+                Text(title).font(BrandFont.sized(12.5, weight: .semibold)).foregroundStyle(title == "Overdue" || title == "Late" ? Theme.danger : Theme.secondary)
+                if let folded, folded || hovering { Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary).rotationEffect(.degrees(folded ? -90 : 0)) }
+                Spacer()
+            }
+            .frame(minHeight: 28)
+            .contentShape(Rectangle())
+        } else {
+            HStack(spacing: 8) {
+                if let folded { Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary).rotationEffect(.degrees(folded ? -90 : 0)) }
+                if let icon { Lucide(icon, size: 14).foregroundStyle(Theme.secondary) }
+                Text(title).font(Theme.heading).foregroundStyle(Theme.primary)
+                Spacer()
+            }
+            .frame(minHeight: Theme.headerHeight)
+            .contentShape(Rectangle())
         }
-        .frame(minHeight: calm ? 28 : Theme.headerHeight)
-        .contentShape(Rectangle())
     }
 }
 
@@ -583,15 +290,72 @@ extension View {
         modifier(ListCard())
     }
 
-    /// A form that is a whole page sits on the page's own background: on the Mac a grouped form paints a different colour of its own.
-    func pageForm() -> some View {
+    /// A form as lines: on the Mac each field is a row over a hairline in the forms' column, with no boxes around it (guidelines/calm.md).
+    /// The iPhone and iPad keep the system's grouped form.
+    func pageForm(labelWidth: CGFloat = 108) -> some View {
         #if os(macOS)
-        formStyle(.grouped).scrollContentBackground(.hidden)
+        formStyle(LineFormStyle(labelWidth: labelWidth))
         #else
         formStyle(.grouped)
         #endif
     }
 }
+
+#if os(macOS)
+struct LineFormStyle: FormStyle {
+    var labelWidth: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(sections: configuration.content) { section in
+                    if !section.header.isEmpty {
+                        section.header.font(BrandFont.sized(12.5, weight: .semibold)).foregroundStyle(Theme.secondary)
+                            .frame(minHeight: 28, alignment: .bottom).padding(.top, 14).accessibilityAddTraits(.isHeader)
+                    }
+                    ForEach(subviews: section.content) { row in
+                        row.frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                            .padding(.vertical, 4)
+                            .overlay(alignment: .bottom) { Hairline() }
+                    }
+                    if !section.footer.isEmpty {
+                        section.footer.font(Theme.small).foregroundStyle(Theme.secondary).padding(.top, 8)
+                    }
+                }
+            }
+            .labeledContentStyle(LineLabeledStyle(width: labelWidth))
+            .toggleStyle(LineToggleStyle())
+            .font(BrandFont.sized(14))
+            .padding(.bottom, 24)
+            .pageColumn(BrandLayout.formWidth, inset: 0)
+            .padding(.horizontal, 24)
+        }
+    }
+}
+
+/// A field's name, muted in its own column, and the control after it.
+private struct LineLabeledStyle: LabeledContentStyle {
+    var width: CGFloat
+
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.label.foregroundStyle(Theme.secondary).frame(width: width * BrandFont.scale, alignment: .leading)
+            HStack(spacing: 8) { configuration.content }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// A switch at the far end of its line.
+private struct LineToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 12) {
+            configuration.label.frame(maxWidth: .infinity, alignment: .leading)
+            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch).controlSize(.mini).labelsHidden()
+        }
+    }
+}
+#endif
 
 /// The page title row.
 struct PageTitle<Actions: View>: View {
@@ -599,6 +363,8 @@ struct PageTitle<Actions: View>: View {
     var subtitle: String?
     /// Beside the title, on its line, smaller and quieter (Today's date, under "Tomorrow").
     var detail: String?
+    /// After the detail, in the warning color (a day planned over what it holds).
+    var warning: String?
     /// The Mac's toolbar ends in New task, unless the page's design leaves it out (⌘N still makes one).
     var newTask = true
     /// On the Mac, a chevron before the title that goes back to the page this one was reached from (a pushed page has one already).
@@ -611,6 +377,7 @@ struct PageTitle<Actions: View>: View {
     @Environment(AppRouter.self) private var router
 
     @Environment(\.pagePushed) private var pushed
+    @Environment(\.brandHeaderWidth) private var headerWidth
 
     /// On the Mac the title and the page's actions are the header at the top of the page's sheet, with a subtitle under it.
     var body: some View {
@@ -628,6 +395,7 @@ struct PageTitle<Actions: View>: View {
                         HStack(alignment: .firstTextBaseline, spacing: 18) {
                             name
                             Text(detail).font(BrandFont.sized(14)).foregroundStyle(Theme.secondary).lineLimit(1)
+                            if let warning { Text(warning).font(BrandFont.sized(14)).foregroundStyle(Theme.inProgress).lineLimit(1) }
                         }
                         name
                     }
@@ -641,7 +409,8 @@ struct PageTitle<Actions: View>: View {
                 if newTask { MacNewTaskButton() }
             }
             if let subtitle, !subtitle.trimmingCharacters(in: .whitespaces).isEmpty {
-                Text(subtitle).font(Theme.body).foregroundStyle(Theme.secondary).padding(.horizontal, 24).padding(.bottom, 8)
+                Text(subtitle).font(Theme.body).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    .pageColumn(headerWidth, inset: 0).padding(.horizontal, 24).padding(.vertical, 8)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -689,6 +458,19 @@ struct PageTitle<Actions: View>: View {
 extension PageTitle where Actions == EmptyView {
     init(_ title: String, subtitle: String? = nil) {
         self.init(title: title, subtitle: subtitle) { EmptyView() }
+    }
+}
+
+/// The line under a page's header where the page draws it: not on the Mac's calm pages, whose header has its own.
+struct HeaderRule: View {
+    @Environment(\.brandCalm) private var calm
+
+    var body: some View {
+        #if os(macOS)
+        if !calm { Hairline() }
+        #else
+        Hairline()
+        #endif
     }
 }
 

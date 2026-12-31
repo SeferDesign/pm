@@ -24,7 +24,7 @@ export default async function ClientsPage({ searchParams }) {
         <ClientListActions status={status} />
         <AddClient key={params.add ? 'asked' : 'list'} initiallyOpen={Boolean(params.add)} initialName={params.name || ''} sources={session?.sources || {}} clients={everyone || []} />
       </PageHeading>
-      {data.length ? <ul className="task-list max-w-3xl">{data.map((client) => <ClientCard key={client.id} client={client} retainers={retainers} />)}</ul> : null}
+      {data.length ? <ul className="task-list">{data.map((client) => <ClientCard key={client.id} client={client} retainers={retainers} />)}</ul> : null}
       {data.length ? null : <p className="text-sm text-muted-foreground">No {status === 'all' ? '' : `${status} `}clients.</p>}
       {biz.data?.connected ? <BizClients biz={biz.data} unlinked={(pickable.data || []).filter((client) => !client.biz_client_id)} /> : null}
       {biz.error && biz.status !== 404 ? <p className="text-sm text-muted-foreground">Biz: {biz.error}</p> : null}
