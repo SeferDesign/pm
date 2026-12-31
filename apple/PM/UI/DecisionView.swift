@@ -756,7 +756,6 @@ private struct DecisionSheetModifier: ViewModifier {
                 ZStack {
                     Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { session.deciding = false }
                     DecisionView(attention: session.attention).environment(session).environment(Shared.router)
-                        .calmLook()
                         .frame(maxWidth: 880, maxHeight: 820)
                         .padding(24)
                         .accessibilityAddTraits(.isModal)
