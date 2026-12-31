@@ -3,7 +3,7 @@ import { getApiData, getLinks, query } from '../lib/api.js';
 import { dayAgenda } from '../lib/agenda.js';
 import { combinedRows, freeSpans, isPlanned } from '../lib/combined.js';
 import { lateBefore, nowLocal, today } from '../lib/format.js';
-import { contextLine, hasFeaturedTask, pickNextTask } from '../lib/next-task.js';
+import { awaitsScheduledRun, contextLine, hasFeaturedTask, pickNextTask } from '../lib/next-task.js';
 import { pageTitle, pageTitleDate } from '../lib/plan.js';
 import { addDays, bucketLabels, scheduledDay } from '../lib/schedule.js';
 import Agenda from '../components/Agenda.js';
@@ -83,7 +83,7 @@ async function Listing({ day, now, open, held, finished, links, plan = null, sho
       {/* A planned day has its meetings in the plan's column. With a card above, or nothing to feature, this line is for meetings only. */}
       {isToday && !loading && !plan ? (
         <NextUp day={now} events={events.filter((event) => !event.all_day && event.days.includes(now))}
-          task={carded || quiet ? null : agenda(now, [...overdue, ...onDay(now)]).find((row) => row.kind === 'task')?.task ?? null} />
+          task={carded || quiet ? null : agenda(now, [...overdue, ...onDay(now)]).find((row) => row.kind === 'task' && !awaitsScheduledRun(row.task))?.task ?? null} />
       ) : null}
       {rows.length ? (
         <DaySection header={false} day={day >= now ? day : null}>

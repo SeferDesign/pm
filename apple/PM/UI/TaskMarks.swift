@@ -11,6 +11,8 @@ struct TaskMark: Equatable {
     var badge = false
     /// What the tooltip adds to the name, when the name alone does not say it.
     var help: String?
+    /// Keeps its icon beside its words where other marks are words alone (the calm look).
+    var iconed = false
     var tooltip: String { [text, help].compactMap { $0 }.joined(separator: ": ") }
 }
 
@@ -39,6 +41,12 @@ extension PMTask {
         }
     }
 
+    /// How the task repeats, and the agent still to start on its due day.
+    var scheduleMarks: [TaskMark] {
+        [repeatText.map { TaskMark(icon: "repeat-2", tint: Theme.secondary, text: $0, badge: true, help: "it repeats", iconed: true) },
+         dueAgentText.map { TaskMark(icon: "bot", tint: Theme.accent, text: $0, badge: true, help: "starts by itself on the due day", iconed: true) }].compactMap { $0 }
+    }
+
     /// What an agent left that is saved nowhere but its worktree on the Mac (files not committed, commits not pushed), as a chip that asks something of
     /// you. Nil when nothing was left.
     var workLeftMark: TaskMark? {
@@ -60,7 +68,7 @@ extension PMTask {
     }
 }
 
-/// The agent and the pull request of a task as two quiet icons in its row, as far as the person left them on.
+/// A task's schedule, and its agent and pull request as quiet icons in its row, as far as the person left them on.
 struct TaskMarks: View {
     var task: PMTask
     var preview: TaskPreview
@@ -68,6 +76,7 @@ struct TaskMarks: View {
     @Environment(\.brandCalm) private var calm
 
     var body: some View {
+        ForEach(task.scheduleMarks, id: \.icon) { icon($0) }
         if preview.shows(.agent), let mark = task.agentMark { icon(mark) }
         if preview.shows(.agent), let mark = task.workLeftMark { icon(mark) }
         // In a row, only a pull request that needs something (failing checks, changes asked for, conflicts).
@@ -79,7 +88,13 @@ struct TaskMarks: View {
     }
 
     @ViewBuilder private func icon(_ mark: TaskMark) -> some View {
-        if mark.badge, calm {
+        if mark.iconed, calm {
+            HStack(spacing: 4) {
+                Lucide(mark.icon, size: 12)
+                Text(mark.text).font(BrandFont.detail)
+            }
+            .foregroundStyle(mark.tint).help(mark.tooltip).accessibilityElement(children: .ignore).accessibilityLabel(mark.text)
+        } else if mark.badge, calm {
             // Words, not a capsule: the ones that ask something of you are in the accent.
             Text(mark.text).font(BrandFont.detail).foregroundStyle(mark.tint == Theme.inProgress ? Theme.accent : Theme.secondary).help(mark.tooltip)
         } else if mark.badge {

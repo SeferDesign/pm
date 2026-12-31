@@ -49,6 +49,7 @@ struct TaskProperties: View {
                         }
                     }
                     if showsDue { PropertyRow("Due") { DueChip(task: task, bordered: false) } }
+                    if let agent = task.scheduledAgentText { PropertyRow("When due") { Text(agent) } }
                     if let name = task.clientName {
                         PropertyRow("Client") {
                             if let slug = task.clientSlug {
@@ -81,7 +82,7 @@ struct TaskProperties: View {
             }
             if !summaryShown { Hairline() }
             VStack(alignment: .leading, spacing: 8) {
-                if task.canChangePriority && !task.isDone {
+                if beside {} else if task.canChangePriority && !task.isDone {
                     if !priorityUnset { priorityRow }
                 } else if PriorityIcon(priority: task.priority).level > 0 {
                     PropertyRow("Priority", quiet: true) { HStack(spacing: 6) { PriorityIcon(priority: task.priority); Text((task.priority ?? "").capitalized) } }
@@ -94,10 +95,10 @@ struct TaskProperties: View {
                 if let progress = task.progress { PropertyRow("Progress", quiet: true) { Text(progress.title) } }
                 if let blockers = task.blockedBy, !blockers.isEmpty { PropertyRow("Blocked by", quiet: true) { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
                 // A task made in pm can repeat, and any open task can start an agent when it is due; a source's own repeat is only said.
-                if task.isDone || task.kind == "pr" || task.source != "pm" {
+                if !beside && (task.isDone || task.kind == "pr" || task.source != "pm") {
                     if task.recurring == true { PropertyRow("Repeats", quiet: true) { Text(task.recurringLabel ?? "On a schedule") } }
                 }
-                if !task.isDone && task.kind != "pr" && !repeatUnset { ScheduleRows(task: task) }
+                if !beside && !task.isDone && task.kind != "pr" && !repeatUnset { ScheduleRows(task: task) }
                 if !task.isDone, let show = task.showOn, show > Day.today() { PropertyRow("Shows from", quiet: true) { Text(Day.short(show)) } }
                 if let parent = task.parentTitle { PropertyRow("Part of", quiet: true) { ParentButton(task: task, title: parent) } }
                 if let start = task.startDate, start <= Day.today() { PropertyRow("Started", quiet: true) { Text(Day.short(start)) } }
@@ -139,13 +140,13 @@ struct TaskProperties: View {
 
     @ViewBuilder private var moreRows: some View {
         if priorityUnset { priorityRow }
-        if estimateUnset && !beside { estimateRow }
+        if estimateUnset { estimateRow }
         if repeatUnset { ScheduleRows(task: task) }
         if task.isAssignedToMeAlone { assigneeRow }
         if !beside { PropertyRow("Source", quiet: true) { SourceLine(task: task) } }
         if let moved = movedFrom { PropertyRow("Moved from", quiet: true) { Link(destination: moved) { Label("Linear", source: "linear") } } }
         #if os(macOS)
-        if !beside, !folders.isEmpty { PropertyRow("Folders", quiet: true) { RepoFolders(paths: folders, wraps: true) } }
+        if !folders.isEmpty { PropertyRow("Folders", quiet: true) { RepoFolders(paths: folders, wraps: true) } }
         #endif
     }
 
@@ -176,14 +177,15 @@ struct TaskProperties: View {
     }
 }
 
-/// The calm task's properties: a name and a plain value per line. A value that can change opens its choices; the rest are behind More.
+/// The calm task's properties: a name and a plain value per line. A value that can change opens its choices; the rest, unset ones and the
+/// folders included, are behind More.
 struct CalmProperties: View {
     @Environment(AppRouter.self) private var router
     var task: PMTask
     @State private var showsMore = false
 
     private var statusName: String { task.status.map { $0.capitalized } ?? StatusIcon.name(task.shownState) }
-    private var priorityName: String { PriorityIcon(priority: task.priority).level == 0 ? "Normal" : (task.priority ?? "").capitalized }
+    private var priorityName: String { (task.priority ?? "").capitalized }
 
     private func go(_ destination: AppRouter.Destination) {
         if router.compact { router.selectedTaskID = nil }
@@ -204,15 +206,29 @@ struct CalmProperties: View {
                     }
                 }
             }
-            row("Priority") {
-                if task.canChangePriority && !task.isDone {
-                    menu("Priority \(priorityName). Change the priority", priorityName, danger: PriorityIcon.level(of: task.priority) == 4) { PriorityMenuItems(task: task) }
-                } else {
-                    Text(priorityName)
+            // Its repeat and timed agent, once set, are up with the due day.
+            if task.recurring == true || task.schedule?.repeat != nil {
+                if !task.isDone && task.kind != "pr" && task.source == "pm" {
+                    ScheduleRows(task: task).padding(.vertical, 5)
+                } else if task.recurring == true {
+                    row("Repeats") { Text(task.recurringLabel ?? "On a schedule") }
                 }
             }
-            row("Estimate") {
-                if task.isDone { Text(task.shownEstimate.map { Clock.duration($0) } ?? "None") } else { EstimateField(task: task) }
+            if let agent = task.scheduledAgentText { row("When due") { Text(agent) } }
+            // An unset priority or estimate is behind More.
+            if PriorityIcon.level(of: task.priority) > 0 {
+                row("Priority") {
+                    if task.canChangePriority && !task.isDone {
+                        menu("Priority \(priorityName). Change the priority", priorityName, danger: PriorityIcon.level(of: task.priority) == 4) { PriorityMenuItems(task: task) }
+                    } else {
+                        Text(priorityName)
+                    }
+                }
+            }
+            if let minutes = task.shownEstimate {
+                row("Estimate") {
+                    if task.isDone { Text(Clock.duration(minutes)) } else { EstimateField(task: task) }
+                }
             }
             if let name = task.clientName {
                 row("Client") {

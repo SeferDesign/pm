@@ -58,8 +58,9 @@
       @apply w-36 shrink-0 overflow-hidden whitespace-nowrap;
     }
 
+    /* Wide enough for a timed agent's "9:30 AM on Dec 20". */
     .row-lane-date {
-      @apply w-20 shrink-0 justify-end whitespace-nowrap;
+      @apply w-32 shrink-0 justify-end whitespace-nowrap;
     }
   }
 

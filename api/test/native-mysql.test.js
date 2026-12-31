@@ -148,8 +148,18 @@ test('a schedule is kept, claimed once and handed to the next task, and a task n
   const made = await call('POST', '/tasks', { project: project.id, title: 'Report', due_date: today, schedule: { repeat: { unit: 'week' }, agent: { type: 'research', time: '09:00' }, zone: 'UTC' } });
   assert.equal(made.recurring_label?.startsWith('Weekly on'), true, JSON.stringify(made));
   assert.deepEqual((await store.getSchedule(made.id)).agent, { type: 'research', time: '09:00' });
+  const dueAgent = async () => (await store.listTasks({ state: 'open', hidden: true }))[0].due_agent;
+  assert.deepEqual(await dueAgent(), { type: 'research', time: '09:00', pending: true });
   assert.equal(await store.claimRun(made.id, new Date().toISOString()), true);
   assert.equal(await store.claimRun(made.id, new Date().toISOString()), false);
+  assert.deepEqual(await dueAgent(), { type: 'research', time: '09:00', pending: false });
+  // Queued or running, it has still to run.
+  const launch = await store.createLaunch({ taskId: made.id, projectId: project.id, action: 'research', title: 'Report' });
+  await store.saveSchedule(made.id, { launch_id: launch.id });
+  assert.equal((await dueAgent()).pending, true);
+  await store.claimLaunch();
+  await store.finishLaunch(launch.id, { ok: true });
+  assert.equal((await store.getTask(made.id)).due_agent.pending, false);
   await call('PATCH', `/tasks/${made.id}`, { status: 'done' });
   const [row] = await store.listSchedules();
   assert.notEqual(row.task_id, made.id);
