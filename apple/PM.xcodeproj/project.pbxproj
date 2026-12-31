@@ -926,7 +926,7 @@
 			repositoryURL = "https://github.com/SeferDesign/app-utils.git";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 2026.12.8;
+				minimumVersion = 2026.12.10;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
