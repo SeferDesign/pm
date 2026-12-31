@@ -5,7 +5,7 @@ import { shortAgo } from '../lib/agent-runs.js';
 // An agent that waits on you (a question or approval pending, or idle until you reply) is a badge with its name beside the icon: it is
 // the one state that asks something of you.
 const agentMarks = {
-  needs_you: { Icon: MessageSquareWarning, color: 'text-warning', text: 'Agent needs you', badge: true },
+  needs_you: { Icon: MessageSquareWarning, color: 'text-primary', text: 'Agent needs you', badge: true },
   working: { Icon: LoaderCircle, color: 'text-info', text: 'Agent working' },
   idle: { Icon: Bot, color: 'text-info', text: 'Agent idle', badge: true, hint: 'waiting for your reply' }
 };
@@ -23,5 +23,5 @@ export function agentMarkOf(task, now = Date.now()) {
   const asked = task.thread_reason === 'question';
   const since = shortAgo(task.thread_since, now);
   const text = asked ? 'Agent asked you' : base.text;
-  return { ...base, Icon: asked ? MessageSquare : base.Icon, color: asked ? 'text-warning' : base.color, text, hint: [asked ? 'its last message ends on a question' : base.hint, since && since !== 'now' ? `for ${since}` : null].filter(Boolean).join(', ') || undefined };
+  return { ...base, Icon: asked ? MessageSquare : base.Icon, color: asked ? 'text-primary' : base.color, text, hint: [asked ? 'its last message ends on a question' : base.hint, since && since !== 'now' ? `for ${since}` : null].filter(Boolean).join(', ') || undefined };
 }

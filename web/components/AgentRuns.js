@@ -24,13 +24,11 @@ export default function AgentRuns({ runs, showTask = false }) {
             pull ? <DropdownMenuItem key="pull" asChild><a href={pull} {...linkTarget(pull)}><ExternalLink aria-hidden="true" /> Open pull request</a></DropdownMenuItem> : null
           ]]}>
             <li className={cn('task-row relative', opens && 'hover:bg-muted/60')} {...(opens && { 'data-list-row': true, tabIndex: -1 })}>
-              <div className="grid min-w-0 gap-0.5">
-                <span className="task-title">
-                  {opens ? <Link href={`/tasks/${run.task_id}`} data-list-open className="after:absolute after:inset-0">{run.task_title || `Task ${run.task_id}`}</Link> : runWho(run, agentAppLabels)}
-                </span>
-                {showTask ? <span className="text-xs text-muted-foreground">{runWho(run, agentAppLabels)}</span> : null}
-              </div>
+              <span className="task-title min-w-0 truncate">
+                {opens ? <Link href={`/tasks/${run.task_id}`} data-list-open className="after:absolute after:inset-0">{run.task_title || `Task ${run.task_id}`}</Link> : runWho(run, agentAppLabels)}
+              </span>
               <div className="task-meta shrink-0 sm:ml-auto">
+                {showTask ? <span>{runWho(run, agentAppLabels)}</span> : null}
                 <span>{kindLabels[run.kind] || run.kind}</span>
                 <span className={outcomeTone(run.outcome)} title={run.message || undefined}>{outcomeLabels[run.outcome] || run.outcome}</span>
                 {thread ? <a href={thread} className={above}>thread</a> : null}

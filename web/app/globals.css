@@ -27,6 +27,42 @@
     }
   }
 
+  /* A task row's last lanes (comments, priority, project, date) line up from row to row once the row has the room; narrower, they are
+     part of the wrapping line and an empty one takes no space. */
+  .row-body {
+    container-type: inline-size;
+  }
+
+  .row-lane {
+    @apply flex min-w-0 items-center;
+  }
+
+  .row-lane:empty {
+    display: none;
+  }
+
+  @container (width >= 38rem) {
+    .row-lane:empty {
+      display: flex;
+    }
+
+    .row-lane-comment {
+      @apply w-9 shrink-0;
+    }
+
+    .row-lane-priority {
+      @apply w-4 shrink-0 justify-center;
+    }
+
+    .row-lane-project {
+      @apply w-36 shrink-0 overflow-hidden whitespace-nowrap;
+    }
+
+    .row-lane-date {
+      @apply w-20 shrink-0 justify-end whitespace-nowrap;
+    }
+  }
+
   /* In a group's card the lists run edge to edge, one after the other; whatever else is in it (Show more, an empty note) is set in as a row is. */
   .task-group-body > .grid {
     @apply gap-0!;
@@ -178,6 +214,40 @@
   .markdown hr { @apply border-border; }
   .prose-pre {
     @apply max-h-96 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed;
+  }
+}
+
+/* Needs Me's card beside its list: one row of actions, the main one filled, the ways to put it off at the far end. */
+.needs-actions {
+  @apply flex flex-wrap items-center gap-2;
+}
+
+.needs-actions > * {
+  @apply order-1 h-8 border-0 bg-secondary px-3 text-secondary-foreground shadow-none;
+}
+
+.needs-actions > :not([data-quiet]):not(:not([data-quiet]) ~ *) {
+  @apply bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground;
+}
+
+.needs-actions > [data-quiet] {
+  @apply order-3 bg-transparent px-2 font-normal text-muted-foreground hover:bg-hover hover:text-foreground;
+}
+
+/* Fills the line between what you do and what puts it off. */
+.needs-actions::after {
+  content: '';
+  @apply order-2 flex-1;
+}
+
+/* A card too narrow for them on one line puts the ways to put it off on a line of their own. */
+[data-needs-pane] {
+  container-type: inline-size;
+}
+
+@container (width < 37rem) {
+  .needs-actions::after {
+    flex-basis: 100%;
   }
 }
 

@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { Check, ChevronLeft, ChevronRight, ListFilter } from 'lucide-react';
 import { addMonths, monthOf, showOptions } from '../lib/schedule.js';
-import { cn } from '../lib/utils.js';
 import { Button, buttonVariants, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@seferdesign/ui';
+import Segments from './Segments.js';
 
 export const monthLabel = (month) => new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T12:00:00Z`));
 
@@ -17,14 +17,7 @@ function href(view, month, show) {
 
 /** List | Calendar, in the middle of the page's heading. */
 export function UpcomingSwitch({ view, month, show = 'all' }) {
-  return (
-    <div className="inline-flex rounded-md bg-selected p-0.5" role="group" aria-label="View">
-      {[['list', 'List'], ['calendar', 'Calendar']].map(([option, label]) => (
-        <Link key={option} href={href(option, month, show)} aria-current={view === option ? 'page' : undefined}
-          className={cn('rounded-[6px] px-3.5 py-1 text-[13px]', view === option && 'bg-background')}>{label}</Link>
-      ))}
-    </div>
-  );
+  return <Segments label="View" value={view} options={[['list', 'List'], ['calendar', 'Calendar']].map(([option, label]) => [option, label, href(option, month, show)])} />;
 }
 
 /** All | Tasks | Events (kept in the address), behind the filter button. */

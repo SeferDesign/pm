@@ -21,12 +21,12 @@ struct WeekScreen: View {
         VStack(spacing: 0) {
             PageTitle(title: "Week", detail: "\(Day.label(start)) to \(Day.label(Day.adding(6, to: start)))") {
                 HStack(spacing: 6) {
-                    Button { start = Day.adding(-7, to: start) } label: { Lucide("chevron-left", size: 14) }.buttonStyle(.quiet).accessibilityLabel("Previous week")
-                    Button { start = Day.adding(7, to: start) } label: { Lucide("chevron-right", size: 14) }.buttonStyle(.quiet).accessibilityLabel("Next week")
-                    Button { Task { await copy() } } label: { Label("Copy", icon: "clipboard").labelStyle(.titleAndIcon) }.buttonStyle(.quiet)
+                    Button { start = Day.adding(-7, to: start) } label: { Lucide("chevron-left", size: 16) }.buttonStyle(.hoverIcon).accessibilityLabel("Previous week")
+                    Button { start = Day.adding(7, to: start) } label: { Lucide("chevron-right", size: 16) }.buttonStyle(.hoverIcon).accessibilityLabel("Next week")
+                    Button { Task { await copy() } } label: { Label("Copy", icon: "clipboard").labelStyle(.titleAndIcon).font(BrandFont.sized(14)).foregroundStyle(Theme.secondary) }.buttonStyle(.hover)
                 }
             }
-            Hairline()
+            HeaderRule()
             Loaded(load: { [start] session in try await WeekData.load(session, start: start) }) { data, _ in
                 ScrollView {
                     switch data.mode {
@@ -36,6 +36,7 @@ struct WeekScreen: View {
                         if let kickoff = data.kickoff { StartOfWeekContent(kickoff: kickoff, review: data.review).id(start) }
                     }
                 }
+                    .scrollColumn(inset: 24)
             }
             .id(start)
         }

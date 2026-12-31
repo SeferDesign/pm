@@ -15,6 +15,7 @@ struct EventRow: View {
     @Environment(AppSession.self) private var session
     /// How wide the row is, which decides its layout, as in `TaskRow`.
     @State private var width: CGFloat?
+    @Environment(\.brandCalm) private var calm
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -32,7 +33,7 @@ struct EventRow: View {
         // Read again each minute, so an event greys as it ends without the page being opened again.
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let ended = entry.event.hasEnded(on: entry.day, now: Day.nowLocal(now: context.date))
-            Group { if isNarrow { phoneBody(ended: ended) } else { wideBody(ended: ended) } }
+            Group { if calm { calmBody(ended: ended) } else if isNarrow { phoneBody(ended: ended) } else { wideBody(ended: ended) } }
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(ended ? "Ended" : "")
                 .accessibilityAddTraits(.isButton)
@@ -41,6 +42,24 @@ struct EventRow: View {
         .contentShape(Rectangle())
         .onTapGesture { router.selectedEvent = entry }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    /// The calm list's event is a line: a bar in the calendar's color where a task has its status, the title, and the time at the end.
+    private func calmBody(ended: Bool) -> some View {
+        let event = entry.event
+        let oneDay = Clock.day(event.startLocal) == entry.day && Clock.day(event.endLocal) == entry.day
+        let time = event.allDay || !oneDay ? event.when(on: entry.day) : DayTimeline.times(event.startLocal, event.endLocal)
+        return HStack(spacing: 12) {
+            if session.taskPreview.shows(.source) { Color.clear.frame(width: TaskRow.leadingColumns(source: true), height: 1) }
+            Capsule().fill(event.colorValue.opacity(ended ? 0.5 : 1)).frame(width: 3, height: 14).frame(width: 15).accessibilityLabel("Event")
+            Text(event.title).font(BrandFont.sized(14)).foregroundStyle(ended ? Theme.secondary : Theme.primary).lineLimit(isNarrow ? 2 : 1)
+            Spacer(minLength: 8)
+            MetaText(time).lineLimit(1).fixedSize()
+            if !ended, let link = event.videoUrl, let url = URL(string: link) {
+                Link("Join", destination: url).font(BrandFont.sized(12, weight: .medium)).foregroundStyle(Theme.accent)
+            }
+        }
+        .lineRow(inset: 10, margin: 0)
     }
 
     private func icon(ended: Bool) -> some View {
@@ -122,59 +141,4 @@ struct EventRow: View {
 
     /// As tall as a task row, unless a second line needs more.
     private var height: CGFloat { hasDetails ? 54 : 46 }
-}
-
-/// An event in the calm Upcoming's column: an outlined line with its title and time.
-struct DayEventCard: View {
-    var entry: EventEntry
-    /// Under "Next week" or "Later" the day is not said by where it is.
-    var showDay = false
-    @Environment(AppRouter.self) private var router
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            let event = entry.event
-            let ended = event.hasEnded(on: entry.day, now: Day.nowLocal(now: context.date))
-            let oneDay = Clock.day(event.startLocal) == entry.day && Clock.day(event.endLocal) == entry.day
-            let time = event.allDay || !oneDay ? event.when(on: entry.day) : DayTimeline.times(event.startLocal, event.endLocal)
-            HStack(spacing: 8) {
-                Button { router.selectedEvent = entry } label: {
-                    HStack(spacing: 8) {
-                        Text(event.title).font(BrandFont.sized(13)).foregroundStyle(ended ? Theme.secondary : Theme.primary).lineLimit(1)
-                        Spacer(minLength: 8)
-                        Text(showDay ? "\(Day.short(entry.day))  \(time)" : time).font(BrandFont.sized(12)).foregroundStyle(Theme.secondary).lineLimit(1).fixedSize()
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(ended ? "Ended" : "")
-                if !ended, let link = event.videoUrl, let url = URL(string: link) {
-                    Link("Join", destination: url).font(BrandFont.sized(12, weight: .medium)).foregroundStyle(Theme.accent)
-                }
-            }
-            .padding(.horizontal, 13).frame(minHeight: 34)
-            .overlay(RoundedRectangle(cornerRadius: BrandLayout.radiusMedium).strokeBorder(Theme.divider))
-        }
-    }
-}
-
-/// A project due that day, in the same column.
-struct DayTargetCard: View {
-    var project: Project
-    @Environment(AppRouter.self) private var router
-
-    var body: some View {
-        Button { router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) } label: {
-            HStack(spacing: 8) {
-                Lucide("flag", size: 12).foregroundStyle(Theme.secondary).accessibilityHidden(true)
-                Text(project.name).font(BrandFont.sized(13)).foregroundStyle(Theme.primary).lineLimit(1)
-                Spacer(minLength: 8)
-                Text("Target").font(BrandFont.sized(12)).foregroundStyle((project.targetDate ?? "") < Day.today() ? Theme.danger : Theme.secondary)
-            }
-            .padding(.horizontal, 13).frame(minHeight: 34)
-            .overlay(RoundedRectangle(cornerRadius: BrandLayout.radiusMedium).strokeBorder(Theme.divider))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
 }

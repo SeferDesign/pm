@@ -8,6 +8,7 @@ struct RuledHeading<Trailing: View>: View {
     var open: (() -> Void)?
     @ViewBuilder var trailing: Trailing
     @State private var hovering = false
+    @Environment(\.brandCalm) private var calm
     /// The button shows only under the pointer (always on a touch screen).
     private var shows: Bool {
         #if os(macOS)
@@ -38,7 +39,7 @@ struct RuledHeading<Trailing: View>: View {
                 trailing.opacity(shows ? 1 : 0)
             }
             .frame(minHeight: 30)
-            Theme.divider.frame(height: 1)
+            if !calm { Theme.divider.frame(height: 1) }
         }
         // In line with a row's status circle.
         .padding(.horizontal, 10).padding(.top, 14).padding(.bottom, 2)
@@ -47,7 +48,7 @@ struct RuledHeading<Trailing: View>: View {
         .onHover { hovering = $0 }
     }
 
-    private var name: some View { Text(title).font(BrandFont.sized(13, weight: .semibold)).foregroundStyle(Theme.primary) }
+    private var name: some View { Text(title).font(BrandFont.sized(12.5, weight: .semibold)).foregroundStyle(calm ? Theme.secondary : Theme.primary) }
 }
 
 extension RuledHeading where Trailing == EmptyView {

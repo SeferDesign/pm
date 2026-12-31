@@ -73,12 +73,13 @@ struct ScopeProjectScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             PageTitle("Scope a Project")
-            Hairline()
+            HeaderRule()
             switch phase {
             case .brief, .asking: briefForm
             case .review, .creating: review
             }
         }
+        .environment(\.brandHeaderWidth, BrandLayout.formWidth)
         .task { await load() }
         .onChange(of: fromNote) { notice = nil }
         .onAppear { store.visible = true }
@@ -157,10 +158,10 @@ struct ScopeProjectScreen: View {
                 tasksSection
                 if let error { Label(error, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
             }
-            .padding(16)
-            .frame(maxWidth: 760, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24).padding(.vertical, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+            .scrollColumn(BrandLayout.formWidth, inset: 24)
         .background(Theme.canvas)
         .safeAreaInset(edge: .bottom, spacing: 0) { createBar }
         .task(id: placeProject) { await loadDestinations() }

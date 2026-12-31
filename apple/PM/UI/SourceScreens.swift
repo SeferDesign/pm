@@ -53,7 +53,7 @@ private struct SourceStateChip: View {
     var run: SyncRun?
 
     var body: some View {
-        if run?.ok == false { Chip("Problem", icon: "triangle-alert", tint: Theme.danger) }
+        if run?.ok == false { Text("Problem").font(Theme.small).foregroundStyle(Theme.danger) }
     }
 }
 
@@ -96,13 +96,13 @@ struct SourcesScreen: View {
                         }
                         .menuIcons()
                     } label: {
-                        Label("Add account", icon: "plus")
+                        Label("Add account", icon: "plus").labelStyle(.titleAndIcon).font(BrandFont.sized(14)).foregroundStyle(Theme.secondary)
                     }
-                    .menuStyle(.button).buttonStyle(.quiet).fixedSize()
+                    .menuStyle(.button).buttonStyle(.hover).menuIndicator(.hidden).fixedSize()
                 }
             }
             .syncToolbar()
-            Hairline()
+            HeaderRule()
             Loaded(load: SourcesData.read) { data, _ in
                 ScrollView {
                     LazyVStack(spacing: 0) {
@@ -120,10 +120,7 @@ struct SourcesScreen: View {
                             }
                         }
                         if !data.accounts.isEmpty {
-                            Text("Accounts").font(Theme.heading).foregroundStyle(Theme.primary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 24).padding(.top, 20).padding(.bottom, 6)
-                                .accessibilityAddTraits(.isHeader)
+                            SectionHeading("Accounts", inset: 24).padding(.top, 20)
                             Hairline()
                             ForEach(sorted(data.accounts)) { account in
                                 ConnectionRow(destination: .account(account.id), title: account.login, detail: detail(account)) {
@@ -143,6 +140,7 @@ struct SourcesScreen: View {
                         }
                     }
                 }
+                    .scrollColumn(inset: 24)
             }
         }
     }
@@ -239,7 +237,7 @@ private struct SourcePage: View {
                 Button { Task { await sync() } } label: { Label(syncing ? "Syncing…" : "Sync", icon: "refresh-cw") }.buttonStyle(.quiet).disabled(syncing)
                     .help("Sync now")
             }
-            Hairline()
+            HeaderRule()
             Loaded(load: { [source] session in
                 SourcePageData(all: try await SourcesData.read(session),
                                accounts: (try await session.get("/accounts") as Accounts).accounts.filter { $0.provider == source },
@@ -257,6 +255,7 @@ private struct SourcePage: View {
                 .pageForm()
             }
         }
+        .environment(\.brandHeaderWidth, BrandLayout.formWidth)
     }
 
     private func syncSection(_ run: SyncRun?, configured: Bool) -> some View {

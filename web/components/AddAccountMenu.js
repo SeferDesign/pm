@@ -10,7 +10,7 @@ import BrandIcon from './BrandIcon.js';
 export default function AddAccountMenu() {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild><Button type="button" size="sm"><Plus aria-hidden="true" /> Add account</Button></DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild><Button type="button" size="sm" variant="ghost"><Plus aria-hidden="true" /> Add account</Button></DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {Object.entries(providerInfo).map(([provider, info]) => (
           <DropdownMenuItem key={provider} asChild>

@@ -66,10 +66,10 @@ export default async function UpcomingPage({ searchParams }) {
       {view === 'calendar' ? <UpcomingNav month={month} today={now} show={show} /> : null}
       {show === 'events' ? null : <Suspense><CapacityBanner from={now} to={addDays(now, 27)} /></Suspense>}
       {problems.map((problem) => <p key={problem} className="text-sm text-danger">{problem}</p>)}
-      {view === 'calendar' ? <UpcomingCalendar key={`${month}-${show}`} month={month} today={now} tasks={tasks} events={events} targets={targets} completed={completed} links={links} show={show} /> : null}
+      {view === 'calendar' ? <div data-wide><UpcomingCalendar key={`${month}-${show}`} month={month} today={now} tasks={tasks} events={events} targets={targets} completed={completed} links={links} show={show} /></div> : null}
       {view === 'list' && empty ? <p className="text-sm text-muted-foreground">{nothing}</p> : null}
       {view === 'list' && listed.length ? (
-        <div className="@container grid">
+        <div className="grid">
           {listed.map((group) => <UpcomingDay key={group.key} group={group} today={now} links={links} add={show !== 'events'} withEvents={show !== 'tasks'} />)}
         </div>
       ) : null}

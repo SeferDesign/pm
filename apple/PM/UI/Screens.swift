@@ -55,8 +55,10 @@ struct TodayScreen: View {
         }
     }
 
+    private var over: String? { showsPlan ? nil : capacity.flatMap { $0.hasSuffix(" over") ? $0 : nil } }
+
     private var titleDetail: String? {
-        [Day.pageTitleDate(day), showsPlan ? nil : capacity].compactMap(\.self).joined(separator: "   ").nilIfEmpty
+        [Day.pageTitleDate(day), showsPlan || over != nil ? nil : capacity].compactMap(\.self).joined(separator: "   ").nilIfEmpty
     }
 
     var body: some View {
@@ -64,8 +66,8 @@ struct TodayScreen: View {
             // New task and Sync are toolbar items, not buttons on the page.
             // Named for the day (Today, Tomorrow, Yesterday, with its date beside it; else "Mon, Dec 15"). Under it, the plan's status (always a line, so the bar is as
             // tall on every day); the plan's buttons are beside the arrows.
-            PageTitle(title: Day.pageTitle(day), subtitle: showsPlan ? nil : planKnown ? (plan?.statusText ?? " ") : " ", detail: titleDetail) { titleActions }.syncToolbar()
-            if !calm { Hairline() }
+            PageTitle(title: Day.pageTitle(day), subtitle: showsPlan ? nil : planKnown ? (plan?.statusText ?? " ") : " ", detail: titleDetail, warning: over) { titleActions }.syncToolbar()
+            HeaderRule()
             Loaded(load: { [day] session in try await Self.load(session, day: day) }) { content, _ in
                 page(content)
             }
@@ -165,6 +167,7 @@ struct TodayScreen: View {
                     if content.day == today { EndOfDaySection() }
                 }
             }
+                .scrollColumn(inset: 24)
             .taskKeys(selects: false)
         }
         .onChange(of: planned, initial: true) { showsPlan = planned }
@@ -299,7 +302,7 @@ struct InProgressScreen: View {
         Loaded(load: { session in try await session.get("/overview") as Overview }) { overview, _ in
             VStack(spacing: 0) {
                 PageTitle("In Progress").syncToolbar()
-                Hairline()
+                HeaderRule()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if let host = overview.agent.standingBy {
@@ -330,6 +333,7 @@ struct InProgressScreen: View {
                         }
                     }
                 }
+                    .scrollColumn(inset: 24)
                 .taskKeys()
             }
         }
@@ -697,10 +701,10 @@ struct TasksScreen: View {
                 viewActions
             }
             #endif
-            if !calm { Hairline() }
+            HeaderRule()
             if showsFilterRow {
                 filterRow
-                Hairline()
+                HeaderRule()
             }
             TaskQuery(filters: filters, byDue: headerFilters && (filters.sort == "due" || (filters.sort == "usual" && group == "due")), listed: $listed)
         }
@@ -753,8 +757,9 @@ private struct TaskQuery: View {
             let shown = sections(tasks)
             ScrollView {
                 // A sort, and stale ones (stalest first, as the server sends them), are listed as the server sends them, not by client.
-                TaskSections(sections: shown, showClient: filters.staleOnly || filters.sort != "usual", columns: byDue, empty: filters.staleOnly ? "No stale tasks." : "No tasks match.", selectButton: false, remember: "tasks")
+                TaskSections(sections: shown, showClient: filters.staleOnly || filters.sort != "usual", empty: filters.staleOnly ? "No stale tasks." : "No tasks match.", selectButton: false, remember: "tasks")
             }
+                .scrollColumn(inset: 24)
             .taskKeys()
             .onAppear { listed = shown.flatMap(\.allTasks) }
             .onChange(of: tasks.map(\.id)) { listed = shown.flatMap(\.allTasks) }

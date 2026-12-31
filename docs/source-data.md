@@ -11,7 +11,7 @@ parents and checks); ClickUp's task list cannot say, so its comments come from t
 comment webhook (pm falls back to reading the task's comments when it carries no text).
 
 How this was made: what pm reads and keeps comes from the code (`api/src/sources/*.js`, `api/src/pulls.js`, `api/src/google.js`,
-`api/src/db/store/tasks.js`, the web's `TaskList.js` and task page, the Apple `TaskViews.swift` and `Components.swift`). What each
+`api/src/db/store/tasks.js`, the web's `TaskList.js` and task page, the Apple `TaskViews.swift`, `TaskRow.swift` and `Components.swift`). What each
 source's API *offers* is from knowledge of the public APIs and was **not** checked against live responses: confirm a field exists, and
 what it costs, before building on it.
 

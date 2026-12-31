@@ -462,9 +462,28 @@ struct AgentRunsScreen: View {
                         Text("A year").tag(365)
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    #if os(macOS)
+                    // The filters are in the header; an app, model or kind is picked from its row in the tables.
+                    HeaderMenu(icon: "list-filter", label: "Filter", on: filter.isActive) {
+                        Picker("Outcome", selection: $filter.outcome) {
+                            Label("Any outcome", icon: "list-filter").tag("")
+                            ForEach(AgentRunFilter.outcomes, id: \.self) { Label(AgentRun.filterText($0), icon: $0 == "failed" ? "circle-x" : $0 == "merged" ? "git-merge" : "message-circle-question").tag($0) }
+                        }
+                        .pickerStyle(.inline)
+                        if filter.isActive { Section { Button("Clear", icon: "x") { filter = AgentRunFilter() } } }
+                    }
+                    #endif
                 }
             }
-            Hairline()
+            HeaderRule()
+            #if os(macOS)
+            let picked = [filter.app.isEmpty ? nil : AgentRun.appName(filter.app), filter.model.isEmpty ? nil : filter.model == "default" ? "Default model" : filter.model,
+                          filter.kind.isEmpty ? nil : AgentRun.kindText(filter.kind), filter.outcome.isEmpty ? nil : AgentRun.filterText(filter.outcome)].compactMap(\.self)
+            if !picked.isEmpty {
+                Button(picked.joined(separator: ", "), icon: "x") { filter = AgentRunFilter() }.buttonStyle(.quiet).help("Clear filters")
+                    .frame(maxWidth: .infinity, alignment: .leading).pageColumn(inset: 0).padding(.horizontal, 24).padding(.top, 8)
+            }
+            #else
             if any {
                 FilterBar(isActive: filter.isActive, onClear: { filter = AgentRunFilter() }) {
                     EmptyView()
@@ -478,6 +497,7 @@ struct AgentRunsScreen: View {
                 }
                 Hairline()
             }
+            #endif
             if let stats {
                 AgentRunStatsView(stats: stats, filter: $filter)
             } else if let failure {
@@ -500,9 +520,11 @@ struct AgentRunsScreen: View {
         }
     }
 
+    #if !os(macOS)
     private func chip(_ text: String, remove: @escaping () -> Void) -> some View {
         Chip(text, tint: Theme.accent, onRemove: remove)
     }
+    #endif
 }
 
 extension AgentRun {
@@ -517,7 +539,7 @@ struct AgentRunStatsView: View {
     var filter: Binding<AgentRunFilter> = .constant(AgentRunFilter())
 
     var body: some View {
-        ScrollView { AgentRunStatsContent(stats: stats, filter: filter) }
+        ScrollView { AgentRunStatsContent(stats: stats, filter: filter) }.scrollColumn(inset: 24)
     }
 }
 
@@ -530,25 +552,19 @@ struct AgentRunStatsContent: View {
         VStack(alignment: .leading, spacing: 16) {
             if stats.recent.isEmpty && !filter.wrappedValue.isActive {
                 Text("No agent runs").font(Theme.body).foregroundStyle(Theme.secondary).help("Only T3 Code runs are followed")
-            } else {
-                Text(stats.summary).font(Theme.body).help("Only T3 Code runs are followed")
             }
-            group("By app", stats.byApp, name: { AgentRun.appName($0.app ?? "") }) { filter.wrappedValue.app = $0.app ?? ""; filter.wrappedValue.model = "" }
-            group("By model", stats.byModel, name: { "\(AgentRun.appName($0.app ?? "")), \($0.model ?? "default model")" }) {
-                filter.wrappedValue.app = $0.app ?? ""; filter.wrappedValue.model = $0.model ?? "default"
+            VStack(alignment: .leading, spacing: 12) {
+                group("By app", stats.byApp, columns: true, name: { AgentRun.appName($0.app ?? "") }) { filter.wrappedValue.app = $0.app ?? ""; filter.wrappedValue.model = "" }
+                group("By model", stats.byModel, name: { "\(AgentRun.appName($0.app ?? "")), \($0.model ?? "default model")" }) {
+                    filter.wrappedValue.app = $0.app ?? ""; filter.wrappedValue.model = $0.model ?? "default"
+                }
+                group("By kind", stats.byKind, name: { AgentRun.kindText($0.kind ?? "") }) { filter.wrappedValue.kind = $0.kind ?? "" }
             }
-            group("By kind", stats.byKind, name: { AgentRun.kindText($0.kind ?? "") }) { filter.wrappedValue.kind = $0.kind ?? "" }
-            if stats.recent.isEmpty && filter.wrappedValue.isActive { Text("No runs match").font(Theme.body).foregroundStyle(Theme.secondary) }
+            if stats.recent.isEmpty && filter.wrappedValue.isActive { Text("No runs match").font(Theme.body).foregroundStyle(Theme.secondary).padding(.horizontal, 4) }
             if !stats.recent.isEmpty {
-                Text("Latest").font(Theme.heading)
-                ForEach(AgentRun.byDay(stats.recent), id: \.day) { day in
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(Day.relative(day.day)).font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary).padding(.bottom, 4)
-                        ForEach(day.runs) { run in
-                            AgentRunListRow(run: run)
-                            Hairline()
-                        }
-                    }
+                VStack(alignment: .leading, spacing: 0) {
+                    SectionHeading("Latest", inset: 4)
+                    ForEach(stats.recent) { AgentRunListRow(run: $0) }
                 }
                 if stats.recent.count >= filter.wrappedValue.limit, filter.wrappedValue.limit < AgentRunFilter.most {
                     Button("Show more", icon: "chevron-down") { filter.wrappedValue.limit += 30 }.buttonStyle(.quiet)
@@ -559,28 +575,38 @@ struct AgentRunStatsContent: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private func group(_ title: String, _ rows: [AgentRunStats.Row], name: @escaping (AgentRunStats.Row) -> String, pick: @escaping (AgentRunStats.Row) -> Void) -> some View {
+    /// Its column headings are on the first table only; every table's columns line up.
+    @ViewBuilder private func group(_ title: String, _ rows: [AgentRunStats.Row], columns: Bool = false, name: @escaping (AgentRunStats.Row) -> String, pick: @escaping (AgentRunStats.Row) -> Void) -> some View {
         if !rows.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(Theme.heading)
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeading(title, inset: 4) {
+                    if columns { cells("Runs", "Merged", "Did not start").font(BrandFont.sized(12)).foregroundStyle(Theme.secondary).accessibilityHidden(true) }
+                }
                 ForEach(rows) { row in
                     Button { pick(row) } label: {
-                        HStack(alignment: .firstTextBaseline) {
+                        HStack(spacing: 8) {
                             Text(name(row)).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(2).multilineTextAlignment(.leading)
-                            Spacer(minLength: 12)
-                            VStack(alignment: .trailing, spacing: 0) {
-                                Text("\(row.runs) \(row.runs == 1 ? "run" : "runs")").font(Theme.body).foregroundStyle(Theme.primary)
-                                Text(row.mergedText + (row.failed > 0 ? ", \(row.failed) did not start" : "")).font(Theme.small).foregroundStyle(Theme.secondary)
-                            }
+                            Spacer(minLength: 8)
+                            cells("\(row.runs)", row.followed > 0 ? "\(row.merged)" : "–", row.failed > 0 ? "\(row.failed)" : "")
+                                .font(Theme.body).monospacedDigit().foregroundStyle(Theme.secondary)
                         }
-                        .padding(.vertical, 2)
+                        .padding(.horizontal, 4).frame(minHeight: 34)
                     }
                     .buttonStyle(.plain).hoverFill()
+                    .accessibilityLabel("\(name(row)): \(row.runs) runs, \(row.mergedText), \(row.failed) did not start")
                     .accessibilityHint("Shows only these runs below")
-                    Hairline()
                 }
             }
         }
+    }
+
+    private func cells(_ runs: String, _ merged: String, _ failed: String) -> some View {
+        HStack(spacing: 8) {
+            Text(runs).frame(width: 48, alignment: .trailing)
+            Text(merged).frame(width: 60, alignment: .trailing)
+            Text(failed).frame(width: 96, alignment: .trailing)
+        }
+        .lineLimit(1)
     }
 }
 
@@ -590,8 +616,18 @@ private struct AgentRunListRow: View {
     var run: AgentRun
 
     var body: some View {
-        AgentRunRow(run: run, showTask: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        // One line where there is room: the task, who ran it, how it ended and when. The thread and pull request are in its menu.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Text(run.taskTitle ?? run.kindText).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1).frame(minWidth: 220, maxWidth: .infinity, alignment: .leading)
+                Text(run.who).frame(width: 160, alignment: .leading)
+                Text(run.outcomeText).foregroundStyle(run.outcome == "failed" || run.outcome == "closed" ? Theme.danger : Theme.secondary).frame(width: 150, alignment: .leading)
+                Text(ISO8601DateFormatter.moment(run.startedAt).map { Day.relative(Day.string($0)) } ?? "").frame(width: 76, alignment: .trailing)
+            }
+            .font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1)
+            .padding(.horizontal, 4).frame(minHeight: 36)
+            VStack(spacing: 0) { AgentRunRow(run: run, showTask: true).frame(maxWidth: .infinity, alignment: .leading); Hairline() }
+        }
             .hoverFill()
             .onTapGesture { if let id = run.taskId { router.openTask(id) } }
             .accessibilityAddTraits(run.taskId == nil ? [] : .isButton)

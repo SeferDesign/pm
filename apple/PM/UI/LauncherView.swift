@@ -351,17 +351,20 @@ final class LauncherModel {
         #endif
     }
 
-    private func taskItem(_ task: PMTask, section: String) -> LauncherItem {
+    private func taskItem(_ task: PMTask, section: String, why: String? = nil) -> LauncherItem {
         let problem = task.kind == "pr" ? PullRequestList.problem(task) : nil
         let assigned = section == "Assigned to you" ? task.assignedBy.map { "by \($0)" } : nil
         // An agent waiting on you says which way: a question or approval pending, or idle until you reply.
         let agent = section == "Needs you" ? task.agentMark?.text : nil
         // The date is at the right: when it is done, the day it was; otherwise the due date, red when it has gone by.
         let date = task.isDone ? task.doneText : task.dueText
-        // Where it stands: who it waits on, or in review, else the status its source gives it (not once it is done: the date says so).
-        let hold: String? = task.isWaiting ? task.waitingText() : task.isInReview ? "In review" : task.isDone ? nil : task.status?.capitalized
+        // Where it stands: who it waits on, or in review.
+        let hold: String? = task.isWaiting ? task.waitingText() : task.isInReview ? "In review" : nil
+        // One reason, the most pressing, so the line is not cut off; then whose it is.
+        let reason = why ?? problem ?? assigned ?? agent ?? (section == "Agent responded" ? "AI answered" : hold)
+        let whose = reason == nil ? [task.clientShort, task.projectName] : [reason, task.clientShort]
         return LauncherItem(id: "task-\(section)-\(task.id)", section: section, title: task.title,
-                            subtitle: [problem, assigned, agent, task.clientShort, task.projectName, hold].compactMap { $0 }.joined(separator: ", "),
+                            subtitle: whose.compactMap { $0 }.joined(separator: ", "),
                             trailing: date, icon: task.sourceIcon, tint: problem != nil || task.isOverdue ? Theme.danger : Theme.secondary,
                             state: task.shownState, trailingTint: task.isOverdue ? Theme.danger : nil, kind: .task(task))
     }
@@ -485,9 +488,7 @@ final class LauncherModel {
             let said = Dictionary(reviews.compactMap { item in item.task.flatMap { task in AIReview.standing(item.result?.text).map { (task.id, $0) } } }, uniquingKeysWith: { first, _ in first })
             for (key, name) in [("agents", "Needs you"), ("ai_review", "Needs you"), ("responses", "Agent responded")] {
                 list += unique(session.attention.tasks(in: key)).map { task in
-                    var item = taskItem(task, section: name)
-                    if key == "ai_review", let text = said[task.id] { item.subtitle = [text, item.subtitle].compactMap { $0?.nilIfEmpty }.joined(separator: ", ") }
-                    return item
+                    taskItem(task, section: name, why: key == "ai_review" ? said[task.id] : nil)
                 }
             }
             list += LauncherItem.toWrapUp(unique(session.attention.tasks(in: "wrap_up")))

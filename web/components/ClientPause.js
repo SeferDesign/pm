@@ -9,7 +9,7 @@ import { today } from '../lib/format.js';
 import { addDays } from '../lib/schedule.js';
 import { dayLabel } from '../lib/plan.js';
 import { cn } from '../lib/utils.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger, Button, Input, Spinner } from '@seferdesign/ui';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger, Button, Input, Spinner, FieldRow } from '@seferdesign/ui';
 import ClientPicker from './workflow/ClientPicker.js';
 import DecisionRow from './workflow/DecisionRow.js';
 import DraftBox from './workflow/DraftBox.js';
@@ -49,8 +49,7 @@ function ReturnDay({ from, to, onChange }) {
   const custom = picking || (to && !preset);
   const label = custom ? 'Pick a day' : preset?.label ?? 'No date';
   return (
-    <div className="grid gap-1 text-sm"><span className="form-label">Back on</span>
-      <div className="flex gap-2">
+    <FieldRow as="div" label="Back on">
         <DropdownMenu>
           <DropdownMenuTrigger asChild><Button type="button" variant="outline" aria-label={`Back on: ${label}`}>{label} <ChevronDown aria-hidden="true" className="opacity-60" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-40">
@@ -60,8 +59,7 @@ function ReturnDay({ from, to, onChange }) {
           </DropdownMenuContent>
         </DropdownMenu>
         {custom ? <Input type="date" aria-label="Return day" value={to} min={from} onChange={(event) => onChange(event.target.value)} /> : null}
-      </div>
-    </div>
+    </FieldRow>
   );
 }
 
@@ -258,22 +256,20 @@ export default function ClientPause({ clients, initialClient = '' }) {
   }
 
   return (
-    <form className="grid max-w-2xl gap-6" onSubmit={(event) => { event.preventDefault(); if (ready) setReviewing(true); }}>
+    <form className="grid max-w-[var(--form-width,40rem)] gap-6" onSubmit={(event) => { event.preventDefault(); if (ready) setReviewing(true); }}>
       <div className="grid gap-4">
-        <div className="grid gap-1 text-sm"><span className="form-label">Client</span><ClientPicker clients={clients.filter((item) => item.status !== 'done')} value={slug} onChange={choose} /></div>
+        <FieldRow as="div" label="Client"><ClientPicker clients={clients.filter((item) => item.status !== 'done')} value={slug} onChange={choose} /></FieldRow>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Kind">
           {kinds.map((item) => (
             <button key={item.key} type="button" role="radio" aria-checked={kind === item.key} onClick={() => setKind(item.key)}
               className={cn('rounded-md border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50', kind === item.key ? 'border-primary/45 bg-primary/10 font-medium' : 'border-border text-muted-foreground hover:text-foreground')}>{item.label}</button>
           ))}
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="grid gap-1 text-sm"><span className="form-label">From</span><Input type="date" value={from} onChange={(event) => { setFrom(event.target.value); setLoadedFor(''); }} required /></label>
+        <div>
+          <FieldRow label="From"><Input type="date" value={from} onChange={(event) => { setFrom(event.target.value); setLoadedFor(''); }} required /></FieldRow>
           <ReturnDay key={slug} from={from} to={to} onChange={(day) => { setTo(day); setLoadedFor(''); }} />
+          <FieldRow label="Covered by"><Input value={handedTo} onChange={(event) => setHandedTo(event.target.value)} maxLength={120} required={kind === 'handoff'} /></FieldRow>
         </div>
-        <label className="grid gap-1 text-sm"><span className="form-label">Covered by</span>
-          <Input value={handedTo} onChange={(event) => setHandedTo(event.target.value)} maxLength={120} required={kind === 'handoff'} />
-        </label>
         {client?.status === 'paused' ? <p className="text-sm text-muted-foreground">{client.name} is already paused.</p> : null}
       </div>
 

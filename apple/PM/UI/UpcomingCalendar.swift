@@ -61,15 +61,16 @@ struct UpcomingCalendar: View {
                 .overlay(alignment: .bottom) { if designed && byDay[selected] == nil && eventsByDay[selected] == nil && targetsByDay[selected] == nil { Hairline() } }
                 .padding(.horizontal, designed ? 24 : 14).padding(.vertical, designed ? 0 : 14)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                VStack(spacing: 0) {
                 if designed {
                     // As a day of the list: its name, its tasks, its events. A past day takes no new task, so it is named by its date.
                     let past = selected < today
                     let name = selected == today ? "Today" : selected == Day.adding(1, to: today) ? "Tomorrow" : past ? Day.label(selected) : Day.weekday(selected)
                     TaskSections(sections: [TaskSection(title: name, tasks: byDay[selected] ?? [], day: past ? nil : selected,
                                                         events: eventsByDay[selected] ?? [], targets: targetsByDay[selected] ?? [])],
-                                 days: true, empty: "Nothing is scheduled for \(Day.short(selected)).", selectButton: false)
+                                 dated: true, empty: "Nothing is scheduled for \(Day.short(selected)).", selectButton: false)
                     if past, let done = completed[selected], !done.isEmpty {
-                        TaskSections(sections: [TaskSection(title: "Completed", tasks: done)], days: true, selectButton: false)
+                        TaskSections(sections: [TaskSection(title: "Completed", tasks: done)], selectButton: false)
                     }
                 } else {
                     TaskSections(sections: [TaskSection(title: Day.label(selected) + (selected == today ? " (today)" : ""), tasks: byDay[selected] ?? [],
@@ -80,6 +81,8 @@ struct UpcomingCalendar: View {
                         TaskSections(sections: [TaskSection(title: "Completed", tasks: done)])
                     }
                 }
+                }
+                .pageColumn(inset: 24)
             }
         }
     }

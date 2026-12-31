@@ -18,7 +18,7 @@ export default async function ViewsPage() {
     <>
       <PageHeading title="Views" />
       {data.length ? (
-        <ul className="task-list max-w-3xl">
+        <ul className="task-list">
           {data.map(({ count, ...view }) => (
             <li key={view.id} data-list-row tabIndex={-1} className="relative flex min-w-0 items-center gap-3 px-4 py-2 outline-none hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-inset focus-visible:ring-ring/50">
               <Link href={`/tasks/views/${view.id}`} data-list-open className="min-w-0 truncate text-sm font-medium after:absolute after:inset-0">{view.name}</Link>

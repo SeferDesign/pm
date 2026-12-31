@@ -334,22 +334,12 @@ struct Sidebar: View {
             #if os(macOS)
             CallRecordingPanel()
             #endif
-            SyncStatusButton().padding(.horizontal, 4)
-            UpdateAvailableButton().padding(.horizontal, 4)
+            // One line for what is wrong (the sync, the Mac helper, the server), with the rest of it in its tooltip.
+            SyncStatusButton(combined: true).padding(.horizontal, 4)
+            // A development build says so in that line's tooltip while there is one.
+            if !(session.hasStatusProblem && BuildStatus.runningLabel.hasPrefix("Dev build")) { UpdateAvailableButton().padding(.horizontal, 4) }
             ReadOnlyLine().padding(.horizontal, 4)
-
-            // Only said when something is wrong: nothing shows while the API is reachable and the Mac helper is online (or before the first read).
-            if session.overviewError != nil || (session.overview != nil && !session.agentOnline) {
-                HStack(spacing: 6) {
-                    Circle().fill(session.overviewError != nil ? Theme.danger : Theme.inProgress).frame(width: 7, height: 7)
-                    Text(session.overviewError != nil ? "API not reachable" : session.agentOfflineLine).font(Theme.tiny).foregroundStyle(Theme.secondary)
-                    Spacer()
-                }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .help(session.overviewError ?? "Run `pm agent install` on your Mac.")
-            } else {
-                Color.clear.frame(height: 8)
-            }
+            Color.clear.frame(height: 8)
         }
         .background(Theme.chrome)
         #if os(macOS)
@@ -522,29 +512,55 @@ struct ReadOnlyLine: View {
 }
 
 /// The sync's line, only while something is worth saying: it is running, a source failed, or nothing has synced for an hour. A click syncs.
-/// (When it last synced is in Settings → Apps and Agents.)
+/// (When it last synced is in Settings → Apps and Agents.) `combined` (the sidebar) also says here that the Mac helper is offline or the
+/// server out of reach: the first problem, "+1" for the others, all of them in the tooltip.
 struct SyncStatusButton: View {
+    var combined = false
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
+    #if os(macOS)
+    @Environment(\.openSettings) private var openSettings
+    #endif
 
     var body: some View {
         TimelineView(.everyMinute) { context in
             let failed = session.failedSyncs.map(TaskSource.name)
-            let stale = session.syncIsStale(at: context.date)
-            if session.isSyncing || !failed.isEmpty || stale {
-                let text = session.isSyncing ? "Syncing…" : failed.isEmpty ? SyncStatus.text(session.lastSynced, now: context.date) : "\(failed.joined(separator: ", ")) sync failed"
-                SidebarStatusLine(text, icon: failed.isEmpty || session.isSyncing ? "refresh-cw" : "triangle-alert",
-                                  tone: failed.isEmpty || session.isSyncing ? .muted : .attention, isBusy: session.isSyncing) {
-                    if let source = session.failedSyncs.first, !session.isSyncing { Task { await Self.fix(source, session: session, router: router) } } else { Task { await session.sync() } }
+            var problems: [String] = []
+            if combined && session.overviewError != nil { problems.append("API not reachable") }
+            if !session.isSyncing {
+                if !failed.isEmpty { problems.append("\(failed.joined(separator: ", ")) sync failed") }
+                else if session.syncIsStale(at: context.date) { problems.append(SyncStatus.text(session.lastSynced, now: context.date)) }
+            }
+            let syncProblem = !session.isSyncing && (!failed.isEmpty || session.syncIsStale(at: context.date))
+            if combined && session.overviewError == nil && session.overview != nil && !session.agentOnline { problems.append(session.agentOfflineLine) }
+            return Group {
+                if session.isSyncing || !problems.isEmpty {
+                    let first = session.isSyncing ? "Syncing…" : problems[0]
+                    let text = !session.isSyncing && problems.count > 1 ? "\(first), +\(problems.count - 1)" : first
+                    let build = BuildStatus.runningLabel.hasPrefix("Dev build") ? [BuildStatus.runningLabel] : []
+                    let help = (session.isSyncing ? ["Sync all sources"] : problems + (combined ? build : [])).joined(separator: "\n")
+                    SidebarStatusLine(text, icon: session.isSyncing ? "refresh-cw" : "triangle-alert", tone: session.isSyncing ? .muted : .attention, isBusy: session.isSyncing) {
+                        if session.isSyncing { return }
+                        if let source = session.failedSyncs.first { Task { await Self.fix(source, session: session, router: router) } }
+                        else if syncProblem { Task { await session.sync() } }
+                        else {
+                            #if os(macOS)
+                            openSettings()
+                            #endif
+                        }
+                    }
+                    .help(help)
+                    .accessibilityLabel(session.isSyncing ? "Syncing" : problems.joined(separator: ", "))
                 }
-                    .help(failed.isEmpty ? "Sync all sources" : "Fix \(failed[0])")
-                    .accessibilityLabel(session.isSyncing ? "Syncing" : "\(text). \(failed.isEmpty ? "Sync all sources now" : "Fix it")")
             }
         }
     }
 }
 
 private extension AppSession {
+    /// Whether the sidebar's line has something to say.
+    var hasStatusProblem: Bool { overviewError != nil || !failedSyncs.isEmpty || syncIsStale(at: .now) || (overview != nil && !agentOnline) }
+
     /// The sources whose last sync failed.
     var failedSyncs: [String] { (overview?.sync ?? []).filter { !$0.ok && $0.finishedAt != nil }.map(\.source) }
 

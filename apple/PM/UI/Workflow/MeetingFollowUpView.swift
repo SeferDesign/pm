@@ -66,7 +66,7 @@ struct MeetingFollowUpContent: View {
     var body: some View {
         VStack(spacing: 0) {
             PageTitle(title: "Meeting Follow-up", subtitle: info.note.title) { EmptyView() }
-            Hairline()
+            HeaderRule()
             if let finished {
                 finishedView(finished)
             } else {

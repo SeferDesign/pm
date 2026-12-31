@@ -59,10 +59,12 @@ export function SourceBadge({ task, plain, iconOnly = false }) {
  * What a row says about the work around a task, each only when it is true: its estimate, who it is assigned to and its latest comment (a waiting
  * task that was answered says "Reply from X" in the info tone, with its own icon, so it does not rest on colour).
  */
-function TaskFacts({ task, detail = false }) {
+function TaskFacts({ task, detail = false, lanes = false }) {
   const estimate = estimateText(task);
   const assignees = assigneesText(task, { always: detail });
-  const comment = commentChip(task);
+  // A list row keeps a plain comment count in its own lane; a reply is something to say, so it stays with the words.
+  const chip = commentChip(task);
+  const comment = lanes && !chip?.reply ? null : chip;
   const progress = progressChip(task);
   return (
     <>
@@ -132,7 +134,7 @@ export function HoldBadge({ task, hideSnoozeEnded = false }) {
     if (due && hideSnoozeEnded) return null;
     // Set aside in pm until a day: its own mark and words, and nobody to wait on.
     return (
-      <Badge variant="outline" className="h-auto max-w-full gap-1 whitespace-normal px-1.5 py-0 text-[11px] font-normal text-info" title="Snoozed in pm only: nothing changed at its source">
+      <Badge variant="outline" className={`h-auto max-w-full gap-1 whitespace-normal px-1.5 py-0 text-[11px] font-normal ${due ? 'text-primary' : 'text-info'}`} title="Snoozed in pm only: nothing changed at its source">
         <Moon className="size-3" aria-hidden="true" />{due ? 'Snooze ended' : `Snoozed until ${snoozedUntilBrief(task.follow_up_on, task.snoozed_until)}`}
       </Badge>
     );
@@ -144,6 +146,13 @@ export function HoldBadge({ task, hideSnoozeEnded = false }) {
       {task.follow_up_on ? <span className={due ? 'font-medium text-danger' : undefined}>{due ? 'Follow up now' : `Follow up ${shortDay(task.follow_up_on)}`}</span> : null}
     </>
   );
+}
+
+/** The comment count in a row's comment lane; a reply is said with the row's words instead (`TaskFacts`). */
+function CommentCount({ task }) {
+  const comment = commentChip(task);
+  if (!comment || comment.reply) return null;
+  return <span title={comment.title} className="inline-flex items-center gap-1"><MessageSquare className="size-3" aria-hidden="true" />{comment.text}<span className="sr-only">{comment.title}</span></span>;
 }
 
 /**
@@ -348,6 +357,9 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   const dates = show('dates') ? taskDates(current).filter((date) => date.kind !== 'created') : [];
   const client = showClient && show('client') && current.client_slug;
   const project = showProject && show('project') && current.project_id;
+  // The row's last lanes: the day it is due (or the missed plan, which is as late), in the same place on every list. Other dates are words.
+  const shownDates = dates.filter((date) => !(highlight && (date.kind === 'planned' || date.kind === 'missed')) && !(day && date.day === day && (date.kind === 'due' || date.kind === 'planned')));
+  const dueDate = shownDates.find((date) => date.kind === 'overdue' || date.kind === 'due') ?? shownDates.find((date) => date.kind === 'missed') ?? null;
   // A closed task (done, or not planned) has no work to start: the agent buttons and menu items are left out.
   const closed = current.state === 'done';
   const openSubtasks = (current.subtasks || []).filter((subtask) => subtask.state !== 'done');
@@ -474,17 +486,15 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             <Link href={`/tasks/${current.id}`} className="task-title min-w-0 hover:underline">{current.title}</Link>
             {brief.text ? <span className={`shrink-0 text-xs ${{ danger: 'text-danger', primary: 'text-primary' }[brief.tone] || 'text-muted-foreground'}`}>{brief.text}</span> : null}
           </div>
-        ) : <div className="min-w-0 md:flex md:flex-1 md:flex-wrap md:items-center md:justify-between md:gap-x-4 md:gap-y-1">
-          <div className="flex items-start gap-1.5 md:min-w-48 md:max-w-full md:flex-auto">
-            {rowPriority(current) ? <span className="mt-0.5 flex shrink-0" title={priorityLabel(current.priority)}><PriorityMark priority={current.priority} /></span> : null}
+        ) : <div className="row-body min-w-0 flex-1 md:flex md:flex-wrap md:items-center md:justify-between md:gap-x-4 md:gap-y-1">
+          <div className="flex items-start gap-1.5 md:min-w-48 md:max-w-full md:flex-1">
             <Link href={`/tasks/${current.id}`} className={`task-title hover:underline ${current.state === 'done' ? 'text-muted-foreground line-through' : ''} ${featured ? 'font-semibold!' : ''}`}>
               {current.title}
             </Link>
           </div>
+          {/* The same lanes on every list: what is going on in words, then comments, priority, project and date. */}
           <div className="task-meta">
             {highlight && current.focus && !closed ? <span className="inline-flex items-center text-warning" title="Focus"><Target className="size-3" aria-hidden="true" /><span className="sr-only">Focus</span></span> : null}
-            {client && !project ? <ClientPill slug={current.client_slug} name={current.client_name} short={current.client_abbreviation} task={current} /> : null}
-            {project ? <ProjectPill id={current.project_id} name={current.project_name} client={client ? current.client_name : undefined} color={client ? clientColor(current) : undefined} /> : null}
             {assigned && show('assigned') && assignedLabel(current) && !(bareAssigner && !current.assigned_by) ? (
               <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info" title={`${assignedLabel(current)}${current.assigned_at ? `, ${timeAgo(current.assigned_at)}` : ''}`}>
                 <UserRound className="size-3" aria-hidden="true" />{bareAssigner ? current.assigned_by : assignedLabel(current)}
@@ -503,9 +513,22 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             <Progress task={current} detail={detail} agent={show('agent')} pullRequest={show('pull_request')} />
             {current.subtask_count ? <span>{current.subtask_count} open {current.subtask_count === 1 ? 'subtask' : 'subtasks'}</span> : null}
             {current.section ? <span>{current.section}</span> : null}
-            <TaskFacts task={current} />
-            {dates.filter((date) => !(highlight && (date.kind === 'planned' || date.kind === 'missed')) && !(day && date.day === day && (date.kind === 'due' || date.kind === 'planned'))).map((date) => <span key={date.kind} className={date.kind === 'overdue' || date.kind === 'missed' ? 'font-medium text-danger' : date.kind === 'planned' ? 'text-foreground' : undefined}>{date.text}</span>)}
+            <TaskFacts task={current} lanes />
+            {shownDates.filter((date) => date !== dueDate).map((date) => <span key={date.kind} className={date.kind === 'missed' ? 'font-medium text-danger' : date.kind === 'planned' ? 'text-foreground' : undefined}>{date.text}</span>)}
             {note}
+            <span className="row-lane row-lane-comment"><CommentCount task={current} /></span>
+            <span className="row-lane row-lane-priority">{rowPriority(current) ? <span className="flex" title={priorityLabel(current.priority)}><PriorityMark priority={current.priority} /></span> : null}</span>
+            <span className="row-lane row-lane-project">
+              {client && !project ? <ClientPill slug={current.client_slug} name={current.client_name} short={current.client_abbreviation} task={current} /> : null}
+              {project ? <ProjectPill id={current.project_id} name={current.project_name} client={client ? current.client_name : undefined} color={client ? clientColor(current) : undefined} /> : null}
+            </span>
+            <span className="row-lane row-lane-date">
+              {dueDate ? (
+                <span className={dueDate.kind === 'due' ? undefined : 'font-medium text-danger'} title={dueDate.kind === 'missed' ? 'Planned day' : 'Due date'}>
+                  {dueDate.kind === 'due' ? <><span className="sr-only">Due </span>{dueDate.text.replace(/^Due /, '')}</> : dueDate.text}
+                </span>
+              ) : null}
+            </span>
           </div>
           {excerpt ? <p className="truncate text-xs text-muted-foreground md:basis-full">{excerpt}</p> : null}
           {current.new_reply ? <div className="mt-2 md:basis-full"><ReplyOutcomes task={current} change={change} /></div> : null}

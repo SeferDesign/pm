@@ -10,32 +10,42 @@ struct NextTaskCard: View {
     var task: PMTask
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                ClientProjectChips(task: task)
-                Spacer(minLength: 8)
-                if let due = task.dueText {
-                    // "Today" or a late date says enough in red; a date still ahead keeps its flag.
-                    Label(due, icon: "flag").font(Theme.small).foregroundStyle(task.isOverdue || task.dueDate == Day.today() ? Theme.danger : Theme.secondary)
-                }
+        // The title and whose it is beside what can be done with it; short of room, the buttons go under.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                about.frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 8) { buttons }.fixedSize()
             }
-            Button { router.select(task) } label: {
-                Text(task.title).font(BrandFont.sized(20, .title3, weight: .semibold)).foregroundStyle(Theme.primary)
-                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            VStack(alignment: .leading, spacing: 10) {
+                about
+                FlowLayout(spacing: 8) { buttons }
             }
-            .buttonStyle(.plain).accessibilityHint("Opens the task")
-            if let line = Self.context(task) { Text(line).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(1) }
-            HStack(alignment: .lastTextBaseline, spacing: 8) {
-                FlowLayout(spacing: 8) { buttons }.frame(maxWidth: .infinity, alignment: .leading)
-                if let minutes = task.shownEstimate { Text(Clock.duration(minutes)).font(Theme.small).foregroundStyle(Theme.secondary).accessibilityLabel("Estimate \(Clock.duration(minutes))") }
-            }
-            .padding(.top, 4)
         }
-        .padding(18)
+        .padding(.horizontal, 16).padding(.vertical, 12)
         .raisedCard(radius: Theme.radius)
         .contextMenu { TaskMenu(task: task) }
         .padding(.horizontal, Theme.listInset).padding(.top, Theme.listGap)
     }
+
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Button { router.select(task) } label: {
+                Text(task.title).font(BrandFont.sized(16, .headline, weight: .semibold)).foregroundStyle(Theme.primary)
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityHint("Opens the task")
+            HStack(spacing: 10) {
+                if let whose { Text(whose).foregroundStyle(Theme.secondary) }
+                // "Today" or a late date says enough in red.
+                if let due = task.dueText { Text(due).foregroundStyle(task.isOverdue || task.dueDate == Day.today() ? Theme.danger : Theme.secondary) }
+                if let minutes = task.shownEstimate { Text(Clock.duration(minutes)).foregroundStyle(Theme.secondary).accessibilityLabel("Estimate \(Clock.duration(minutes))") }
+            }
+            .font(Theme.small).lineLimit(1)
+            if let line = Self.context(task) { Text(line).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+        }
+    }
+
+    private var whose: String? { [task.clientName, task.projectName].compactMap(\.self).joined(separator: ", ").nilIfEmpty }
 
     @ViewBuilder private var buttons: some View {
         let startable = task.canChangeStatus && !task.isActive

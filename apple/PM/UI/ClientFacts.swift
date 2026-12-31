@@ -6,6 +6,8 @@ import SeferBrand
 struct ClientFacts: View {
     @Environment(AppSession.self) private var session
     var client: Client
+    /// False straight under the page's header, which has its own line.
+    var topRule = true
     /// Opens the week's summary.
     var draft: () -> Void
     @State private var retainer: Retainer?
@@ -13,15 +15,16 @@ struct ClientFacts: View {
     /// A retainer handed in (a snapshot test draws one the demo data cannot); otherwise it is read from the server.
     private let given: Retainer?
 
-    init(client: Client, retainer: Retainer? = nil, draft: @escaping () -> Void) {
+    init(client: Client, topRule: Bool = true, retainer: Retainer? = nil, draft: @escaping () -> Void) {
         self.client = client
+        self.topRule = topRule
         self.draft = draft
         given = retainer
         _retainer = State(initialValue: retainer)
     }
 
     var body: some View {
-        Facts {
+        Facts(topRule: topRule) {
             if let retainer, retainer.available, let used = retainer.usedMinutes, let total = retainer.retainerMinutes {
                 Fact(Self.retainerLabel(retainer), value: "\(Self.hours(used)) of \(Self.hours(total)) hours") {
                     VStack(alignment: .leading, spacing: 8) {

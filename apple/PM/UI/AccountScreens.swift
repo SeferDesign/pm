@@ -10,10 +10,10 @@ struct AccountStateChip: View {
 
     var body: some View {
         switch account.state {
-        case .connected: Chip("Connected", icon: "circle-check", tint: Theme.success)
-        case .needsReconnect: Chip("Needs reconnecting", icon: "triangle-alert", tint: Theme.danger)
-        case .disabled: Chip("Disabled", icon: "ban")
-        case .notChecked: Chip("Not checked yet", icon: "circle-dashed")
+        case .connected: Text("Connected").font(Theme.small).foregroundStyle(Theme.success)
+        case .needsReconnect: Text("Needs reconnecting").font(Theme.small).foregroundStyle(Theme.danger)
+        case .disabled: Text("Disabled").font(Theme.small).foregroundStyle(Theme.secondary)
+        case .notChecked: Text("Not checked yet").font(Theme.small).foregroundStyle(Theme.secondary)
         }
     }
 }
@@ -77,7 +77,7 @@ struct AccountScreen: View {
         let provider = Provider.named(account.provider)
         return VStack(spacing: 0) {
             PageTitle(account.login)
-            Hairline()
+            HeaderRule()
             Form {
                 connectionSection(account, provider: provider, reload: reload)
                 if account.provider == "google", account.state != .disabled, let use = session.googleAccounts.first(where: { $0.accountId == account.id }) {
@@ -99,7 +99,7 @@ struct AccountScreen: View {
         .sheet(isPresented: $newToken) {
             NavigationStack {
                 Form { TokenSection(provider: account.provider, account: account, title: "Reconnect") { newToken = false; await reload() } }
-                    .formStyle(.grouped)
+                    .pageForm()
                     .navigationTitle("Reconnect \(account.login)")
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { newToken = false } } }
             }
@@ -224,7 +224,7 @@ struct AddAccountScreen: View {
         let info = Provider.named(provider)
         VStack(spacing: 0) {
             PageTitle("Connect \(info.name)", subtitle: info.reads)
-            Hairline()
+            HeaderRule()
             Loaded(load: { session in try await session.get("/accounts") as Accounts }) { accounts, reload in
                 let status = accounts.providers?[provider]
                 Form {

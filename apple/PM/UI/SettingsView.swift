@@ -127,7 +127,7 @@ private struct SettingsPaneForm: View {
             #endif
             }
         }
-        .formStyle(.grouped)
+        .pageForm(labelWidth: 180)
         // A topic with one section does not repeat its title above it; the shortcuts', Call Transcription's and Notifications' sections keep theirs.
         .environment(\.showsSectionTitles, [.shortcuts, .callTranscription, .notifications, .planning, .general, .agents].contains(pane))
         .navigationTitle(pane.title)
@@ -259,10 +259,13 @@ private struct ChatsSection: View {
             LabeledContent("Default model") {
                 RichMenuPicker(selection: $model, options: ChatModel.allCases.map { .init($0.rawValue, $0.title, mark: .symbol($0.icon)) })
             }
-            Picker("Delete after", selection: $keepDays) {
-                Text("Never").tag(0)
-                Text("30 days").tag(30)
-                Text("1 year").tag(365)
+            LabeledContent("Delete after") {
+                Picker("Delete after", selection: $keepDays) {
+                    Text("Never").tag(0)
+                    Text("30 days").tag(30)
+                    Text("1 year").tag(365)
+                }
+                .labelsHidden().fixedSize()
             }
         }
     }
@@ -366,10 +369,13 @@ private struct ConnectionSection: View {
 
     var body: some View {
         SettingsSection("Connection") {
-            TextField("API address", text: $url, prompt: Text(Connection.defaultURL))
-                .help("Local: http://127.0.0.1:9101. Remote: the web address plus /api.")
-            SecureField("Access token", text: $token)
-                .help("API_ACCESS_TOKEN")
+            LabeledContent("API address") {
+                TextField("API address", text: $url, prompt: Text(Connection.defaultURL)).labelsHidden()
+                    .help("Local: http://127.0.0.1:9101. Remote: the web address plus /api.")
+            }
+            LabeledContent("Access token") {
+                SecureField("Access token", text: $token).labelsHidden().help("API_ACCESS_TOKEN")
+            }
             HStack {
                 Button("Save") { save() }
                 Button("Test") { Task { await test() } }
@@ -405,10 +411,12 @@ struct AppearanceSection: View {
 
     var body: some View {
         SettingsSection("Appearance") {
-            Picker("Theme", selection: $raw) {
-                ForEach(AppearanceMode.allCases) { Text($0.title).tag($0.rawValue) }
+            LabeledContent("Theme") {
+                Picker("Theme", selection: $raw) {
+                    ForEach(AppearanceMode.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            .pickerStyle(.segmented)
             HStack(spacing: 12) {
                 ForEach([ColorScheme.light, .dark], id: \.self) { scheme in
                     ThemeSample(scheme: scheme, chosen: AppearanceMode.stored(raw).colorScheme.map { $0 == scheme } ?? true)
@@ -438,10 +446,12 @@ private struct AppIconPicker: View {
     var body: some View {
         if AppIconChoice.canChange {
             VStack(alignment: .leading, spacing: 10) {
-                Picker("App icon", selection: $raw) {
-                    ForEach(AppIconChoice.allCases) { Text($0.title).tag($0.rawValue) }
+                LabeledContent("App icon") {
+                    Picker("App icon", selection: $raw) {
+                        ForEach(AppIconChoice.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
-                .pickerStyle(.segmented)
                 .help(Self.note)
                 HStack(spacing: 12) {
                     ForEach([AppIconChoice.light, .dark]) { option in
@@ -746,7 +756,8 @@ private struct AccountSection: View {
                 LabeledContent("Signed in", value: session.email ?? "yes")
                 Button("Sign out") { Task { await session.signOut() } }
             } else {
-                TextField("Server address", text: $server, prompt: Text(Connection.defaultURL))
+                LabeledContent("Server address") { TextField("Server address", text: $server, prompt: Text(Connection.defaultURL)).labelsHidden()
+                }
                 HStack {
                     Button(working ? "Signing in…" : "Sign in…") { Task { await signIn() } }.disabled(working)
                         .help("Not needed on a local stack. Disconnect on the web under API keys › Connected apps.")

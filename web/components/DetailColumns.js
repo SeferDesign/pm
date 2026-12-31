@@ -10,11 +10,11 @@ export default function DetailColumns({ back, actions, title, description, facts
   const shown = facts.filter(([, value]) => value);
   return (
     <div className="@container grid gap-6">
-      <div className="page-heading border-b border-border pb-3">
+      <div className="page-heading">
         <Link href={back.href} className="-ml-1 inline-flex items-center gap-1 self-center text-sm text-muted-foreground hover:text-foreground"><ChevronLeft className="size-4" aria-hidden="true" />{back.label}</Link>
         <div className="heading-actions max-w-full shrink!">{actions}</div>
       </div>
-      <div className="grid gap-x-10 gap-y-5 @3xl:grid-cols-[minmax(0,1fr)_13.75rem] @3xl:grid-rows-[auto_1fr] @3xl:px-3">
+      <div className="grid gap-x-10 gap-y-5 @3xl:grid-cols-[minmax(0,1fr)_13.75rem] @3xl:grid-rows-[auto_1fr]">
         <div className="grid gap-1.5 @3xl:col-start-1">
           <h1 className="text-2xl font-semibold leading-tight">{title}</h1>
           {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}

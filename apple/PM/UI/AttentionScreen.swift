@@ -43,7 +43,7 @@ struct AttentionScreen: View {
                         }
                     }
                 }.syncToolbar()
-                if !calm { Hairline() }
+                HeaderRule()
             }
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 let sections = filter.apply(to: attention.sections)
@@ -59,8 +59,9 @@ struct AttentionScreen: View {
                             Hairline()
                         }
                         ScrollView {
-                            moves(attention, sections: sections, items: DecisionQueue(attention: Attention(count: attention.count, sections: sections)).items, current: nil)
+                            moves(attention, sections: sections, items: NeedsMeGroup.ordered(DecisionQueue(attention: Attention(count: attention.count, sections: sections)).items), current: nil)
                         }
+                            .scrollColumn(inset: 24)
                     }
                 } else {
                 VStack(spacing: 0) {
@@ -128,6 +129,7 @@ struct AttentionScreen: View {
                             }
                         }
                     }
+                        .scrollColumn(inset: 24)
                 }
                 }
             }
@@ -236,6 +238,7 @@ struct AttentionScreen: View {
             ScrollView {
                 moves(attention, sections: sections, items: items, current: current)
             }
+                .scrollColumn(inset: 24)
             .focusable()
             .focused($listFocused)
             .focusEffectDisabled()
@@ -267,10 +270,15 @@ struct AttentionScreen: View {
                 }
                 .padding(24)
             } else {
-                groupTitle("Your move")
-                ForEach(items.filter { $0.wrapUp == nil }) { item in
-                    calmRow(item, question: questions[item.key], current: current).padding(.horizontal, 12)
-                    if narrow { extra(item, in: sections) }
+                ForEach(NeedsMeGroup.allCases, id: \.self) { group in
+                    let rows = items.filter { $0.wrapUp == nil && NeedsMeGroup(section: $0.section) == group }
+                    if !rows.isEmpty {
+                        groupTitle(group.title)
+                        ForEach(rows) { item in
+                            calmRow(item, question: questions[item.key], current: current, below: narrow ? sections : []).padding(.horizontal, 12)
+                            if narrow { extra(item, in: sections) }
+                        }
+                    }
                 }
                 ForEach(sections.filter { $0.key == "wrap_up" }) { section in
                     let rows = items.filter { $0.section == section.key }
@@ -312,7 +320,7 @@ struct AttentionScreen: View {
 
     /// Two lines beside a dot of the client's color: what it asks or is called, and the one thing that tells why. Without a `current` (a narrow
     /// screen) the row opens what it is about.
-    private func calmRow(_ item: DecisionItem, question: String?, current: DecisionItem?) -> some View {
+    private func calmRow(_ item: DecisionItem, question: String?, current: DecisionItem?, below: [Attention.Section] = []) -> some View {
         let row = Row(item)
         let isCurrent = item.key == current?.key
         let line = NeedsMeLine(item, question: question)
@@ -331,10 +339,16 @@ struct AttentionScreen: View {
                 }
             } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Circle().fill(row.color ?? Theme.tertiary).frame(width: 7, height: 7).offset(y: -1).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(line.title).font(BrandFont.sized(14)).foregroundStyle(Theme.primary).lineLimit(current == nil ? 2 : 1)
-                        if let detail = line.detail { Text(detail).font(BrandFont.sized(12)).foregroundStyle(line.danger ? Theme.danger : Theme.secondary).lineLimit(1) }
+                        let parts = NeedsMeLine.parts(item, line: line, question: question)
+                        let why = saysBelow(parts.why, danger: line.danger, item, in: below) ? nil : parts.why
+                        HStack(spacing: 8) {
+                            if let context = parts.context { Text(context).foregroundStyle(Theme.secondary) }
+                            Spacer(minLength: 0)
+                            if let why { Text(why).foregroundStyle(line.danger ? Theme.danger : Theme.secondary) }
+                        }
+                        .font(BrandFont.sized(12)).lineLimit(1)
                     }
                 }
                 .padding(.horizontal, 12).padding(.vertical, 7)
@@ -393,7 +407,7 @@ struct AttentionScreen: View {
 
     /// A short list of what needs you, and the chosen item with everything you can do about it.
     private func splitPage(_ attention: Attention, sections: [Attention.Section]) -> some View {
-        let items = DecisionQueue(attention: Attention(count: attention.count, sections: sections)).items
+        let items = NeedsMeGroup.ordered(DecisionQueue(attention: Attention(count: attention.count, sections: sections)).items)
         let current = items.first { $0.key == selected } ?? items.first
         return HStack(spacing: 0) {
             VStack(spacing: 0) {
@@ -553,6 +567,14 @@ struct AttentionScreen: View {
         var result = item?.result
         if section.key == "ai_review", let text = AIReview.standing(item?.result?.text) { result?.text = text }
         return AnyView(AttentionRowExtra(task: task, question: item?.question, result: result, assigned: assigned))
+    }
+
+    /// Whether what is under a task's row (`below`) already says why it is listed, so the row does not say it twice.
+    private func saysBelow(_ why: String?, danger: Bool, _ item: DecisionItem, in sections: [Attention.Section]) -> Bool {
+        guard let why, case .task(let task) = item.kind, let section = sections.first(where: { $0.key == item.section }) else { return false }
+        if danger, task.prStatus.map({ $0.checksFailing || $0.changesRequested }) == true { return true }
+        let text = section.items.first { $0.task?.id == task.id }?.result?.text
+        return why == (section.key == "ai_review" ? AIReview.standing(text) ?? text : text)
     }
 
     /// The filter bar (`FilterBar`, as Tasks has): Select at the left, then the filters that are set and the Filter menu with the rest

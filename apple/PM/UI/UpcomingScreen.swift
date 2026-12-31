@@ -137,7 +137,7 @@ struct UpcomingScreen: View {
             controls
             #endif
             // The calm list's first day has its own line over it.
-            if !calm || style == .calendar { Hairline() }
+            HeaderRule()
             if show != .events { CapacityBannerLoader(from: Day.today(), to: Day.adding(27, to: Day.today())) }
             Loaded(load: { session in try await Self.load(session, show: show, style: style, from: from, to: to) }) { content, _ in
                 VStack(spacing: 0) {
@@ -146,9 +146,10 @@ struct UpcomingScreen: View {
                         UpcomingCalendar(tasks: content.tasks, events: content.events, targets: content.targets, completed: content.completed, month: month, selected: $selected, show: show)
                     } else {
                         ScrollView {
-                            TaskSections(sections: Self.buckets(content.tasks, events: content.events, targets: content.targets), days: calm, empty: show.nothing, selectButton: !calm)
+                            TaskSections(sections: Self.buckets(content.tasks, events: content.events, targets: content.targets), dated: calm, empty: show.nothing, selectButton: !calm)
                                 .padding(.top, calm ? 8 : 0)
                         }
+                            .scrollColumn(inset: 24)
                         .taskKeys()
                     }
                 }

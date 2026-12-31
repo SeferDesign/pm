@@ -326,15 +326,21 @@ struct BadgeSection: View {
     var body: some View {
         SettingsSection("App icon") {
             #if os(macOS)
-            Picker("Needs Me badge", selection: Binding(get: { badged ? numbered ? 2 : 1 : 0 }, set: { badged = $0 > 0; if $0 > 0 { numbered = $0 == 2 } })) {
-                Text("Off").tag(0)
-                Text("Dot").tag(1)
-                Text("Number").tag(2)
+            LabeledContent("Needs Me badge") {
+                Picker("Needs Me badge", selection: Binding(get: { badged ? numbered ? 2 : 1 : 0 }, set: { badged = $0 > 0; if $0 > 0 { numbered = $0 == 2 } })) {
+                    Text("Off").tag(0)
+                    Text("Dot").tag(1)
+                    Text("Number").tag(2)
+                }
+                .labelsHidden().fixedSize()
             }
             #else
-            Picker("Needs Me badge", selection: $badged) {
-                Text("Off").tag(false)
-                Text("Number").tag(true)
+            LabeledContent("Needs Me badge") {
+                Picker("Needs Me badge", selection: $badged) {
+                    Text("Off").tag(false)
+                    Text("Number").tag(true)
+                }
+                .labelsHidden().fixedSize()
             }
             if badged, push.allowed == false {
                 note("Notifications are off for pm, so no badge.", warn: true)

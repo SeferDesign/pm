@@ -30,7 +30,7 @@ const tabs = ['work', 'projects', 'summary', 'notes', 'settings'];
 function Work({ title, href, children }) {
   return (
     <section className="grid gap-1" aria-label={title}>
-      <h2 className="border-b border-divider px-3 pb-2 text-sm font-semibold">{href ? <Link href={href} className="hover:underline">{title}</Link> : title}</h2>
+      <h2 className="text-[0.78125rem] font-semibold text-muted-foreground">{href ? <Link href={href} className="hover:underline">{title}</Link> : title}</h2>
       {children}
     </section>
   );
@@ -68,14 +68,14 @@ export default async function ClientPage({ params, searchParams }) {
   return (
     <TaskSelection tasks={[...yours.map((item) => item.task), ...rest]} barAtPage>
       <EditKey href={`/clients/${client.slug}?tab=settings`} />
-      <div className="mx-auto grid w-full max-w-5xl gap-6">
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="grid gap-6">
+        <div className="page-heading">
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
             <Link href="/clients" className="-ml-1 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground max-sm:w-full"><ChevronLeft className="size-4" aria-hidden="true" />Clients</Link>
-            <h1 className="text-2xl font-semibold leading-tight [overflow-wrap:anywhere]">{client.name}</h1>
+            <h1 className="[overflow-wrap:anywhere]">{client.name}</h1>
             {client.status !== 'active' ? <Badge variant="secondary" className="capitalize">{client.status}</Badge> : null}
           </div>
-          <div className="ml-auto flex items-center gap-1">
+          <div className="heading-actions">
             <ClientActions client={client} links={quickLinks(client.projects.filter((project) => project.status === 'active'), links, { prefix: false })} />
           </div>
         </div>
@@ -101,7 +101,7 @@ export default async function ClientPage({ params, searchParams }) {
             <Suspense><ClientUsagePanel client={client} /></Suspense>
             {timelined.length ? (
               <section className="grid gap-3" aria-label="Timeline">
-                <h2 className="text-lg font-semibold">Timeline</h2>
+                <h2 className="text-[0.78125rem] font-semibold text-muted-foreground">Timeline</h2>
                 <div>
                   <ProjectTimeline projects={timelined} today={today()} showNames />
                 </div>
@@ -109,7 +109,7 @@ export default async function ClientPage({ params, searchParams }) {
             ) : null}
             <section className="grid gap-3" aria-label="Projects">
               <div className="section-heading">
-                <h2 className="text-lg font-semibold">Projects</h2>
+                <h2 className="text-[0.78125rem] font-semibold text-muted-foreground">Projects</h2>
                 <Button asChild size="sm" variant="outline"><Link href={`/projects/new?client=${client.slug}`}><Plus aria-hidden="true" /> Add project</Link></Button>
               </div>
               {projects.length ? <div className="project-grid">{projects.map(card)}</div> : null}

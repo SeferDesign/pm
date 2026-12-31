@@ -34,7 +34,7 @@ struct TaskViewsScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             PageTitle("Views")
-            Hairline()
+            HeaderRule()
             if session.savedViews.isEmpty {
                 EmptyNote(text: "No views yet. Filter Tasks, then Save view.")
                 Spacer(minLength: 0)
@@ -48,6 +48,7 @@ struct TaskViewsScreen: View {
                     }
                     .listCard()
                 }
+                    .scrollColumn(inset: 24)
                 .refreshable { await session.loadOverview() }
             }
         }

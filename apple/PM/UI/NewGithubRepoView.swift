@@ -61,8 +61,10 @@ struct NewRepoFields: View {
             }, placeholder: draft.owners == nil ? "Loading…" : "Choose…")
                 .disabled(draft.owners == nil)
         }
-        TextField("Repository name", text: Binding(get: { draft.name(for: project) }, set: { draft.typedName = $0 }), prompt: Text("website-redesign"))
-            .font(Theme.mono).autocorrectionDisabled().textInputAutocapitalizationNever()
+        LabeledContent("Name") {
+            TextField("Repository name", text: Binding(get: { draft.name(for: project) }, set: { draft.typedName = $0 }), prompt: Text("website-redesign"))
+                .labelsHidden().textFieldStyle(.plain).font(Theme.mono).autocorrectionDisabled().textInputAutocapitalizationNever()
+        }
         if !draft.name(for: project).isEmpty && !NewRepoDraft.isValid(draft.name(for: project)) {
             Text("Use letters, numbers, dots, hyphens and underscores.").font(Theme.small).foregroundStyle(Theme.danger)
         }

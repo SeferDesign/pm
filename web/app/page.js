@@ -163,7 +163,7 @@ export default async function TodayPage({ searchParams }) {
         <DayNav day={day} today={now} past={day < now} plan={plan} />
         <NewTaskDialog icon />
       </PageHeading>
-      <Suspense><CapacityBanner from={day} to={isToday ? addDays(now, 1) : day} /></Suspense>
+      <Suspense><CapacityBanner from={day} to={isToday ? addDays(now, 1) : day} said={day} /></Suspense>
       {next ? <NextTaskCard key={`${next.task.id}-${next.task.updated_at}`} task={next.task} context={next.context} /> : null}
       <Suspense fallback={<Listing {...listing} loading />}>
         <Listing {...listing} calendar={calendar} />

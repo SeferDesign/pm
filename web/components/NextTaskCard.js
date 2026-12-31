@@ -22,19 +22,20 @@ export default function NextTaskCard({ task, context }) {
   const due = dueText(current);
   const estimate = estimateText(current);
   return (
-    <section aria-label="Next task" className="grid gap-2 rounded-lg border border-divider bg-card p-4 inset-shadow-[0_1px_0_0_var(--edge-highlight)]">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <span className="flex min-w-0 flex-wrap items-center gap-3 [&_[data-slot=badge]]:border-0! [&_[data-slot=badge]]:bg-transparent! [&_[data-slot=badge]]:p-0!">
+    <section aria-label="Next task" className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-divider bg-card p-4 inset-shadow-[0_1px_0_0_var(--edge-highlight)]">
+      <div className="grid min-w-0 flex-1 basis-72 gap-0.5">
+        <h2 className="text-lg font-semibold leading-snug tracking-tight [overflow-wrap:anywhere]">
+          <Link href={`/tasks/${current.id}`} className="hover:underline">{current.title}</Link>
+        </h2>
+        <div className="flex min-w-0 flex-wrap items-center gap-3 text-sm text-muted-foreground [&_[data-slot=badge]]:border-0! [&_[data-slot=badge]]:bg-transparent! [&_[data-slot=badge]]:p-0!">
           {current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
           {current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
-        </span>
-        {due ? <span className={`ml-auto shrink-0 ${due.late ? 'text-danger' : ''}`}>{due.text}</span> : null}
+          {due ? <span className={due.late ? 'text-danger' : undefined}>{due.text.replace(/^Due /, '')}</span> : null}
+          {estimate ? <span title="Estimate"><span className="sr-only">Estimate </span>{estimate}</span> : null}
+        </div>
+        {context ? <p className="truncate text-sm text-muted-foreground">{context}</p> : null}
       </div>
-      <h2 className="text-lg font-semibold leading-snug tracking-tight [overflow-wrap:anywhere]">
-        <Link href={`/tasks/${current.id}`} className="hover:underline">{current.title}</Link>
-      </h2>
-      {context ? <p className="truncate text-muted-foreground">{context}</p> : null}
-      <div className="flex flex-wrap items-center gap-2 pt-1">
+      <div className="flex flex-wrap items-center gap-2">
         {changeable && !active ? <Button type="button" size="sm" onClick={() => change({ status: 'in_progress' })}><Play aria-hidden="true" /> Start</Button> : null}
         {changeable ? <Button type="button" size="sm" variant={active ? 'default' : 'secondary'} onClick={() => change({ status: 'done' })}><Check aria-hidden="true" /> Done</Button> : null}
         <SnoozeDropdown hint={`Snooze until… Only in pm: nothing changes in ${sourceLabels[current.source] || current.source}.`} current={current.snoozed_until}
@@ -46,7 +47,6 @@ export default function NextTaskCard({ task, context }) {
             <Rocket aria-hidden="true" /> {hasThread ? 'Open agent' : 'Start agent'}
           </Button>
         ) : null}
-        {estimate ? <span title="Estimate" className="ml-auto text-sm text-muted-foreground"><span className="sr-only">Estimate </span>{estimate}</span> : null}
       </div>
     </section>
   );

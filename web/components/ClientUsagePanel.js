@@ -9,7 +9,7 @@ export default async function ClientUsagePanel({ client }) {
   if (!data?.totals?.total_tokens) return null;
   return (
     <section className="grid gap-2" data-testid="client-usage">
-      <h2 className="flex items-center gap-2 text-lg font-semibold"><Bot className="size-4 text-muted-foreground" aria-hidden="true" />Agent usage</h2>
+      <h2 className="flex items-center gap-2 text-[0.78125rem] font-semibold text-muted-foreground"><Bot className="size-4 text-muted-foreground" aria-hidden="true" />Agent usage</h2>
       <div className="grid gap-2 rounded-lg border border-border bg-card p-4">
         <p className="text-sm">
           <span className="text-2xl font-semibold tabular-nums">{costText(data.totals)}</span>
