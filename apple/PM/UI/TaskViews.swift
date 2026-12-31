@@ -496,7 +496,8 @@ struct TaskDetailBody: View {
             .fixedSize()
             DueChip(task: task)
             ClientProjectChips(task: task)
-            ForEach(task.scheduleMarks, id: \.icon) { mark in Chip(mark.text, icon: mark.icon).help(mark.tooltip) }
+            // The agent's time is said here, not beside the due chip's day.
+            ForEach(task.scheduleMarks, id: \.icon) { mark in Chip(mark.icon == "bot" ? task.scheduledAgentText ?? mark.text : mark.text, icon: mark.icon, tint: mark.tint).help(mark.tooltip) }
         }
     }
 

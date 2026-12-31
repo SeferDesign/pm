@@ -147,7 +147,8 @@ struct TaskRow: View {
                 .lineLimit(1)
                 .frame(width: 150, alignment: .leading)
             }
-            if preview.shows(.dates) { dayLane.lineLimit(1).frame(width: 52, alignment: .trailing) }
+            // Wide enough for a timed agent's "9:30 AM on Dec 20".
+            if preview.shows(.dates) || task.dueAgentText != nil { dayLane.lineLimit(1).frame(width: 118, alignment: .trailing) }
         }
     }
 
@@ -164,8 +165,10 @@ struct TaskRow: View {
     }
 
     @ViewBuilder private var dayLane: some View {
-        if let shown = shownDay {
-            MetaText(shown.text, isDanger: shown.late).accessibilityLabel("\(shown.late ? "Overdue" : "Due") \(Day.short(shown.day))")
+        if preview.shows(.dates), let shown = shownDay {
+            MetaText(task.agentDateText(shown.text) ?? shown.text, isDanger: shown.late).accessibilityLabel("\(shown.late ? "Overdue" : "Due") \(Day.short(shown.day))")
+        } else if let time = task.agentDateText(nil) {
+            MetaText(time)
         } else {
             Color.clear.frame(height: 1)
         }
@@ -214,7 +217,9 @@ struct TaskRow: View {
     /// When it is for, and what marks it out, where there are no lanes.
     @ViewBuilder private var calmDays: some View {
         if preview.shows(.dates), let shown = shownDay {
-            MetaText(shown.text, isDanger: shown.late).accessibilityLabel("\(shown.late ? "Overdue" : "Due") \(Day.short(shown.day))")
+            MetaText(task.agentDateText(shown.text) ?? shown.text, isDanger: shown.late).accessibilityLabel("\(shown.late ? "Overdue" : "Due") \(Day.short(shown.day))")
+        } else if let time = task.agentDateText(nil) {
+            MetaText(time)
         }
         priorityMark
     }
@@ -264,9 +269,9 @@ struct TaskRow: View {
         if preview.shows(.dates) {
             if let plan = shownPlan { Chip(Day.relative(plan), icon: "calendar") }
             if let due = task.dueText, task.dueDate != groupDay {
-                Chip(due, icon: task.isOverdue ? "calendar-x" : "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary)
+                Chip(task.agentDateText(due) ?? due, icon: task.isOverdue ? "calendar-x" : "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary)
                     .accessibilityLabel("\(task.isOverdue ? "Overdue" : "Due") \(due)")
-            }
+            } else if let time = task.agentDateText(nil) { Chip(time, icon: "clock") }
             if let idle = task.idleText { Chip(idle, icon: "hourglass") }
         }
     }

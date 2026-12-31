@@ -63,9 +63,20 @@ export function repeatMarkText(task) {
   return (task.source === 'pm' && task.recurring_label) || 'Recurring';
 }
 
-/** "Agent 9 AM": the agent still to start by itself on the task's due day, or null. `clock` writes a time the reader's way. */
-export function agentMarkText(task, clock) {
+/** "AI research": the agent still to start by itself on the task's due day, or null. */
+export function agentMarkText(task) {
   const agent = task.due_agent;
   if (!agent?.pending || task.state === 'done') return null;
-  return `${{ research: 'Research', design: 'Design' }[agent.type] || 'Agent'} ${clock(agent.time)}`;
+  return `AI ${{ research: 'research', design: 'design' }[agent.type] || 'coding'}`;
+}
+
+/**
+ * A row's date with the time that agent starts: "9 AM on Dec 20", "9 AM today"; the time alone where the row says no day. With no agent
+ * to come, the date as it is. `clock` writes a time the reader's way.
+ */
+export function agentDateText(task, date, clock) {
+  if (!agentMarkText(task)) return date;
+  const time = clock(task.due_agent.time);
+  if (!date) return time;
+  return /^(today|tomorrow|yesterday)$/i.test(date) ? `${time} ${date.toLowerCase()}` : `${time} on ${date}`;
 }

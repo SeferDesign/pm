@@ -6,7 +6,9 @@ import { Button } from '@seferdesign/ui';
 import { canChangeStatus, sourceLabels } from '../lib/format.js';
 import { launch } from '../lib/launch.js';
 import { dueText } from '../lib/next-task.js';
+import { agentDateText } from '../lib/repeat.js';
 import { estimateText } from '../lib/task-facts.js';
+import { useClock } from './LocaleProvider.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import ScheduleMarks from './ScheduleMarks.js';
 import { SnoozeDropdown } from './SnoozeMenu.js';
@@ -15,6 +17,7 @@ import { useTaskChange } from './TaskList.js';
 /** Today's next task, as a card above the list: what it is, one line about it, and the few things to do with it. */
 export default function NextTaskCard({ task, context }) {
   const { current, change, started } = useTaskChange(task);
+  const clock = useClock();
   if (current.state === 'done' || current.hold === 'waiting') return null;
   const changeable = canChangeStatus(current);
   const active = current.state === 'active';
@@ -31,7 +34,7 @@ export default function NextTaskCard({ task, context }) {
         <div className="flex min-w-0 flex-wrap items-center gap-3 text-sm text-muted-foreground [&_[data-slot=badge]]:border-0! [&_[data-slot=badge]]:bg-transparent! [&_[data-slot=badge]]:p-0!">
           {current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
           {current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
-          {due ? <span className={due.late ? 'text-danger' : undefined}>{due.text.replace(/^Due /, '')}</span> : null}
+          {due ? <span className={due.late ? 'text-danger' : undefined}>{agentDateText(current, due.text.replace(/^Due /, ''), clock)}</span> : null}
           {estimate ? <span title="Estimate"><span className="sr-only">Estimate </span>{estimate}</span> : null}
           <ScheduleMarks task={current} />
         </div>

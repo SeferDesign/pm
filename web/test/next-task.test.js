@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { contextLine, dueText, firstPlainLine, hasFeaturedTask, pickNextTask } from '../lib/next-task.js';
+import { agentDateText } from '../lib/repeat.js';
 
 const task = (id, extra = {}) => ({ id, state: 'open', kind: 'task', ...extra });
 
@@ -50,4 +51,13 @@ test('a repeating task whose agent is still to run is not featured', () => {
   assert.equal(pickNextTask([{ ...waiting, due_agent: { ...waiting.due_agent, pending: false } }]).id, 1);
   assert.equal(pickNextTask([{ ...waiting, recurring: false }]).id, 1);
   assert.equal(pickNextTask([{ ...waiting, thread_status: 'idle' }]).id, 1);
+});
+
+test("a timed agent's time goes before the date", () => {
+  const timed = { due_agent: { type: 'research', time: '09:00', pending: true } };
+  const clock = () => '9 AM';
+  assert.equal(agentDateText(timed, 'Dec 20', clock), '9 AM on Dec 20');
+  assert.equal(agentDateText(timed, 'Today', clock), '9 AM today');
+  assert.equal(agentDateText(timed, null, clock), '9 AM');
+  assert.equal(agentDateText({}, 'Dec 20', clock), 'Dec 20');
 });

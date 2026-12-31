@@ -49,7 +49,7 @@ struct TaskProperties: View {
                         }
                     }
                     if showsDue { PropertyRow("Due") { DueChip(task: task, bordered: false) } }
-                    if let agent = task.scheduledAgentText { PropertyRow("Agent") { Text(agent) } }
+                    if let agent = task.scheduledAgentText { PropertyRow("When due") { Text(agent) } }
                     if let name = task.clientName {
                         PropertyRow("Client") {
                             if let slug = task.clientSlug {
@@ -214,7 +214,7 @@ struct CalmProperties: View {
                     row("Repeats") { Text(task.recurringLabel ?? "On a schedule") }
                 }
             }
-            if let agent = task.scheduledAgentText { row("Agent") { Text(agent) } }
+            if let agent = task.scheduledAgentText { row("When due") { Text(agent) } }
             // An unset priority or estimate is behind More.
             if PriorityIcon.level(of: task.priority) > 0 {
                 row("Priority") {

@@ -4,8 +4,8 @@ A task can repeat, start an agent when it is due, or both. Set it in **New task*
 
 ## Where it shows
 
-- Task rows and Today's next-task card say how often a task repeats (*Weekly on Monday*; *Recurring* for a source's own) and, until it has run, the agent that will start (*Research 9 AM*).
-- A task's page has **Repeats** and **When due** (the apps also say *Agent* beside the other properties) up with the due day once set.
+- Task rows and Today's next-task card say how often a task repeats (*Weekly on Monday*; *Recurring* for a source's own) and, until it has run, the agent that will start (*AI research*, with a bot icon in the accent color), with its time before the date (*9 AM on Dec 20*).
+- A task's page has **Repeats** and **When due** (the apps also say it beside the other properties) up with the due day once set.
 - A repeating task whose agent has not run yet is not featured: it is not Today's next task, the current plan block's featured task, the **Next** line or **Start next task**. It stays in its lists, and counts again once the agent has run (or could not start), or when an agent is already on it.
 
 ## Repeating

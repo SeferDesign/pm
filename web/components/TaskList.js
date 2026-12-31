@@ -35,6 +35,8 @@ import NewTaskDialog from './NewTaskDialog.js';
 import ParentDialog from './ParentDialog.js';
 import ReplyOutcomes from './ReplyOutcomes.js';
 import ScheduleMarks from './ScheduleMarks.js';
+import { agentDateText } from '../lib/repeat.js';
+import { useClock } from './LocaleProvider.js';
 import SnoozeMenu, { snoozedUntilBrief, SnoozeItems, SnoozePicker } from './SnoozeMenu.js';
 import WaitingDialog from './WaitingDialog.js';
 import EditTitleDialog from './EditTitleDialog.js';
@@ -348,6 +350,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   const [startNote] = useStartNote({ task: task.id });
   const [snoozing, setSnoozing] = useState(false);
   const excerpt = useExcerpt(task, featured);
+  const clock = useClock();
   const canLaunch = Boolean(current.project_repos?.length);
   const repos = current.project_repos;
   const hasThread = Boolean(current.thread_status);
@@ -526,9 +529,9 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             <span className="row-lane row-lane-date">
               {dueDate ? (
                 <span className={dueDate.kind === 'due' ? undefined : 'font-medium text-danger'} title={dueDate.kind === 'missed' ? 'Planned day' : 'Due date'}>
-                  {dueDate.kind === 'due' ? <><span className="sr-only">Due </span>{dueDate.text.replace(/^Due /, '')}</> : dueDate.text}
+                  {dueDate.kind === 'due' ? <><span className="sr-only">Due </span>{agentDateText(current, dueDate.text.replace(/^Due /, ''), clock)}</> : dueDate.kind === 'missed' ? dueDate.text : agentDateText(current, dueDate.text, clock)}
                 </span>
-              ) : null}
+              ) : agentDateText(current, null, clock)}
             </span>
           </div>
           {excerpt ? <p className="truncate text-xs text-muted-foreground md:basis-full">{excerpt}</p> : null}

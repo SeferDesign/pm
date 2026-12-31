@@ -44,17 +44,27 @@ extension PMTask {
         return source == "pm" ? recurringLabel ?? "Recurring" : "Recurring"
     }
 
-    /// "Coding agent at 9 AM" on a task's page, when one is set to start on the due day.
+    /// "AI research at 9 AM" on a task's page, when an agent is set to start on the due day.
     var scheduledAgentText: String? {
         guard !isDone, let agent = schedule?.agent else { return nil }
-        return "\(agent.type == "research" ? "Research" : agent.type == "design" ? "Design" : "Coding agent") at \(Clock.label(agent.time))"
+        return "\(Self.agentName(agent.type)) at \(Clock.label(agent.time))"
     }
 
-    /// "Agent 9 AM": the agent still to start by itself on the task's due day.
+    /// "AI research": the agent still to start by itself on the task's due day.
     var dueAgentText: String? {
         guard let agent = dueAgent, agent.pending, !isDone else { return nil }
-        return "\(agent.type == "research" ? "Research" : agent.type == "design" ? "Design" : "Agent") \(Clock.label(agent.time))"
+        return Self.agentName(agent.type)
     }
+
+    /// A row's date with the time that agent starts: "9 AM on Dec 20", "9 AM today"; the time alone where the row says no day. With no
+    /// agent to come, the date as it is. The web's `agentDateText`.
+    func agentDateText(_ date: String?) -> String? {
+        guard dueAgentText != nil, let time = dueAgent.map({ Clock.label($0.time) }) else { return date }
+        guard let date else { return time }
+        return ["Today", "Tomorrow", "Yesterday"].contains(date) ? "\(time) \(date.lowercased())" : "\(time) on \(date)"
+    }
+
+    private static func agentName(_ type: String) -> String { "AI \(type == "research" ? "research" : type == "design" ? "design" : "coding")" }
 }
 
 nonisolated struct TaskSchedule: Codable, Hashable, Sendable {
