@@ -21,7 +21,7 @@ struct RedesignSnapshotTests {
     }
 
     private func draw(_ view: some View, name: String, size: CGSize, dark: Bool = false, to directory: String) async {
-        let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height).background(size.width < 600 ? Theme.canvas : Theme.chrome).calmLook()
+        let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height).background(size.width < 600 ? Theme.canvas : Theme.chrome)
             .environment(Shared.session).environment(Shared.router).brandTheme(.pm))
         let window = AwayWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)

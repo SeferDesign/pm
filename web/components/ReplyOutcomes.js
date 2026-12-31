@@ -28,7 +28,7 @@ export default function ReplyOutcomes({ task, change }) {
         <Button type="button" size="sm" variant="outline" className="rounded-r-none" onClick={() => waitAgain(firstDays)}><Hourglass aria-hidden="true" /> Wait {firstLabel}</Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" size="icon" variant="outline" className="-ml-px size-9 rounded-l-none" aria-label="Wait again for another time"><ChevronDown aria-hidden="true" /></Button>
+            <Button type="button" size="icon" variant="outline" className="-ml-px size-8 rounded-l-none" aria-label="Wait again for another time"><ChevronDown aria-hidden="true" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             <DropdownMenuGroups groups={[waitChoices.map(([days, label]) => <DropdownMenuItem key={days} onSelect={() => waitAgain(days)}><Hourglass /> Wait {label}</DropdownMenuItem>)]} />

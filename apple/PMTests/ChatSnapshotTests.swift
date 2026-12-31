@@ -23,7 +23,7 @@ struct ChatSnapshotTests {
         var recording = true
 
         init(_ view: some View, size: CGSize, directory: URL, dark: Bool = false) {
-            hosting = NSHostingView(rootView: AnyView(view.frame(width: size.width, height: size.height).calmLook()
+            hosting = NSHostingView(rootView: AnyView(view.frame(width: size.width, height: size.height)
                 .environment(Shared.session).environment(Shared.router).brandTheme(.pm)))
             window = AwayWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)

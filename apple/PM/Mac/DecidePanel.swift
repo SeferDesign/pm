@@ -114,6 +114,8 @@ private struct DecidePanelView: View {
 
     var body: some View {
         DecisionView(attention: session.attention)
+            // The panel keeps the card with its own header and progress: the calm sheet is a fixed width, narrower than the panel can be made.
+            .environment(\.brandCalm, false)
             .environment(\.decideHost, DecideHost(close: { DecidePanel.shared.close() },
                                                   openInPM: { DecidePanel.shared.closeForMainWindow() },
                                                   leftForAnotherApp: { DecidePanel.shared.stepAside() }))

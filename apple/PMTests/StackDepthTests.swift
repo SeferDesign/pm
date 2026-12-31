@@ -48,9 +48,9 @@ struct StackDepthTests {
         window.isHidden = true
     }
 
-    /// The calm look is the iPhone's (narrow) and the iPad's (wide); without it is the page the Mac's other layout draws.
-    @Test(arguments: [(true, 390.0), (true, 1000.0), (false, 390.0), (false, 1000.0)])
-    @MainActor func aTaskPageFitsInAPhonesStack(calm: Bool, width: Double) async throws {
+    /// The iPhone's (narrow) and the iPad's (wide).
+    @Test(arguments: [390.0, 1000.0])
+    @MainActor func aTaskPageFitsInAPhonesStack(width: Double) async throws {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let json = """
@@ -68,10 +68,8 @@ struct StackDepthTests {
         """
         let detail = try decoder.decode(TaskDetail.self, from: Data(json.utf8))
         let page = TaskDetailBody(detail: detail)
-        let depth = await stackDepth {
-            if calm { await show(page.calmLook(), width: width) } else { await show(page, width: width) }
-        }
-        print("Task page stack depth (calm \(calm), \(Int(width)) wide): \(depth / 1024) KB")
+        let depth = await stackDepth { await show(page, width: width) }
+        print("Task page stack depth (\(Int(width)) wide): \(depth / 1024) KB")
         // Room under 1 MB for the sheet and navigation the app puts around the page.
         #expect(depth < 700 * 1024)
     }
