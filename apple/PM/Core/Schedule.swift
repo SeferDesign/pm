@@ -24,6 +24,39 @@ nonisolated struct ScheduleAgent: Codable, Hashable, Sendable {
     var aiReview: Bool?
 }
 
+/// A list's short form of a task's timed agent.
+nonisolated struct DueAgent: Codable, Hashable, Sendable {
+    /// "coding", "research" or "design".
+    var type: String
+    var time: String
+    /// Not run yet, or queued or running.
+    var pending: Bool
+}
+
+extension PMTask {
+    /// A repeating task whose agent is still to run by itself: there is nothing to do on it until then, so it is not featured. One an agent
+    /// is already on (started by hand) is not waiting. The web's `awaitsScheduledRun`.
+    var awaitsScheduledRun: Bool { recurring == true && dueAgent?.pending == true && threadStatus == nil }
+
+    /// A row's words for a repeating task: how often, for one made in pm; a source's own repeat is only said to be one.
+    var repeatText: String? {
+        guard recurring == true, !isDone else { return nil }
+        return source == "pm" ? recurringLabel ?? "Recurring" : "Recurring"
+    }
+
+    /// "Coding agent at 9 AM" on a task's page, when one is set to start on the due day.
+    var scheduledAgentText: String? {
+        guard !isDone, let agent = schedule?.agent else { return nil }
+        return "\(agent.type == "research" ? "Research" : agent.type == "design" ? "Design" : "Coding agent") at \(Clock.label(agent.time))"
+    }
+
+    /// "Agent 9 AM": the agent still to start by itself on the task's due day.
+    var dueAgentText: String? {
+        guard let agent = dueAgent, agent.pending, !isDone else { return nil }
+        return "\(agent.type == "research" ? "Research" : agent.type == "design" ? "Design" : "Agent") \(Clock.label(agent.time))"
+    }
+}
+
 nonisolated struct TaskSchedule: Codable, Hashable, Sendable {
     var `repeat`: RepeatRule?
     /// Days before its due day that a task of the series first shows; nil: at once.

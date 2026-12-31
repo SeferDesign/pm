@@ -39,6 +39,7 @@ struct NextTaskCard: View {
                 // "Today" or a late date says enough in red.
                 if let due = task.dueText { Text(due).foregroundStyle(task.isOverdue || task.dueDate == Day.today() ? Theme.danger : Theme.secondary) }
                 if let minutes = task.shownEstimate { Text(Clock.duration(minutes)).foregroundStyle(Theme.secondary).accessibilityLabel("Estimate \(Clock.duration(minutes))") }
+                ForEach(task.scheduleMarks, id: \.icon) { mark in Label(mark.text, icon: mark.icon).foregroundStyle(Theme.secondary) }
             }
             .font(Theme.small).lineLimit(1)
             if let line = Self.context(task) { Text(line).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }

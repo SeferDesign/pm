@@ -73,7 +73,7 @@ struct CombinedDayView: View {
             TimelineView(.everyMinute) { context in
                 let left = block.minutesLeft(at: context.date)
                 // The first task still to do in the block the clock is in gets the card.
-                let featured = left == nil ? nil : tasks.first { !$0.isDone }?.id
+                let featured = left == nil ? nil : tasks.first { !$0.isDone && !$0.awaitsScheduledRun }?.id
                 if isCompact {
                     VStack(spacing: 0) {
                         CompactBlockLine(block: block, tasks: tasks, minutesLeft: left)

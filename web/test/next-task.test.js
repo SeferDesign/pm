@@ -41,3 +41,13 @@ test('a task is featured only when something is due soon', () => {
   assert.equal(hasFeaturedTask(due(monday), { today: sunday, workdays: [0, 1] }), true);
   assert.equal(hasFeaturedTask(due(monday, { state: 'done' }), { today: monday }), false);
 });
+
+test('a repeating task whose agent is still to run is not featured', () => {
+  const waiting = task(1, { recurring: true, due_agent: { type: 'research', time: '09:00', pending: true }, due_date: '2026-12-14' });
+  assert.equal(pickNextTask([waiting, task(2)]).id, 2);
+  assert.equal(hasFeaturedTask([waiting], { today: '2026-12-14' }), false);
+  // Once it has run, or when it does not repeat, or an agent is already on it, it counts again.
+  assert.equal(pickNextTask([{ ...waiting, due_agent: { ...waiting.due_agent, pending: false } }]).id, 1);
+  assert.equal(pickNextTask([{ ...waiting, recurring: false }]).id, 1);
+  assert.equal(pickNextTask([{ ...waiting, thread_status: 'idle' }]).id, 1);
+});

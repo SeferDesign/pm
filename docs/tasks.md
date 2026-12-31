@@ -84,7 +84,7 @@ Each subheading over a list of tasks (Overdue, Today and the rest on Today and U
   - **Subtasks** (done ones folded), **Pull requests** (with a **Follow up** menu when something is wrong) and **Agents**, one line each with **Last reply**, **Message**, **Skill** and **Open in T3 Code**;
   - **Activity**: one box that writes a comment or, switched to **AI**, a message to the latest agent thread, over the comments and the agent's and pull request's events, newest first, the older ones behind *earlier*.
 
-  A column at the side (under the description on a narrow page) has status, due date, priority, estimate, client, project and labels, then notes, the source and folders; the rest is behind **More**. A waiting task has a banner under its title.
+  A column at the side (under the description on a narrow page) has status, due date, repeat and scheduled agent, priority, estimate, client, project and labels, then notes and the source; an unset priority or estimate, the folders and the rest are behind **More**. A waiting task has a banner under its title.
 - The **Agents** section of the dashboard shows the T3 threads pm started that are working or waiting for you, and a
   task shows its pull request. Edit a prompt before starting (and give a client or project standing instructions and a
   model).

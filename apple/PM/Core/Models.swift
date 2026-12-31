@@ -64,6 +64,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var blockedBy: [Blocker]?
     var prStatus: PRStatus?
     var recurringLabel: String?
+    /// The agent set to start on its due day, and whether that run is still to come.
+    var dueAgent: DueAgent?
     /// The day a task of a series first shows in lists (YYYY-MM-DD).
     var showOn: String?
     /// Its repeat and scheduled agent, when the page loads it.

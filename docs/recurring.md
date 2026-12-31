@@ -1,6 +1,12 @@
 # Recurring tasks and scheduled agents (SDC-320)
 
-A task can repeat, start an agent when it is due, or both. Set it in **New task** or in a task's properties (**Repeats**, **Shows**, **Agent**), on the web, Mac, iPhone and iPad (on the web an unset **When due** is behind **More**). The CLI leaves it to the apps, and the launcher adds nothing: its New task sheet has the controls.
+A task can repeat, start an agent when it is due, or both. Set it in **New task** or in a task's properties (**Repeats**, **Shows**, **Agent**), on the web, Mac, iPhone and iPad (an unset one is behind **More** in the properties). The CLI leaves it to the apps, and the launcher adds no command: its New task sheet has the controls.
+
+## Where it shows
+
+- Task rows and Today's next-task card say how often a task repeats (*Weekly on Monday*; *Recurring* for a source's own) and, until it has run, the agent that will start (*Research 9 AM*).
+- A task's page has **Repeats** and **When due** (the apps also say *Agent* beside the other properties) up with the due day once set.
+- A repeating task whose agent has not run yet is not featured: it is not Today's next task, the current plan block's featured task, the **Next** line or **Start next task**. It stays in its lists, and counts again once the agent has run (or could not start), or when an agent is already on it.
 
 ## Repeating
 

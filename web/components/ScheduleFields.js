@@ -113,17 +113,19 @@ export function ScheduleProperties({ task, Property, only = null }) {
       {!only && repeats ? <Property label="Repeats"><RepeatSelect rule={schedule?.repeat ?? null} due={task.due_date} onChange={(repeat) => save({ repeat })} /></Property> : null}
       {!only && schedule?.repeat ? <Property label="Shows"><ShowSelect bare days={schedule.show_days} onChange={(show_days) => save({ show_days })} /></Property> : null}
       {only === 'agent' && (canRun || agent) ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">When due</span>
-          <AgentSchedule agent={agent} repos={task.project_repos || []} designReady={designReady} onChange={(next) => save({ agent: next })} />
-          {agent?.type === 'coding' ? (
-            <>
-              <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={agent.open_pr ?? task.open_pr} onChange={(event) => save({ agent: { ...agent, open_pr: event.target.checked } })} /> Open a PR</label>
-              {(agent.open_pr ?? task.open_pr) ? <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={agent.ai_review ?? task.ai_review} onChange={(event) => save({ agent: { ...agent, ai_review: event.target.checked, ...(event.target.checked && { auto_merge: false }) } })} /> AI review</label> : null}
-              <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={agent.auto_merge ?? task.auto_merge} onChange={(event) => save({ agent: { ...agent, auto_merge: event.target.checked, ...(event.target.checked && { ai_review: false }) } })} /> Merge</label>
-            </>
-          ) : null}
-          {schedule?.run_error ? <span className="w-full text-xs text-danger" role="alert">{schedule.run_error}</span> : null}
+        <div className="grid min-w-0 content-start gap-0.5 text-sm lg:grid-cols-[5rem_minmax(0,1fr)] lg:items-start lg:gap-2">
+          <span className="text-muted-foreground lg:pt-1">When due</span>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <AgentSchedule agent={agent} repos={task.project_repos || []} designReady={designReady} onChange={(next) => save({ agent: next })} />
+            {agent?.type === 'coding' ? (
+              <>
+                <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={agent.open_pr ?? task.open_pr} onChange={(event) => save({ agent: { ...agent, open_pr: event.target.checked } })} /> Open a PR</label>
+                {(agent.open_pr ?? task.open_pr) ? <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={agent.ai_review ?? task.ai_review} onChange={(event) => save({ agent: { ...agent, ai_review: event.target.checked, ...(event.target.checked && { auto_merge: false }) } })} /> AI review</label> : null}
+                <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={agent.auto_merge ?? task.auto_merge} onChange={(event) => save({ agent: { ...agent, auto_merge: event.target.checked, ...(event.target.checked && { ai_review: false }) } })} /> Merge</label>
+              </>
+            ) : null}
+            {schedule?.run_error ? <span className="w-full text-xs text-danger" role="alert">{schedule.run_error}</span> : null}
+          </div>
         </div>
       ) : null}
     </>

@@ -496,6 +496,7 @@ struct TaskDetailBody: View {
             .fixedSize()
             DueChip(task: task)
             ClientProjectChips(task: task)
+            ForEach(task.scheduleMarks, id: \.icon) { mark in Chip(mark.text, icon: mark.icon).help(mark.tooltip) }
         }
     }
 

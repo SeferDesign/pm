@@ -56,3 +56,16 @@ export const showValue = (days) => (days === null || days === undefined ? 'now' 
 export const showDays = (value) => (value === 'now' ? null : Number(value));
 
 export const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** A row's words for a repeating task: how often, for one made in pm; a source's own repeat is only said to be one. */
+export function repeatMarkText(task) {
+  if (!task.recurring || task.state === 'done') return null;
+  return (task.source === 'pm' && task.recurring_label) || 'Recurring';
+}
+
+/** "Agent 9 AM": the agent still to start by itself on the task's due day, or null. `clock` writes a time the reader's way. */
+export function agentMarkText(task, clock) {
+  const agent = task.due_agent;
+  if (!agent?.pending || task.state === 'done') return null;
+  return `${{ research: 'Research', design: 'Design' }[agent.type] || 'Agent'} ${clock(agent.time)}`;
+}

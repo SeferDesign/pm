@@ -4,7 +4,7 @@ import { useRowKeys } from '../lib/row-keys.js';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, CalendarPlus, Check, Rows3, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, Repeat2, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Sun, Trash2, UserRound, Eye, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck, Tags } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Check, Rows3, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Sun, Trash2, UserRound, Eye, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck, Tags } from 'lucide-react';
 import NeedsDetail from './NeedsDetail.js';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
@@ -34,6 +34,7 @@ import { useStartNote } from './NewNoteButton.js';
 import NewTaskDialog from './NewTaskDialog.js';
 import ParentDialog from './ParentDialog.js';
 import ReplyOutcomes from './ReplyOutcomes.js';
+import ScheduleMarks from './ScheduleMarks.js';
 import SnoozeMenu, { snoozedUntilBrief, SnoozeItems, SnoozePicker } from './SnoozeMenu.js';
 import WaitingDialog from './WaitingDialog.js';
 import EditTitleDialog from './EditTitleDialog.js';
@@ -508,7 +509,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
                 ? <Link href={`/tasks/${current.parent_id}`} className="hover:text-foreground">Part of {current.parent_title}</Link>
                 : <span>Part of {current.parent_title}</span>
             ) : null}
-            {current.recurring ? <span title={current.recurring_label ? `Repeats: ${current.recurring_label}` : 'Repeats on a schedule'} className="inline-flex items-center gap-1"><Repeat2 className="size-3" aria-hidden="true" />Recurring</span> : null}
+            <ScheduleMarks task={current} />
             {current.blocked_by?.length ? <span title={`Waiting on ${current.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}`} className="inline-flex items-center gap-1 text-warning"><Ban className="size-3" aria-hidden="true" />Blocked by {current.blocked_by.map((blocker) => blocker.id).join(', ')}</span> : null}
             <Progress task={current} detail={detail} agent={show('agent')} pullRequest={show('pull_request')} />
             {current.subtask_count ? <span>{current.subtask_count} open {current.subtask_count === 1 ? 'subtask' : 'subtasks'}</span> : null}

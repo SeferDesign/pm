@@ -8,6 +8,7 @@ import { launch } from '../lib/launch.js';
 import { dueText } from '../lib/next-task.js';
 import { estimateText } from '../lib/task-facts.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
+import ScheduleMarks from './ScheduleMarks.js';
 import { SnoozeDropdown } from './SnoozeMenu.js';
 import { useTaskChange } from './TaskList.js';
 
@@ -32,6 +33,7 @@ export default function NextTaskCard({ task, context }) {
           {current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
           {due ? <span className={due.late ? 'text-danger' : undefined}>{due.text.replace(/^Due /, '')}</span> : null}
           {estimate ? <span title="Estimate"><span className="sr-only">Estimate </span>{estimate}</span> : null}
+          <ScheduleMarks task={current} />
         </div>
         {context ? <p className="truncate text-sm text-muted-foreground">{context}</p> : null}
       </div>

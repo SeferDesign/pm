@@ -3,10 +3,10 @@ import Foundation
 /// Which task to start next, which pull requests want attention, and what the menu bar counts. One set of rules, so Siri, a shortcut and the menu bar agree.
 enum NextTask {
     /// Of what Today lists (overdue, then planned or due today, then tomorrow), the earliest that is not finished, not a pull request,
-    /// and has no agent working on it or waiting for you. Ties keep the list's order.
+    /// has no agent working on it or waiting for you, and is not waiting for its own scheduled run. Ties keep the list's order.
     static func pick(_ tasks: [PMTask], today: String = Day.today()) -> PMTask? {
         TodayScreen.sections(tasks, today: today).flatMap(\.tasks).first { task in
-            !task.isDone && task.kind != "pr" && task.threadStatus != "working" && task.threadStatus != "needs_you"
+            !task.isDone && task.kind != "pr" && task.threadStatus != "working" && task.threadStatus != "needs_you" && !task.awaitsScheduledRun
         }
     }
 
@@ -16,7 +16,7 @@ enum NextTask {
         guard let date = Day.date(today) else { return false }
         let working = workdays.contains(Calendar(identifier: .gregorian).component(.weekday, from: date) - 1)
         let last = working ? Day.adding(1, to: today) : today
-        return tasks.contains { task in !task.isDone && !task.isWaiting && task.scheduledDay.map { $0 <= last } == true }
+        return tasks.contains { task in !task.isDone && !task.isWaiting && !task.awaitsScheduledRun && task.scheduledDay.map { $0 <= last } == true }
     }
 
     /// What the menu bar shows first: the task an agent is on, else one that is in progress, else the next one to start.
