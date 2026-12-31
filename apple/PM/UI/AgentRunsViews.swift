@@ -560,6 +560,7 @@ struct AgentRunStatsContent: View {
                 }
                 group("By kind", stats.byKind, name: { AgentRun.kindText($0.kind ?? "") }) { filter.wrappedValue.kind = $0.kind ?? "" }
             }
+            if let reviews = stats.reviews { reviewTables(reviews) }
             if stats.recent.isEmpty && filter.wrappedValue.isActive { Text("No runs match").font(Theme.body).foregroundStyle(Theme.secondary).padding(.horizontal, 4) }
             if !stats.recent.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
@@ -573,6 +574,47 @@ struct AgentRunStatsContent: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// How the AI reviews went: by the model that reviewed, and by who wrote the pull request.
+    @ViewBuilder private func reviewTables(_ reviews: AgentRunStats.Reviews) -> some View {
+        let share = { (count: Int, of: Int) in of > 0 ? "\(Int((Double(count) / Double(of) * 100).rounded()))%" : "" }
+        let each = { (total: Int, of: Int) in of > 0 ? String(format: "%.1f", Double(total) / Double(of)) : "" }
+        if !reviews.byReviewer.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeading("Reviewers", inset: 4) {
+                    cells("Passed", "Must fix", "Dismissed").font(BrandFont.sized(12)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                }
+                ForEach(reviews.byReviewer) { row in
+                    reviewRow("\(row.model ?? "Default model"), \(row.reviews) \(row.reviews == 1 ? "review" : "reviews")",
+                              share(row.passed, row.reviews), each(row.mustFix, row.reviews), "\(row.dismissed)",
+                              said: "\(share(row.passed, row.reviews)) passed, \(each(row.mustFix, row.reviews)) to fix each, \(row.dismissed) dismissed")
+                }
+            }
+        }
+        if !reviews.byAuthor.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeading("Reviewed authors", inset: 4) {
+                    cells("PRs", "1st pass", "Reviews each").font(BrandFont.sized(12)).foregroundStyle(Theme.secondary).accessibilityHidden(true)
+                }
+                ForEach(reviews.byAuthor) { row in
+                    reviewRow("\(AgentRun.appName(row.app)), \(row.model ?? "default model")",
+                              "\(row.pulls)", share(row.passedFirst, row.pulls), each(row.reviews, row.pulls),
+                              said: "\(row.pulls) pull requests, \(share(row.passedFirst, row.pulls)) passed first, \(each(row.reviews, row.pulls)) reviews each")
+                }
+            }
+        }
+    }
+
+    private func reviewRow(_ name: String, _ first: String, _ second: String, _ third: String, said: String) -> some View {
+        HStack(spacing: 8) {
+            Text(name).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(2)
+            Spacer(minLength: 8)
+            cells(first, second, third).font(Theme.body).monospacedDigit().foregroundStyle(Theme.secondary)
+        }
+        .padding(.horizontal, 4).frame(minHeight: 34)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name): \(said)")
     }
 
     /// Its column headings are on the first table only; every table's columns line up.

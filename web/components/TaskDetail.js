@@ -78,7 +78,7 @@ function TaskProperties({ task, links, change, notes, className = '' }) {
   const rows = 'grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-1 lg:gap-y-2';
   const repos = task.project_repos || [];
   // When an agent starts by itself: shown when one is set, else under "More".
-  const schedulable = open && task.kind !== 'pr' && (task.source === 'pm' || task.due_date || task.planned_for || task.schedule?.agent);
+  const schedulable = open && task.kind !== 'pr';
   const agentSchedule = schedulable ? <div className="col-span-full"><ScheduleProperties task={task} only="agent" /></div> : null;
   return (
     <aside aria-label="Properties" className={className}>

@@ -88,7 +88,7 @@ struct AgentScheduleField: View {
                        options: [.init("none", "No agent", mark: .symbol("bot"))] + kinds.map { .init($0.value, $0.title, mark: .symbol($0.icon)) })
             .fixedSize()
         if let current = agent {
-            DatePicker("Start the agent at", selection: time, displayedComponents: .hourAndMinute).labelsHidden().fixedSize()
+            if current.after == nil { DatePicker("Start the agent at", selection: time, displayedComponents: .hourAndMinute).labelsHidden().fixedSize() }
             if current.type == "coding" {
                 if repos.count > 1 {
                     RichMenuPicker(selection: Binding(get: { current.repo ?? repos[0] }, set: { agent?.repo = $0 }), label: "Folder",
@@ -114,6 +114,27 @@ struct ScheduleRows: View {
     @State private var days: Int? = 0
     @State private var agent: ScheduleAgent?
     @State private var designReady = false
+    /// The project's other open tasks, one of which the agent can wait for.
+    @State private var others: [PMTask] = []
+
+    /// Whether it can run on a day of its own.
+    private var canRun: Bool { task.source == "pm" || task.dueDate != nil || task.plannedFor != nil }
+
+    private var waits: [TaskSchedule.Waited] {
+        var list = others.map { TaskSchedule.Waited(id: $0.id, title: $0.title) }
+        // The one waited for may have left the open list since.
+        if let after = agent?.after, !list.contains(where: { $0.id == after }) {
+            list.insert(.init(id: after, title: task.schedule?.after.flatMap { $0.id == after ? $0.title : nil } ?? "another task"), at: 0)
+        }
+        return list
+    }
+
+    private func startAfter(_ id: Int) {
+        guard id != 0 else { agent?.after = nil; return }
+        var next = agent ?? ScheduleAgent(type: repos.isEmpty ? "research" : "coding", repo: repos.count > 1 ? repos[0] : nil)
+        next.after = id
+        agent = next
+    }
 
     private var repos: [String] { task.projectRepos ?? task.projectRepoPath.map { [$0] } ?? [] }
     private var held: ScheduleBody { ScheduleBody(repeat: task.schedule?.repeat, showDays: task.schedule.map(\.showDays) ?? 0, agent: task.schedule?.agent, zone: task.schedule?.zone ?? TimeZone.current.identifier) }
@@ -137,10 +158,18 @@ struct ScheduleRows: View {
                 PropertyRow("Repeats", quiet: true) { FlowLayout(spacing: 6) { RepeatField(rule: $rule, due: task.dueDate.flatMap(Day.date) ?? Date(), brief: true) } }
             }
             if rule != nil && !agentOnly { PropertyRow("Shows", quiet: true) { ShowField(days: $days, quiet: true) } }
-            if agentOnly && (task.source == "pm" || task.dueDate != nil || task.plannedFor != nil || agent != nil) {
-                PropertyRow("When due", quiet: true) {
+            if agentOnly && (canRun || agent != nil || !others.isEmpty) {
+                PropertyRow("Start", quiet: true) {
                     FlowLayout(spacing: 6) {
-                        AgentScheduleField(agent: $agent, repos: repos, designReady: designReady)
+                        if waits.isEmpty {
+                            Text("When due").foregroundStyle(Theme.secondary)
+                        } else {
+                            RichMenuPicker(selection: Binding(get: { agent?.after ?? 0 }, set: startAfter), label: "Start",
+                                           options: [.init(0, canRun ? "When due" : "Not scheduled", mark: .symbol(canRun ? "calendar-clock" : "x"))]
+                                               + waits.map { .init($0.id, "After \($0.title)", mark: .symbol("git-merge")) })
+                                .fixedSize()
+                        }
+                        if canRun || agent != nil { AgentScheduleField(agent: $agent, repos: repos, designReady: designReady) }
                         if let current = agent, current.type == "coding" {
                             Toggle("Open a PR", isOn: Binding(get: { current.openPr ?? task.openPr ?? false }, set: { agent?.openPr = $0 }))
                             if current.openPr ?? task.openPr ?? false {
@@ -168,7 +197,11 @@ struct ScheduleRows: View {
         .onChange(of: rule) { save() }
         .onChange(of: days) { save() }
         .onChange(of: agent) { save() }
-        .task {
+        .task(id: task.id) {
+            if agentOnly, let project = task.projectId,
+               let found: [PMTask] = try? await session.get("/tasks", query: ["project": String(project), "state": "open", "limit": "500"]) {
+                others = found.filter { $0.id != task.id && $0.kind != "pr" }
+            }
             if let settings: DesignSettings = try? await session.get("/settings") { designReady = !(settings.designTools ?? []).isEmpty }
         }
     }

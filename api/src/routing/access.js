@@ -8,7 +8,7 @@ const rule = (methods, pattern, need = null, when = () => true) => ({ methods: m
 const has = (body, ...names) => names.some((name) => body?.[name] !== undefined);
 
 // What a project or client tells an agent, where it starts, and whether it merges.
-const agentFields = ['instructions', 'auto_merge', 'auto_pr', 'ai_review', 'review_provider', 'review_model', 'base_branch', 'agent_app', 'research_app', 'agent_provider', 'agent_model'];
+const agentFields = ['instructions', 'auto_merge', 'auto_pr', 'ai_review', 'auto_fix', 'review_provider', 'review_model', 'base_branch', 'agent_app', 'research_app', 'agent_provider', 'agent_model'];
 
 // A comment that starts an AI run, here or when the source's webhook reads it back: undo what a source would (escapes, entities, hidden text).
 const startsAi = (text) => typeof text === 'string' && Boolean(askedOfAi(text

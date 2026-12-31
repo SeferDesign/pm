@@ -1,4 +1,5 @@
 // `POST /launches/claim`: how `pm agent` gets its work (see agent-hosts.js for which agent gets what).
+import { recoverLaunches } from '../launch-recovery.js';
 import { databaseCheckMs, launchWaiter, maxClaimSeconds } from '../launch-wait.js';
 import { text } from './inputs.js';
 
@@ -7,6 +8,11 @@ export function claimRoutes({ agentHosts, pulse, store, taskForLaunch, v1 }) {
   // also answers when an app is opened or closed (the `viewing` the agent sends is what it last knew), when the agent goes, or when
   // the time is up. `long_poll` in the answer tells the agent it was talking to a server that holds the request. `standby`: an agent
   // for when the Mac is offline, which is given only the AI's work.
+  // Asked once by `pm agent` as it starts: what it had not finished (launch-recovery.js).
+  v1.post('/launches/recover', async (req, res) => {
+    res.json(await recoverLaunches(store, { host: text(req.body?.host)?.slice(0, 255) ?? null, standby: req.body?.standby === true }));
+  });
+
   v1.post('/launches/claim', async (req, res) => {
     const host = text(req.body?.host)?.slice(0, 255) ?? null;
     const standby = req.body?.standby === true;

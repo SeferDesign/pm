@@ -97,6 +97,8 @@ struct ProjectFormView: View {
                 Toggle("Merge when done", isOn: Binding(get: { draft.autoMerge }, set: { draft.autoMerge = $0; if $0 { draft.aiReview = false } }))
                 Toggle("AI review", isOn: Binding(get: { draft.aiReview }, set: { draft.aiReview = $0; if $0 { draft.autoMerge = false } }))
                     .help("A second agent reviews each pull request. You merge.")
+                Toggle("Send failures to the agent", isOn: $draft.autoFix)
+                    .help("Failing checks and review findings, up to 2 rounds each per pull request.")
                 if draft.aiReview {
                     LabeledContent("Review with provider") { textField("T3's default", $draft.reviewProvider) }
                     LabeledContent("Review with model") { textField("T3's default", $draft.reviewModel) }

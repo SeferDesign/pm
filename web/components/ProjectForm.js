@@ -11,7 +11,7 @@ import ProjectMilestones from './ProjectMilestones.js';
 import { ColorDot, RichSelect, Button, Input, Textarea } from '@seferdesign/ui';
 import { TargetsField, GithubReposField, AccountSelect, ReposField, FormSection, taskSources, SourceGroup, AddSource } from './ProjectFormFields.js';
 
-const fields = ['name', 'task_key', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'ai_review', 'review_provider', 'review_model', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
+const fields = ['name', 'task_key', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'ai_review', 'auto_fix', 'review_provider', 'review_model', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 
 
 
@@ -33,6 +33,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     auto_pr: project?.auto_pr === true ? 'true' : project?.auto_pr === false ? 'false' : 'client',
     auto_merge: project?.auto_merge ?? false,
     ai_review: project?.ai_review ?? false,
+    auto_fix: project?.auto_fix ?? false,
     review_provider: project?.review_provider ?? '',
     review_model: project?.review_model ?? '',
     review_on_merge: project?.review_on_merge ?? false,
@@ -176,6 +177,13 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
             AI review
           </span>
           <span className="form-help">A second agent reviews each pull request. You merge.</span>
+        </label>
+        <label className="form-field form-field-wide">
+          <span className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={Boolean(values.auto_fix)} onChange={(event) => setValues((previous) => ({ ...previous, auto_fix: event.target.checked }))} />
+            Send failing checks and review findings to the agent
+          </span>
+          <span className="form-help">Up to 2 rounds each per pull request.</span>
         </label>
         <label className="form-field form-field-wide">
           <span className="flex items-center gap-2 text-sm">

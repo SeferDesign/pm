@@ -24,7 +24,7 @@ import { wrapUpOnClose } from '../wrap-up.js';
 import { refreshOf, taskSources } from '../sync.js';
 import { actorNameOf, nativeListsInput, releaseBlocked } from '../native.js';
 import { editNativeComment, removeNativeComment } from '../native-comments.js';
-import { presentRun, statistics } from '../agent-runs.js';
+import { presentRun, reviewStatistics, statistics } from '../agent-runs.js';
 import { may } from '../routing/access.js';
 import { checkSchedule, dueChanged, presentSchedule, saveSchedule, scheduleInput } from '../schedules.js';
 import { dayOf, lateBefore } from '../planning/time.js';
@@ -62,6 +62,12 @@ export function batchPatch(body) {
 }
 
 export function tasksRoutes({ afterComment, afterFinish = async () => null, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, demo = null, gmail = realGmail, ownHosts = [], pullRequestOf, readClickupTask, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
+  /** A task's schedule as its page shows it, with the name of the task it waits for. */
+  async function scheduleOf(task) {
+    const schedule = presentSchedule(await store.getSchedule(task.id), task);
+    const prior = schedule?.agent?.after ? await store.getTask(schedule.agent.after) : null;
+    return prior ? { ...schedule, after: { id: prior.id, title: prior.title } } : schedule;
+  }
   // ----------------------------------------------------------------------------------------------------------- tasks
 
   // `stale=true` is the stale setting's number of days; a number of days says its own.
@@ -219,11 +225,13 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     const days = Math.min(Math.max(Math.trunc(Number(req.query.days)) || 90, 1), 365);
     const limit = Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 30, 1), 200);
     // Opening a thread that was already there is not another try.
-    const runs = (await store.listAgentRuns({ days })).map((run) => presentRun(run)).filter((run) => run.kind !== 'reopened');
+    const listed = await store.listAgentRuns({ days });
+    const runs = listed.map((run) => presentRun(run)).filter((run) => run.kind !== 'reopened');
+    const authored = listed.map((row) => ({ url: row.pr_url, app: row.action, model: row.options?.model ?? null })).filter((run) => run.url);
     // The totals are of everything; `app`, `model` (`default`: none named), `kind` and `outcome` narrow the latest runs.
     const { app, model, kind, outcome } = req.query;
     const recent = runs.filter((run) => (!app || run.app === app) && (!model || (run.model || 'default') === model) && (!kind || run.kind === kind) && (!outcome || run.outcome === outcome));
-    res.json({ ...statistics(runs, { days }), recent: recent.slice(0, limit) });
+    res.json({ ...statistics(runs, { days }), reviews: reviewStatistics(await store.listRecentReviews(days), authored), recent: recent.slice(0, limit) });
   });
 
   // The emails a task was made from or connected to (SDC-255), with the Google account each is in and the link that opens it where you chose
@@ -260,7 +268,8 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     // `agent_response` is the AI's latest answer to a research or design (or a reply to it), if it has one: Decide shows it in full.
     const response = agentResponse(task, await store.latestAgentRun(task.id));
     const [pulls, threads, runs, wrapUp] = await Promise.all([store.listLinkedPullRequests(task), store.listThreads(task.id), store.listBackgroundRuns(task.id), store.getWrapUp(task.id)]);
-    res.json({ ...await taskForLaunch(task), schedule: presentSchedule(await store.getSchedule(task.id), task), ...(response && { agent_response: response }), pull_requests: pulls, thread_states: threads, background_runs: runs, ai_reviews: latestByPull(await store.listReviews(task.id)), wrap_up: wrapUp, activity: taskActivity({ threads, runs, pulls: task.kind === 'pr' ? [task] : pulls, wrapUp }), emails: may(req, 'email') ? await emailsOf(task, req.authUserId ?? null) : [] });
+    const fixes = await store.listPrFixes(task.id);
+    res.json({ ...await taskForLaunch(task), schedule: await scheduleOf(task), ...(response && { agent_response: response }), pull_requests: pulls, thread_states: threads, background_runs: runs, ai_reviews: latestByPull(await store.listReviews(task.id)), wrap_up: wrapUp, activity: taskActivity({ threads, runs, pulls: task.kind === 'pr' ? [task] : pulls, wrapUp, fixes }), emails: may(req, 'email') ? await emailsOf(task, req.authUserId ?? null) : [] });
   });
   // A task's repeat (tasks made in pm) and the agent to start when it is due, together: { repeat?, show_days?, agent?, zone? }.
   // Neither a repeat nor an agent removes the schedule. Answers the task as GET /tasks/:id does.
@@ -268,7 +277,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     const task = await findTask(req.params.id);
     await saveSchedule(store, task, scheduleInput(req.body), { userId: req.authUserId ?? null });
     const saved = await store.getTask(task.id);
-    res.json({ ...await taskForLaunch(saved), schedule: presentSchedule(await store.getSchedule(task.id), saved) });
+    res.json({ ...await taskForLaunch(saved), schedule: await scheduleOf(saved) });
   });
   // The AI's research and design runs on the task alone (the page reads it every few seconds while one is open, to show its progress).
   v1.get('/tasks/:id/background-runs', async (req, res) => res.json(await store.listBackgroundRuns((await findTask(req.params.id)).id)));
@@ -659,7 +668,7 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     const schedule = body.schedule ? scheduleInput(body.schedule) : null;
     if (schedule) {
       await checkSchedule(store, { source: destination.source, kind: 'task' }, project, schedule);
-      if (schedule.agent && !schedule.repeat && !due.day) fail(409, 'Set a due date first, so the agent has a day to run');
+      if (schedule.agent && !schedule.agent.after && !schedule.repeat && !due.day) fail(409, 'Set a due date first, so the agent has a day to run');
       if (schedule.repeat && !due.day) due.day = dayOf(Date.now(), schedule.zone);
     }
     // The New Task form's pull request and merge boxes: kept for this task only when they differ from what the project would do.

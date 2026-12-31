@@ -132,5 +132,18 @@ export const nativeMigrations = [
       taken.push(abbreviation);
       await connection.query('UPDATE clients SET abbreviation = ?, updated_at = updated_at WHERE id = ?', [abbreviation, client.id]);
     }
-  }]
+  }],
+  // A project can have failing checks and review findings sent back to the agent that wrote the pull request (auto-fix.js), and each
+  // time is kept, so it is sent once for a commit and only a few times for a pull request.
+  [136, 'ALTER TABLE projects ADD COLUMN auto_fix BOOLEAN NOT NULL DEFAULT FALSE AFTER ai_review'],
+  [137, `CREATE TABLE IF NOT EXISTS pr_fixes (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    task_id BIGINT UNSIGNED NOT NULL,
+    pr_url VARCHAR(512) NOT NULL,
+    head_sha VARCHAR(64) NOT NULL,
+    kind VARCHAR(8) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY pr_fixes_unique (task_id, pr_url, head_sha, kind),
+    CONSTRAINT pr_fixes_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
 ];

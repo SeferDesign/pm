@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Bot, CalendarClock, Eye, Palette, Repeat2, Rocket, Search, X } from 'lucide-react';
+import { Bot, CalendarClock, Eye, GitMerge, Palette, Repeat2, Rocket, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import { Input, RichSelect } from '@seferdesign/ui';
@@ -62,8 +62,8 @@ export function AgentSchedule({ agent, repos = [], designReady = false, onChange
         options={[{ value: 'none', label: 'No agent', icon: <Bot /> }, ...kinds]} />
       {agent ? (
         <>
-          <Input type="time" aria-label="Start the agent at" className="h-7 w-auto px-2 text-xs" key={agent.time} defaultValue={agent.time}
-            onBlur={(event) => { if (event.target.value && event.target.value !== agent.time) onChange({ ...agent, time: event.target.value }); }} />
+          {agent.after ? null : <Input type="time" aria-label="Start the agent at" className="h-7 w-auto px-2 text-xs" key={agent.time} defaultValue={agent.time}
+            onBlur={(event) => { if (event.target.value && event.target.value !== agent.time) onChange({ ...agent, time: event.target.value }); }} />}
           {agent.type === 'coding' && repos.length > 1 ? (
             <RichSelect aria-label="Folder" value={agent.repo ?? repos[0]} className={chip} onValueChange={(repo) => onChange({ ...agent, repo })}
               options={repos.map((repo) => ({ value: repo, label: repoName(repo), icon: <CalendarClock /> }))} />
@@ -108,14 +108,37 @@ export function ScheduleProperties({ task, Property, only = null }) {
   const repeats = task.source === 'pm';
   const canRun = task.kind !== 'pr' && (repeats || task.due_date || task.planned_for);
   const agent = schedule?.agent ?? null;
+  // Or once another open task of the project has merged.
+  const [others, setOthers] = useState([]);
+  const wanted = only === 'agent' && task.project_id;
+  useEffect(() => {
+    let live = true;
+    if (wanted) apiFetch(`/tasks?project=${task.project_id}&state=open`).then((found) => { if (live) setOthers(found.filter((item) => item.id !== task.id && item.kind !== 'pr')); }).catch(() => {});
+    return () => { live = false; };
+  }, [wanted, task.project_id, task.id]);
+  const prior = agent?.after ? others.find((item) => item.id === agent.after) || (schedule.after?.id === agent.after ? schedule.after : { id: agent.after, title: 'another task' }) : null;
+  const waits = [...(prior && !others.some((item) => item.id === prior.id) ? [prior] : []), ...others];
+  const starts = [
+    ...(canRun ? [{ value: 'due', label: 'When due', icon: <CalendarClock /> }] : agent?.after ? [] : [{ value: 'due', label: 'Not scheduled', icon: <X /> }]),
+    ...waits.map((item) => ({ value: String(item.id), label: `After ${item.title}`, icon: <GitMerge /> }))
+  ];
+  const startAfter = (value) => {
+    if (value === 'due') {
+      if (agent) save({ agent: { ...agent, after: undefined } });
+      return;
+    }
+    const repos = task.project_repos || [];
+    save({ agent: { ...(agent || { type: repos.length ? 'coding' : 'research', time: '09:00', ...(repos.length > 1 && { repo: repos[0] }) }), after: Number(value) } });
+  };
   return (
     <>
       {!only && repeats ? <Property label="Repeats"><RepeatSelect rule={schedule?.repeat ?? null} due={task.due_date} onChange={(repeat) => save({ repeat })} /></Property> : null}
       {!only && schedule?.repeat ? <Property label="Shows"><ShowSelect bare days={schedule.show_days} onChange={(show_days) => save({ show_days })} /></Property> : null}
-      {only === 'agent' && (canRun || agent) ? (
+      {only === 'agent' && (canRun || agent || others.length) ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted-foreground">When due</span>
-          <AgentSchedule agent={agent} repos={task.project_repos || []} designReady={designReady} onChange={(next) => save({ agent: next })} />
+          <span className="text-muted-foreground">Start</span>
+          {waits.length ? <RichSelect aria-label="Start" value={agent?.after ? String(agent.after) : 'due'} options={starts} className={chip} onValueChange={startAfter} /> : <span className="text-muted-foreground">when due</span>}
+          {canRun || agent ? <AgentSchedule agent={agent} repos={task.project_repos || []} designReady={designReady} onChange={(next) => save({ agent: next })} /> : null}
           {agent?.type === 'coding' ? (
             <>
               <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={agent.open_pr ?? task.open_pr} onChange={(event) => save({ agent: { ...agent, open_pr: event.target.checked } })} /> Open a PR</label>

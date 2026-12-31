@@ -620,6 +620,13 @@ export class MemoryStore {
     Object.assign(launch, { status: 'running', claimed_at: new Date().toISOString(), claimed_by: host, claimed_standby: standby, progress: null });
     return launch;
   }
+  async listClaimedLaunches({ host, standby }) {
+    return this.launches.filter((item) => item.status === 'running' && (item.claimed_by ?? null) === host && Boolean(item.claimed_standby) === standby);
+  }
+  async requeueLaunch(id, options) {
+    const launch = this.launches.find((item) => item.id === id && item.status === 'running');
+    if (launch) Object.assign(launch, { status: 'queued', claimed_at: null, claimed_by: null, progress: null, options });
+  }
   async macBusy(seconds) {
     return this.launches.some((item) => item.status === 'running' && item.claimed_standby === false && ['ai', 'plan'].includes(item.action) && Date.now() - Date.parse(item.claimed_at) < seconds * 1000);
   }

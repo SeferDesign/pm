@@ -808,7 +808,9 @@ struct SnapshotTests {
         let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "contracts")
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let stats = try decoder.decode(AgentRunStats.self, from: Data(contentsOf: folder.appending(path: "agent-runs.json")))
+        var stats = try decoder.decode(AgentRunStats.self, from: Data(contentsOf: folder.appending(path: "agent-runs.json")))
+        stats.reviews = .init(byReviewer: [.init(id: "gpt", model: "gpt", reviews: 8, passed: 5, mustFix: 4, dismissed: 1)],
+                              byAuthor: [.init(id: "t3/opus", app: "t3", model: "opus", pulls: 6, passedFirst: 4, reviews: 8)])
         for dark in [true, false] {
             render(AgentRunStatsContent(stats: stats), name: "agent-runs", dark: dark, size: CGSize(width: 900, height: 760))
             render(AgentRunStatsContent(stats: stats), name: "agent-runs-phone", dark: dark, size: CGSize(width: 390, height: 900))

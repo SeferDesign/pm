@@ -34,6 +34,15 @@ One block on the task's review card:
 
 A finished review is listed in **Needs Me** under *AI review* and notified, and shows under *Needs you* in the launcher. Findings stay in pm, not on GitHub: GitHub does not let an author approve or request changes on their own pull request.
 
+## Sending failures back by itself
+
+A project can **send failing checks and review findings to the agent** (project settings, off unless turned on; `auto_fix`). For a pull request one of pm's agents opened, once that agent has stopped:
+
+- Failing checks are sent to its thread, once for each commit.
+- A review with *Must fix* findings on the current commit sends those findings, as **Send to author** does.
+
+Each happens at most twice for a pull request, and pm waits for the agent to have had its turn in between. After that, review findings stay in Needs Me, and checks that still fail are notified once. Nothing is written to a thread that is done, and a thread watching its own pull request is left to it. The task's activity lists what was sent. Who reviewed, who wrote and how it went are on **Agent Runs** under *AI reviews*.
+
 ## API
 
 - `POST /v1/tasks/:id/reviews` `{ url? }` starts a review (needs the run permission).
@@ -44,4 +53,4 @@ A finished review is listed in **Needs Me** under *AI review* and notified, and 
 
 ## Not built
 
-Merging after a pass, sending findings by itself, posting them as comments on GitHub, a chip in task lists, and checking that the reviewer left the head commit alone.
+Merging after a pass, posting them as comments on GitHub, a chip in task lists, and checking that the reviewer left the head commit alone.

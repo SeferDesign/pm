@@ -111,7 +111,7 @@ export const launchesMethods = {
       WHERE status = 'running' AND action = 'update' AND claimed_at < UTC_TIMESTAMP() - INTERVAL 3 HOUR`);
     // The agent remembers the AI's work only while it runs: one restarted never finishes it, and research and design would block new ones.
     await this.pool.query(`UPDATE launches SET status = 'failed', message = 'Mac helper stopped before the AI finished', finished_at = UTC_TIMESTAMP()
-      WHERE status = 'running' AND action IN ('research', 'design', 'ai', 'plan') AND claimed_at < UTC_TIMESTAMP() - INTERVAL 3 HOUR`);
+      WHERE status = 'running' AND action IN ('research', 'design', 'ai', 'plan', 'review') AND claimed_at < UTC_TIMESTAMP() - INTERVAL 3 HOUR`);
     const only = actions ? ' AND action IN (?)' : '';
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const [next] = await this.query(`SELECT id FROM launches WHERE status = 'queued'${only} ORDER BY id LIMIT 1`, actions ? [actions] : []);
@@ -126,6 +126,18 @@ export const launchesMethods = {
     const [result] = await this.pool.query(`UPDATE launches SET claimed_at = UTC_TIMESTAMP(), claimed_by = ?, claimed_standby = ?, progress = NULL
       WHERE id = ? AND status = 'running' AND claimed_standby = ? AND action IN (?)`, [host, standby ? 1 : 0, left.id, ...theirs]);
     return result.affectedRows ? this.getLaunch(left.id) : null;
+  },
+
+  /** The launches this machine claimed and has not finished, for an agent that has just started (launch-recovery.js). */
+  async listClaimedLaunches({ host, standby }) {
+    const rows = await this.query("SELECT * FROM launches WHERE status = 'running' AND claimed_by <=> ? AND claimed_standby = ? ORDER BY id", [host, standby ? 1 : 0]);
+    return rows.map(presentLaunch);
+  },
+
+  /** Puts a running launch back in the queue, as new (so it does not expire), with the options given. */
+  async requeueLaunch(id, options) {
+    await this.pool.query("UPDATE launches SET status = 'queued', created_at = UTC_TIMESTAMP(), claimed_at = NULL, claimed_by = NULL, progress = NULL, options = ? WHERE id = ? AND status = 'running'", [JSON.stringify(options), id]);
+    launchWaiter.wake();
   },
 
   /** Whether the Mac's agent is in the middle of a plan or a question, during which it asks for nothing else. */

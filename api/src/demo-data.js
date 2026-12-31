@@ -31,7 +31,7 @@ const projects = [
   { client: 'harbor-pine', slug: 'brand-site', name: 'Brand site', description: 'Marketing pages and the journal.' },
   { client: 'northwind-studio', slug: 'portfolio', name: 'Portfolio redesign', github_repos: ['northwind/portfolio'], description: 'A new portfolio, ready for the spring launch.' },
   { client: 'northwind-studio', slug: 'newsletter', name: 'Newsletter', description: 'Templates and the sending pipeline.' },
-  { client: 'lumen-health', slug: 'booking-app', name: 'Booking app', github_repos: ['lumenhealth/booking'], description: 'Patients book and move appointments.', repos: ['~/sites/lumen-booking'], auto_pr: true, ai_review: true },
+  { client: 'lumen-health', slug: 'booking-app', name: 'Booking app', github_repos: ['lumenhealth/booking'], description: 'Patients book and move appointments.', repos: ['~/sites/lumen-booking'], auto_pr: true, ai_review: true, auto_fix: true },
   { client: 'lumen-health', slug: 'patient-portal', name: 'Patient portal', description: 'Records, invoices and messages.' },
   // Tasks that live in pm itself (SDC-288): no source behind them, identifiers from the project's key.
   { client: 'lumen-health', slug: 'intake-forms', name: 'Intake forms', task_key: 'INT', description: 'Digital forms patients fill in before their first visit.' }
@@ -298,7 +298,8 @@ const runs = [
 const agentRuns = [
   { task: 'lumenhealth/booking#107', ok: true, hours: 50, model: 'sonnet', link: 'https://t3.example.com/thread/demo-merged' },
   { task: 'cu-86a1b2c', ok: false, hours: 26, model: null, message: 'No repository folder for this project' },
-  { task: 'NW-18', ok: true, hours: 4, model: 'opus', link: 'https://t3.example.com/thread/demo-case-study' }
+  { task: 'NW-18', ok: true, hours: 4, model: 'opus', link: 'https://t3.example.com/thread/demo-case-study' },
+  { task: 'lumenhealth/booking#118', ok: true, hours: 2, model: 'opus', link: 'https://t3.example.com/thread/demo-reschedule' }
 ];
 
 /** Two weeks of made-up agent usage, so Usage has days, models and a spike. */
@@ -428,6 +429,18 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
     const at = new Date(Date.now() - run.hours * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
     await store.pool?.query('UPDATE launches SET created_at = ?, claimed_at = ?, finished_at = ? WHERE id = ?', [at, at, at, launch.id]);
   }
+  // Reviews already dealt with, so Agent Runs has numbers for who reviews and who writes.
+  const reviewed = taskIds.get('lumenhealth/booking#107');
+  if (reviewed?.id) {
+    const url = 'https://github.com/lumenhealth/booking/pull/109';
+    for (const [head, status, level] of [['a1', 'changes', 'must_fix'], ['b2', 'passed', null]]) {
+      const review = await store.createReview({ taskId: reviewed.id, prUrl: url, headSha: head, model: 'gpt', auto: true });
+      await store.updateReview(review.id, { status, finished_at: new Date().toISOString(), findings: level ? [{ level, title: 'The email has no time zone', file: 'app/mail/confirm.js', line: 12, why: 'A patient elsewhere reads the wrong time.' }] : [], ...(level && { sent: [0], sent_at: new Date().toISOString() }) });
+    }
+  }
+  // One task whose agent waits for another's pull request.
+  const [first, then] = [taskIds.get('INT-1'), taskIds.get('INT-4')];
+  if (first?.id && then?.id) await saveSchedule(store, await store.getTask(then.id), scheduleInput({ agent: { type: 'research', after: first.id } }));
   await store.replaceUsage({ host: 'demo-mac', provider: 'claude', from: addDays(today, -13), to: today, rows: usageRows(today) });
   const asked = taskIds.get(answered.task);
   if (asked?.id) {

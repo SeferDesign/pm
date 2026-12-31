@@ -51,6 +51,11 @@ pub(super) fn start_t3(repo: Option<&Path>, all: &[PathBuf], choices: &[String],
     }
     let Some(repo) = repo else { bail!(choose_repo_error(choices)) };
     let base = base_branch(repo, project.and_then(|project| text(project, "base_branch")));
+    // What has merged since the last fetch belongs in the new worktree (a task may start because the one before it merged). Offline, it
+    // starts from what is here.
+    if let Some(remote) = base.strip_prefix("origin/") {
+        let _ = run_command("git", &["fetch", "--quiet", "origin", remote], Some(repo), None);
+    }
     // A recurring task keeps its branch name, and the last round's branch is still there: start this one on the next free name.
     let started_on = free_branch(branch, extras.branch_root.as_deref().unwrap_or(branch), |name| branch_taken(repo, name));
     let renamed;
@@ -160,6 +165,51 @@ pub fn send_message_waiting(thread_id: &str, message: &str) -> Result<Waiting> {
         let _ = sender.send(result);
     });
     Ok(Waiting { pid, reply, steps: None })
+}
+
+/// How long between looks at a thread that is being waited for again.
+const LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// How a thread's run ended, from `t3 thread show --json`, or None while it is still going. `structured` wraps the answer as
+/// `t3 thread start --wait --json` prints it, which is what a review is read from.
+pub fn ended_reply(shown: &Value, structured: bool) -> Option<Reply> {
+    let thread = shown.get("thread")?;
+    let status = if thread.get("pendingRequestCount").and_then(Value::as_i64).unwrap_or(0) > 0 {
+        "waiting"
+    } else {
+        match thread.get("status").and_then(Value::as_str)? {
+            "running" | "waiting" | "queued" | "pending" | "starting" => return None,
+            other => other,
+        }
+    };
+    let said = last_agent_message(shown);
+    let reply = if structured { Some(json!({ "threadId": thread.get("threadId"), "reply": said, "output": null }).to_string()) } else { said };
+    Some(Reply { status: status.to_string(), reply, error: None })
+}
+
+/// Waits for a thread's run without the `t3` command that started it (the agent that ran it has been restarted), by looking at
+/// the thread until it ends. `pid` 0: there is no process to stop.
+pub fn watch_reply(thread_id: String, structured: bool) -> Waiting {
+    let (sender, reply) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        loop {
+            match thread_snapshot(&thread_id) {
+                Snapshot::Found(shown) => {
+                    if let Some(ended) = ended_reply(&shown, structured) {
+                        let _ = sender.send(Ok(ended));
+                        return;
+                    }
+                }
+                Snapshot::Missing => {
+                    let _ = sender.send(Err(anyhow::anyhow!("the thread is gone")));
+                    return;
+                }
+                Snapshot::Unavailable => {}
+            }
+            std::thread::sleep(LOOK_EVERY);
+        }
+    });
+    Waiting { pid: 0, reply, steps: None }
 }
 
 /// T3 Code's desktop app, by bundle id (the same for its beta build).
@@ -706,4 +756,20 @@ pub fn waits_on_a_process(folders: &str, worktree: &Path) -> bool {
     let list = pids.iter().take(60).cloned().collect::<Vec<_>>().join(",");
     let Some(ran) = run_command("ps", &["-o", "command=", "-p", &list], None, None).ok() else { return false };
     ran.stdout.lines().any(is_awaited)
+}
+
+#[cfg(test)]
+mod resume_tests {
+    use super::*;
+
+    #[test]
+    fn a_thread_taken_up_again_ends_when_its_run_does() {
+        let shown = |status: &str, pending: i64| json!({ "thread": { "threadId": "t1", "status": status, "pendingRequestCount": pending }, "messages": [{ "role": "assistant", "text": "Done" }] });
+        assert!(ended_reply(&shown("running", 0), false).is_none());
+        assert!(ended_reply(&shown("waiting", 0), false).is_none());
+        assert_eq!(ended_reply(&shown("completed", 0), false), Some(Reply { status: "completed".into(), reply: Some("Done".into()), error: None }));
+        assert_eq!(ended_reply(&shown("running", 1), false).map(|reply| reply.status), Some("waiting".into()));
+        let review = ended_reply(&shown("completed", 0), true).and_then(|reply| reply.reply).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&review).unwrap()["reply"], "Done");
+    }
 }

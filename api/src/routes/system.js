@@ -1,4 +1,5 @@
-import { aiReviewRoutes } from './ai-review.js';
+import { aiReviewRoutes, findingsSender } from './ai-review.js';
+import { createAutoFix } from '../auto-fix.js';
 import { agentApps, defaultAgentApp, defaultResearchApp, launchActions, researchApps, sqlTime } from '../db/store.js';
 import { progressKept } from '../db/store/shared.js';
 import { createSearchIndex } from '../search-index.js';
@@ -224,6 +225,8 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     sync(refreshOf(task)).catch(() => {});
   }
   const merges = createMergeRetries({ store, run: afterMerge });
+  // Made below, with the routes that write to an agent.
+  let autoFix = null;
   v1.post('/threads/report', async (req, res) => {
     const reports = [];
     const before = new Map();
@@ -287,6 +290,8 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     }
     // Where AI review is on, a pull request whose agent has stopped is reviewed. Not waited for: it reads GitHub.
     for (const task of tasks.values()) if (task?.ai_review) aiReviews.auto(task).then(() => {});
+    // And where the project has them sent back, failing checks and review findings go to the agent that wrote it.
+    for (const task of tasks.values()) if (task) autoFix.check(task).then(() => {});
     res.locals.unchanged = !changed;
     res.json({ saved: reports.length });
   });
@@ -542,7 +547,11 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     const startedOn = result.ok && agentApps.includes(launch.action) ? text(req.body?.branch)?.slice(0, 255) : undefined;
     if (startedOn && startedOn !== launch.options?.branch) await store.setLaunchBranch(launch.id, startedOn);
     const finished = await store.finishLaunch(launch.id, result);
-    if (launch.action === 'review') await aiReviews.finish(launch, { ok: Boolean(req.body?.ok), message: text(req.body?.message), output: req.body?.output });
+    if (launch.action === 'review') {
+      await aiReviews.finish(launch, { ok: Boolean(req.body?.ok), message: text(req.body?.message), output: req.body?.output });
+      // Not waited for: it reads GitHub.
+      if (launch.task_id) store.getTask(launch.task_id).then((task) => autoFix.check(task, { fresh: true }));
+    }
     // A delivered message answers what the thread asked: the question goes now, for every app, not at `pm agent`'s next look (SDC-306).
     // One that waits for the reply finishes after the agent's turn, so what that turn left is not overwritten.
     if (launch.action === 'message' && result.ok && !launch.options?.wait && launch.task_id) await store.markThreadAnswered(launch.task_id, launch.options?.thread_id);
@@ -552,10 +561,12 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     }
     res.json(finished);
   });
-  aiReviewRoutes({
-    aiReviews, agentStatus, findTask, queueMessage, store, v1,
+  const sendFindings = findingsSender({
+    store, queueMessage,
     queueAgent: (task, prompt, userId) => queueLaunch({ task_id: task.id, action: 'agent', new_thread: true, prompt: `> ${prompt.replace(/\n/g, '\n> ')}\n` }, userId)
   });
+  aiReviewRoutes({ aiReviews, agentStatus, findTask, sendFindings, store, v1 });
+  autoFix = createAutoFix({ store, details: aiReviews.details, sendFindings, queueMessage });
   // A scheduled agent (schedules.js) starts as the Start agent button does, for whoever set it up.
   const startScheduledAgent = async (task, agent, userId) => (await queueLaunch({ task_id: task.id, action: agent.type === 'coding' ? 'agent' : agent.type, app: agent.app, repo: agent.repo }, userId, { unattended: true })).launch;
   return { researchReplies, startScheduledAgent, retryMerges: merges.retry };

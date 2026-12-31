@@ -96,6 +96,14 @@ pub fn review_thread(repo: &Path, branch: &str) -> Option<(String, Option<String
     })
 }
 
+/// The thread of a review that was started before (`options` are its launch's), by the branch of its worktree.
+pub fn find_review(options: &Value) -> Option<String> {
+    let number = options["number"].as_u64()?;
+    let repos: Vec<PathBuf> = options["repos"].as_array()?.iter().filter_map(Value::as_str).map(expand_home).filter(|path| path.is_dir()).collect();
+    let repo = folder_of(&repos, options["repository"].as_str()?)?;
+    review_thread(&repo, &review_branch(number, options["sha"].as_str()?)).map(|(thread, _)| thread)
+}
+
 /// What goes back for a review that ended: the answer in its shape and the thread it was given in, or why there is none.
 pub fn review_report(result: Result<Reply>) -> Value {
     match result {

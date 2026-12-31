@@ -105,6 +105,12 @@ export function scheduleInput(body) {
     const at = time ? canonicalTime(time) : defaultTime;
     if (!at) bad('agent.time must be a time like 09:00');
     agent = { type, time: at };
+    // `after`: instead of a day, it starts once that task's pull request is merged, or it is done.
+    if (body.agent.after !== undefined && body.agent.after !== null && body.agent.after !== '') {
+      agent.after = Number(body.agent.after);
+      if (!Number.isInteger(agent.after) || agent.after < 1) bad('agent.after must be a task id');
+      if (repeat) bad('A repeating task cannot wait for another task');
+    }
     if (app) agent.app = String(app).slice(0, 32);
     if (repo) agent.repo = String(repo).slice(0, 1024);
     for (const field of ['open_pr', 'auto_merge', 'ai_review']) if (typeof body.agent[field] === 'boolean') agent[field] = body.agent[field];
@@ -129,11 +135,22 @@ export async function checkSchedule(store, task, project, schedule) {
   if (schedule.repeat && !project) bad('A repeating task needs a project', 409);
   if (!schedule.agent) return;
   if (task.kind === 'pr') bad('A pull request cannot have a scheduled agent', 409);
+  if (schedule.agent.after) await checkAfter(store, task, schedule.agent.after);
   if (schedule.agent.type !== 'coding') return;
   const repos = project?.repos || [];
   if (!repos.length) bad(`Set a repository folder on ${project ? project.name : 'the task\'s project'} first`, 409);
   if (schedule.agent.repo && !repos.includes(schedule.agent.repo)) bad(`${schedule.agent.repo} is not one of ${project.name}'s folders`);
   if (repos.length > 1 && !schedule.agent.repo) bad(`${project.name} has ${repos.length} folders: choose which one`, 409);
+}
+
+/** The task waited for must exist, and must not itself be waiting (however far back) for this one. */
+async function checkAfter(store, task, after) {
+  const seen = new Set();
+  for (let id = after; id && !seen.has(id); id = (await store.getSchedule(id))?.agent?.after) {
+    if (id === task.id) bad('Those tasks would wait for each other', 409);
+    seen.add(id);
+  }
+  if (!await store.getTask(after)) bad('The task to start after was not found', 404);
 }
 
 const overrides = (agent) => ({
@@ -160,7 +177,7 @@ export async function saveSchedule(store, task, schedule, { userId = null } = {}
     due = today;
     await store.updateTask(task.id, { due_date: due });
   }
-  if (schedule.agent && !due && !task.planned_for) bad('Set a due date first, so the agent has a day to run', 409);
+  if (schedule.agent && !schedule.agent.after && !due && !task.planned_for) bad('Set a due date first, so the agent has a day to run', 409);
   const repeat = schedule.repeat && { ...schedule.repeat, day: Number(due.slice(8, 10)) };
   // A run already made stays made unless what it was made for changed.
   const sameRun = held && JSON.stringify(held.agent) === JSON.stringify(schedule.agent);
@@ -194,6 +211,14 @@ export const untick = (body) => (body ? body.replace(/^(\s*(?:[-*+]|\d+\.) )\[[x
  * that are due. `startAgent(task, agent, userId)` queues the launch and answers it.
  */
 export function createScheduler({ store, startAgent, agentOnline, retryMerges = async () => {}, now = () => Date.now(), sqlTime, externalKeyScope = (project) => `pm:project:${project.id}` }) {
+  /** Whether the task another waits for has merged its pull request or been finished. Throws when it never will be. */
+  async function finished(id) {
+    const prior = await store.getTask(id);
+    if (!prior) throw new HttpError(409, 'The task it was to start after is gone');
+    if (prior.status === 'dropped') throw new HttpError(409, `${prior.title} was dropped, so this did not start`);
+    return prior.state === 'done' || (await store.listThreads(prior.id)).some((thread) => thread.merged_at);
+  }
+
   /** Makes the next task of a series once its task is finished or dropped. Answers the new task, or null. */
   async function advance(taskId) {
     const row = await store.getSchedule(taskId);
@@ -237,8 +262,17 @@ export function createScheduler({ store, startAgent, agentOnline, retryMerges = 
     // Nothing runs on its own for a finished project or client (its tasks are kept, hidden).
     const project = task.project_id ? await store.getProject(task.project_id) : null;
     if (project?.status === 'done' || (task.client_slug && (await store.getClient(task.client_slug))?.status === 'done')) return;
-    const day = task.due_date || task.planned_for;
-    if (!day || !isDay(day) || now() < instantAt(day, toMinutes(row.agent.time), row.zone).getTime()) return;
+    if (row.agent.after) {
+      try {
+        if (!await finished(row.agent.after)) return;
+      } catch (error) {
+        if (row.run_error !== error.message) await store.saveSchedule(task.id, { run_error: error.message.slice(0, 500) });
+        return;
+      }
+    } else {
+      const day = task.due_date || task.planned_for;
+      if (!day || !isDay(day) || now() < instantAt(day, toMinutes(row.agent.time), row.zone).getTime()) return;
+    }
     const ran = new Date(now()).toISOString();
     // Started by hand already: once is enough.
     const runs = await store.listAgentRuns({ taskId: task.id });

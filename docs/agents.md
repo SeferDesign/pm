@@ -4,6 +4,14 @@ The API runs in Docker and cannot start apps on your Mac, so the web app **queue
 the Mac, picks it up at once (its request for work is held open by the API, up to 25 seconds, and answers the moment a launch is queued), runs it, and reports back (the web app shows the result as a message). Queued launches expire
 after 10 minutes (an `/ai` reply you asked for waits three days).
 
+## Start after another task
+
+On a task's page (web, Mac, iPhone and iPad), **Start** in the Agents section takes **When due** or **After** another open task of the project. The agent then starts once that task's pull request is merged, or the task is done, however long that takes. A new worktree is made after `git fetch`, so it has the merged work. Tasks cannot wait for each other, a repeating task cannot wait, and one whose task was dropped or removed does not start and says why. It is the scheduled agent with `agent.after` (a task id) in `PUT /v1/tasks/:id/schedule`; the CLI leaves it to the apps.
+
+## If the Mac helper restarts
+
+What it was waiting for is not lost. As it starts it asks pm for what it had not finished (`POST /v1/launches/recover`): research, design, planning and questions are queued again (twice at most), and an AI review or a message waiting for its reply, which carried on in T3 Code, is waited for again. Anything else is marked failed.
+
 ## Start Agent
 
 In T3 Code (the default; choose another app below): if a T3 thread for the task is still open (one pm started, or one with the task's title on its branch, and not settled or archived), switches T3 to it. Otherwise `t3 thread start` in a new worktree from origin's default branch (or the project's base branch), on a branch named for the task (`CU-<id>_<Name>` for ClickUp, `<number>-<name>` for GitHub, `pm-<id>-<name>` otherwise), with the task as the prompt.

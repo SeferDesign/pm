@@ -22,6 +22,8 @@ nonisolated struct ScheduleAgent: Codable, Hashable, Sendable {
     var openPr: Bool?
     var autoMerge: Bool?
     var aiReview: Bool?
+    /// Instead of a day: the task whose merged pull request (or completion) starts it.
+    var after: Int?
 }
 
 nonisolated struct TaskSchedule: Codable, Hashable, Sendable {
@@ -30,6 +32,12 @@ nonisolated struct TaskSchedule: Codable, Hashable, Sendable {
     var showDays: Int?
     var agent: ScheduleAgent?
     var zone: String?
+    /// The task the agent waits for, with its title.
+    var after: Waited?
+    nonisolated struct Waited: Codable, Hashable, Sendable {
+        var id: Int
+        var title: String
+    }
     /// Why the agent could not be started.
     var runError: String?
 }
