@@ -56,7 +56,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     /// What is in the topic, by the words on its switches, for search.
     var keywords: String {
         switch self {
-        case .general: "appearance theme dark light app icon login menu bar row preview chips ai chats delete"
+        case .general: "appearance theme dark light app icon login menu bar row preview chips ai chats model delete"
         case .account: "sign in out server"
         case .tasks: "open task sidebar page stale"
         case .planning: "calendar calendars google plan ahead lunch working hours work days breaks blocks free time"
@@ -248,12 +248,17 @@ private struct GeneralSection: View {
     }
 }
 
-/// How long the chats with AI are kept.
+/// The model a new chat with AI starts with, and how long chats are kept.
 private struct ChatsSection: View {
     @AppStorage(ChatStore.keepDaysKey) private var keepDays = 0
 
+    @AppStorage(ChatModel.defaultKey) private var model = ChatModel.fallback.rawValue
+
     var body: some View {
         SettingsSection("Chats") {
+            LabeledContent("Default model") {
+                RichMenuPicker(selection: $model, options: ChatModel.allCases.map { .init($0.rawValue, $0.title, mark: .symbol($0.icon)) })
+            }
             Picker("Delete after", selection: $keepDays) {
                 Text("Never").tag(0)
                 Text("30 days").tag(30)

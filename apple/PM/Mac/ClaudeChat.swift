@@ -6,7 +6,6 @@ import Foundation
 nonisolated struct ClaudeChatEngine: ChatEngine {
     /// Where it runs. Claude Code keeps sessions by folder, so chats resume from this one and stay out of your projects'.
     var folder: URL
-    var model = "sonnet"
 
     static func system(pm: Bool) -> String {
         let reach = pm ? """
@@ -31,7 +30,7 @@ nonisolated struct ClaudeChatEngine: ChatEngine {
     /// The token is left to Claude Code to fill in from its environment, so it is not on the command line for `ps` to show.
     static let tokenVariable = "PM_CHAT_TOKEN"
 
-    static func arguments(_ request: ChatRequest, model: String) -> [String] {
+    static func arguments(_ request: ChatRequest) -> [String] {
         var allowed = "WebSearch,WebFetch"
         var pm: [String] = []
         if let access = request.pm {
@@ -41,7 +40,7 @@ nonisolated struct ClaudeChatEngine: ChatEngine {
             pm = ["--mcp-config", String(decoding: json, as: UTF8.self), "--disallowedTools", ChatPM.blocked.map { ChatPM.prefix + $0 }.joined(separator: ",")]
         }
         return ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--setting-sources", "", "--strict-mcp-config",
-                "--disable-slash-commands", "--tools", "WebSearch,WebFetch", "--allowedTools", allowed, "--system-prompt", system(pm: request.pm != nil), "--model", model]
+                "--disable-slash-commands", "--tools", "WebSearch,WebFetch", "--allowedTools", allowed, "--system-prompt", system(pm: request.pm != nil), "--model", request.model.rawValue]
             + pm + [request.resume ? "--resume" : "--session-id", request.sessionID]
     }
 
@@ -79,7 +78,7 @@ nonisolated struct ClaudeChatEngine: ChatEngine {
             }
             let process = Process()
             process.executableURL = claude
-            process.arguments = Self.arguments(request, model: model)
+            process.arguments = Self.arguments(request)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             process.currentDirectoryURL = folder
             var environment = ProcessInfo.processInfo.environment

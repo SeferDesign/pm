@@ -18,6 +18,8 @@ struct ChatView: View {
     /// Counts the launcher's showings, so the box takes the cursor again.
     var focusRequests = 0
 
+    /// Read so a new chat's model follows Settings as it changes.
+    @AppStorage(ChatModel.defaultKey) private var defaultModel = ChatModel.fallback.rawValue
     @FocusState private var writing: Bool
     @State private var following = true
     @State private var atEnd = true
@@ -246,6 +248,7 @@ struct ChatView: View {
                         .padding(.vertical, 5)
                         // ↩ sends; ⌥↩ starts a new line as in any field, and so does ⇧↩.
                         .onKeyPress(keys: [.return, .tab, .upArrow, .downArrow], phases: .down) { press in key(press) }
+                    modelMenu
                     Button {
                         if replying, let chatID { store.stop(chatID) } else { send(draft.wrappedValue) }
                     } label: {
@@ -283,6 +286,25 @@ struct ChatView: View {
         } label: { Lucide("plus", size: 16).foregroundStyle(Theme.secondary).frame(width: 26, height: 26) }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().menuIcons()
             .accessibilityLabel("Attach").help("Attach a file, or type @ for something in pm")
+    }
+
+    /// A menu rather than a `RichMenuPicker`: its popover would take the keyboard, which closes the launcher.
+    private var modelMenu: some View {
+        let chosen = store.model(for: chatID)
+        return Menu {
+            Picker("Model", selection: Binding { chosen } set: { store.choose($0, for: chatID); writing = true }) {
+                ForEach(ChatModel.allCases, id: \.self) { Label($0.title, icon: $0.icon).tag($0) }
+            }
+            .pickerStyle(.inline).labelsHidden()
+        } label: {
+            HStack(spacing: 3) {
+                Text(chosen.title).font(Theme.small)
+                Lucide("chevron-down", size: 11)
+            }
+            .foregroundStyle(Theme.secondary).frame(height: 26)
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().menuIcons()
+        .accessibilityLabel("Model, \(chosen.title)").help("Model")
     }
 
     /// Takes a line of the list.

@@ -79,6 +79,30 @@ struct ChatStreamTests {
 struct ChatStoreTests {
     private let directory = FileManager.default.temporaryDirectory.appending(path: "pm-chat-tests-\(UUID().uuidString)")
 
+    @Test func theModelIsTheChatsOwnAndANewOneStartsWithTheDefault() async throws {
+        let engine = ScriptedEngine(Array(repeating: (lines: [initLine, done], error: nil), count: 4))
+        let store = ChatStore(directory: directory, engine: engine)
+        store.preferred = { .opus }
+        let first = try #require(store.send("One"))
+        await store.settled(first)
+
+        store.choose(.haiku, for: nil)
+        #expect(store.model(for: nil) == .haiku && store.model(for: first) == .opus)
+        let second = try #require(store.send("Two"))
+        await store.settled(second)
+        // The choice was for that chat only.
+        #expect(store.model(for: nil) == .opus)
+
+        store.choose(.fable, for: first)
+        #expect(store.chats.map(\.id) == [second, first])
+        store.send("Three", to: first)
+        await store.settled(first)
+        #expect(engine.requests.map(\.model) == [.opus, .haiku, .fable])
+        // Kept with the chat.
+        let reopened = ChatStore(directory: directory, engine: engine)
+        #expect(reopened.model(for: first) == .fable && reopened.model(for: second) == .haiku)
+    }
+
     @Test func theSessionIsStartedOnceThenResumedAndTheChatIsKept() async throws {
         let engine = ScriptedEngine([([initLine] + say("Hello") + [done], nil), ([initLine] + say("Again") + [done], nil)])
         let store = ChatStore(directory: directory, engine: engine)
@@ -220,17 +244,18 @@ struct ChatContextTests {
 
     #if os(macOS)
     @Test func claudeCodeIsGivenOnlyTheWebAndResumesByItsSession() {
-        let first = ClaudeChatEngine.arguments(ChatRequest(prompt: "p", sessionID: "abc", resume: false), model: "sonnet")
+        let first = ClaudeChatEngine.arguments(ChatRequest(prompt: "p", sessionID: "abc", resume: false))
         #expect(first.suffix(2) == ["--session-id", "abc"])
+        #expect(first[first.firstIndex(of: "--model")! + 1] == "sonnet")
         #expect(first[first.firstIndex(of: "--tools")! + 1] == "WebSearch,WebFetch")
         #expect(first.contains("--strict-mcp-config"))
-        #expect(ClaudeChatEngine.arguments(ChatRequest(prompt: "p", sessionID: "abc", resume: true), model: "sonnet").suffix(2) == ["--resume", "abc"])
+        #expect(ClaudeChatEngine.arguments(ChatRequest(prompt: "p", sessionID: "abc", resume: true)).suffix(2) == ["--resume", "abc"])
         #expect(!first.contains("--mcp-config"))
     }
 
     @Test func claudeCodeReachesPMWithoutTheTokenOnTheCommandLine() {
         let pm = ChatPM(url: URL(string: "https://api.example.com/v1/mcp")!, token: "secret-token")
-        let arguments = ClaudeChatEngine.arguments(ChatRequest(prompt: "p", sessionID: "abc", resume: false, pm: pm), model: "sonnet")
+        let arguments = ClaudeChatEngine.arguments(ChatRequest(prompt: "p", sessionID: "abc", resume: false, pm: pm))
         #expect(!arguments.contains { $0.contains("secret-token") })
         #expect(arguments.contains("--strict-mcp-config"))
         #expect(arguments[arguments.firstIndex(of: "--allowedTools")! + 1] == "WebSearch,WebFetch,mcp__pm")

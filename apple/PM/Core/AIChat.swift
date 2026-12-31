@@ -36,6 +36,26 @@ nonisolated struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// The models a chat can be answered by, as Claude Code's own aliases, so each is the latest of its kind.
+nonisolated enum ChatModel: String, CaseIterable, Sendable {
+    case haiku, sonnet, opus, fable
+
+    var title: String { rawValue.capitalized }
+
+    var icon: String {
+        switch self {
+        case .haiku: "zap"
+        case .sonnet: "gauge"
+        case .opus: "brain"
+        case .fable: "book-open"
+        }
+    }
+
+    /// Where Settings keeps the one a new chat starts with.
+    static let defaultKey = "chats.model"
+    static let fallback = ChatModel.sonnet
+}
+
 nonisolated struct Chat: Codable, Hashable, Identifiable, Sendable {
     var id = UUID().uuidString.lowercased()
     /// The Claude Code session that holds the conversation, resumed for each message.
@@ -48,6 +68,8 @@ nonisolated struct Chat: Codable, Hashable, Identifiable, Sendable {
     var messages: [ChatMessage] = []
     /// What the session was last told about your day, so it is only told again when that changes.
     var context: String?
+    /// The `ChatModel` that answers it; a chat from before there was a choice has none.
+    var model: String?
 
     /// The first message, on one line, cut short.
     static func title(for text: String) -> String {
@@ -61,6 +83,7 @@ nonisolated struct ChatRequest: Sendable {
     var prompt: String
     var sessionID: String
     var resume: Bool
+    var model = ChatModel.fallback
     var files: [ChatFile] = []
     /// pm's MCP server, when the chat may read and change pm.
     var pm: ChatPM?
@@ -219,6 +242,8 @@ final class ChatStore {
     var drafts: [String: String] = [:]
     /// What is attached to the message being written, by chat.
     var pending: [String: [ChatAttachment]] = [:]
+    /// The model chosen for a new chat that has not been sent yet.
+    private var picked: ChatModel?
 
     private let directory: URL
     private let engine: any ChatEngine
@@ -229,6 +254,8 @@ final class ChatStore {
     var changed: (@MainActor () async -> Void)?
     /// Your Claude Code commands and skills, read afresh each time.
     var commands: () -> [ChatCommand] = { [] }
+    /// The model Settings says a new chat starts with.
+    var preferred: () -> ChatModel = { UserDefaults.standard.string(forKey: ChatModel.defaultKey).flatMap(ChatModel.init) ?? .fallback }
 
     init(directory: URL, engine: any ChatEngine) {
         self.directory = directory
@@ -237,6 +264,19 @@ final class ChatStore {
     }
 
     func chat(_ id: String?) -> Chat? { id.flatMap { id in chats.first { $0.id == id } } }
+
+    /// Who answers the chat's next message; nil is the new chat being written.
+    func model(for id: String?) -> ChatModel {
+        guard let chat = chat(id) else { return picked ?? preferred() }
+        return chat.model.flatMap(ChatModel.init) ?? preferred()
+    }
+
+    /// Changes it from the next message on. The chat keeps its place in the list.
+    func choose(_ model: ChatModel, for id: String?) {
+        guard let index = chats.firstIndex(where: { $0.id == id }) else { picked = model; return }
+        chats[index].model = model.rawValue
+        save(chats[index])
+    }
 
     func load() {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
@@ -265,6 +305,8 @@ final class ChatStore {
         guard !text.isEmpty || !attachments.isEmpty else { return nil }
         var chat = chat(id) ?? Chat(title: Chat.title(for: text.isEmpty ? attachments[0].name : text))
         guard !replying.contains(chat.id) else { return chat.id }
+        chat.model = model(for: id).rawValue
+        if self.chat(id) == nil { picked = nil }
         chat.messages.append(.user(text, attachments: attachments))
         chat.messages.append(ChatMessage(role: .assistant, state: .writing))
         chat.updated = .now
@@ -366,7 +408,7 @@ final class ChatStore {
         let told = chat.started && chat.context == context ? nil : context
         let pm = await access?()
         let request = ChatRequest(prompt: Self.prompt(question, context: told, history: history, attachments: attached,
-                                                      command: ChatCommand.instructions(for: question, in: commands())), sessionID: chat.sessionID, resume: chat.started, files: sent, pm: pm)
+                                                      command: ChatCommand.instructions(for: question, in: commands())), sessionID: chat.sessionID, resume: chat.started, model: chat.model.flatMap(ChatModel.init) ?? preferred(), files: sent, pm: pm)
         var stream = ChatStream()
         var reply = chat.messages[chat.messages.count - 1]
         var failure: String?
