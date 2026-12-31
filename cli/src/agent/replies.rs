@@ -209,7 +209,10 @@ pub(super) fn finish_replies(api: &Api, out: &Out) -> usize {
                 Ok(result) => ended.push((item, result)),
                 Err(TryRecvError::Empty) if item.since.elapsed() < REPLY_LIMIT => still.push(item),
                 Err(TryRecvError::Empty) => {
-                    let _ = Command::new("kill").arg(item.waiting.pid.to_string()).output();
+                    // 0 is a run taken up again after a restart: it has no process of ours (and `kill 0` would be everyone).
+                    if item.waiting.pid != 0 {
+                        let _ = Command::new("kill").arg(item.waiting.pid.to_string()).output();
+                    }
                     ended.push((item, Err(anyhow::anyhow!("stopped waiting for the reply after two hours"))));
                 }
                 Err(TryRecvError::Disconnected) => ended.push((item, Err(anyhow::anyhow!("lost track of the reply")))),

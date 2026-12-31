@@ -399,6 +399,8 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var finishOnMerge: Bool?
     /// A second agent reviews each pull request (off unless turned on), with this provider and model (nil: T3's default).
     var aiReview: Bool?
+    /// Failing checks and review findings go back to the agent that wrote the pull request.
+    var autoFix: Bool?
     var reviewProvider: String?
     var reviewModel: String?
     var assignedOnly: Bool?

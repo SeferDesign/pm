@@ -22,6 +22,8 @@ nonisolated struct ScheduleAgent: Codable, Hashable, Sendable {
     var openPr: Bool?
     var autoMerge: Bool?
     var aiReview: Bool?
+    /// Instead of a day: the task whose merged pull request (or completion) starts it.
+    var after: Int?
 }
 
 /// A list's short form of a task's timed agent.
@@ -46,7 +48,7 @@ extension PMTask {
 
     /// "AI research at 9 AM" on a task's page, when an agent is set to start on the due day.
     var scheduledAgentText: String? {
-        guard !isDone, let agent = schedule?.agent else { return nil }
+        guard !isDone, let agent = schedule?.agent, agent.after == nil else { return nil }
         return "\(Self.agentName(agent.type)) at \(Clock.label(agent.time))"
     }
 
@@ -73,6 +75,12 @@ nonisolated struct TaskSchedule: Codable, Hashable, Sendable {
     var showDays: Int?
     var agent: ScheduleAgent?
     var zone: String?
+    /// The task the agent waits for, with its title.
+    var after: Waited?
+    nonisolated struct Waited: Codable, Hashable, Sendable {
+        var id: Int
+        var title: String
+    }
     /// Why the agent could not be started.
     var runError: String?
 }

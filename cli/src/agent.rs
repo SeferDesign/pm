@@ -17,6 +17,7 @@ mod notes;
 mod threads;
 use threads::{Cli, Threads, adopt_threads, watch_threads};
 mod power;
+mod recover;
 use power::Power;
 mod replies;
 use replies::{AWAITED, Awaited, ReviewWatch, Thought, finish_replies, read_thread_report, think};
@@ -255,7 +256,12 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
     let mut told_notes: Option<Option<String>> = None;
     let mut power = Power::default();
     let mut viewed: Vec<i64> = Vec::new();
+    let lock = recover::only_agent(false);
+    let mut recovered = lock.is_none();
     loop {
+        if !recovered {
+            recovered = recover::recover(api, &host, false, out).is_ok();
+        }
         let replies = finish_replies(api, out);
         if last_skills.elapsed() >= every(viewing.get(), 600, 60) {
             last_skills = Instant::now();

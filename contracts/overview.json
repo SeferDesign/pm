@@ -30,6 +30,7 @@
       "review_on_merge": false,
       "finish_on_merge": false,
       "ai_review": false,
+      "auto_fix": false,
       "review_provider": null,
       "review_model": null,
       "github_account_id": null,

@@ -44,6 +44,22 @@ export const reviewsMethods = {
     return this.getReview(id);
   },
 
+  /** Every task's reviews of the last `days`, for the agent runs' numbers. */
+  async listRecentReviews(days) {
+    return (await this.query(`${select} WHERE r.created_at > UTC_TIMESTAMP() - INTERVAL ? DAY ORDER BY r.id DESC LIMIT 2000`, [Number(days)])).map(present);
+  },
+
+  /** What was sent back to the authors of a task's pull requests (auto-fix.js), the newest first. */
+  async listPrFixes(taskId) {
+    return (await this.query('SELECT * FROM pr_fixes WHERE task_id = ? ORDER BY id DESC', [taskId])).map((row) => ({ id: Number(row.id), task_id: Number(row.task_id), pr_url: row.pr_url, head_sha: row.head_sha, kind: row.kind, created_at: isoTime(row.created_at) }));
+  },
+
+  /** Keeps one, and answers false when it was kept already (so two reports at once send one message). */
+  async addPrFix({ taskId, prUrl, headSha, kind }) {
+    const [result] = await this.pool.query('INSERT IGNORE INTO pr_fixes (task_id, pr_url, head_sha, kind) VALUES (?, ?, ?, ?)', [taskId, prUrl, String(headSha || ''), kind]);
+    return result.affectedRows > 0;
+  },
+
   /** The latest review of each task that is not done, where it came back and you have neither sent its findings nor dismissed it. */
   async listOpenReviews() {
     return (await this.query(`${select} JOIN tasks t ON t.id = r.task_id

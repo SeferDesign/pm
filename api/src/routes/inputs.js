@@ -138,6 +138,8 @@ export function projectInput(body, { creating }) {
   // AI review of the agent's pull request (off unless turned on), and the provider and model that review (empty: T3's default).
   if (body.ai_review !== undefined) input.ai_review = body.ai_review === true || body.ai_review === 'true';
   for (const field of ['review_provider', 'review_model']) if (body[field] !== undefined) input[field] = text(body[field])?.slice(0, 64) || null;
+  // Failing checks and review findings go back to the agent that wrote the pull request (auto-fix.js).
+  if (body.auto_fix !== undefined) input.auto_fix = body.auto_fix === true || body.auto_fix === 'true';
   // Once the pull request is merged, move the task to In Review at its source (off unless turned on; only for a task that merges when done).
   if (body.review_on_merge !== undefined) input.review_on_merge = body.review_on_merge === true || body.review_on_merge === 'true';
   // Once the pull request is merged, mark the task done at its source (off unless turned on; only for a task that merges when done).

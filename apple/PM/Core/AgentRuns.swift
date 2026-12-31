@@ -56,7 +56,32 @@ nonisolated struct AgentRunStats: Decodable, Sendable {
     var byApp: [Row]
     var byModel: [Row]
     var byKind: [Row]
+    /// How the AI reviews went (nil from an older server).
+    var reviews: Reviews?
     var recent: [AgentRun]
+
+    nonisolated struct Reviews: Decodable, Sendable {
+        var byReviewer: [Reviewer]
+        var byAuthor: [Author]
+    }
+
+    nonisolated struct Reviewer: Decodable, Hashable, Identifiable, Sendable {
+        var id: String
+        var model: String?
+        var reviews: Int
+        var passed: Int
+        var mustFix: Int
+        var dismissed: Int
+    }
+
+    nonisolated struct Author: Decodable, Hashable, Identifiable, Sendable {
+        var id: String
+        var app: String
+        var model: String?
+        var pulls: Int
+        var passedFirst: Int
+        var reviews: Int
+    }
 
     nonisolated struct Row: Decodable, Hashable, Identifiable, Sendable {
         var id: String

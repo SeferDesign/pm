@@ -51,6 +51,42 @@ function RunTable({ groups }) {
   );
 }
 
+/** How the AI reviews went: by the model that reviewed, and by who wrote the pull request. */
+function ReviewTable({ reviews }) {
+  const share = (count, of) => (of ? `${Math.round((count / of) * 100)}%` : '');
+  const each = (total, of) => (of ? (total / of).toFixed(1) : '');
+  const groups = [
+    { title: 'Reviewer', heads: ['Reviews', 'Passed', 'Must fix', 'Dismissed'], rows: reviews.by_reviewer, name: (row) => row.model || 'Default model', cells: (row) => [row.reviews, share(row.passed, row.reviews), each(row.must_fix, row.reviews), row.dismissed] },
+    { title: 'Author', heads: ['Pull requests', 'Passed first', 'Reviews each'], rows: reviews.by_author, name: (row) => `${agentAppLabels[row.app] || row.app}, ${row.model || 'default model'}`, cells: (row) => [row.pulls, share(row.passed_first, row.pulls), each(row.reviews, row.pulls)] }
+  ].filter((group) => group.rows.length);
+  if (!groups.length) return null;
+  return (
+    <section className="grid gap-2">
+      <div className="section-heading"><h2>AI reviews</h2></div>
+      {groups.map(({ title, heads, rows, name, cells }) => (
+        <div key={title} className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{title}</TableHead>
+                {heads.map((head) => <TableHead key={head} className="numeric-cell">{head}</TableHead>)}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={row.id}>
+                  <TableCell>{name(row)}</TableCell>
+                  {cells(row).map((cell, index) => <TableCell key={heads[index]} className="text-right tabular-nums">{cell}</TableCell>)}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 /** The runs (newest first) under the day each started. */
 function byDay(runs) {
   const days = new Map();
@@ -98,6 +134,7 @@ export default async function AgentRunsPage({ searchParams }) {
             { title: 'By model', rows: data.by_model, name: (row) => `${agentAppLabels[row.app] || row.app}, ${row.model || 'default model'}`, filter: (row) => href({ app: row.app, model: row.model || 'default' }) },
             { title: 'By kind', rows: data.by_kind, name: (row) => kindLabels[row.kind] || row.kind, filter: (row) => href({ kind: row.id }) }
           ]} />
+          {data.reviews ? <ReviewTable reviews={data.reviews} /> : null}
           <section className="grid gap-2">
             <div className="section-heading"><h2>Latest</h2></div>
             {byDay(data.recent).map(([day, runs]) => (

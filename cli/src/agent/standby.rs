@@ -7,7 +7,7 @@ use std::time::Duration;
 use anyhow::Result;
 use serde_json::json;
 
-use super::{MAX_HOLD, Poll, finish_replies, hostname, step};
+use super::{MAX_HOLD, Poll, finish_replies, hostname, recover, step};
 use crate::api::Api;
 use crate::out::Out;
 
@@ -17,7 +17,12 @@ pub fn run(api: &Api, once: bool, out: &Out) -> Result<()> {
     // A pm that does not know standby agents would hand this one the Mac's work, so it is asked first.
     let mut checked = false;
     let mut last_error = String::new();
+    let lock = (!once).then(|| recover::only_agent(true)).flatten();
+    let mut recovered = lock.is_none();
     loop {
+        if !recovered {
+            recovered = recover::recover(api, &host, true, out).is_ok();
+        }
         let replies = finish_replies(api, out);
         let ran = check(api, &mut checked).and_then(|()| step(api, &host, None, out, &poll, if once { 0 } else if replies > 0 { 2 } else { MAX_HOLD }));
         if once {

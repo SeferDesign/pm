@@ -20,6 +20,19 @@ export const reviewsMemory = {
     Object.assign((this.reviews || []).find((item) => item.id === Number(id)), Object.fromEntries(Object.entries(input).filter(([, value]) => value !== undefined)));
     return this.getReview(id);
   },
+  async listRecentReviews(days) {
+    const recent = (this.reviews || []).filter((review) => Date.parse(review.created_at) > Date.now() - days * 86_400_000).reverse();
+    return Promise.all(recent.map((review) => this.getReview(review.id)));
+  },
+  async listPrFixes(taskId) {
+    return (this.prFixes || []).filter((fix) => fix.task_id === taskId).reverse();
+  },
+  async addPrFix({ taskId, prUrl, headSha, kind }) {
+    this.prFixes ||= [];
+    if (this.prFixes.some((fix) => fix.task_id === taskId && fix.pr_url === prUrl && fix.head_sha === headSha && fix.kind === kind)) return false;
+    this.prFixes.push({ id: this.prFixes.length + 1, task_id: taskId, pr_url: prUrl, head_sha: headSha, kind, created_at: new Date().toISOString() });
+    return true;
+  },
   async listOpenReviews() {
     const latest = new Map((this.reviews || []).map((review) => [review.task_id, review]));
     const open = [...latest.values()].filter((review) => ['passed', 'changes'].includes(review.status) && !review.sent_at && !review.dismissed_at

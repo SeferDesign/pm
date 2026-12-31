@@ -6,7 +6,7 @@ const pullName = (url) => { const number = numberOf(url); return number ? `Pull 
 const runNames = { research: 'Research', design: 'Design' };
 
 /** [{ kind, at, text, url? }] where `kind` is agent, run, pull_request or wrap_up. */
-export function taskActivity({ threads = [], runs = [], pulls = [], wrapUp = null }) {
+export function taskActivity({ threads = [], runs = [], pulls = [], wrapUp = null, fixes = [] }) {
   const events = [];
   const add = (kind, at, text, url = null) => {
     // A store may give a Date or a string; one that is no time at all is left out rather than failing the task's page.
@@ -25,6 +25,8 @@ export function taskActivity({ threads = [], runs = [], pulls = [], wrapUp = nul
     else add('run', run.started_at || run.created_at, `${name} started`);
   }
   for (const pull of pulls) add('pull_request', pull.source_created_at, `${pullName(pull.url)} opened`, pull.url);
+  const sent = { checks: 'Sent failing checks to the agent', review: 'Sent review findings to the agent', gave_up: 'Checks still failing: left to you' };
+  for (const fix of fixes) add('agent', fix.created_at, sent[fix.kind], fix.pr_url);
   add('wrap_up', wrapUp?.created_at, 'Wrapped up');
   return events.sort((left, right) => right.at.localeCompare(left.at));
 }

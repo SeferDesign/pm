@@ -27,7 +27,7 @@ export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor'
 /** The type of agent a launch action is: what "last used" remembers, for the button a task or a new task offers first. */
 export const agentTypeOfAction = { t3: 'coding', claude: 'coding', codex: 'coding', research: 'research', design: 'design' };
 export const clientFields = ['slug', 'name', 'abbreviation', 'color', 'biz_client_id', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'status', 'update_sent_at'];
-export const projectFields = ['client_id', 'slug', 'task_key', 'name', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'ai_review', 'review_provider', 'review_model', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
+export const projectFields = ['client_id', 'slug', 'task_key', 'name', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'ai_review', 'auto_fix', 'review_provider', 'review_model', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
 
 /** MySQL's UTC "YYYY-MM-DD HH:MM:SS" for a Date. */
@@ -81,6 +81,7 @@ export function presentProject(row) {
     ...('auto_pr' in row && { auto_pr: row.auto_pr === null ? null : Boolean(row.auto_pr) }),
     ...('auto_merge' in row && { auto_merge: Boolean(row.auto_merge) }),
     ...('ai_review' in row && { ai_review: Boolean(row.ai_review) }),
+    ...('auto_fix' in row && { auto_fix: Boolean(row.auto_fix) }),
     ...('review_on_merge' in row && { review_on_merge: Boolean(row.review_on_merge) }),
     ...('finish_on_merge' in row && { finish_on_merge: Boolean(row.finish_on_merge) }),
     ...('client_auto_pr' in row && { client_auto_pr: Boolean(row.client_auto_pr) }),
@@ -297,7 +298,7 @@ export const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_n
   -- The agent set to start when it is due (schedules.js), and whether that run is still to come: not made, or queued or running.
   (SELECT JSON_OBJECT('type', s.agent->>'$.type', 'time', s.agent->>'$.time', 'pending', s.ran_at IS NULL
       OR EXISTS (SELECT 1 FROM launches l WHERE l.id = s.launch_id AND l.status IN ('queued', 'running')))
-    FROM task_schedules s WHERE s.task_id = t.id AND s.agent IS NOT NULL) AS due_agent
+    FROM task_schedules s WHERE s.task_id = t.id AND s.agent IS NOT NULL AND s.agent->>'$.after' IS NULL) AS due_agent
   FROM tasks t JOIN clients c ON c.id = t.client_id LEFT JOIN projects p ON p.id = t.project_id
   LEFT JOIN tasks pt ON pt.external_key = t.parent_key
   -- The newest open pull request that closes the task, read once for its url and standing.

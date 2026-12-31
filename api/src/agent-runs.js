@@ -70,3 +70,43 @@ export function statistics(runs, { days }) {
     by_kind: summarize(runs, (run) => ({ id: run.kind, kind: run.kind }))
   };
 }
+
+const modelOf = (model) => model || 'default';
+
+/**
+ * How the AI reviews went, by the model that reviewed and by the app and model that wrote the pull request. A review still running or
+ * one that failed says nothing about either. `runs` (newest first) say who wrote each pull request.
+ */
+export function reviewStatistics(reviews, runs) {
+  const answered = reviews.filter((review) => ['passed', 'changes'].includes(review.status)).sort((a, b) => a.id - b.id);
+  const reviewers = new Map();
+  const pulls = new Map();
+  for (const review of answered) {
+    const name = modelOf(review.model);
+    const group = reviewers.get(name) || { id: name, model: review.model || null, reviews: 0, passed: 0, must_fix: 0, sent: 0, dismissed: 0 };
+    group.reviews += 1;
+    group.passed += review.status === 'passed' ? 1 : 0;
+    group.must_fix += review.findings.filter((finding) => finding.level === 'must_fix').length;
+    group.sent += review.sent_at ? 1 : 0;
+    // Dismissed with something to fix: you did not think it was worth sending.
+    group.dismissed += review.status === 'changes' && review.dismissed_at && !review.sent_at ? 1 : 0;
+    reviewers.set(name, group);
+    pulls.set(review.pr_url, [...(pulls.get(review.pr_url) || []), review]);
+  }
+  const authors = new Map();
+  for (const [url, list] of pulls) {
+    // The first run whose thread opened it: a later one only sent an agent back to it.
+    const run = [...runs].reverse().find((item) => item.url === url);
+    if (!run) continue;
+    const id = `${run.app}/${modelOf(run.model)}`;
+    const group = authors.get(id) || { id, app: run.app, model: run.model ?? null, pulls: 0, passed_first: 0, reviews: 0 };
+    group.pulls += 1;
+    group.passed_first += list[0].status === 'passed' ? 1 : 0;
+    group.reviews += list.length;
+    authors.set(id, group);
+  }
+  return {
+    by_reviewer: [...reviewers.values()].sort((a, b) => b.reviews - a.reviews || a.id.localeCompare(b.id)),
+    by_author: [...authors.values()].sort((a, b) => b.pulls - a.pulls || a.id.localeCompare(b.id))
+  };
+}

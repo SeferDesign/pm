@@ -86,6 +86,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var finishOnMerge = false
     /// A second agent reviews each pull request; it takes the place of merging when done.
     var aiReview = false
+    var autoFix = false
     var reviewProvider = ""
     var reviewModel = ""
     var assignedOnly = true
@@ -125,6 +126,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         reviewOnMerge = project.reviewOnMerge ?? false
         finishOnMerge = project.finishOnMerge ?? false
         aiReview = project.aiReview ?? false
+        autoFix = project.autoFix ?? false
         reviewProvider = project.reviewProvider ?? ""
         reviewModel = project.reviewModel ?? ""
         assignedOnly = project.assignedOnly ?? true
@@ -202,6 +204,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "review_on_merge": .bool(reviewOnMerge),
             "finish_on_merge": .bool(finishOnMerge),
             "ai_review": .bool(aiReview),
+            "auto_fix": .bool(autoFix),
             "review_provider": text(reviewProvider),
             "review_model": text(reviewModel),
             "assigned_only": .bool(assignedOnly),

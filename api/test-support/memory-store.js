@@ -139,7 +139,7 @@ export class MemoryStore {
     const leftBehind = this.threads.filter((thread) => thread.task_id === task.id && (thread.work_dirty > 0 || thread.work_unpushed > 0)).at(-1);
     const project = this.projects.find((item) => item.id === task.project_id);
     const client = this.clients.find((item) => item.id === task.client_id);
-    const schedule = this.schedules.find((item) => item.task_id === task.id && item.agent);
+    const schedule = this.schedules.find((item) => item.task_id === task.id && item.agent && !item.agent.after);
     const launched = schedule?.launch_id ? this.launches?.find((item) => item.id === schedule.launch_id) : null;
     return {
       due_agent: schedule ? { type: schedule.agent.type, time: schedule.agent.time, pending: !schedule.ran_at || ['queued', 'running'].includes(launched?.status) } : null,
@@ -622,6 +622,13 @@ export class MemoryStore {
     if (!launch) return null;
     Object.assign(launch, { status: 'running', claimed_at: new Date().toISOString(), claimed_by: host, claimed_standby: standby, progress: null });
     return launch;
+  }
+  async listClaimedLaunches({ host, standby }) {
+    return this.launches.filter((item) => item.status === 'running' && (item.claimed_by ?? null) === host && Boolean(item.claimed_standby) === standby);
+  }
+  async requeueLaunch(id, options) {
+    const launch = this.launches.find((item) => item.id === id && item.status === 'running');
+    if (launch) Object.assign(launch, { status: 'queued', claimed_at: null, claimed_by: null, progress: null, options });
   }
   async macBusy(seconds) {
     return this.launches.some((item) => item.status === 'running' && item.claimed_standby === false && ['ai', 'plan'].includes(item.action) && Date.now() - Date.parse(item.claimed_at) < seconds * 1000);
