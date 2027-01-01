@@ -493,6 +493,9 @@ struct Loaded<Value: Sendable, Content: View>: View {
     @ViewBuilder var content: (Value, @escaping () async -> Void) -> Content
     @State private var value: Value?
     @State private var failure: String?
+    /// A change while a read is under way waits for it rather than cancelling it: a read slower than the changes come (Needs Me on a
+    /// phone, while agents report) would otherwise never land (SDC-393).
+    @State private var reads = Coalescer()
 
     var body: some View {
         Group {
@@ -514,7 +517,7 @@ struct Loaded<Value: Sendable, Content: View>: View {
     }
 
     private func reload() async {
-        await reload(announce: false)
+        await reads.run { await read(announce: false) }
     }
 
     /// Reads the screen again, and the counts and agent status the sidebar and More show. A failure while something is already on
@@ -524,11 +527,11 @@ struct Loaded<Value: Sendable, Content: View>: View {
         if let scope = value.flatMap({ syncScope?($0) }), let problem = await session.syncScope(scope) {
             session.show(.failure, "Could not sync: \(problem)")
         }
-        await reload(announce: true)
+        await read(announce: true)
         await overview
     }
 
-    private func reload(announce: Bool) async {
+    private func read(announce: Bool) async {
         do {
             value = try await load(session)
             failure = nil
