@@ -19,6 +19,8 @@ const stateLooks = {
   scheduled: ['border-dashed border-border', Clock]
 };
 const row = 2.75;
+/** Rem an hour takes across, at least: a half-hour block still holds two short lines. A longer day scrolls. */
+const hourAcross = 14;
 const bar = 'absolute flex min-w-0 items-center gap-1.5 overflow-hidden rounded-md border px-2 text-xs';
 
 /** Where a bar sits: across on a wide screen, down on a narrow one. */
@@ -41,7 +43,7 @@ function AiBar({ item, style, time }) {
 function OwnBar({ item, style, onMove, vertical, length }) {
   const held = useRef(null);
   const [shift, setShift] = useState(0);
-  if (item.kind !== 'block') return <div className={cn(bar, 'border-border bg-card text-muted-foreground')} style={style} title={item.title}><span className="truncate">{item.title}</span></div>;
+  if (item.kind !== 'block') return <div className={cn(bar, 'border-border bg-card text-muted-foreground')} style={style} title={item.title}><span className="line-clamp-2 leading-tight break-words">{item.title}</span></div>;
   const size = item.end - item.start;
   const landing = (event) => {
     const track = event.currentTarget.parentElement.getBoundingClientRect();
@@ -68,7 +70,7 @@ function OwnBar({ item, style, onMove, vertical, length }) {
   const moved = shift ? { transform: vertical ? undefined : `translateX(${(shift / item.size) * 100}%)`, ...(vertical && { top: `${(item.offset + shift) * 100}%` }) } : {};
   return (
     <button type="button" className={cn(bar, 'border-border bg-accent text-left font-medium', onMove && 'cursor-grab touch-none')} style={{ ...style, ...moved }} title={item.title} aria-label={`${item.title}, ${toClock(item.start)}${onMove ? '. Arrow keys move it' : ''}`} {...nudged}>
-      <span className="truncate">{item.title}</span>
+      <span className="line-clamp-2 leading-tight break-words">{item.title}</span>
     </button>
   );
 }
@@ -123,6 +125,16 @@ export default function DayBoard({ board, events = [], plan = null, workStart, w
   const hours = Array.from({ length: length / 60 + 1 }, (_, index) => axis.from + index * 60);
   const time = (minutes) => clock(toClock(minutes % 1440));
   const movable = plan && !['locked', 'drafting'].includes(plan.status);
+  // Today opens an hour before now, or at the start of a block of yours already under way, so its title shows; another day at its start. Only on arriving at a day, so the minute's reread leaves it where it is.
+  const scroller = useRef(null);
+  const under = mine.filter((item) => item.start <= now && item.end > now).map((item) => item.start);
+  const lead = now === null ? 0 : Math.max(0, (Math.min(now - 60, ...under) - axis.from) / length);
+  useEffect(() => {
+    const track = scroller.current?.querySelector('[data-track]');
+    if (track) scroller.current.scrollLeft = lead * track.clientWidth;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [board.day]);
+  const heading = 'sticky left-0 z-10 bg-background text-xs font-semibold text-muted-foreground';
   async function move(block, start) {
     const end = start + (Date.parse(`${block.end_local}:00Z`) - Date.parse(`${block.start_local}:00Z`)) / 60_000;
     const at = (minutes) => `${board.day}T${toClock(minutes)}`;
@@ -152,26 +164,30 @@ export default function DayBoard({ board, events = [], plan = null, workStart, w
   return (
     <div className="grid gap-4" data-testid="day-board">
       <Overnight items={overnightList(board.results, earlier)} time={time} />
-      {/* Wide: time runs across. */}
-      <div className="hidden gap-2 @min-[640px]/board:grid">
-        <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3">
-          <span />
-          <div className="relative h-5 text-xs text-muted-foreground" aria-hidden="true">
-            {hours.slice(0, -1).map((hour) => <span key={hour} className="absolute whitespace-nowrap" style={{ left: `${((hour - axis.from) / length) * 100}%` }}>{time(hour)}</span>)}
-          </div>
-          {lanes.map(([label, items, Bar]) => (
-            <div key={label} className="contents">
-              <h2 className="border-t border-divider py-2 text-xs font-semibold text-muted-foreground">{label}</h2>
-              <div className="border-t border-divider py-2">
-                <div className="relative" style={{ height: `${deep(items) * row}rem` }}>
-                  {marker === null ? null : <span className="absolute -inset-y-2 w-px bg-primary" style={{ left: `${marker}%` }} aria-hidden="true" />}
-                  {items.map((item) => <Bar key={item.key} item={item} style={across(item)} time={time} length={length} onMove={movable ? move : null} />)}
+      {/* Wide: time runs across, and scrolls when the day is longer than the page. */}
+      <div className="hidden @min-[640px]/board:grid">
+        <div className="overflow-x-auto" ref={scroller}>
+          <div className="grid w-max min-w-full" style={{ gridTemplateColumns: `4.25rem minmax(${(length / 60) * hourAcross}rem, 1fr)` }}>
+            <span className={heading} />
+            <div className="relative h-5 text-xs text-muted-foreground" aria-hidden="true" data-track>
+              {hours.slice(0, -1).map((hour) => <span key={hour} className="absolute whitespace-nowrap" style={{ left: `${((hour - axis.from) / length) * 100}%` }}>{time(hour)}</span>)}
+            </div>
+            {lanes.map(([label, items, Bar]) => (
+              <div key={label} className="contents">
+                <h2 className={cn(heading, 'border-t border-divider py-2')}>{label}</h2>
+                <div className="border-t border-divider py-2">
+                  <div className="relative" style={{ height: `${deep(items) * row}rem` }}>
+                    {marker === null ? null : <span className="absolute -inset-y-2 w-px bg-primary" style={{ left: `${marker}%` }} aria-hidden="true" />}
+                    {items.map((item) => <Bar key={item.key} item={item} style={across(item)} time={time} length={length} onMove={movable ? move : null} />)}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
-          <h2 className="border-t border-divider py-2 text-xs font-semibold text-muted-foreground">Others</h2>
-          <div className="border-t border-divider py-2">{others}</div>
+            ))}
+          </div>
+        </div>
+        <div className="grid grid-cols-[4.25rem_minmax(0,1fr)] border-t border-divider">
+          <h2 className="py-2 text-xs font-semibold text-muted-foreground">Others</h2>
+          <div className="py-2">{others}</div>
         </div>
       </div>
       {/* Narrow: time runs down, you beside the agents. */}
