@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { CircleAlert, CircleCheck, ExternalLink, GitMerge, Mail, PackageCheck, PenLine } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { linkTarget, mayHaveArtifacts, plural, pullRequestLabel, sourceLabels, timeAgo, today } from '../lib/format.js';
-import { ColorDot, Button, Input, Spinner } from '@seferdesign/ui';
+import { ColorDot, Button, Input, Spinner, Checkbox } from '@seferdesign/ui';
 import CopyButton from './CopyButton.js';
 import { undoWrapUp } from '../lib/undo-wrap-up.js';
 import LazyMarkdown from './LazyMarkdown.js';
@@ -183,7 +183,7 @@ export default function WrapUpForm({ data }) {
       <section className="grid gap-2">
         <div className="section-heading"><h2>Finish the task</h2></div>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={markDone && canFinish} disabled={!canFinish} onChange={(event) => setMarkDone(event.target.checked)} />
+          <Checkbox checked={markDone && canFinish} disabled={!canFinish} onChange={(event) => setMarkDone(event.target.checked)} />
           Mark the task done{sourceLabels[task.source] ? ` at ${sourceLabels[task.source]}` : ''}
         </label>
         {!data.can_finish && task.state !== 'done' ? <p className="form-help">pm can’t finish this kind of task at its source.</p> : null}
@@ -213,7 +213,7 @@ export default function WrapUpForm({ data }) {
           </div>
         ) : null}
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={addNote && hasUpdate && Boolean(client)} disabled={!hasUpdate || !client} onChange={(event) => setAddNote(event.target.checked)} />
+          <Checkbox checked={addNote && hasUpdate && Boolean(client)} disabled={!hasUpdate || !client} onChange={(event) => setAddNote(event.target.checked)} />
           Add it to {client ? `${client.name}'s notes` : 'the client\'s notes'}
         </label>
       </section>

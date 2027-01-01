@@ -43,7 +43,7 @@ export default function ImageThumb({ src, alt = '' }) {
       </button>
       <Dialog open={Boolean(gallery)} onOpenChange={(open) => !open && setGallery(null)}>
         <DialogContent
-          className="h-[96vh] max-h-[96vh] w-[96vw] max-w-none grid-rows-[minmax(0,1fr)_auto] gap-2 bg-black/90 p-3 text-white"
+          className="h-[96vh] max-h-[96vh] w-[96vw] max-w-none grid-rows-[minmax(0,1fr)_auto] gap-2 bg-scrim/90 p-3 text-scrim-foreground"
           onKeyDown={(event) => {
             if (event.key === 'ArrowLeft') { event.preventDefault(); step(-1); }
             if (event.key === 'ArrowRight') { event.preventDefault(); step(1); }
@@ -58,21 +58,21 @@ export default function ImageThumb({ src, alt = '' }) {
                 {gallery.items.length > 1 ? (
                   <>
                     <button type="button" aria-label="Previous picture" disabled={gallery.index === 0} onClick={() => step(-1)}
-                      className="absolute left-1 top-1/2 -translate-y-1/2 rounded-full bg-black/60 p-1.5 text-white hover:bg-black/80 disabled:opacity-30">
+                      className="absolute left-1 top-1/2 -translate-y-1/2 rounded-full bg-scrim/60 p-1.5 text-scrim-foreground hover:bg-scrim/80 disabled:opacity-30">
                       <ChevronLeft className="size-5" aria-hidden="true" />
                     </button>
                     <button type="button" aria-label="Next picture" disabled={gallery.index === gallery.items.length - 1} onClick={() => step(1)}
-                      className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full bg-black/60 p-1.5 text-white hover:bg-black/80 disabled:opacity-30">
+                      className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full bg-scrim/60 p-1.5 text-scrim-foreground hover:bg-scrim/80 disabled:opacity-30">
                       <ChevronRight className="size-5" aria-hidden="true" />
                     </button>
                   </>
                 ) : null}
               </div>
               <div className="grid gap-1.5">
-                {caption ? <p className="line-clamp-4 text-center text-sm text-white" data-testid="lightbox-caption">{caption}</p> : null}
-                <div className="flex items-center justify-center gap-3 text-xs text-white/70">
+                {caption ? <p className="line-clamp-4 text-center text-sm text-scrim-foreground" data-testid="lightbox-caption">{caption}</p> : null}
+                <div className="flex items-center justify-center gap-3 text-xs text-scrim-foreground/70">
                   {gallery.items.length > 1 ? <span aria-live="polite">{gallery.index + 1} of {gallery.items.length}</span> : null}
-                  <a href={shown} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-white">
+                  <a href={shown} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-scrim-foreground">
                     <ExternalLink className="size-3" aria-hidden="true" />Open the original
                   </a>
                 </div>

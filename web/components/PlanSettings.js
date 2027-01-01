@@ -8,7 +8,7 @@ import { apiFetch } from '../lib/client-api.js';
 import CalendarPicker from './CalendarPicker.js';
 import { FolderKanban, ListTodo, Utensils } from 'lucide-react';
 import { ConnectButton } from './AccountButtons.js';
-import { RichSelect, Button, Input, Textarea } from '@seferdesign/ui';
+import { RichSelect, Button, Input, Textarea, Checkbox } from '@seferdesign/ui';
 import PlanRules from './PlanRules.js';
 import { useLocale } from './LocaleProvider.js';
 import { clock, parseClock } from '../lib/plan.js';
@@ -87,7 +87,7 @@ export default function PlanSettings({ settings, calendars, target }) {
             <span className="form-label">Work days</span>
             <div className="flex flex-wrap gap-3">
               {weekdayNumbers.map((day, index) => (
-                <label key={day} className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={values.workdays.includes(day)} onChange={() => toggleDay(day)} /> {weekdayNames[index]}</label>
+                <label key={day} className="flex items-center gap-1.5 text-sm"><Checkbox checked={values.workdays.includes(day)} onChange={() => toggleDay(day)} /> {weekdayNames[index]}</label>
               ))}
             </div>
           </div>
@@ -104,7 +104,7 @@ export default function PlanSettings({ settings, calendars, target }) {
             </div>
           ))}
           <div className="form-field form-field-wide">
-            <label className="flex items-center gap-2 text-sm font-medium" title="Show unscheduled stretches in Today’s plan"><input type="checkbox" checked={values.show_free_time !== false} onChange={set('show_free_time')} /> Show free time</label>
+            <label className="flex items-center gap-2 text-sm font-medium" title="Show unscheduled stretches in Today’s plan"><Checkbox checked={values.show_free_time !== false} onChange={set('show_free_time')} /> Show free time</label>
           </div>
           {field('Time zone', <Input value={values.timezone} onChange={set('timezone')} placeholder="America/Chicago" />, 'Blank uses the server’s time zone.')}
         </div>
@@ -133,20 +133,20 @@ export default function PlanSettings({ settings, calendars, target }) {
         <h2>Plan ahead</h2>
         <div className="record-form">
           <label className="form-field-wide flex items-center gap-2" title="Proposals only; days you planned yourself are left alone">
-            <input type="checkbox" checked={values.auto_day} onChange={set('auto_day')} />
+            <Checkbox checked={values.auto_day} onChange={set('auto_day')} />
             <span className="form-label">Plan the next working day automatically</span>
           </label>
           <div className="form-field form-field-wide">
             <span className="form-label">Plan on</span>
             <div className="flex flex-wrap gap-3">
               {weekdayNumbers.map((day, index) => (
-                <label key={day} className="flex items-center gap-1.5 text-sm"><input type="checkbox" disabled={!values.auto_day} checked={values.auto_day_days.includes(day)} onChange={() => toggleAutoDay(day)} /> {weekdayNames[index]}</label>
+                <label key={day} className="flex items-center gap-1.5 text-sm"><Checkbox disabled={!values.auto_day} checked={values.auto_day_days.includes(day)} onChange={() => toggleAutoDay(day)} /> {weekdayNames[index]}</label>
               ))}
             </div>
           </div>
           {field('Time of day', <Input type="time" aria-label="Time to plan the next day" value={values.auto_day_time} onChange={set('auto_day_time')} disabled={!values.auto_day} required />)}
           <label className="form-field-wide flex items-center gap-2">
-            <input type="checkbox" checked={values.auto_week} onChange={set('auto_week')} />
+            <Checkbox checked={values.auto_week} onChange={set('auto_week')} />
             <span className="form-label">Plan next week automatically</span>
           </label>
           {field('Week planned on', (
@@ -163,7 +163,7 @@ export default function PlanSettings({ settings, calendars, target }) {
         <h2>AI</h2>
         <div className="record-form">
           <label className="form-field-wide flex items-center gap-2" title="Claude, through your subscription and claude -p on your Mac (needs the Mac helper). It sees event and task titles and times. Off: rules only.">
-            <input type="checkbox" checked={values.use_claude} onChange={set('use_claude')} />
+            <Checkbox checked={values.use_claude} onChange={set('use_claude')} />
             <span className="form-label">Let AI propose plans</span>
           </label>
           {field('Model', <Input value={values.model} onChange={set('model')} placeholder="Default" />, 'Such as sonnet or opus. Blank for default.')}

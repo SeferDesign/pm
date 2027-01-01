@@ -6,7 +6,7 @@ import { Rocket } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { launch } from '../lib/launch.js';
 import { agentAppLabels, agentAppOptions } from './agentApps.js';
-import { RichSelect, Button, Input, Textarea, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
+import { RichSelect, Button, Input, Textarea, Dialog, DialogContent, DialogDescription, DialogTitle, Checkbox } from '@seferdesign/ui';
 
 /**
  * Start an agent with the prompt edited first: the task as a prompt (with the client's and project's standing
@@ -57,7 +57,7 @@ export default function LaunchDialog({ taskId, repos, hasThread, open, onOpenCha
         </div>
         ) : null}
         {usesT3 && task?.threads?.length ? (
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={newThread} onChange={(event) => setNewThread(event.target.checked)} /> Start a new agent even though one for this task is open</label>
+          <label className="flex items-center gap-2 text-sm"><Checkbox checked={newThread} onChange={(event) => setNewThread(event.target.checked)} /> Start a new agent even though one for this task is open</label>
         ) : null}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>

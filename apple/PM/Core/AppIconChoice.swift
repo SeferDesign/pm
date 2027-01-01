@@ -1,4 +1,5 @@
 import SwiftUI
+import SeferBrand
 #if os(macOS)
 import AppKit
 #else
@@ -66,7 +67,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
         let side: CGFloat = 1024, icon: CGFloat = 824
         let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
             let shadow = NSShadow()
-            shadow.shadowColor = NSColor.black.withAlphaComponent(0.3)
+            shadow.shadowColor = NSColor(Theme.shadow).withAlphaComponent(0.3)
             shadow.shadowBlurRadius = 24
             shadow.shadowOffset = NSSize(width: 0, height: -10)
             NSGraphicsContext.saveGraphicsState()

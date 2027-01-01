@@ -11,7 +11,7 @@ import { cn } from '../lib/utils.js';
 import BrandIcon from './BrandIcon.js';
 import Markdown from './Markdown.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
-import { ColorDot, RichSelect, Button, Input, Spinner, Chip } from '@seferdesign/ui';
+import { ColorDot, RichSelect, Button, Input, Spinner, Chip, Checkbox } from '@seferdesign/ui';
 import DraftBox from './workflow/DraftBox.js';
 import WorkflowSteps from './workflow/WorkflowSteps.js';
 import { useTaskPlaces } from './workflow/useTaskPlaces.js';
@@ -194,7 +194,7 @@ export default function MeetingFollowUp({ note, attendees, projects: allProjects
                         <input type="date" value={task.followUp} min={today()} onChange={(event) => edit(task.id, { followUp: event.target.value })} aria-label="Follow up on" className={cn(chip, 'rounded-md border border-input bg-background')} />
                       ) : null}
                       <label className="flex items-center gap-1.5 px-1 text-xs" title="Make this one in another project, or another place, than the rest">
-                        <input type="checkbox" checked={task.custom}
+                        <Checkbox checked={task.custom}
                           onChange={(event) => edit(task.id, event.target.checked ? { custom: true, projectId: task.projectId || projectId, destination: task.destination || destination } : { custom: false })} />
                         Somewhere else
                       </label>

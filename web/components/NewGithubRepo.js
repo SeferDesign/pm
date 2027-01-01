@@ -5,7 +5,7 @@ import { Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import BrandIcon from './BrandIcon.js';
-import { RichSelect, Button, Input, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
+import { RichSelect, Button, Input, Dialog, DialogContent, DialogDescription, DialogTitle, Checkbox } from '@seferdesign/ui';
 
 const ownerKey = (owner) => `${owner.account_id ?? ''}:${owner.login}`;
 const namePattern = /^[A-Za-z0-9._-]{1,100}$/;
@@ -71,7 +71,7 @@ export function NewRepoFields({ repo }) {
         </span>
       </label>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={isPrivate} onChange={(event) => setPrivate(event.target.checked)} />
+        <Checkbox checked={isPrivate} onChange={(event) => setPrivate(event.target.checked)} />
         Private
       </label>
       {!isPrivate ? <p className="form-help">Anyone on the internet will be able to see a public repository.</p> : null}
@@ -85,7 +85,7 @@ export function NewRepoSection({ repo, on, onChange, connected }) {
     <fieldset className="form-field form-field-wide">
       <legend className="sr-only">GitHub repository</legend>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={on} onChange={(event) => onChange(event.target.checked)} />
+        <Checkbox checked={on} onChange={(event) => onChange(event.target.checked)} />
         <BrandIcon source="github" className="size-3.5" />
         Make a GitHub repository for it
       </label>

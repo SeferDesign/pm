@@ -10,7 +10,7 @@ import { estimateSizes, priorityChoices } from '../lib/task-facts.js';
 import { design, launch, research } from '../lib/launch.js';
 import { cn } from '../lib/utils.js';
 import BrandIcon from './BrandIcon.js';
-import { ColorDot, DropdownMenuItem, RichSelect, Button, Kbd, Input, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
+import { ColorDot, DropdownMenuItem, RichSelect, Button, Kbd, Input, Dialog, DialogContent, DialogDescription, DialogTitle, Checkbox } from '@seferdesign/ui';
 import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../lib/destinations.js';
 import AgentSplitButton from './AgentSplitButton.js';
 import { AgentSchedule, RepeatSelect, ShowSelect } from './ScheduleFields.js';
@@ -442,9 +442,9 @@ export default function NewTaskDialog({ icon = false, client = null, project = n
                 {parent || (mainType !== 'coding' && agent?.type !== 'coding') ? null : <>
                   <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
                   <span className="text-[11px] text-muted-foreground">When done:</span>
-                  <label className={option} title="Open a pull request when an agent finishes this task. Defaults to the project setting."><input type="checkbox" className="size-3" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a PR</label>
-                  {openPr ? <label className={option} title="A second agent reviews the pull request. You merge."><input type="checkbox" className="size-3" checked={aiReview} onChange={(event) => { setAiReview(event.target.checked); if (event.target.checked) setAutoMerge(false); }} /> AI review</label> : null}
-                  <label className={option} title="Merge when an agent finishes this task. Defaults to the project setting."><input type="checkbox" className="size-3" checked={autoMerge && !(openPr && aiReview)} onChange={(event) => { setAutoMerge(event.target.checked); if (event.target.checked) setAiReview(false); }} /> Merge</label>
+                  <label className={option} title="Open a pull request when an agent finishes this task. Defaults to the project setting."><Checkbox className="size-3" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a PR</label>
+                  {openPr ? <label className={option} title="A second agent reviews the pull request. You merge."><Checkbox className="size-3" checked={aiReview} onChange={(event) => { setAiReview(event.target.checked); if (event.target.checked) setAutoMerge(false); }} /> AI review</label> : null}
+                  <label className={option} title="Merge when an agent finishes this task. Defaults to the project setting."><Checkbox className="size-3" checked={autoMerge && !(openPr && aiReview)} onChange={(event) => { setAutoMerge(event.target.checked); if (event.target.checked) setAiReview(false); }} /> Merge</label>
                 </>}
 
               </div>

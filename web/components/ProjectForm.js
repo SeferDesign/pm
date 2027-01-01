@@ -8,7 +8,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { formatDate, sourceLabels } from '../lib/format.js';
 import { agentAppOptions, researchAppOptions } from './agentApps.js';
 import ProjectMilestones from './ProjectMilestones.js';
-import { ColorDot, RichSelect, Button, Input, Textarea } from '@seferdesign/ui';
+import { ColorDot, RichSelect, Button, Input, Textarea, Checkbox } from '@seferdesign/ui';
 import { TargetsField, GithubReposField, AccountSelect, ReposField, FormSection, taskSources, SourceGroup, AddSource } from './ProjectFormFields.js';
 
 const fields = ['name', 'task_key', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'ai_review', 'auto_fix', 'review_provider', 'review_model', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
@@ -166,28 +166,28 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
         </div>
         <label className="form-field form-field-wide">
           <span className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={Boolean(values.auto_merge)} onChange={(event) => setValues((previous) => ({ ...previous, auto_merge: event.target.checked, ...(event.target.checked && { ai_review: false }) }))} />
+            <Checkbox checked={Boolean(values.auto_merge)} onChange={(event) => setValues((previous) => ({ ...previous, auto_merge: event.target.checked, ...(event.target.checked && { ai_review: false }) }))} />
             Merge when an agent finishes
           </span>
           <span className="form-help">Agents merge once checks pass, or straight to the default branch without a pull request. Can be changed per new task.</span>
         </label>
         <label className="form-field form-field-wide">
           <span className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={Boolean(values.ai_review)} onChange={(event) => setValues((previous) => ({ ...previous, ai_review: event.target.checked, ...(event.target.checked && { auto_merge: false }) }))} />
+            <Checkbox checked={Boolean(values.ai_review)} onChange={(event) => setValues((previous) => ({ ...previous, ai_review: event.target.checked, ...(event.target.checked && { auto_merge: false }) }))} />
             AI review
           </span>
           <span className="form-help">A second agent reviews each pull request. You merge.</span>
         </label>
         <label className="form-field form-field-wide">
           <span className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={Boolean(values.auto_fix)} onChange={(event) => setValues((previous) => ({ ...previous, auto_fix: event.target.checked }))} />
+            <Checkbox checked={Boolean(values.auto_fix)} onChange={(event) => setValues((previous) => ({ ...previous, auto_fix: event.target.checked }))} />
             Send failing checks and review findings to the agent
           </span>
           <span className="form-help">Up to 2 rounds each per pull request.</span>
         </label>
         <label className="form-field form-field-wide">
           <span className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={Boolean(values.review_on_merge) && !values.finish_on_merge} disabled={!values.auto_merge || Boolean(values.finish_on_merge)}
+            <Checkbox checked={Boolean(values.review_on_merge) && !values.finish_on_merge} disabled={!values.auto_merge || Boolean(values.finish_on_merge)}
               onChange={(event) => setValues((previous) => ({ ...previous, review_on_merge: event.target.checked }))} />
             Move to In Review when the pull request is merged
           </span>
@@ -195,7 +195,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
         </label>
         <label className="form-field form-field-wide">
           <span className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={Boolean(values.finish_on_merge)} disabled={!values.auto_merge}
+            <Checkbox checked={Boolean(values.finish_on_merge)} disabled={!values.auto_merge}
               onChange={(event) => setValues((previous) => ({ ...previous, finish_on_merge: event.target.checked }))} />
             Mark the task done when the pull request is merged
           </span>

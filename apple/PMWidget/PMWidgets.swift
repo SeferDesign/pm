@@ -55,7 +55,7 @@ struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "PMToday", provider: SnapshotProvider()) { entry in
             TodayWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(Brand.card, for: .widget)
         }
         .configurationDisplayName("Today")
         .description("Today's plan and the next tasks: what is overdue, or planned or due today and tomorrow.")
@@ -132,7 +132,7 @@ struct PullRequestsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "PMPullRequests", provider: SnapshotProvider()) { entry in
             PullRequestsWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(Brand.card, for: .widget)
         }
         .configurationDisplayName("Pull requests")
         .description("How many pull requests are open, and how many need something done.")

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Bot, CalendarClock, Eye, GitMerge, MoonStar, Palette, Repeat2, Rocket, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
-import { Input, RichSelect } from '@seferdesign/ui';
+import { Input, RichSelect, Checkbox } from '@seferdesign/ui';
 import { apiFetch } from '../lib/client-api.js';
 import { runTonight } from '../lib/overnight.js';
 import { today } from '../lib/format.js';
@@ -146,9 +146,9 @@ export function ScheduleProperties({ task, Property, only = null }) {
             {canRun || agent ? <AgentSchedule agent={agent} repos={task.project_repos || []} designReady={designReady} onChange={(next) => save({ agent: next })} /> : null}
             {agent?.type === 'coding' ? (
               <>
-                <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={agent.open_pr ?? task.open_pr} onChange={(event) => save({ agent: { ...agent, open_pr: event.target.checked } })} /> Open a PR</label>
-                {(agent.open_pr ?? task.open_pr) ? <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={agent.ai_review ?? task.ai_review} onChange={(event) => save({ agent: { ...agent, ai_review: event.target.checked, ...(event.target.checked && { auto_merge: false }) } })} /> AI review</label> : null}
-                <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={agent.auto_merge ?? task.auto_merge} onChange={(event) => save({ agent: { ...agent, auto_merge: event.target.checked, ...(event.target.checked && { ai_review: false }) } })} /> Merge</label>
+                <label className="flex items-center gap-1.5 text-xs"><Checkbox checked={agent.open_pr ?? task.open_pr} onChange={(event) => save({ agent: { ...agent, open_pr: event.target.checked } })} /> Open a PR</label>
+                {(agent.open_pr ?? task.open_pr) ? <label className="flex items-center gap-1.5 text-xs"><Checkbox checked={agent.ai_review ?? task.ai_review} onChange={(event) => save({ agent: { ...agent, ai_review: event.target.checked, ...(event.target.checked && { auto_merge: false }) } })} /> AI review</label> : null}
+                <label className="flex items-center gap-1.5 text-xs"><Checkbox checked={agent.auto_merge ?? task.auto_merge} onChange={(event) => save({ agent: { ...agent, auto_merge: event.target.checked, ...(event.target.checked && { ai_review: false }) } })} /> Merge</label>
               </>
             ) : null}
             {schedule?.run_error ? <span className="w-full text-xs text-danger" role="alert">{schedule.run_error}</span> : null}

@@ -84,7 +84,7 @@ struct DayTimeline: View {
                         .offset(y: y(minutes) - 5)
                     } else {
                     HStack(spacing: 4) {
-                        if !compact { Text(Clock.label(Clock.text(minutes))).font(.system(size: 10)).foregroundStyle(Theme.tertiary).frame(width: 40, alignment: .trailing) }
+                        if !compact { Text(Clock.label(Clock.text(minutes))).font(BrandFont.sized(10)).foregroundStyle(Theme.tertiary).frame(width: 40, alignment: .trailing) }
                         Rectangle().fill(Theme.divider).frame(height: 1)
                     }
                     .offset(y: y(minutes) - 5)
@@ -120,10 +120,10 @@ struct DayTimeline: View {
                     let covered = items.contains { $0.top < entry.top + entry.height && $0.top + $0.height > entry.top }
                     Group {
                         if !covered {
-                            Text(entry.label).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((entry.height - 4) / 15), 1))
+                            Text(entry.label).font(BrandFont.sized(12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((entry.height - 4) / 15), 1))
                                 .padding(.horizontal, 6).padding(.vertical, 2)
                         } else if entry.height >= 40 {
-                            Text(entry.label).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(1)
+                            Text(entry.label).font(BrandFont.sized(11, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(1)
                                 .padding(.horizontal, 4)
                                 .background(Theme.canvas.opacity(0.9), in: RoundedRectangle(cornerRadius: 3))
                                 .padding(2)
@@ -241,7 +241,7 @@ struct DayTimeline: View {
     }
 
     private func eventView(_ event: PlanEvent, height: CGFloat) -> some View {
-        Text(event.title).font(calm ? BrandFont.sized(13) : .system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((height - 4) / 15), 1))
+        Text(event.title).font(calm ? BrandFont.sized(13) : BrandFont.sized(12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((height - 4) / 15), 1))
             .padding(.horizontal, calm ? 12 : 6).padding(.vertical, calm ? 6 : 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(calm ? Theme.hover : Theme.canvas, in: RoundedRectangle(cornerRadius: calm ? BrandLayout.radiusMedium : Theme.radiusSmall))
@@ -272,16 +272,16 @@ struct DayTimeline: View {
         let radius = calm ? BrandLayout.radiusMedium : Theme.radiusSmall
         return VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .top, spacing: 4) {
-                Text(block.title).font(calm ? BrandFont.sized(13, weight: .semibold) : .system(size: 12, weight: .medium)).foregroundStyle(Theme.primary).lineLimit(max(Int((height - (client == nil ? 4 : 20)) / 15), 1))
+                Text(block.title).font(calm ? BrandFont.sized(13, weight: .semibold) : BrandFont.sized(12, weight: .medium)).foregroundStyle(Theme.primary).lineLimit(max(Int((height - (client == nil ? 4 : 20)) / 15), 1))
                 if block.pinned == true || block.onCalendar {
                     Spacer(minLength: 0)
                     if block.onCalendar { Lucide("calendar-check", size: 11).padding(.top, 1).accessibilityLabel("On your calendar") }
                     if block.pinned == true { Lucide("lock", size: 11).padding(.top, 1).accessibilityLabel("Locked") }
                 }
             }
-            if let note { Text(note).font(.system(size: 11)) }
-            else if let client, height > 36 { Text(client).font(.system(size: 11)).lineLimit(1) }
-            else if height > 36 && !compact && alone { Text(calm ? Self.times(block.startLocal, block.endLocal) : "\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(calm ? BrandFont.sized(12) : .system(size: 11)) }
+            if let note { Text(note).font(BrandFont.sized(11)) }
+            else if let client, height > 36 { Text(client).font(BrandFont.sized(11)).lineLimit(1) }
+            else if height > 36 && !compact && alone { Text(calm ? Self.times(block.startLocal, block.endLocal) : "\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(calm ? BrandFont.sized(12) : BrandFont.sized(11)) }
         }
         .foregroundStyle(warning ?? Theme.secondary)
         .padding(.horizontal, calm ? 12 : 8).padding(.top, calm ? (height < 36 ? 4 : 7) : onResizeBlock == nil || height < 32 ? 3 : 8).padding(.bottom, 2)

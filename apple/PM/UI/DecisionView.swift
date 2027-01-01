@@ -80,7 +80,7 @@ struct DecisionView: View {
         // The card draws its own edge: it is as tall as what it holds, not as the room it is given.
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.divider))
-        .shadow(color: .black.opacity(0.3), radius: 24, y: 8)
+        .shadow(color: Theme.shadow.opacity(0.3), radius: 24, y: 8)
     }
 
     private func isEmail(_ item: DecisionItem) -> Bool {
@@ -648,6 +648,7 @@ struct DescriptionExcerpt: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { full = $0 }
             .frame(height: full > limit ? limit : nil, alignment: .top)
             .clipped()
+            // brand-allow: a mask, where only the alpha counts
             .mask { LinearGradient(stops: [.init(color: .black, location: full > limit ? 0.7 : 1), .init(color: full > limit ? .clear : .black, location: 1)], startPoint: .top, endPoint: .bottom) }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(Theme.divider))
@@ -780,7 +781,7 @@ private struct DecisionSheetModifier: ViewModifier {
         .overlay {
             if session.deciding {
                 ZStack {
-                    Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { session.deciding = false }
+                    Theme.scrim.opacity(0.35).ignoresSafeArea().onTapGesture { session.deciding = false }
                     DecisionView(attention: session.attention).environment(session).environment(Shared.router)
                         .frame(maxWidth: 880, maxHeight: 820)
                         .padding(24)

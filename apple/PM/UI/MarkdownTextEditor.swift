@@ -122,16 +122,12 @@ enum ImagePaste {
 /// The highlighting rules, shared by the Mac and iPhone/iPad text views.
 @MainActor
 enum MarkdownHighlighter {
-    #if os(macOS)
-    static let size = NSFont.systemFontSize + 1
-    #else
-    static let size = UIFont.preferredFont(forTextStyle: .body).pointSize
-    #endif
+    static let size = BrandFont.native(.body).pointSize
 
     static var base: [NSAttributedString.Key: Any] { base(roomy: false) }
 
     static func base(roomy: Bool) -> [NSAttributedString.Key: Any] {
-        var attributes: [NSAttributedString.Key: Any] = [.font: PlatformFont.systemFont(ofSize: roomy ? 15 : size), .foregroundColor: PlatformColor(Theme.primary)]
+        var attributes: [NSAttributedString.Key: Any] = [.font: roomy ? BrandFont.nativeSized(15) : BrandFont.native(.body), .foregroundColor: PlatformColor(Theme.primary)]
         if roomy {
             let paragraph = NSMutableParagraphStyle()
             paragraph.lineSpacing = 6
@@ -158,7 +154,7 @@ enum MarkdownHighlighter {
 
     static func trait(_ font: PlatformFont, bold: Bool = false, italic: Bool = false, size: CGFloat? = nil) -> PlatformFont {
         #if os(macOS)
-        var result = size.map { NSFont.systemFont(ofSize: $0) } ?? font
+        var result = size.map { BrandFont.nativeSized($0) } ?? font
         if bold { result = NSFontManager.shared.convert(result, toHaveTrait: .boldFontMask) }
         if italic { result = NSFontManager.shared.convert(result, toHaveTrait: .italicFontMask) }
         return result

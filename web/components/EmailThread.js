@@ -9,7 +9,7 @@ import { formatDate, formatMoment, plural, timeAgo } from '../lib/format.js';
 import EmailAttachments from './EmailAttachments.js';
 import EmailHeaders from './EmailHeaders.js';
 import { EmailTaskChips } from './EmailTasks.js';
-import { Button, Kbd, Spinner, Textarea } from '@seferdesign/ui';
+import { Button, Kbd, Spinner, Textarea, Checkbox } from '@seferdesign/ui';
 
 /** Archive a conversation at Gmail (it stays in All Mail). Returns whether it worked. */
 export async function archiveEmail(email) {
@@ -121,8 +121,8 @@ export default function EmailThread({ email, onSent, autoFocus = false, fill = f
           onKeyDown={(event) => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) send(event); }} />
         {going?.to?.length ? <p className="text-xs text-muted-foreground">Replying to {addressNames(going.to)}{going.cc.length ? `, copying ${addressNames(going.cc)}` : ''}</p> : null}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={all} onChange={(event) => setAll(event.target.checked)} /> Reply all</label>
-          <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={archive} onChange={(event) => setArchive(event.target.checked)} /> Archive after sending</label>
+          <label className="flex items-center gap-1.5 text-sm"><Checkbox checked={all} onChange={(event) => setAll(event.target.checked)} /> Reply all</label>
+          <label className="flex items-center gap-1.5 text-sm"><Checkbox checked={archive} onChange={(event) => setArchive(event.target.checked)} /> Archive after sending</label>
           <Button type="submit" size="sm" className="ml-auto" disabled={sending || !body.trim()}><Send aria-hidden="true" /> {sending ? 'Sending…' : 'Send'} <Kbd>⌘↵</Kbd></Button>
         </div>
       </form>

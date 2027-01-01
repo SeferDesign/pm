@@ -49,7 +49,7 @@ struct SwipeBackPeek: View {
             .overlay(RoundedRectangle(cornerRadius: Theme.radius, style: .continuous).strokeBorder(armed ? Color.clear : Theme.divider))
             .overlay(Lucide("chevron-left", size: 18).foregroundStyle(armed ? Theme.canvas : Theme.primary))
             .frame(width: size, height: size)
-            .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
+            .shadow(color: Theme.shadow.opacity(0.18), radius: 8, y: 2)
             // Out of sight to begin with, fully in view at progress 1.
             .offset(x: -size + (size + 14) * progress)
             .opacity(Double(min(progress * 3, 1)))

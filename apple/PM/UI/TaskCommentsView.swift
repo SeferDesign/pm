@@ -331,20 +331,7 @@ struct TaskCommentRow: View {
     }
 
     /// Their picture where the source gave one, else their first letter.
-    @ViewBuilder private var avatar: some View {
-        let initial = Text(String(comment.authorName.prefix(1)).uppercased()).font(BrandFont.sized(10, .caption2, weight: .medium)).foregroundStyle(Theme.secondary)
-        Group {
-            if let address = comment.avatarUrl, let url = URL(string: address) {
-                AsyncImage(url: url) { phase in
-                    if let image = phase.image { image.resizable().scaledToFill() } else { initial }
-                }
-            } else {
-                initial
-            }
-        }
-        .frame(width: 20, height: 20)
-        .background(Theme.hover, in: Circle())
-        .clipShape(Circle())
-        .accessibilityHidden(true)
+    private var avatar: some View {
+        Avatar(comment.authorName, url: comment.avatarUrl.flatMap(URL.init(string:)))
     }
 }

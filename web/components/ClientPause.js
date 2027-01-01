@@ -9,7 +9,7 @@ import { today } from '../lib/format.js';
 import { addDays } from '../lib/schedule.js';
 import { dayLabel } from '../lib/plan.js';
 import { cn } from '../lib/utils.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger, Button, Input, Spinner, FieldRow } from '@seferdesign/ui';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger, Button, Input, Spinner, FieldRow, Checkbox } from '@seferdesign/ui';
 import ClientPicker from './workflow/ClientPicker.js';
 import DecisionRow from './workflow/DecisionRow.js';
 import DraftBox from './workflow/DraftBox.js';
@@ -240,10 +240,10 @@ export default function ClientPause({ clients, initialClient = '' }) {
           <ul className="grid gap-1 text-sm">{changes.map((item) => <li key={item.task_id} className="rounded-md border border-border bg-card px-3 py-1.5"><span className="font-medium">{tasks.find((task) => task.id === item.task_id)?.title}</span><span className="block text-xs text-muted-foreground">{decisionText(item, handedTo.trim())}</span></li>)}</ul>
         ) : <p className="text-sm text-muted-foreground">No tasks change.</p>}
         {count('drop') ? (
-          <label className="flex items-start gap-2 text-sm text-danger"><input type="checkbox" className="mt-1" checked={confirmDrops} onChange={(event) => setConfirmDrops(event.target.checked)} />
+          <label className="flex items-start gap-2 text-sm text-danger"><Checkbox className="mt-1" checked={confirmDrops} onChange={(event) => setConfirmDrops(event.target.checked)} />
             Close {count('drop')} task{count('drop') === 1 ? '' : 's'} at their source (GitHub: as not planned)</label>
         ) : null}
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={setStatus} onChange={(event) => setSetStatus(event.target.checked)} /> Set {client.name} to Paused{to ? ` until ${dayLabel(to)}` : ''}</label>
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={setStatus} onChange={(event) => setSetStatus(event.target.checked)} /> Set {client.name} to Paused{to ? ` until ${dayLabel(to)}` : ''}</label>
         {problemLine}
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" onClick={() => setReviewing(false)} disabled={applying}>Back</Button>
@@ -315,7 +315,7 @@ export default function ClientPause({ clients, initialClient = '' }) {
             {note.trim() ? (
               <>
                 <label className="grid gap-1 text-sm"><span className="form-label">Note title</span><Input value={noteTitle} onChange={(event) => setNoteTitle(event.target.value)} maxLength={120} placeholder={`${client.name}: status note`} /></label>
-                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={saveNote} onChange={(event) => setSaveNote(event.target.checked)} /> Save as a note on {client.name}</label>
+                <label className="flex items-center gap-2 text-sm"><Checkbox checked={saveNote} onChange={(event) => setSaveNote(event.target.checked)} /> Save as a note on {client.name}</label>
               </>
             ) : null}
           </div>
@@ -360,7 +360,7 @@ export function ResumePanel({ client, pause }) {
       {dropped.length ? (
         <fieldset className="grid gap-1 text-sm"><legend className="form-label">Dropped, open again?</legend>
           {dropped.map((item) => (
-            <label key={item.task_id} className="flex items-center gap-2"><input type="checkbox" checked={reopen.includes(item.task_id)} onChange={(event) => setReopen((now) => (event.target.checked ? [...now, item.task_id] : now.filter((id) => id !== item.task_id)))} />{item.title ?? `Task ${item.task_id}`}</label>
+            <label key={item.task_id} className="flex items-center gap-2"><Checkbox checked={reopen.includes(item.task_id)} onChange={(event) => setReopen((now) => (event.target.checked ? [...now, item.task_id] : now.filter((id) => id !== item.task_id)))} />{item.title ?? `Task ${item.task_id}`}</label>
           ))}
         </fieldset>
       ) : null}

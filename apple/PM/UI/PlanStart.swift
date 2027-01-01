@@ -96,7 +96,7 @@ struct PlanningOverlay: View {
             .padding(.horizontal, 14).padding(.vertical, 10)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.radius))
             .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.divider))
-            .shadow(color: .black.opacity(0.15), radius: 10, y: 3)
+            .shadow(color: Theme.shadow.opacity(0.15), radius: 10, y: 3)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Planning, \(seconds) seconds")
         }

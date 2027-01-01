@@ -5,10 +5,9 @@ import { getApiData } from '../../lib/api.js';
 import AgentRuns from '../../components/AgentRuns.js';
 import { agentAppLabels } from '../../components/agentApps.js';
 import Notice from '../../components/Notice.js';
-import { Button, FilterMenu, PageHeading, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@seferdesign/ui';
+import { Button, FilterMenu, PageHeading, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, SegmentedControl } from '@seferdesign/ui';
 import { kindLabels, mergedText, outcomeLabels } from '../../lib/agent-runs.js';
 import { dayIn, dayWord } from '../../lib/format.js';
-import Segments from '../../components/Segments.js';
 
 export const metadata = { title: 'Agent Runs' };
 
@@ -112,7 +111,7 @@ export default async function AgentRunsPage({ searchParams }) {
   return (
     <>
       <PageHeading title={<span title="Only T3 Code runs are followed">Agent Runs</span>}
-        centre={none ? null : <Segments label="Range" value={days} options={windows.map(([value, label]) => [value, label, href({ days: String(value) })])} />}>
+        centre={none ? null : <SegmentedControl Link={Link} linkProps={{ prefetch: true }} itemClassName="px-3.5" label="Range" value={days} options={windows.map(([value, label]) => ({ value, label, href: href({ days: String(value) }) }))} />}>
         {data.runs === 0 && !Object.keys(chosen).length ? null : (
           <Form action="/agents" className="flex flex-wrap items-center justify-end gap-2">
             <input type="hidden" name="days" value={days} />

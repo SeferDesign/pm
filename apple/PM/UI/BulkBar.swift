@@ -88,7 +88,7 @@ struct BulkBar: View {
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.radius))
         .overlay(RoundedRectangle(cornerRadius: Theme.radius).strokeBorder(Theme.divider))
-        .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+        .shadow(color: Theme.shadow.opacity(0.2), radius: 12, y: 4)
         .frame(maxWidth: 640)
         .padding(.horizontal, 12)
         .accessibilityElement(children: .contain)

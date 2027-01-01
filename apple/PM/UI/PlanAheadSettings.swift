@@ -21,7 +21,7 @@ struct PlanAheadSection: View {
                             Button { toggle(weekday.day) } label: {
                                 Text(weekday.short).font(Theme.small).frame(minWidth: 34)
                                     .padding(.horizontal, 6).padding(.vertical, 5)
-                                    .foregroundStyle(on ? Color.white : Theme.secondary)
+                                    .foregroundStyle(on ? Theme.onAccent : Theme.secondary)
                                     .background(RoundedRectangle(cornerRadius: Theme.radiusSmall).fill(on ? Theme.accent : Theme.raised))
                             }
                             .buttonStyle(.plain)
