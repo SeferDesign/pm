@@ -1,4 +1,5 @@
 import AppIntents
+import SeferBrand
 import SwiftUI
 import WidgetKit
 
@@ -42,7 +43,7 @@ struct NeedsMeWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "PMNeedsMe", intent: NeedsMeConfiguration.self, provider: NeedsMeProvider()) { entry in
             NeedsMeEntryView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(Brand.card, for: .widget)
         }
         .configurationDisplayName("Needs Me")
         .description("What is waiting on you.")

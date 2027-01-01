@@ -28,7 +28,7 @@ struct WorkflowStepper: View {
                     HStack(spacing: 6) {
                         ZStack {
                             Circle().fill(done ? Theme.accent : Theme.hover).frame(width: 16, height: 16)
-                            if done { Lucide("check", size: 10).foregroundStyle(.white) } else { Text("\(index + 1)").font(.system(size: 10)).foregroundStyle(Theme.secondary) }
+                            if done { Lucide("check", size: 10).foregroundStyle(Theme.onAccent) } else { Text("\(index + 1)").font(BrandFont.sized(10)).foregroundStyle(Theme.secondary) }
                         }
                         Text(step.title).font(Theme.small).foregroundStyle(index == at ? Theme.primary : Theme.secondary)
                     }

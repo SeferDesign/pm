@@ -71,7 +71,7 @@ struct UsageContent: View {
             if !summary.series.isEmpty { UsageChart(series: summary.series, by: summary.by) }
             group("By client", summary.byClient) { item in
                 if let slug = item.clientSlug {
-                    Button { Shared.router.open(.client(slug)) } label: { UsageGroupRow(name: item.clientName ?? slug, totals: item.totals) }.buttonStyle(.plain).hoverFill()
+                    Button { Shared.router.open(.client(slug)) } label: { UsageGroupRow(name: item.clientName ?? slug, totals: item.totals) }.buttonStyle(.plain).contentShape(Rectangle()).hoverFill()
                 } else {
                     UsageGroupRow(name: item.clientName ?? "No client", totals: item.totals)
                 }
@@ -82,7 +82,7 @@ struct UsageContent: View {
                     SectionHeading("By task", inset: 0)
                     ForEach(summary.topTasks) { item in
                         if let id = item.taskId {
-                            Button { Shared.router.openTask(id) } label: { UsageGroupRow(name: item.title ?? "", totals: item.totals) }.buttonStyle(.plain).hoverFill()
+                            Button { Shared.router.openTask(id) } label: { UsageGroupRow(name: item.title ?? "", totals: item.totals) }.buttonStyle(.plain).contentShape(Rectangle()).hoverFill()
                             Hairline()
                         }
                     }

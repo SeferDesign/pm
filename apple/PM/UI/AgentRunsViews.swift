@@ -637,7 +637,7 @@ struct AgentRunStatsContent: View {
                         }
                         .padding(.horizontal, 4).frame(minHeight: 34)
                     }
-                    .buttonStyle(.plain).hoverFill()
+                    .buttonStyle(.plain).contentShape(Rectangle()).hoverFill()
                     .accessibilityLabel("\(name(row)): \(row.runs) runs, \(row.mergedText), \(row.failed) did not start")
                     .accessibilityHint("Shows only these runs below")
                 }
@@ -673,7 +673,7 @@ private struct AgentRunListRow: View {
             .padding(.horizontal, 4).frame(minHeight: 36)
             VStack(spacing: 0) { AgentRunRow(run: run, showTask: true).frame(maxWidth: .infinity, alignment: .leading); Hairline() }
         }
-            .hoverFill()
+            .contentShape(Rectangle()).hoverFill()
             .onTapGesture { if let id = run.taskId { router.openTask(id) } }
             .accessibilityAddTraits(run.taskId == nil ? [] : .isButton)
             .contextMenu {
@@ -684,21 +684,5 @@ private struct AgentRunListRow: View {
                 }
                 .menuIcons()
             }
-    }
-}
-
-extension View {
-    /// A wash under the pointer, on a row that can be clicked.
-    func hoverFill() -> some View { modifier(HoverFill()) }
-}
-
-private struct HoverFill: ViewModifier {
-    @State private var hovering = false
-
-    func body(content: Content) -> some View {
-        content
-            .contentShape(Rectangle())
-            .background(hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
-            .onHover { hovering = $0 }
     }
 }
