@@ -96,6 +96,14 @@ export function agentResponse(task, run) {
  * the task moves to In Review. Returns what to store for the launch: `{ ok, message, url, output }`. The answer is kept either way,
  * so a comment that could not be posted still leaves it readable with the launch.
  */
+/** Posts the AI's answer as a comment on the task at its source. */
+export async function postAnswer({ answer, task, writeAtSource, store, fetch, reply = false, design = false, askedBy = null }) {
+  const add = commentWriters[task.source];
+  // A task in pm has no account to mention: the person who asked is named, which notifies them, as a mention at the other sources does.
+  const asker = task.source === 'pm' && askedBy ? await actorNameOf(store, askedBy) : null;
+  return writeAtSource(task, async (token, credential) => add(task, `${asker ? mentionLine('pm', { login: asker }) : ''}${researchComment(answer, { reply, design, source: task.source })}`, { token, fetch, store, mention: credential ? await identify(task.source, credential, fetch).catch(() => null) : null }));
+}
+
 export async function finishResearch({ report, task, writeAtSource, store, fetch, reply = false, design = false, askedBy = null }) {
   const what = design ? 'the design work' : 'the research';
   const answer = typeof report === 'string' ? report.trim() : '';
@@ -106,9 +114,7 @@ export async function finishResearch({ report, task, writeAtSource, store, fetch
   if (!add) return { ok: false, message: `${design ? 'Designed' : 'Researched'}, but pm cannot comment on ${task.source} tasks. The answer is kept with this launch`, output };
   let comment;
   try {
-    // A task in pm has no account to mention: the person who asked is named, which notifies them, as a mention at the other sources does.
-    const asker = task.source === 'pm' && askedBy ? await actorNameOf(store, askedBy) : null;
-    comment = await writeAtSource(task, async (token, credential) => add(task, `${asker ? mentionLine('pm', { login: asker }) : ''}${researchComment(answer, { reply, design, source: task.source })}`, { token, fetch, store, mention: credential ? await identify(task.source, credential, fetch).catch(() => null) : null }));
+    comment = await postAnswer({ answer, task, writeAtSource, store, fetch, reply, design, askedBy });
   } catch (error) {
     return { ok: false, message: `${design ? 'Designed' : 'Researched'}, but the comment was not posted: ${error.message}`, output };
   }

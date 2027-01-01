@@ -11,6 +11,8 @@ import { agentResponse, awaitsYou } from './research.js';
 import { wrapUpQueue } from './wrap-up.js';
 
 export const sections = [
+  // What ran overnight (overnight.js): read first.
+  { key: 'overnight', title: 'Overnight' },
   { key: 'ai_review', title: 'AI review' },
   { key: 'agents', title: 'Agents waiting on you' },
   { key: 'responses', title: 'Agent responded' },
@@ -98,6 +100,18 @@ async function reviewed(store) {
   return items;
 }
 
+/** The overnight runs waiting to be read, newest first, and the tasks one is still working on (listed nowhere else meanwhile). */
+async function overnightRuns(store) {
+  const items = [];
+  const working = new Set();
+  for (const run of (await store.listOvernight({ statuses: ['running', 'ready', 'failed'] })).reverse()) {
+    if (run.status === 'running') { working.add(run.task_id); continue; }
+    const task = await store.getTask(run.task_id);
+    if (task && task.state !== 'done') items.push({ ...taskItem(task), overnight: run });
+  }
+  return { items, working };
+}
+
 /** How many of the items are each project's ({ project id: count }), for the sidebar's pinned projects. */
 function byProject(found) {
   const counts = {};
@@ -117,7 +131,8 @@ function byProject(found) {
  * email (email.js, read from Gmail and never saved): `{ id, account_id, subject, from_name, snippet, at, unread, … }`.
  */
 export async function readAttention({ store, reviews = [], mentions = [], email = [], today, lateBefore = today, now = Date.now() }) {
-  const [reviewItems, agents, leftBehind, pulls, assigned, others, wrapUps, runs, busy] = await Promise.all([
+  const [night, reviewItems, agents, leftBehind, pulls, assigned, others, wrapUps, runs, busy] = await Promise.all([
+    overnightRuns(store),
     reviewed(store),
     store.listTasks({ agentsWaiting: true, limit: 200 }),
     store.listTasks({ workLeft: true, limit: 200 }),
@@ -128,12 +143,13 @@ export async function readAttention({ store, reviews = [], mentions = [], email 
     store.latestAgentRuns(),
     store.listTasks({ agentsWorking: true, limit: 50 })
   ]);
-  const seen = new Set();
+  const seen = new Set(night.working);
   // A task waiting on someone until a later day is not yours to deal with yet: it shows nowhere here until that day (or a reply).
   const fresh = (task) => !setAside(task, today, now) && !seen.has(task.id) && seen.add(task.id);
   // A review comes before its author's idle thread, but not before a question that thread is asking.
   const asking = new Set(agents.filter((task) => task.thread_asks || task.thread_status === 'needs_you').map((task) => task.id));
   const lists = {
+    overnight: night.items.filter((item) => !seen.has(item.task.id) && seen.add(item.task.id)),
     ai_review: reviewItems.filter((item) => !asking.has(item.task.id) && fresh(item.task)),
     // A question or approval waiting comes first, then a thread whose turn ended on a question, then one that is merely idle.
     // An open question counts even while another of the task's threads is working (SDC-303).

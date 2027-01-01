@@ -696,6 +696,13 @@ pub fn question_asked(shown: &Value) -> Option<String> {
     Some(text.chars().skip(skip).collect())
 }
 
+/// The review packet of overnight work: the latest reply since your last message with a `## Review` heading (at most 10000
+/// characters, the start kept). pm reads it into the task's card in the morning.
+pub fn review_written(shown: &Value) -> Option<String> {
+    let heading = |line: &str| line.trim_start().strip_prefix('#').is_some_and(|rest| rest.trim_start_matches(['#', ' ', '*', '\t']).to_ascii_lowercase().starts_with("review"));
+    replies(shown).find(|text| text.lines().any(heading)).map(|text| text.chars().take(10_000).collect())
+}
+
 /// The working directory of every process on this Mac, as `lsof` prints it (`-F`: p<pid>, c<command>, n<path> lines). None when
 /// `lsof` cannot be run.
 pub fn process_folders() -> Option<String> {
@@ -771,5 +778,20 @@ mod resume_tests {
         assert_eq!(ended_reply(&shown("running", 1), false).map(|reply| reply.status), Some("waiting".into()));
         let review = ended_reply(&shown("completed", 0), true).and_then(|reply| reply.reply).unwrap();
         assert_eq!(serde_json::from_str::<Value>(&review).unwrap()["reply"], "Done");
+    }
+}
+
+#[cfg(test)]
+mod review_tests {
+    use super::*;
+
+    #[test]
+    fn the_review_is_the_latest_reply_since_your_message_that_has_one() {
+        let shown = |messages: Value| json!({ "messages": messages });
+        let written = |text: &str| review_written(&shown(json!([{ "role": "assistant", "text": text }])));
+        assert_eq!(written("Done.\n\n## Review\nScreens changed: no"), Some("Done.\n\n## Review\nScreens changed: no".into()));
+        assert_eq!(written("I reviewed it."), None);
+        let earlier = json!([{ "role": "assistant", "text": "## Review\nold" }, { "role": "user", "text": "Again" }, { "role": "assistant", "text": "On it" }]);
+        assert_eq!(review_written(&shown(earlier)), None);
     }
 }

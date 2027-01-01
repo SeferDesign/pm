@@ -285,6 +285,37 @@ struct SnapshotTests {
         #endif
     }
 
+    /// The Tonight queue: a run to read on Decide's card, and "Run tonight". The pictures come from `PM_SNAPSHOT_PICTURES` (addresses, by
+    /// commas), else they are drawn as missing.
+    @Test @MainActor func overnight() async throws {
+        let pictures = (ProcessInfo.processInfo.environment["PM_SNAPSHOT_PICTURES"] ?? "").split(separator: ",").map(String.init)
+        let alts = ["Before: invoices page", "After: invoices page", "After: invoices page, phone width"]
+        let images = pictures.enumerated().map { #"{"url":"\#($0.element)","alt":"\#(alts[$0.offset % alts.count])"}"# }.joined(separator: ",")
+        let json = ##"""
+        {"count":1,"sections":[{"key":"overnight","title":"Overnight","items":[{"kind":"task","key":"task:1",
+          "task":{"id":1,"title":"Invoices page: download as PDF","source":"clickup","state":"open","focus":false,"client_name":"Lumen Health","project_name":"Patient portal"},
+          "overnight":{"id":1,"task_id":1,"action":"coding","status":"ready","held":true,"report":{"thread_id":"t","screens":true,"images":[\##(images)],
+            "text":"Changed:\n- Each invoice has a **Download PDF** button\n\nDecided on my own:\n- One file per invoice\n\nNot checked:\n- Printing on paper"}}}]}]}
+        """##
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let attention = try decoder.decode(Attention.self, from: Data(json.utf8))
+        let run = try #require(attention.sections.first?.items.first?.overnight)
+        #expect(run.offersPullRequest)
+        #expect(!run.offersComment(source: "clickup"))
+        #expect(run.line == "Ready to review")
+        let item = try #require(DecisionQueue(attention: attention).front)
+        #expect(NeedsMeGroup(section: item.section) == .overnight)
+        #if os(macOS)
+        let task = try #require(attention.tasks.first)
+        for dark in [false, true] {
+            await renderInWindow(DecisionCard(item: item) {}.environment(\.choiceCard, ChoiceCardStyle(keys: false)), name: "overnight-card", dark: dark, size: CGSize(width: 660, height: 700))
+            await renderInWindow(DecisionCard(item: item) {}.environment(\.choiceCard, ChoiceCardStyle(sheet: true, full: true, keys: false)), name: "overnight-card-phone", dark: dark, size: CGSize(width: 390, height: 844))
+            await renderInWindow(TonightSheet(task: task), name: "overnight-sheet", dark: dark, size: CGSize(width: 440, height: 360))
+        }
+        #endif
+    }
+
     /// The AI's answer to a research, as Decide's card shows it (SDC-312): the context, what you asked and all it said.
     @Test @MainActor func agentResponse() async throws {
         let json = ##"""

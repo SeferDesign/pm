@@ -561,6 +561,7 @@ struct AttentionScreen: View {
     /// What can be done about a task without opening it, when there is anything.
     private func below(_ task: PMTask, in section: Attention.Section) -> AnyView? {
         let item = section.items.first { $0.task?.id == task.id }
+        if let run = item?.overnight { return AnyView(OvernightRowExtra(task: task, run: run)) }
         let assigned = section.key == "assigned"
         let broken = task.prStatus.map { $0.checksFailing || $0.changesRequested } == true
         guard item?.question != nil || item?.result != nil || assigned || broken else { return nil }

@@ -16,6 +16,8 @@ nonisolated struct DecisionItem: Identifiable, Sendable {
     var reason: String
     /// For merged work to wrap up: what Wrap up and Skip act on.
     var wrapUp: WrapUpItem? = nil
+    /// In the overnight section: the run to read.
+    var overnight: OvernightRun? = nil
     var id: String { key }
 }
 
@@ -41,7 +43,7 @@ nonisolated struct DecisionQueue: Sendable {
                 let kind: DecisionItem.Kind
                 if let task = item.task { kind = .task(task) } else if let request = item.request { kind = .review(request) } else if let mention = item.mention { kind = .mention(mention) } else if let email = item.email { kind = .email(email) } else { continue }
                 let wrapUp = section.key == "wrap_up" ? item.task.map { WrapUpItem(task: $0, mergedAt: item.mergedAt, canFinish: item.canFinish) } : nil
-                items.append(DecisionItem(key: item.key, kind: kind, section: section.key, reason: (section.key == "ai_review" ? AIReview.standing(item.result?.text) : nil) ?? section.title, wrapUp: wrapUp))
+                items.append(DecisionItem(key: item.key, kind: kind, section: section.key, reason: (section.key == "ai_review" ? AIReview.standing(item.result?.text) : nil) ?? section.title, wrapUp: wrapUp, overnight: item.overnight))
             }
         }
         self.init(items: items)
@@ -83,7 +85,11 @@ nonisolated struct NeedsMeLine: Equatable, Sendable {
         case .task(let task):
             title = question ?? task.title
             let pull = task.prStatus
-            if question != nil {
+            if let run = item.overnight {
+                title = task.title
+                detail = run.warnings.first.map { String($0.dropLast()) } ?? run.line
+                danger = run.status == "failed"
+            } else if question != nil {
                 detail = task.title
             } else if item.section == "ai_review" {
                 detail = item.reason
@@ -119,10 +125,11 @@ nonisolated struct NeedsMeLine: Equatable, Sendable {
 
 /// Needs Me's list in four lots, by what is asked of you. The server's sections keep their order within each.
 nonisolated enum NeedsMeGroup: Int, CaseIterable, Sendable {
-    case review, answer, new, late
+    case overnight, review, answer, new, late
 
     var title: String {
         switch self {
+        case .overnight: "Overnight"
         case .review: "Review"
         case .answer: "Answer"
         case .new: "New to you"
@@ -132,6 +139,7 @@ nonisolated enum NeedsMeGroup: Int, CaseIterable, Sendable {
 
     init(section: String) {
         switch section {
+        case "overnight": self = .overnight
         case "agents", "responses": self = .answer
         case "overdue", "follow_up", "follow_ups": self = .late
         case "mentions", "email", "replies", "assigned", "woke": self = .new
@@ -154,6 +162,7 @@ extension NeedsMeLine {
         case .mention(let mention): mention.ref
         case .email: nil
         }
+        if let run = item.overnight { return (context, run.line) }
         if question != nil { return (context, "Agent asked") }
         if case .review(let request) = item.kind { return (context, request.author) }
         if let detail = line.detail, detail != context {

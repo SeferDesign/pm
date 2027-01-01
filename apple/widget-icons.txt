@@ -15,3 +15,4 @@ circle-check
 circle
 bell
 scan-search
+moon-star

@@ -54,6 +54,7 @@ struct RootView: View {
         .onAppear { NotificationOpener.windowReady() }
         // An iPhone or iPad signed in as someone who chose push keeps its token fresh at the server (nothing on the Mac).
         .task(id: session.needsSignIn) { if !session.needsSignIn { await PushRegistration.shared.refresh(session: session) } }
+        .sheet(item: $router.tonight) { task in TonightSheet(task: task).environment(session).environment(router) }
         #if os(macOS)
         .overlay { if !session.decidingInPanel { LightboxOverlay() } }
         .sheet(item: Binding(get: { CallTranscription.shared.recordRequest }, set: { CallTranscription.shared.recordRequest = $0 })) { request in

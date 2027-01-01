@@ -81,6 +81,7 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// The icon of a Needs Me section, on the page and in the widget.
     static func icon(forReason key: String) -> String {
         switch key {
+        case "overnight": "moon-star"
         case "agents", "responses": "bot"
         case "work_left": "triangle-alert"
         case "pull_requests": "git-pull-request"

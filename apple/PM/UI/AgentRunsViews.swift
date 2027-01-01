@@ -152,6 +152,7 @@ struct TaskPullRequestsSection: View {
 /// when there is no agent to look at.
 struct AgentStartButton: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
     var task: PMTask
     var threads: [TaskThread]
     /// Filled even with an agent already on the task (the calm task, where it is the page's one filled button), and as wide as it is given.
@@ -178,6 +179,7 @@ struct AgentStartButton: View {
             wide: wide,
             groups: [
                 [type != .coding ? code : nil, type != .research && task.canResearch ? research : nil, type != .design && task.canDesign ? design : nil].compactMap { $0 },
+                canCode || task.canResearch ? [.init(id: "tonight", title: "Run tonight…", icon: "moon-star") { router.tonight = task }] : [],
                 [.init(id: "connect", title: "Add existing thread…", icon: "link-2") { connecting = true }]
             ],
             menuLabel: "More about agents"
@@ -247,6 +249,7 @@ struct TaskThreadsSection: View {
                 // A closed task (done, or not planned) has no work to start.
                 if !task.isDone && showsStart { AgentStartButton(task: task, threads: threads) }
             }
+            OvernightStatusLine(taskId: task.id)
             if !lines && !task.isDone && task.kind != "pr" { ScheduleRows(task: task, agentOnly: true) }
             // The AI's runs have no thread: where each is, and what it is doing as it goes.
             if !runs.isEmpty {

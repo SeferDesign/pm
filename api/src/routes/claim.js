@@ -48,7 +48,9 @@ export function claimRoutes({ agentHosts, pulse, store, taskForLaunch, v1 }) {
     // what changes when pm's notes do, so the agent reads the list of them only when it has (a held claim answers when it changes).
     const notes = await store.pmNotesVersion();
     const viewed_tasks = pulse.viewedTasks();
-    if (!launch) return res.json({ launch: null, viewing: pulse.viewing(), viewed_tasks, long_poll: true, notes });
+    // Overnight work is waiting or running, so the Mac should not sleep (`pm agent` holds it awake while it is plugged in).
+    const keep_awake = (await store.listOvernight({ statuses: ['queued', 'running'] })).length > 0;
+    if (!launch) return res.json({ keep_awake, launch: null, viewing: pulse.viewing(), viewed_tasks, long_poll: true, notes });
     const task = launch.task_id ? await store.getTask(launch.task_id) : null;
     const project = launch.project_id ? await store.getProject(launch.project_id) : null;
     // A planning job carries the request for Claude (the facts, the rules, the answer's shape).
@@ -57,6 +59,6 @@ export function claimRoutes({ agentHosts, pulse, store, taskForLaunch, v1 }) {
     const ai = launch.action === 'ai' ? launch.options?.request ?? null : null;
     // The branch chosen when it was queued wins over one worked out from the title now, which a rename would have changed.
     const forLaunch = task && await taskForLaunch(task, { branch: launch.options?.branch });
-    return res.json({ launch, viewing: pulse.viewing(), viewed_tasks, long_poll: true, notes, task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
+    return res.json({ keep_awake, launch, viewing: pulse.viewing(), viewed_tasks, long_poll: true, notes, task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
   });
 }

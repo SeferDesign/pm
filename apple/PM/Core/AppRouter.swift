@@ -188,6 +188,8 @@ final class AppRouter {
     var scopeRequest: ScopeRequest?
     /// The task the Wrap Up page opens on (the launcher's and Needs Me's "Wrap up"); nil is the list of merged work. The page takes it and clears it.
     var wrapUpTaskID: Int?
+    /// The task "Run tonight" is asking about (a sheet).
+    var tonight: PMTask?
     /// A state for the Tasks page to open on ("waiting", from the launcher); the page takes it and clears it.
     var tasksState: String?
     /// A client for the Tasks page to open filtered to (a client row's "9 open"); the page takes it and clears it.

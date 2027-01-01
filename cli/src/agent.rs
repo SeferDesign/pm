@@ -18,7 +18,7 @@ mod threads;
 use threads::{Cli, Threads, adopt_threads, watch_threads};
 mod power;
 mod recover;
-use power::Power;
+use power::{Awake, Power};
 mod replies;
 use replies::{AWAITED, Awaited, ReviewWatch, Thought, finish_replies, read_thread_report, think};
 
@@ -66,6 +66,8 @@ fn hold_for(viewing: bool, max: u64, chores: &[(u64, u64, Duration)]) -> u64 {
 pub struct Poll {
     /// Whether an app is open on someone's screen.
     pub viewing: Cell<bool>,
+    /// Overnight work is waiting or running (`Awake`).
+    keep_awake: Cell<bool>,
     /// The tasks whose own page is on someone's screen.
     viewed: RefCell<Vec<i64>>,
     /// Whether the API held the claim (a long poll). An older API answers at once, and the agent then pauses itself.
@@ -85,6 +87,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
     poll.viewed.replace(claim.get("viewed_tasks").and_then(Value::as_array).map(|list| list.iter().filter_map(Value::as_i64).collect()).unwrap_or_default());
     poll.viewing.set(claim.get("viewing").and_then(Value::as_bool).unwrap_or(false));
     poll.held.set(claim.get("long_poll").and_then(Value::as_bool).unwrap_or(false));
+    poll.keep_awake.set(!poll.standby && claim.get("keep_awake").and_then(Value::as_bool).unwrap_or(false));
     poll.notes.replace(claim.get("notes").and_then(Value::as_str).map(String::from));
     let Some(queued) = claim.get("launch").filter(|launch| !launch.is_null()) else { return Ok(false) };
     let id = queued.get("id").and_then(Value::as_i64).context("the claimed launch has no id")?;
@@ -255,6 +258,7 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
     let notes = notes::start(api, out.json);
     let mut told_notes: Option<Option<String>> = None;
     let mut power = Power::default();
+    let mut awake = Awake::default();
     let mut viewed: Vec<i64> = Vec::new();
     let lock = recover::only_agent(false);
     let mut recovered = lock.is_none();
@@ -324,6 +328,7 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
         // Replies being waited for are looked at every couple of seconds, so a claim is not held longer than that meanwhile.
         let wait = if replies > 0 { wait.min(2) } else { wait };
         let claimed = step(api, &host, editor, out, &poll, wait);
+        awake.set(poll.keep_awake.get());
         // The first claim that answers says where pm's notes are (an older pm never does); later ones, that they moved.
         let seen = poll.notes.borrow().clone();
         if claimed.is_ok() && told_notes.as_ref() != Some(&seen) {

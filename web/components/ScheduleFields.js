@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Bot, CalendarClock, Eye, GitMerge, Palette, Repeat2, Rocket, Search, X } from 'lucide-react';
+import { Bot, CalendarClock, Eye, GitMerge, MoonStar, Palette, Repeat2, Rocket, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import { Input, RichSelect } from '@seferdesign/ui';
 import { apiFetch } from '../lib/client-api.js';
+import { runTonight } from '../lib/overnight.js';
 import { today } from '../lib/format.js';
 import { repeatChoices, repeatKey, ruleFor, showChoices, showDays, showValue, units, zone } from '../lib/repeat.js';
 import { bareField } from '../lib/task-facts.js';
@@ -120,9 +121,12 @@ export function ScheduleProperties({ task, Property, only = null }) {
   const waits = [...(prior && !others.some((item) => item.id === prior.id) ? [prior] : []), ...others];
   const starts = [
     ...(canRun ? [{ value: 'due', label: 'When due', icon: <CalendarClock /> }] : agent?.after ? [] : [{ value: 'due', label: 'Not scheduled', icon: <X /> }]),
+    { value: 'tonight', label: 'Tonight', icon: <MoonStar /> },
     ...waits.map((item) => ({ value: String(item.id), label: `After ${item.title}`, icon: <GitMerge /> }))
   ];
   const startAfter = (value) => {
+    // Once, not on a schedule: it is queued, and what is scheduled stays as it is.
+    if (value === 'tonight') return runTonight(task.id);
     if (value === 'due') {
       if (agent) save({ agent: { ...agent, after: undefined } });
       return;

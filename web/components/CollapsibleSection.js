@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 import { useTaskDrop } from '../lib/drag.js';
@@ -34,7 +34,20 @@ export default function CollapsibleSection({ id, title, note, titleClassName, le
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   // Only a lane the person opens fades in: on arrival the page's own entrance (`#content`) already does it.
   const [opened, setOpened] = useState(false);
-  useEffect(() => { setCollapsed(read(id, defaultCollapsed)); }, [id, defaultCollapsed]);
+  const own = useRef(null);
+  useEffect(() => {
+    setCollapsed(read(id, defaultCollapsed));
+    // A link to something inside (`/#tonight`) opens it, whatever was remembered.
+    const open = () => {
+      const target = window.location.hash && document.getElementById(window.location.hash.slice(1));
+      if (target && own.current?.contains(target)) { setCollapsed(false); setTimeout(() => target.scrollIntoView({ block: 'nearest' })); }
+    };
+    // What a link names may only be drawn once it has been read.
+    const later = setTimeout(open, 500);
+    open();
+    window.addEventListener('hashchange', open);
+    return () => { clearTimeout(later); window.removeEventListener('hashchange', open); };
+  }, [id, defaultCollapsed]);
   const toggle = () => {
     setCollapsed(!collapsed);
     setOpened(collapsed);
@@ -43,7 +56,7 @@ export default function CollapsibleSection({ id, title, note, titleClassName, le
   const Heading = level;
   const small = level === 'h3';
   return (
-    <section {...drop} className={cn(small ? 'grid gap-2' : 'task-group', onDropTask && 'drop-target', className)}>
+    <section ref={own} {...drop} className={cn(small ? 'grid gap-2' : 'task-group', onDropTask && 'drop-target', className)}>
       <div className={small ? 'flex items-center gap-2' : 'task-group-head'}>
         <Heading className={cn('text-[0.78125rem] font-semibold text-muted-foreground', titleClassName)}>
           <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={body}

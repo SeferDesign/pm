@@ -342,14 +342,15 @@ private struct TaskDecisionCard: View {
             ask.request
         }
         .task(id: task.id) {
-            if let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail {
+            // An overnight run's card shows its review, which has its own questions and screenshots.
+            if item.overnight == nil, let detail = try? await session.get("/tasks/\(task.id)") as TaskDetail {
                 asking = detail.threadStates.filter { $0.openQuestion != nil }
                 response = detail.agentResponse
                 context = (detail.task.body ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             }
             loaded = true
             // After the questions, so what shows is already narrowed to who asks, and a slow pull request does not hold them up.
-            await artifacts.load(task.id, session: session)
+            if item.overnight == nil { await artifacts.load(task.id, session: session) }
         }
         .sheet(isPresented: $pickingTime) {
             SnoozeTimeSheet(subject: task.title, note: "It leaves Today, your plans and Needs Me until then. Only in pm: nothing changes in \(task.sourceName).", current: task.snoozedUntil) { choice in
@@ -395,7 +396,8 @@ private struct TaskDecisionCard: View {
                         Text(problems.joined(separator: ", ")).font(BrandFont.sized(13)).foregroundStyle(Theme.danger).padding(.bottom, 8)
                     }
                     if task.isNewlyAssigned { Text(task.assignedText).font(BrandFont.sized(13)).foregroundStyle(Theme.secondary).padding(.bottom, 8) }
-                    if let response { AgentResponseView(response: response, task: task, context: context, opened: { host?.leftForAnotherApp() }) }
+                    if let run = item.overnight { OvernightReportView(run: run).padding(.bottom, 8) }
+                    else if let response { AgentResponseView(response: response, task: task, context: context, opened: { host?.leftForAnotherApp() }) }
                     else if !context.isEmpty { Text(context).font(BrandFont.sized(14)).foregroundStyle(Theme.secondary).lineLimit(4).padding(.bottom, 8) }
                     ChoiceGap(style: style)
                 } else {
@@ -471,7 +473,8 @@ private struct TaskDecisionCard: View {
                 // One agent's choices are pinned below where there is room; else they follow their question, as each of several agents' do.
                 request(thread, at: index, part: pinsChoices ? .question : .whole)
             }
-            if let response { AgentResponseView(response: response, task: task, context: context, opened: { host?.leftForAnotherApp() }) }
+            if let run = item.overnight { OvernightReportView(run: run) }
+            else if let response { AgentResponseView(response: response, task: task, context: context, opened: { host?.leftForAnotherApp() }) }
             else if asking.isEmpty, !context.isEmpty { DescriptionExcerpt(text: context) }
             DecisionArtifactsView(items: artifacts.found?.deciding(asking) ?? [])
             if replying { AgentReplyView(task: task, sent: decided) }
@@ -516,7 +519,7 @@ private struct TaskDecisionCard: View {
 
     /// What the AI is asked (nothing until the task is read).
     private var ask: DecisionAsk { DecisionAsk.task(task, item: item, asking: asking, response: response) }
-    private var recommendationKey: String? { loaded ? ask.key : nil }
+    private var recommendationKey: String? { loaded && item.overnight == nil ? ask.key : nil }
     private var openThread: TaskThread? { DecisionAsk.openThread(asking) }
     @State private var answered: Set<Int> = []
 
@@ -547,7 +550,30 @@ private struct TaskDecisionCard: View {
     }
 
     private var cardActions: [DecisionAction] {
-        CardAction.list(task, wrappingUp: item.wrapUp != nil, hasResponse: response?.replyable == true).map(button)
+        let usual = CardAction.list(task, wrappingUp: item.wrapUp != nil, hasResponse: response?.replyable == true)
+        guard let run = item.overnight else { return usual.map(button) }
+        // The run's own choices first; a new agent is not what reading one is for.
+        return overnightActions(run) + usual.filter { $0 != .startAgent }.map(button)
+    }
+
+    /// The run's own choices: sending held work out, reading it later, and putting the run away.
+    private func overnightActions(_ run: OvernightRun) -> [DecisionAction] {
+        var list: [DecisionAction] = []
+        if run.offersPullRequest {
+            list.append(DecisionAction(title: "Open pull request", icon: "git-pull-request", help: "Ask the agent to push and open it") {
+                decide { await session.overnightCall(run, "POST", "/pull-request", done: "Asked the agent to open a pull request") }
+            })
+        }
+        if run.offersComment(source: task.source) {
+            list.append(DecisionAction(title: "Post comment", icon: "message-square", help: "Post the answer on the task at \(task.sourceName)") {
+                Task { await session.overnightCall(run, "POST", "/comment", done: "Posted the comment") }
+            })
+        }
+        if statusChangeable && task.hold != "in_review" {
+            list.append(DecisionAction(title: "In review", icon: "eye") { decide { await session.update(task, status: "in_review") != nil } })
+        }
+        list.append(DecisionAction(title: "Dismiss", icon: "x", help: "Take it off this list") { decide { await session.overnightCall(run, "DELETE") } })
+        return list
     }
 
     private func button(_ action: CardAction) -> DecisionAction {

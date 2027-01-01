@@ -1,7 +1,7 @@
 //! Whether this Mac is saving power (on battery, or in Low Power Mode), when the agent's chatter can slow down while nothing of pm's is
 //! open. Asked of `pmset` at most once a minute; where there is none (Linux), never.
 
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 #[derive(Default)]
@@ -16,6 +16,23 @@ impl Power {
                 self.0 = Some((Instant::now(), saving));
                 saving
             }
+        }
+    }
+}
+
+/// Keeps the Mac awake while pm has overnight work: `caffeinate -s`, which only holds while it is plugged in. A closed laptop
+/// may still sleep. Ends with the agent (`-w`), and where there is no `caffeinate` (Linux) nothing happens.
+#[derive(Default)]
+pub(super) struct Awake(Option<Child>);
+
+impl Awake {
+    pub(super) fn set(&mut self, wanted: bool) {
+        let running = self.0.as_mut().is_some_and(|child| matches!(child.try_wait(), Ok(None)));
+        if wanted && !running {
+            self.0 = Command::new("caffeinate").args(["-s", "-w", &std::process::id().to_string()]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok();
+        } else if !wanted && let Some(mut child) = self.0.take() {
+            let _ = child.kill();
+            let _ = child.wait();
         }
     }
 }

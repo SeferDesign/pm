@@ -384,6 +384,9 @@ export function createApp({
   // The server runs its `tick` on a timer (jobs/schedule-worker.js).
   scheduler = createScheduler({ store, startAgent: system.startScheduledAgent, retryMerges: system.retryMerges, agentOnline: async (type) => (type === 'coding' ? (await agentStatus()).online : aiOnline()), sqlTime });
   app.scheduler = scheduler;
+  // The Tonight queue runs on the same timer (overnight.js).
+  const recurring = scheduler.tick;
+  scheduler.tick = async () => { await recurring(); await system.overnight.tick(); };
 
   // Plans the next day or week on the schedules people set (planning/auto.js); the server runs its `tick` on a timer.
   app.autoPlanner = createAutoPlanner({

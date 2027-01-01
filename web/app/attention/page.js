@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Bot, CalendarX2, Eye, FolderKanban, GitMerge, GitPullRequest, Hourglass, Layers, ListFilter, Mail, MessageSquare, Moon, TriangleAlert, UserRoundPlus, Users } from 'lucide-react';
+import { Bot, CalendarX2, Eye, FolderKanban, GitMerge, GitPullRequest, Hourglass, Layers, ListFilter, Mail, MessageSquare, Moon, MoonStar, TriangleAlert, UserRoundPlus, Users } from 'lucide-react';
 import { getApiData, getLinks, query } from '../../lib/api.js';
 import { sourceLabels, today } from '../../lib/format.js';
 import { attentionChoices, attentionFilters, filterAttention, filterWorking } from '../../lib/attention.js';
@@ -14,6 +14,7 @@ import NeedsLayout from '../../components/NeedsLayout.js';
 import Notice from '../../components/Notice.js';
 import Mentions from '../../components/Mentions.js';
 import NewTaskDialog from '../../components/NewTaskDialog.js';
+import OvernightList from '../../components/OvernightList.js';
 import { ColorDot, Button, FilterMenu, PageHeading } from '@seferdesign/ui';
 import ReviewRequests from '../../components/ReviewRequests.js';
 import TaskList from '../../components/TaskList.js';
@@ -22,7 +23,7 @@ import WrapUpList from '../../components/WrapUpList.js';
 export const metadata = { title: 'Needs Me' };
 
 // The icon of each reason in the "Why" filter, as the Apple app's section headers have them.
-const reasonIcons = { agents: <Bot />, responses: <MessageSquare />, work_left: <TriangleAlert />, pull_requests: <GitPullRequest />, reviews: <Eye />, mentions: <MessageSquare />, email: <Mail />, replies: <MessageSquare />, assigned: <UserRoundPlus />, wrap_up: <GitMerge />, woke: <Moon />, follow_up: <Hourglass />, overdue: <CalendarX2 />, in_review: <Eye /> };
+const reasonIcons = { overnight: <MoonStar />, agents: <Bot />, responses: <MessageSquare />, work_left: <TriangleAlert />, pull_requests: <GitPullRequest />, reviews: <Eye />, mentions: <MessageSquare />, email: <Mail />, replies: <MessageSquare />, assigned: <UserRoundPlus />, wrap_up: <GitMerge />, woke: <Moon />, follow_up: <Hourglass />, overdue: <CalendarX2 />, in_review: <Eye /> };
 
 /** A filter's choices, with the one in the address kept even when nothing on the page matches it any more. */
 const withChosen = (choices, chosen, label) => (chosen && !choices.some((choice) => choice.value === chosen) ? [...choices, { value: chosen, label: label(chosen), count: 0 }] : choices);
@@ -37,7 +38,7 @@ export default async function AttentionPage({ searchParams }) {
   const choices = attentionChoices(data.sections);
   const sections = filterAttention(data.sections, filters);
   // One Select button for every task on the page (not one above each section), in a row with the email filter, as the Tasks page does.
-  const everyTask = sections.filter((section) => section.key !== 'wrap_up').flatMap((section) => section.items.map((item) => item.task).filter(Boolean));
+  const everyTask = sections.filter((section) => section.key !== 'wrap_up' && section.key !== 'overnight').flatMap((section) => section.items.map((item) => item.task).filter(Boolean));
   return (
     <TaskSelection tasks={everyTask} barAtPage>
       {/* The container the layout measures itself by; the selection's bar stays outside it, so it still sticks to the window. */}
@@ -69,7 +70,7 @@ export default async function AttentionPage({ searchParams }) {
       </>}>
       {sections.length ? sections.map((section) => (
         <CollapsibleSection key={section.key} id={`attention.${section.key}`} title={section.title}>
-          {section.key === 'reviews' ? <ReviewRequests requests={section.items.map((item) => item.request)} /> : section.key === 'mentions' ? <Mentions mentions={section.items.map((item) => item.mention)} /> : section.key === 'email' ? <EmailList emails={section.items.map((item) => item.email)} /> : section.key === 'wrap_up' ? <WrapUpList items={section.items} /> : (
+          {section.key === 'overnight' ? <OvernightList section={section} /> : section.key === 'reviews' ? <ReviewRequests requests={section.items.map((item) => item.request)} /> : section.key === 'mentions' ? <Mentions mentions={section.items.map((item) => item.mention)} /> : section.key === 'email' ? <EmailList emails={section.items.map((item) => item.email)} /> : section.key === 'wrap_up' ? <WrapUpList items={section.items} /> : (
             <TaskList tasks={section.items.map((item) => item.task)} links={links} assigned needs={Object.fromEntries(section.items.filter((item) => item.task).map((item) => [item.task.id, { question: item.question ?? null, result: item.result ?? null }]))} acknowledge={section.key === 'assigned'} bareAssigner={section.key === 'assigned'} hideSnoozeEnded={section.key === 'woke'} />
           )}
         </CollapsibleSection>
