@@ -333,9 +333,13 @@ struct SnapshotTests {
         let board = try decoder.decode(DayBoardData.self, from: Data(json.utf8))
         let agents = DayBoard.agents(board.day, bars: board.ai, now: board.now)
         #expect(agents.last?.end == 13 * 60 + 25)
-        let axis = DayBoard.axis(agents, workStart: "09:00", workEnd: "17:00", now: 13 * 60 + 25)
-        #expect(axis.from == 240 && axis.to == 1020)
-        #expect(DayBoard.placed(agents).map(\.lanes) == [1, 2, 2, 1])
+        let axis = DayBoard.axis(own: [], agents: agents, workStart: "09:00", workEnd: "17:00", now: 13 * 60 + 25)
+        #expect(axis.from == 540 && axis.to == 1020)
+        let cut = DayBoard.cut(agents, at: axis.from)
+        // The 4am run is the queue's result, listed once.
+        #expect(cut.earlier.map(\.id) == ["a"])
+        #expect(DayBoard.overnight(board.results, earlier: cut.earlier).map(\.id) == ["r1"])
+        #expect(DayBoard.placed(cut.later).map(\.lanes) == [2, 2, 1])
         #if os(macOS)
         let events = [CalendarEvent(key: "l", title: "Lunch", allDay: false, days: [board.day], startLocal: "2026-12-14T12:00", endLocal: "2026-12-14T13:00"),
                       CalendarEvent(key: "h", title: "Harbor & Pine weekly", allDay: false, days: [board.day], startLocal: "2026-12-14T14:00", endLocal: "2026-12-14T14:30")]

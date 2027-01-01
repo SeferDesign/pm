@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { Check, CircleDot, Clock, Hourglass, MoonStar, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { aiItems, axisOf, ownItems, placed, stateWords } from '../lib/day-timeline.js';
+import { aiItems, axisOf, cutAt, overnightList, ownItems, placed, stateWords } from '../lib/day-timeline.js';
 import { draggedStart, toClock } from '../lib/plan.js';
 import { useClock } from './LocaleProvider.js';
 import { cn } from '../lib/utils.js';
@@ -73,18 +73,28 @@ function OwnBar({ item, style, onMove, vertical, length }) {
   );
 }
 
-/** Runs of the Tonight queue, or what came of them. */
-function Runs({ title, runs }) {
-  if (!runs.length) return null;
+const stateTints = { failed: 'text-danger', waiting: 'text-warning' };
+
+/** What the agents did before the day began: a queue's result opens Needs Me, anything else its task. */
+function Overnight({ items, time }) {
+  if (!items.length) return null;
   return (
-    <section className="grid content-start gap-1.5">
-      <h2 className="text-xs font-semibold text-muted-foreground">{title}</h2>
-      {runs.map((run) => (
-        <Link key={run.id} href={run.status === 'queued' ? `/tasks/${run.task_id}` : '/attention'} className="flex min-w-0 items-center gap-1.5 rounded-md border border-border px-2 py-1.5 text-xs hover:bg-hover">
-          {run.status === 'failed' ? <TriangleAlert className="size-3.5 shrink-0 text-danger" aria-label="Failed" /> : <MoonStar className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
-          <span className="truncate">{run.title}</span>
-        </Link>
-      ))}
+    <section className="grid gap-1.5">
+      <h2 className="text-xs font-semibold text-muted-foreground">Overnight</h2>
+      <ul className="flex flex-wrap gap-1.5">
+        {items.map((item) => {
+          const Icon = item.result && item.state === 'ran' ? MoonStar : stateLooks[item.state][1];
+          const words = `${stateWords[item.state]}${item.state === 'scheduled' ? ` ${time(item.start)}` : ''}`;
+          return (
+            <li key={item.key} className="min-w-0">
+              <Link href={item.result ? '/attention' : `/tasks/${item.task_id}`} className="flex max-w-72 items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs hover:bg-hover" title={`${item.title}. ${words}`} aria-label={`${item.title}, ${words}`}>
+                <Icon className={cn('size-3.5 shrink-0', stateTints[item.state] || 'text-muted-foreground')} aria-hidden="true" />
+                <span className="truncate">{item.title}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
@@ -105,10 +115,11 @@ export default function DayBoard({ board, events = [], plan = null, workStart, w
   const now = board.now ? Number(board.now.slice(11, 13)) * 60 + Number(board.now.slice(14, 16)) : null;
   const own = ownItems(board.day, events, plan?.blocks);
   const ai = aiItems(board.day, board.ai, board.now);
-  const axis = axisOf([...own, ...ai], { workStart, workEnd, now });
+  const axis = axisOf(own, ai, { workStart, workEnd, now });
+  const { earlier, later } = cutAt(ai, axis.from);
   const length = axis.to - axis.from;
   const mine = placed(own, axis);
-  const theirs = placed(ai, axis);
+  const theirs = placed(later, axis);
   const hours = Array.from({ length: length / 60 + 1 }, (_, index) => axis.from + index * 60);
   const time = (minutes) => clock(toClock(minutes % 1440));
   const movable = plan && !['locked', 'drafting'].includes(plan.status);
@@ -140,6 +151,7 @@ export default function DayBoard({ board, events = [], plan = null, workStart, w
   ) : <span className="text-xs text-muted-foreground">Nothing due.</span>;
   return (
     <div className="grid gap-4" data-testid="day-board">
+      <Overnight items={overnightList(board.results, earlier)} time={time} />
       {/* Wide: time runs across. */}
       <div className="hidden gap-2 @min-[640px]/board:grid">
         <div className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3">
@@ -179,11 +191,16 @@ export default function DayBoard({ board, events = [], plan = null, workStart, w
         </div>
         <section className="grid gap-1.5"><h2 className="text-xs font-semibold text-muted-foreground">Others</h2>{others}</section>
       </div>
-      {board.results.length || board.tonight.length ? (
-        <div className="grid gap-4 border-t border-divider pt-4 @min-[640px]/board:grid-cols-2">
-          <Runs title="Last night" runs={board.results} />
-          <Runs title="Tonight" runs={board.tonight} />
-        </div>
+      {board.tonight.length ? (
+        <section className="grid gap-1.5 border-t border-divider pt-4">
+          <h2 className="text-xs font-semibold text-muted-foreground">Tonight</h2>
+          {board.tonight.map((run) => (
+            <Link key={run.id} href={`/tasks/${run.task_id}`} className="flex min-w-0 items-center gap-1.5 rounded-md border border-border px-2 py-1.5 text-xs hover:bg-hover">
+              <MoonStar className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="truncate">{run.title}</span>
+            </Link>
+          ))}
+        </section>
       ) : null}
     </div>
   );

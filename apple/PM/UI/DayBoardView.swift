@@ -30,12 +30,15 @@ struct DayBoardView: View {
         let now = data.now.map { Clock.minutes($0) }
         let mine = DayBoard.own(data.day, events: events, blocks: blocks)
         let agents = DayBoard.agents(data.day, bars: data.ai, now: data.now)
-        let axis = DayBoard.axis(mine + agents, workStart: plan?.settings.workStart ?? "09:00", workEnd: plan?.settings.workEnd ?? "17:00", now: now)
+        let axis = DayBoard.axis(own: mine, agents: agents, workStart: plan?.settings.workStart ?? "09:00", workEnd: plan?.settings.workEnd ?? "17:00", now: now)
+        let cut = DayBoard.cut(agents, at: axis.from)
+        let night = DayBoard.overnight(data.results, earlier: cut.earlier)
         VStack(alignment: .leading, spacing: 16) {
+            if !night.isEmpty { section("Overnight") { overnight(night) } }
             if width >= 600 {
-                across(DayBoard.placed(mine), DayBoard.placed(agents), axis: axis, now: now)
+                across(DayBoard.placed(mine), DayBoard.placed(cut.later), axis: axis, now: now)
             } else {
-                down(DayBoard.placed(mine), DayBoard.placed(agents), axis: axis, now: now)
+                down(DayBoard.placed(mine), DayBoard.placed(cut.later), axis: axis, now: now)
             }
             section("Others") {
                 if data.others.isEmpty { Text("Nothing due.").font(Theme.small).foregroundStyle(Theme.tertiary) }
@@ -44,7 +47,6 @@ struct DayBoardView: View {
                          says: other.late ? "Follow-up late" : "Follow up") { router.openTask(other.taskId) }
                 }
             }
-            if !data.results.isEmpty { section("Last night") { runs(data.results) } }
             if !data.tonight.isEmpty { section("Tonight") { runs(data.tonight) } }
         }
         // A minimum of nothing, so this takes the width offered: the tracks are sized from it, and measuring them would never let it narrow.
@@ -212,9 +214,17 @@ struct DayBoardView: View {
 
     private func runs(_ runs: [DayBoardData.Run]) -> some View {
         ForEach(runs) { run in
-            chip(run.title, icon: run.status == "failed" ? "triangle-alert" : "moon-star", tint: run.status == "failed" ? Theme.danger : Theme.secondary,
-                 says: run.status == "failed" ? "Failed" : nil) {
-                if run.status == "queued" || run.status == "running" { router.openTask(run.taskId) } else { router.show(.attention) }
+            chip(run.title, icon: "moon-star", tint: Theme.secondary, says: nil) { router.openTask(run.taskId) }
+        }
+    }
+
+    /// What the agents did before the day began: a queue's result opens Needs Me, anything else its task.
+    private func overnight(_ items: [DayBoard.Night]) -> some View {
+        ForEach(items) { item in
+            let words = "\(DayBoard.stateWords(item.state))\(item.state == "scheduled" ? " \(Clock.label(Clock.text(item.start ?? 0)))" : "")"
+            chip(item.title, icon: item.result && item.state == "ran" ? "moon-star" : Self.icon(item.state),
+                 tint: item.state == "failed" ? Theme.danger : item.state == "waiting" ? Theme.inProgress : Theme.secondary, says: words) {
+                if item.result { router.show(.attention) } else { router.openTask(item.taskId) }
             }
         }
     }

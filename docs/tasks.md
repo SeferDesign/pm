@@ -54,10 +54,10 @@ Today has two views, **List** and **Timeline**: the switch at the top of the pag
 The timeline is the day by the clock, with a line at the present moment:
 
 - **You**: busy events and the plan's blocks. Drag a block to move it (web: or focus it and use the arrow keys), unless the plan is booked.
-- **AI**: when each coding agent was working, and research and design runs. A bar says whether it is running, waiting on you, done or failed, and opens its task. One that ran overnight has a moon. One set to start later marks only its start: how long it will take is not guessed.
+- **AI**: when each coding agent was working, and research and design runs. A bar says whether it is running, waiting on you, done or failed, and opens its task. One the Tonight queue ran has a moon. One set to start later marks only its start: how long it will take is not guessed.
 - **Others**: follow-ups due that day (on today, the late ones too).
 
-Under it, on today: **Last night** (what the [Tonight queue](agents.md#run-tonight) has for you) and **Tonight** (what is queued). On a narrow screen time runs down instead of across. Agent bars start from when pm began recording them; earlier days have none.
+The hours start with the working day (earlier only for an event or block of your own), so the night takes no room. What agents finished before then is listed above the timeline under **Overnight**, with what the [Tonight queue](agents.md#run-tonight) has for you. Under the timeline, on today: **Tonight** (what is queued). On a narrow screen time runs down instead of across. Agent bars start from when pm began recording them; earlier days have none.
 
 ## Needs Me and the sidebar
 
