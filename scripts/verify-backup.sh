@@ -30,7 +30,7 @@ read -r -a populated_tables <<<"${POPULATED_TABLES:-users clients tasks}"
 work_dir="$(mktemp -d)"
 container="pm-verify-backup-$$"
 cleanup() {
-	docker rm -f "$container" >/dev/null 2>&1 || true
+	docker rm -fv "$container" >/dev/null 2>&1 || true
 	rm -rf "$work_dir"
 }
 trap cleanup EXIT

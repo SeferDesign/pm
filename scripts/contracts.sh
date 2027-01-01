@@ -10,7 +10,7 @@ case "$mode" in check|update) ;; *) echo "usage: $0 [check|update]" >&2; exit 2 
 
 name="pm-contract-mysql-$$"
 password="contract-only"
-cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
+cleanup() { docker rm -fv "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 docker run -d --rm --name "$name" -e MYSQL_ROOT_PASSWORD="$password" -p 127.0.0.1::3306 mysql:8.4 --mysql-native-password=ON >/dev/null
