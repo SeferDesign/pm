@@ -25,14 +25,31 @@ export const aiItems = (date, ai = [], now = null) => ai.map((item) => {
   return { ...item, start, end };
 });
 
-/** The hours shown: the working day, stretched to hold everything on it. */
-export function axisOf(items, { workStart = '09:00', workEnd = '17:00', now = null } = {}) {
+/**
+ * The hours shown: the working day, starting earlier only for your own time, and ending late enough for everything on it. What the agents
+ * did before it is listed apart (`cutAt`), so the night takes no room.
+ */
+export function axisOf(own, ai = [], { workStart = '09:00', workEnd = '17:00', now = null } = {}) {
   const at = (text) => Number(text.slice(0, 2)) * 60 + Number(text.slice(3, 5));
-  const starts = [at(workStart), ...items.map((item) => item.start), ...(now === null ? [] : [now])];
-  const ends = [at(workEnd), ...items.map((item) => Math.max(item.end, item.start + shortest)), ...(now === null ? [] : [now + 30])];
+  const starts = [at(workStart), ...own.map((item) => item.start)];
+  const ends = [at(workEnd), ...[...own, ...ai].map((item) => Math.max(item.end, item.start + shortest)), ...(now === null ? [] : [now + 30])];
   const from = Math.floor(Math.min(...starts) / 60) * 60;
   const to = Math.min(Math.ceil(Math.max(...ends) / 60) * 60, day);
   return { from: Math.min(from, to - 60), to };
+}
+
+/** The agents' items over by `from`, and the rest, one that began before it starting there. */
+export function cutAt(ai, from) {
+  const over = (item) => item.start < from && item.end <= from;
+  return { earlier: ai.filter(over), later: ai.filter((item) => !over(item)).map((item) => ({ ...item, start: Math.max(item.start, from) })) };
+}
+
+/** What Overnight lists, a task once: the Tonight queue's results, then the latest of what else the agents did before the hours shown. */
+export function overnightList(results, earlier) {
+  const listed = new Map(results.map((run) => [run.task_id, { key: `r${run.id}`, task_id: run.task_id, title: run.title, state: run.status === 'failed' ? 'failed' : 'ran', result: true }]));
+  const latest = new Map(earlier.map((item) => [item.task_id, item]));
+  for (const [id, item] of latest) if (!listed.has(id)) listed.set(id, item);
+  return [...listed.values()];
 }
 
 /** Each item with its place: `offset` and `size` as fractions of the axis, and which of `lanes` side by side it takes. */

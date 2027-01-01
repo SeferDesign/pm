@@ -20,6 +20,9 @@ struct DayBoardView: View {
     private static let row: CGFloat = 44
     private static let hourDown: CGFloat = 56
     private static let label: CGFloat = 56
+    /// The least an hour takes across: a half-hour block still holds two short lines. A longer day scrolls.
+    private static let hourAcross: CGFloat = 224
+    @State private var scrolled = ScrollPosition(edge: .leading)
 
     private var shown: DayBoardData { latest ?? board }
     private var blocks: [PlanBlock] { saved ?? plan?.blocks ?? [] }
@@ -30,12 +33,15 @@ struct DayBoardView: View {
         let now = data.now.map { Clock.minutes($0) }
         let mine = DayBoard.own(data.day, events: events, blocks: blocks)
         let agents = DayBoard.agents(data.day, bars: data.ai, now: data.now)
-        let axis = DayBoard.axis(mine + agents, workStart: plan?.settings.workStart ?? "09:00", workEnd: plan?.settings.workEnd ?? "17:00", now: now)
+        let axis = DayBoard.axis(own: mine, agents: agents, workStart: plan?.settings.workStart ?? "09:00", workEnd: plan?.settings.workEnd ?? "17:00", now: now)
+        let cut = DayBoard.cut(agents, at: axis.from)
+        let night = DayBoard.overnight(data.results, earlier: cut.earlier)
         VStack(alignment: .leading, spacing: 16) {
+            if !night.isEmpty { section("Overnight") { overnight(night) } }
             if width >= 600 {
-                across(DayBoard.placed(mine), DayBoard.placed(agents), axis: axis, now: now)
+                across(DayBoard.placed(mine), DayBoard.placed(cut.later), axis: axis, now: now)
             } else {
-                down(DayBoard.placed(mine), DayBoard.placed(agents), axis: axis, now: now)
+                down(DayBoard.placed(mine), DayBoard.placed(cut.later), axis: axis, now: now)
             }
             section("Others") {
                 if data.others.isEmpty { Text("Nothing due.").font(Theme.small).foregroundStyle(Theme.tertiary) }
@@ -44,7 +50,6 @@ struct DayBoardView: View {
                          says: other.late ? "Follow-up late" : "Follow up") { router.openTask(other.taskId) }
                 }
             }
-            if !data.results.isEmpty { section("Last night") { runs(data.results) } }
             if !data.tonight.isEmpty { section("Tonight") { runs(data.tonight) } }
         }
         // A minimum of nothing, so this takes the width offered: the tracks are sized from it, and measuring them would never let it narrow.
@@ -65,33 +70,58 @@ struct DayBoardView: View {
     // MARK: Wide
 
     private func across(_ mine: [DayBoard.Item], _ agents: [DayBoard.Item], axis: (from: Int, to: Int), now: Int?) -> some View {
-        let track = max(width - Self.label, 1)
-        let point = track / CGFloat(axis.to - axis.from)
+        let length = CGFloat(axis.to - axis.from)
+        let track = max(width - Self.label, length / 60 * Self.hourAcross)
+        let point = track / length
+        let lanes = [("You", mine), ("AI", agents)]
+        let deep = { (items: [DayBoard.Item]) in CGFloat(items.map(\.lanes).max() ?? 1) * Self.row }
+        // Today opens an hour before now, or at the start of a block of yours already under way, so its title shows; another day at its start.
+        let lead = now.map { time in
+            let under = mine.filter { $0.start <= time && $0.end > time }.map(\.start)
+            return max(CGFloat((under + [time - 60]).min()! - axis.from) * point, 0)
+        } ?? 0
+        // The names stay put while the hours scroll, so each is as tall as its track.
         return VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                ForEach(Array(stride(from: axis.from, to: axis.to, by: 60)), id: \.self) { hour in
-                    hourText(hour).offset(x: CGFloat(hour - axis.from) * point)
+            HStack(alignment: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: 20)
+                    ForEach(lanes, id: \.0) { name, items in
+                        Hairline()
+                        Text(name).font(Theme.small.weight(.semibold)).foregroundStyle(Theme.tertiary)
+                            .frame(height: deep(items), alignment: .topLeading).padding(.vertical, 8).accessibilityAddTraits(.isHeader)
+                    }
                 }
-            }
-            .frame(maxWidth: .infinity, minHeight: 20, alignment: .topLeading).padding(.leading, Self.label)
-            .accessibilityHidden(true)
-            ForEach([("You", mine), ("AI", agents)], id: \.0) { name, items in
-                Hairline()
-                HStack(alignment: .top, spacing: 0) {
-                    Text(name).font(Theme.small.weight(.semibold)).foregroundStyle(Theme.tertiary).frame(width: Self.label, alignment: .leading).accessibilityAddTraits(.isHeader)
-                    ZStack(alignment: .topLeading) {
-                        if let now, now >= axis.from, now <= axis.to {
-                            Rectangle().fill(Theme.accent).frame(width: 1).offset(x: CGFloat(now - axis.from) * point).accessibilityHidden(true)
+                .frame(width: Self.label, alignment: .leading)
+                ScrollView(.horizontal) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ZStack(alignment: .topLeading) {
+                            ForEach(Array(stride(from: axis.from, to: axis.to, by: 60)), id: \.self) { hour in
+                                hourText(hour).offset(x: CGFloat(hour - axis.from) * point)
+                            }
                         }
-                        ForEach(items) { item in
-                            bar(item, per: point, vertical: false)
-                                .frame(width: max(CGFloat(max(item.end, item.start + DayBoard.shortest) - item.start) * point - 2, 0), height: Self.row - 4)
-                                .offset(x: CGFloat(start(of: item) - axis.from) * point, y: CGFloat(item.lane) * Self.row)
+                        .frame(width: track, height: 20, alignment: .topLeading)
+                        .accessibilityHidden(true)
+                        ForEach(lanes, id: \.0) { _, items in
+                            Hairline()
+                            ZStack(alignment: .topLeading) {
+                                if let now, now >= axis.from, now <= axis.to {
+                                    Rectangle().fill(Theme.accent).frame(width: 1).offset(x: CGFloat(now - axis.from) * point).accessibilityHidden(true)
+                                }
+                                ForEach(items) { item in
+                                    bar(item, per: point, vertical: false)
+                                        .frame(width: max(CGFloat(max(item.end, item.start + DayBoard.shortest) - item.start) * point - 2, 0), height: Self.row - 4)
+                                        .offset(x: CGFloat(start(of: item) - axis.from) * point, y: CGFloat(item.lane) * Self.row)
+                                }
+                            }
+                            .frame(width: track, height: deep(items), alignment: .topLeading)
+                            .padding(.vertical, 8)
                         }
                     }
-                    .frame(width: track, height: CGFloat(items.map(\.lanes).max() ?? 1) * Self.row, alignment: .topLeading)
+                    .frame(width: track, alignment: .leading)
                 }
-                .padding(.vertical, 8)
+                .scrollPosition($scrolled)
+                .onAppear { scrolled.scrollTo(x: lead) }
+                .onChange(of: board.day) { scrolled.scrollTo(x: lead) }
             }
             Hairline()
         }
@@ -212,9 +242,17 @@ struct DayBoardView: View {
 
     private func runs(_ runs: [DayBoardData.Run]) -> some View {
         ForEach(runs) { run in
-            chip(run.title, icon: run.status == "failed" ? "triangle-alert" : "moon-star", tint: run.status == "failed" ? Theme.danger : Theme.secondary,
-                 says: run.status == "failed" ? "Failed" : nil) {
-                if run.status == "queued" || run.status == "running" { router.openTask(run.taskId) } else { router.show(.attention) }
+            chip(run.title, icon: "moon-star", tint: Theme.secondary, says: nil) { router.openTask(run.taskId) }
+        }
+    }
+
+    /// What the agents did before the day began: a queue's result opens Needs Me, anything else its task.
+    private func overnight(_ items: [DayBoard.Night]) -> some View {
+        ForEach(items) { item in
+            let words = "\(DayBoard.stateWords(item.state))\(item.state == "scheduled" ? " \(Clock.label(Clock.text(item.start ?? 0)))" : "")"
+            chip(item.title, icon: item.result && item.state == "ran" ? "moon-star" : Self.icon(item.state),
+                 tint: item.state == "failed" ? Theme.danger : item.state == "waiting" ? Theme.inProgress : Theme.secondary, says: words) {
+                if item.result { router.show(.attention) } else { router.openTask(item.taskId) }
             }
         }
     }

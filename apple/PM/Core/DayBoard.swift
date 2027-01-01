@@ -86,13 +86,50 @@ nonisolated enum DayBoard {
         }
     }
 
-    /// The hours shown: the working day, stretched to hold everything on it.
-    static func axis(_ items: [Item], workStart: String, workEnd: String, now: Int?) -> (from: Int, to: Int) {
-        let starts = [Clock.minutes(workStart)] + items.map(\.start) + [now].compactMap(\.self)
-        let ends = [Clock.minutes(workEnd)] + items.map { max($0.end, $0.start + shortest) } + [now.map { $0 + 30 }].compactMap(\.self)
+    /// The hours shown: the working day, starting earlier only for your own time, and ending late enough for everything on it. What the
+    /// agents did before it is listed apart (`cut`), so the night takes no room.
+    static func axis(own: [Item], agents: [Item], workStart: String, workEnd: String, now: Int?) -> (from: Int, to: Int) {
+        let starts = [Clock.minutes(workStart)] + own.map(\.start)
+        let ends = [Clock.minutes(workEnd)] + (own + agents).map { max($0.end, $0.start + shortest) } + [now.map { $0 + 30 }].compactMap(\.self)
         let from = (starts.min() ?? 0) / 60 * 60
         let to = min(((ends.max() ?? day) + 59) / 60 * 60, day)
         return (min(from, to - 60), to)
+    }
+
+    /// The agents' items over by `from`, and the rest, one that began before it starting there.
+    static func cut(_ agents: [Item], at from: Int) -> (earlier: [Item], later: [Item]) {
+        let over = { (item: Item) in item.start < from && item.end <= from }
+        let later = agents.filter { !over($0) }.map { item in
+            var item = item
+            item.start = max(item.start, from)
+            return item
+        }
+        return (agents.filter(over), later)
+    }
+
+    /// A line of Overnight.
+    struct Night: Identifiable, Sendable {
+        var id: String
+        var taskId: Int
+        var title: String
+        /// As a bar's.
+        var state: String
+        /// A queue's result, read in Needs Me.
+        var result: Bool
+        var start: Int?
+    }
+
+    /// What Overnight lists, a task once: the Tonight queue's results, then the latest of what else the agents did before the hours shown.
+    static func overnight(_ results: [DayBoardData.Run], earlier: [Item]) -> [Night] {
+        var listed = results.map { Night(id: "r\($0.id)", taskId: $0.taskId, title: $0.title, state: $0.status == "failed" ? "failed" : "ran", result: true) }
+        var seen = Set(listed.map(\.taskId))
+        var latest: [Night] = []
+        for item in earlier.reversed() {
+            guard case .agent(let bar) = item.kind, seen.insert(bar.taskId).inserted else { continue }
+            latest.append(Night(id: item.id, taskId: bar.taskId, title: item.title, state: bar.state, result: false, start: item.start))
+        }
+        listed += latest.reversed()
+        return listed
     }
 
     static func placed(_ items: [Item]) -> [Item] {
