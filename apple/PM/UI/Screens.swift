@@ -7,6 +7,12 @@ import SeferBrand
 
 // MARK: Today
 
+/// Today's two views.
+enum TodayView: String {
+    case list, timeline
+    static let storageKey = "today.view"
+}
+
 /// What needs working on now: what is late and what is for the day, with the day's calendar events, beside the plan once the day has one
 /// (one list with a heading for each time on the iPhone), then tomorrow. Any other day can be looked at with the arrows; the page always opens on today.
 struct TodayScreen: View {
@@ -30,6 +36,14 @@ struct TodayScreen: View {
     /// Whether the page draws the plan itself: the title row then does not say what the plan holds.
     @State private var showsPlan = false
     @Environment(\.brandCalm) private var calm
+    /// The day as a list or by the clock, remembered.
+    @AppStorage(TodayView.storageKey) private var view = TodayView.list
+    @FocusState private var boardFocused: Bool
+
+    private var viewSwitch: some View {
+        CalmSegments(selection: $view, options: [(TodayView.list, "List"), (TodayView.timeline, "Timeline")])
+            .help("Switch with V").accessibilityLabel("View")
+    }
 
     /// The previous and next day, and back to today: with the day's name, under the title on a narrow screen.
     private var dayButtons: some View {
@@ -66,13 +80,24 @@ struct TodayScreen: View {
             // New task and Sync are toolbar items, not buttons on the page.
             // Named for the day (Today, Tomorrow, Yesterday, with its date beside it; else "Mon, Dec 15"). Under it, the plan's status (always a line, so the bar is as
             // tall on every day); the plan's buttons are beside the arrows.
-            PageTitle(title: Day.pageTitle(day), subtitle: showsPlan ? nil : planKnown ? (plan?.statusText ?? " ") : " ", detail: titleDetail, warning: over) { titleActions }.syncToolbar()
+            #if os(macOS)
+            PageTitle(title: Day.pageTitle(day), subtitle: showsPlan ? nil : planKnown ? (plan?.statusText ?? " ") : " ", detail: titleDetail, warning: over, centre: AnyView(viewSwitch)) { titleActions }.syncToolbar()
             HeaderRule()
+            #else
+            PageTitle(title: Day.pageTitle(day), subtitle: showsPlan ? nil : planKnown ? (plan?.statusText ?? " ") : " ", detail: titleDetail, warning: over) { titleActions }.syncToolbar()
+            viewSwitch.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Theme.listInset).padding(.bottom, 8)
+            HeaderRule()
+            #endif
             Loaded(load: { [day] session in try await Self.load(session, day: day) }) { content, _ in
                 page(content)
             }
             // Another day is read again (its events, plan and tasks).
             .id(day)
+        }
+        // V flips between the two (the list keeps the keyboard; the timeline takes it).
+        .onKeyPress("v") {
+            view = view == .list ? .timeline : .list
+            return .handled
         }
         .onChange(of: day) { planKnown = false; capacity = nil }
         .onChange(of: router.todayRequests) { day = Day.today() }
@@ -87,6 +112,8 @@ struct TodayScreen: View {
         var waiting: [PMTask]
         var events: [CalendarEvent] = []
         var plan: Plan?
+        /// For the timeline; nil when an older server has none.
+        var board: DayBoardData?
         /// Settings → Planning → Today → Show free time (on unless turned off, and on for an older server that does not know it).
         var showFreeTime = true
         /// Settings → Planning → Working hours: the days that are working days (0 is Sunday).
@@ -108,6 +135,7 @@ struct TodayScreen: View {
         }()
         async let plan: Plan? = try? await PlanActions.newest(session, day: day)
         async let viewSettings: TodayViewSettings? = try? await session.get("/planning/settings")
+        async let board: DayBoardData? = try? await session.get("/day-timeline", query: ["day": day])
         async let completed: CompletedTasks? = day < today ? (try? await session.get("/calendar/completed", query: ["from": day, "to": day])) : nil
         var content = Content(day: day, scheduled: try await scheduled, waiting: await waiting.filter { $0.isWaiting && !$0.isSnoozed })
         switch await events {
@@ -118,6 +146,7 @@ struct TodayScreen: View {
             content.problem = "Events could not be read: \(error.localizedDescription)"
         }
         content.plan = await plan
+        content.board = await board
         let settings = await viewSettings
         content.showFreeTime = settings?.showFreeTime ?? true
         content.workdays = settings?.workdays ?? TodayViewSettings.workweek
@@ -143,6 +172,17 @@ struct TodayScreen: View {
             CapacityBannerLoader(from: content.day, to: content.day == today ? Day.adding(1, to: content.day) : content.day)
             // A planned day has its meetings in the plan. With a card, or nothing to feature, this line is for meetings only.
             if content.day == today, !planned { NextUpLine(events: content.events, tasks: next == nil && !quiet ? content.scheduled : []) }
+            if view == .timeline, let board = content.board {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        DayBoardView(board: board, events: content.events, plan: content.plan)
+                        if content.day == today { EndOfDaySection() }
+                    }
+                }
+                .scrollColumn(inset: 24)
+                .focusable().focusEffectDisabled().focused($boardFocused)
+                .onAppear { boardFocused = true }
+            } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     // The iPhone's title has no room for the plan's buttons: above the day until there is a plan, then under it.
@@ -169,6 +209,7 @@ struct TodayScreen: View {
             }
                 .scrollColumn(inset: 24)
             .taskKeys(selects: false)
+            }
         }
         .onChange(of: planned, initial: true) { showsPlan = planned }
         .onChange(of: !phone && content.day >= today, initial: true) { showsPlanInTitle = !phone && content.day >= today }

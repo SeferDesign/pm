@@ -272,6 +272,7 @@ final class LauncherModel {
         let planned = todaysPlan.map { !$0.isDrafting } ?? false
         var list: [LauncherItem] = []
         list.append(line("new-task", "Start", "New task", icon: "circle-plus", tint: Theme.accent, trailing: newTaskShortcut, keywords: "add create issue", .newTask))
+        list.append(line("timeline", "Agenda", "Today's timeline", icon: "chart-gantt", keywords: "day clock hours agents overnight schedule view", .timeline))
         list.append(line("new-meeting", "Actions", "New Meeting", icon: "handshake", keywords: "add create note agenda call", .goTo(.meeting)))
         list.append(line("scope-project", "Actions", "Scope a project", icon: "ruler", keywords: "brief email transcript call estimate milestones proposal plan project tasks", .goTo(.scope)))
         list.append(line("onboard-client", "Actions", "Add client", icon: "user-plus", keywords: "add create new project onboarding", .goTo(.onboarding)))
@@ -684,6 +685,7 @@ final class LauncherModel {
             case .relieve(let warning): router.openPlan(kind: warning.kind == "week" ? "week" : "day", date: warning.day)
             case .waitingOnOthers: router.tasksState = "waiting"; router.show(.tasks)
             case .openView(let view): router.showView(view.id)
+            case .timeline: router.showTimeline()
             case .planWeek: router.openPlan(kind: "week", date: Day.today())
             case .planTomorrow: router.openPlan(kind: "day", date: DaysOff.next(from: Day.adding(1, to: Day.today()), off: Shared.session.daysOff))
             case .wrapUp(let task): router.wrapUp(task.id)
@@ -736,6 +738,7 @@ final class LauncherModel {
             router.show(route)
             close()
             MainWindow.show()
+        case .timeline: router.showTimeline(); close(); MainWindow.show()
         case .followUp(let note):
             if let note { router.open(.followUp(note)) } else { router.show(.notes) }
             close()
