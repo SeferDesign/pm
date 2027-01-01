@@ -2,7 +2,7 @@ import SwiftUI
 import SeferUI
 import SeferBrand
 
-/// Today by the clock (the list's other view): your time, what the agents did and are doing, and who is due to hear from you, with what is
+/// Today by the clock (the list's other view): your time, what the agents did and are doing (one track when wide, side by side when narrow), and who is due to hear from you, with what is
 /// queued for tonight under it. Time runs across where there is room and down where there is not. As the web's `DayBoard`.
 struct DayBoardView: View {
     @Environment(AppSession.self) private var session
@@ -16,6 +16,8 @@ struct DayBoardView: View {
     /// The block being dragged and how many minutes it has moved.
     @State private var dragged: (id: String, minutes: Int)?
     @State private var width: CGFloat = 900
+    /// Overnight starts folded where time runs down.
+    @State private var nightOpen = false
 
     private static let row: CGFloat = 44
     private static let hourDown: CGFloat = 56
@@ -37,9 +39,11 @@ struct DayBoardView: View {
         let cut = DayBoard.cut(agents, at: axis.from)
         let night = DayBoard.overnight(data.results, earlier: cut.earlier)
         VStack(alignment: .leading, spacing: 16) {
-            if !night.isEmpty { section("Overnight") { overnight(night) } }
+            if !night.isEmpty {
+                if width >= 600 { section("Overnight") { overnight(night) } } else { folded(night) }
+            }
             if width >= 600 {
-                across(DayBoard.placed(mine), DayBoard.placed(cut.later), axis: axis, now: now)
+                across(mine, cut.later, axis: axis, now: now)
             } else {
                 down(DayBoard.placed(mine), DayBoard.placed(cut.later), axis: axis, now: now)
             }
@@ -71,58 +75,45 @@ struct DayBoardView: View {
 
     private func across(_ mine: [DayBoard.Item], _ agents: [DayBoard.Item], axis: (from: Int, to: Int), now: Int?) -> some View {
         let length = CGFloat(axis.to - axis.from)
-        let track = max(width - Self.label, length / 60 * Self.hourAcross)
+        let track = max(width, length / 60 * Self.hourAcross)
         let point = track / length
-        let lanes = [("You", mine), ("AI", agents)]
-        let deep = { (items: [DayBoard.Item]) in CGFloat(items.map(\.lanes).max() ?? 1) * Self.row }
+        // Yours and the agents' on one track; a bot marks theirs.
+        let items = DayBoard.placed(mine + agents)
+        let deep = CGFloat(items.map(\.lanes).max() ?? 1) * Self.row
         // Today opens an hour before now, or at the start of a block of yours already under way, so its title shows; another day at its start.
         let lead = now.map { time in
             let under = mine.filter { $0.start <= time && $0.end > time }.map(\.start)
             return max(CGFloat((under + [time - 60]).min()! - axis.from) * point, 0)
         } ?? 0
-        // The names stay put while the hours scroll, so each is as tall as its track.
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 0) {
+            ScrollView(.horizontal) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Color.clear.frame(height: 20)
-                    ForEach(lanes, id: \.0) { name, items in
-                        Hairline()
-                        Text(name).font(Theme.small.weight(.semibold)).foregroundStyle(Theme.tertiary)
-                            .frame(height: deep(items), alignment: .topLeading).padding(.vertical, 8).accessibilityAddTraits(.isHeader)
-                    }
-                }
-                .frame(width: Self.label, alignment: .leading)
-                ScrollView(.horizontal) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ZStack(alignment: .topLeading) {
-                            ForEach(Array(stride(from: axis.from, to: axis.to, by: 60)), id: \.self) { hour in
-                                hourText(hour).offset(x: CGFloat(hour - axis.from) * point)
-                            }
-                        }
-                        .frame(width: track, height: 20, alignment: .topLeading)
-                        .accessibilityHidden(true)
-                        ForEach(lanes, id: \.0) { _, items in
-                            Hairline()
-                            ZStack(alignment: .topLeading) {
-                                if let now, now >= axis.from, now <= axis.to {
-                                    Rectangle().fill(Theme.accent).frame(width: 1).offset(x: CGFloat(now - axis.from) * point).accessibilityHidden(true)
-                                }
-                                ForEach(items) { item in
-                                    bar(item, per: point, vertical: false)
-                                        .frame(width: max(CGFloat(max(item.end, item.start + DayBoard.shortest) - item.start) * point - 2, 0), height: Self.row - 4)
-                                        .offset(x: CGFloat(start(of: item) - axis.from) * point, y: CGFloat(item.lane) * Self.row)
-                                }
-                            }
-                            .frame(width: track, height: deep(items), alignment: .topLeading)
-                            .padding(.vertical, 8)
+                    ZStack(alignment: .topLeading) {
+                        ForEach(Array(stride(from: axis.from, to: axis.to, by: 60)), id: \.self) { hour in
+                            hourText(hour).offset(x: CGFloat(hour - axis.from) * point)
                         }
                     }
-                    .frame(width: track, alignment: .leading)
+                    .frame(width: track, height: 20, alignment: .topLeading)
+                    .accessibilityHidden(true)
+                    Hairline()
+                    ZStack(alignment: .topLeading) {
+                        if let now, now >= axis.from, now <= axis.to {
+                            Rectangle().fill(Theme.accent).frame(width: 1).offset(x: CGFloat(now - axis.from) * point).accessibilityHidden(true)
+                        }
+                        ForEach(items) { item in
+                            bar(item, per: point, vertical: false)
+                                .frame(width: max(CGFloat(max(item.end, item.start + DayBoard.shortest) - item.start) * point - 2, 0), height: Self.row - 4)
+                                .offset(x: CGFloat(start(of: item) - axis.from) * point, y: CGFloat(item.lane) * Self.row)
+                        }
+                    }
+                    .frame(width: track, height: deep, alignment: .topLeading)
+                    .padding(.vertical, 8)
                 }
-                .scrollPosition($scrolled)
-                .onAppear { scrolled.scrollTo(x: lead) }
-                .onChange(of: board.day) { scrolled.scrollTo(x: lead) }
+                .frame(width: track, alignment: .leading)
             }
+            .scrollPosition($scrolled)
+            .onAppear { scrolled.scrollTo(x: lead) }
+            .onChange(of: board.day) { scrolled.scrollTo(x: lead) }
             Hairline()
         }
     }
@@ -196,18 +187,19 @@ struct DayBoardView: View {
         case .agent(let run):
             let words = "\(DayBoard.stateWords(run.state))\(run.state == "scheduled" ? " \(Clock.label(Clock.text(item.start)))" : "")"
             Button { router.openTask(run.taskId) } label: {
-                box(item.title, icon: Self.icon(run.state), night: run.overnight, fill: run.state == "scheduled" ? .clear : Theme.hover,
+                box(item.title, agent: !vertical, icon: run.state == "ran" && !vertical ? nil : Self.icon(run.state), night: run.overnight, fill: run.state == "scheduled" ? .clear : Theme.hover,
                     edge: run.state == "running" ? Theme.accent : run.state == "waiting" ? Theme.inProgress : run.state == "failed" ? Theme.danger : Theme.divider,
                     ink: run.state == "ran" ? Theme.secondary : Theme.primary, dashed: run.state == "scheduled")
             }
             .buttonStyle(.plain)
-            .help("\(item.title). \(run.label). \(words)")
-            .accessibilityLabel("\(item.title), \(run.label), \(words)")
+            .help("\(item.title). AI, \(run.label). \(words)")
+            .accessibilityLabel("\(item.title), AI, \(run.label), \(words)")
         }
     }
 
-    private func box(_ title: String, icon: String? = nil, night: Bool = false, fill: Color, edge: Color, ink: Color, dashed: Bool = false) -> some View {
+    private func box(_ title: String, agent: Bool = false, icon: String? = nil, night: Bool = false, fill: Color, edge: Color, ink: Color, dashed: Bool = false) -> some View {
         HStack(spacing: 4) {
+            if agent { Lucide("bot", size: 13).foregroundStyle(Theme.accent) }
             if let icon { Lucide(icon, size: 13) }
             if night { Lucide("moon-star", size: 13) }
             Text(title).font(BrandFont.sized(12, weight: .medium)).lineLimit(2).multilineTextAlignment(.leading)
@@ -237,6 +229,26 @@ struct DayBoardView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title).font(Theme.small.weight(.semibold)).foregroundStyle(Theme.tertiary).accessibilityAddTraits(.isHeader)
             rows()
+        }
+    }
+
+    /// Overnight on a narrow screen: its count, and the list once opened.
+    private func folded(_ items: [DayBoard.Night]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { nightOpen.toggle() } label: {
+                HStack(spacing: 6) {
+                    Text("Overnight").font(Theme.small.weight(.semibold))
+                    Text("\(items.count)").font(Theme.small.monospacedDigit()).padding(.horizontal, 6).background(Theme.hover, in: Capsule())
+                    Lucide(nightOpen ? "chevron-down" : "chevron-right", size: 13)
+                }
+                .foregroundStyle(Theme.tertiary)
+                .frame(minHeight: Platform.hasTaskPane ? 28 : 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Overnight, \(items.count)")
+            .accessibilityValue(nightOpen ? "Expanded" : "Collapsed")
+            if nightOpen { overnight(items) }
         }
     }
 
