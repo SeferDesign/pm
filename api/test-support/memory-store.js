@@ -24,6 +24,7 @@ export class MemoryStore {
     this.calendars = [];
     this.plans = [];
     this.schedules = [];
+    this.overnight = [];
     this.threads = [];
     this.clock = () => new Date().toISOString();
     this.settings = new Map();
@@ -306,6 +307,32 @@ export class MemoryStore {
     const task = this.tasks.find((item) => item.source === source && item.external_id === externalId);
     return task ? this.getTask(task.id) : null;
   }
+  // The Tonight queue (overnight.js).
+  async createOvernight(input) {
+    const row = { id: this.overnight.length + 1, note: null, repo: null, user_id: null, status: 'queued', launch_id: null, asked: false, report: null, error: null, created_at: new Date().toISOString(), started_at: null, finished_at: null, ...input };
+    this.overnight.push(row);
+    return { ...row };
+  }
+  async getOvernight(id) {
+    const row = this.overnight.find((item) => item.id === Number(id));
+    return row ? { ...row } : null;
+  }
+  async overnightOfLaunch(launchId) {
+    const row = this.overnight.find((item) => item.launch_id === Number(launchId));
+    return row ? { ...row } : null;
+  }
+  async listOvernight({ taskId, statuses } = {}) {
+    return this.overnight.filter((row) => (!taskId || row.task_id === Number(taskId)) && (!statuses || statuses.includes(row.status))).map((row) => ({ ...row }));
+  }
+  async updateOvernight(id, input) {
+    Object.assign(this.overnight.find((item) => item.id === id), input);
+  }
+  async claimOvernight(id, at) {
+    const row = this.overnight.find((item) => item.id === id && item.status === 'queued');
+    if (row) Object.assign(row, { status: 'running', started_at: at });
+    return Boolean(row);
+  }
+
   // Schedules of recurring tasks and timed agents (schedules.js).
   async getSchedule(taskId) {
     const row = this.schedules.find((item) => item.task_id === Number(taskId));

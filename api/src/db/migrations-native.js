@@ -145,5 +145,27 @@ export const nativeMigrations = [
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY pr_fixes_unique (task_id, pr_url, head_sha, kind),
     CONSTRAINT pr_fixes_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // The Tonight queue (overnight.js). `held`: the task lives at another source, which is not written to until you say so.
+  [138, `CREATE TABLE IF NOT EXISTS overnight_runs (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    task_id BIGINT UNSIGNED NOT NULL,
+    user_id BIGINT UNSIGNED NULL,
+    action VARCHAR(16) NOT NULL,
+    note TEXT NULL,
+    repo VARCHAR(1024) NULL,
+    zone VARCHAR(64) NOT NULL,
+    held BOOLEAN NOT NULL DEFAULT TRUE,
+    status VARCHAR(16) NOT NULL DEFAULT 'queued',
+    run_at DATETIME NOT NULL,
+    launch_id BIGINT UNSIGNED NULL,
+    asked BOOLEAN NOT NULL DEFAULT FALSE,
+    report JSON NULL,
+    error VARCHAR(500) NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    started_at DATETIME NULL,
+    finished_at DATETIME NULL,
+    CONSTRAINT overnight_runs_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+    INDEX overnight_runs_status_idx (status, run_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
 ];

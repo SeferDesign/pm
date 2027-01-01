@@ -8,6 +8,20 @@ after 10 minutes (an `/ai` reply you asked for waits three days).
 
 On a task's page (web, Mac, iPhone and iPad), **Start** in the Agents section takes **When due** or **After** another open task of the project. The agent then starts once that task's pull request is merged, or the task is done, however long that takes. A new worktree is made after `git fetch`, so it has the merged work. Tasks cannot wait for each other, a repeating task cannot wait, and one whose task was dropped or removed does not start and says why. It is the scheduled agent with `agent.after` (a task id) in `PUT /v1/tasks/:id/schedule`; the CLI leaves it to the apps.
 
+## Run tonight
+
+Queue a task's agent for the night and read what it did in the morning: **Run tonight…** in the menu of the task page's agent button, **Tonight** under **Start** on the task, **Run tonight** on a task in ⌘K, or **Tonight** beside a task under **End of day** on Today (web, Mac, iPhone and iPad). Choose code, research or design, and add a note if you like. It starts at 10 PM in your time zone, or at once if it is already night; **Start now** and **Cancel** are on the waiting run. The Mac helper runs it, two at a time (`OVERNIGHT_PARALLEL`), and keeps the Mac awake while it is plugged in and work is queued (a closed lid may still sleep). The CLI leaves it to the apps.
+
+A task from another source (GitHub, ClickUp, Linear, Jira, Bitbucket) is **left alone there**: queuing and running it changes no status or due date and posts no comment. The agent commits but is told not to push, open a pull request, merge or change the task. This is an instruction, not a lock: if a pull request turns up anyway, the card says so. Tasks made in pm work as usual, except that nothing is merged.
+
+The result is under **Overnight**, first on Needs Me:
+
+- A code run ends with a review: what changed, what the agent decided on its own, what it checked and did not, and **before and after screenshots** of every screen it changed. If the review or the screenshots are missing, pm asks for them once, then says on the card that they are missing.
+- A research or design run's answer stays in pm.
+- From the card: **Open pull request** or **Post comment** when you are happy for it to go out, **In review**, **Mark done**, **Chat with Agent**, or **Dismiss**.
+
+The API is `GET`/`POST /v1/overnight`, `POST /v1/overnight/:id/start`, `/pull-request`, `/comment` and `DELETE /v1/overnight/:id`.
+
 ## If the Mac helper restarts
 
 What it was waiting for is not lost. As it starts it asks pm for what it had not finished (`POST /v1/launches/recover`): research, design, planning and questions are queued again (twice at most), and an AI review or a message waiting for its reply, which carried on in T3 Code, is waited for again. Anything else is marked failed.

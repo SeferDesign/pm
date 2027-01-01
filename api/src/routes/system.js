@@ -19,6 +19,8 @@ import { apiLevel, minClientLevel } from '../client-level.js';
 import { branchFor, promptWithComment } from '../launch.js';
 import { commentWriters } from '../comments.js';
 import { finishResearch, researchPrompt, researchReplyPrompt } from '../research.js';
+import { createOvernight, holdGuide, reviewGuide } from '../overnight.js';
+import { overnightRoutes } from './overnight.js';
 import { designPrompt, designReplyPrompt, readDesignTools } from '../design.js';
 import { createResearchReplies } from '../research-replies.js';
 import { readPreferences } from '../preferences.js';
@@ -268,6 +270,11 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
       before.set(`${report.task_id}:${report.thread_id}`, was ? { ...was } : null);
     }
     await store.saveThreads(reports);
+    // An overnight run whose agent has stopped is ready to read (or is asked once for the screenshots its review lacks).
+    const replies = new Map((Array.isArray(req.body?.threads) ? req.body.threads : []).map((item) => [`${Number(item?.task_id)}:${text(item?.thread_id)?.slice(0, 64)}`, text(item?.review)]));
+    for (const report of reports) {
+      await overnight.reported(tasks.get(report.task_id), report, replies.get(`${report.task_id}:${report.thread_id}`)).catch((error) => console.error(`overnight report for task ${report.task_id} failed`, error));
+    }
     // `pm agent` reports every open thread every few seconds: it is a change only when something pm shows of one differs.
     let changed = false;
     for (const [taskId, threads] of known) changed ||= shownThreads(threads) !== shownThreads(await store.listThreads(taskId));
@@ -370,41 +377,42 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
   }
   // Research: the AI looks into a task that is not code on the web (pm agent runs `claude -p` on the Mac, in no repository), posts what
   // it found as a comment on the task mentioning you, and moves the task to In Review (research.js). `prompt` is the one edited first.
-  async function queueResearch(body) {
+  async function queueResearch(body, { hold = false } = {}) {
     const task = body.task_id ? await findTask(body.task_id) : fail(400, 'Research needs a task');
     if (task.state === 'done') fail(409, 'That task is closed');
-    if (!commentWriters[task.source]) fail(409, `pm can't comment on ${providerLabels[task.source] || task.source} tasks, so it could not report back there`);
+    // A held run keeps the answer in pm, so it needs nowhere to comment.
+    if (!hold && !commentWriters[task.source]) fail(409, `pm can't comment on ${providerLabels[task.source] || task.source} tasks, so it could not report back there`);
     if (await store.hasOpenLaunch(task.id, 'research')) fail(409, 'The AI is already researching that task');
-    return startResearch(task, { prompt: text(body.prompt)?.slice(0, 60_000) || researchPrompt(await taskForLaunch(task)), app: text(body.app) });
+    return startResearch(task, { prompt: text(body.prompt)?.slice(0, 60_000) || researchPrompt(await taskForLaunch(task)), app: text(body.app), hold });
   }
   // What a run keeps when it answers your reply to the AI in the task's comments (research-replies.js): `replyTo` is that comment.
   const replyOptions = ({ replyTo, askedBy, question }) => ({ ...(replyTo && { reply_to: replyTo }), ...(replyTo && askedBy && { reply_by: askedBy }), ...(question && { question }) });
-  async function startResearch(task, { prompt, app = null, replyTo = null, askedBy = null, question = null }) {
+  async function startResearch(task, { prompt, app = null, replyTo = null, askedBy = null, question = null, hold = false }) {
     // The app is the one asked for, else the project's research app, else the account's choice in Settings.
     const project = task.project_id ? await store.getProject(task.project_id) : null;
     const chosen = app || project?.research_app || (await store.getSetting('research_app')) || defaultResearchApp;
     if (!researchApps.includes(chosen)) fail(400, `app must be one of ${researchApps.join(', ')}`);
     const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'research', title: task.title, options: { prompt, app: chosen, ...replyOptions({ replyTo, askedBy, question }) } });
-    const started = task.state === 'open' ? await startAtSource(task) : null;
+    const started = task.state === 'open' && !hold ? await startAtSource(task) : null;
     return { launch, agent: await aiAgentStatus(), ...(started && { message: started }) };
   }
   // Design: the same in the design tools connected in Settings (design.js): the AI works in them, and what it made is posted as a comment
   // on the task, which moves to In Review. `pm agent` is told which MCP servers it may use.
-  async function queueDesign(body) {
+  async function queueDesign(body, { hold = false } = {}) {
     const task = body.task_id ? await findTask(body.task_id) : fail(400, 'Design needs a task');
     if (task.state === 'done') fail(409, 'That task is closed');
-    if (!commentWriters[task.source]) fail(409, `pm can't comment on ${providerLabels[task.source] || task.source} tasks, so it could not report back there`);
+    if (!hold && !commentWriters[task.source]) fail(409, `pm can't comment on ${providerLabels[task.source] || task.source} tasks, so it could not report back there`);
     const tools = readDesignTools(await store.getSetting('design_tools'));
     if (!tools.length) fail(409, 'Connect a design tool (Doop, Figma…) in Settings first');
     if (await store.hasOpenLaunch(task.id, 'design')) fail(409, 'The AI is already designing for that task');
-    return startDesign(task, tools, { prompt: text(body.prompt)?.slice(0, 60_000) || designPrompt(await taskForLaunch(task), tools) });
+    return startDesign(task, tools, { prompt: text(body.prompt)?.slice(0, 60_000) || designPrompt(await taskForLaunch(task), tools), hold });
   }
-  async function startDesign(task, tools, { prompt, replyTo = null, askedBy = null, question = null }) {
+  async function startDesign(task, tools, { prompt, replyTo = null, askedBy = null, question = null, hold = false }) {
     const launch = await store.createLaunch({
       taskId: task.id, projectId: task.project_id ?? null, action: 'design', title: task.title,
       options: { prompt, app: 'claude', tools: tools.map(({ name, kind, server }) => ({ name, kind, server })), ...replyOptions({ replyTo, askedBy, question }) }
     });
-    const started = task.state === 'open' ? await startAtSource(task) : null;
+    const started = task.state === 'open' && !hold ? await startAtSource(task) : null;
     return { launch, agent: await aiAgentStatus(), ...(started && { message: started }) };
   }
   // A reply goes on with what was asked for: in the design tools when the last run you started (not a reply) was a design, so the AI can
@@ -428,12 +436,12 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
   v1.post('/launches', async (req, res) => res.status(201).json(await queueLaunch(req.body || {}, req.authUserId)));
   // `unattended`: a timed run nobody is watching. On a task from another source, anyone who can edit it there writes the prompt, so
   // such a run never merges.
-  async function queueLaunch(body, userId, { unattended = false } = {}) {
+  async function queueLaunch(body, userId, { unattended = false, hold = false } = {}) {
     if (!launchActions.includes(body.action)) fail(400, `Action must be one of ${launchActions.join(', ')}`);
     if (body.action === 'message') return queueMessage(body);
     if (body.action === 'read-thread') return queueRead(body);
-    if (body.action === 'research') return queueResearch(body);
-    if (body.action === 'design') return queueDesign(body);
+    if (body.action === 'research') return queueResearch(body, { hold });
+    if (body.action === 'design') return queueDesign(body, { hold });
     // A review names its pull request and has a shape to answer in: it has its own route.
     if (body.action === 'review') fail(400, 'Ask for a review with POST /tasks/:id/reviews');
     const comment = commentOf(body.comment);
@@ -485,7 +493,7 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
       : Object.fromEntries(Object.entries({ repo, terminal, editor: action === 'editor' ? preferences.editor_app : undefined }).filter(([, value]) => value !== undefined && value !== null));
     const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action, title: task?.title || project.name, options });
     // An agent started for a task that is not started yet starts it too.
-    const started = isAgent && task && body.followup === undefined ? await startAtSource(task) : null;
+    const started = isAgent && task && body.followup === undefined && !hold ? await startAtSource(task) : null;
     return { launch, agent: await agentStatus(), ...(started && { message: started }) };
   }
   // A pick: asks `pm agent` to show a Finder dialog on the Mac, since a browser never tells a page the full path of a
@@ -539,7 +547,13 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     if (takenOver(req, launch)) return res.json(launch);
     let result = { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output: launch.action === 'ai' && req.body?.output !== undefined ? req.body.output : ['message', 'read-thread'].includes(launch.action) ? messageReply(req.body?.output) : launch.action === 'update' ? updateOutput(req.body?.output) : null };
     // The AI's answer to a research is posted on the task now, with the account that reads it, which `pm agent` has no access to.
-    if (['research', 'design'].includes(launch.action) && result.ok) {
+    // An overnight run on a task from another source keeps it in pm instead (overnight.js).
+    const research = ['research', 'design'].includes(launch.action);
+    const night = research ? await store.overnightOfLaunch(launch.id) : null;
+    const answer = research ? text(req.body?.output?.reply)?.slice(0, maxReply) : undefined;
+    if (night?.held && result.ok) {
+      result = answer ? { ok: true, message: 'Done. The answer waits in pm', output: { status: 'completed', reply: answer } } : { ok: false, message: 'The AI did not write anything', output: null };
+    } else if (research && result.ok) {
       const task = launch.task_id ? await store.getTask(launch.task_id) : null;
       result = await finishResearch({ report: text(req.body?.output?.reply)?.slice(0, maxReply), task, writeAtSource, store, fetch, reply: Boolean(launch.options?.reply_to), askedBy: launch.options?.reply_by ?? null, design: launch.action === 'design' });
     }
@@ -547,6 +561,7 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     const startedOn = result.ok && agentApps.includes(launch.action) ? text(req.body?.branch)?.slice(0, 255) : undefined;
     if (startedOn && startedOn !== launch.options?.branch) await store.setLaunchBranch(launch.id, startedOn);
     const finished = await store.finishLaunch(launch.id, result);
+    if (night?.status === 'running') await overnight.answered(night, { ok: result.ok, reply: answer, error: result.message });
     if (launch.action === 'review') {
       await aiReviews.finish(launch, { ok: Boolean(req.body?.ok), message: text(req.body?.message), output: req.body?.output });
       // Not waited for: it reads GitHub.
@@ -569,5 +584,27 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
   autoFix = createAutoFix({ store, details: aiReviews.details, sendFindings, queueMessage });
   // A scheduled agent (schedules.js) starts as the Start agent button does, for whoever set it up.
   const startScheduledAgent = async (task, agent, userId) => (await queueLaunch({ task_id: task.id, action: agent.type === 'coding' ? 'agent' : agent.type, app: agent.app, repo: agent.repo }, userId, { unattended: true })).launch;
-  return { researchReplies, startScheduledAgent, retryMerges: merges.retry };
+  // A queued overnight run (overnight.js): a follow-up goes to the task's open thread, else a new one is started.
+  async function startOvernight(task, run) {
+    const note = run.note ? `\n## What to do tonight\n\n${run.note}\n` : '';
+    const options = { unattended: true, hold: run.held };
+    if (run.action !== 'coding') {
+      const full = await taskForLaunch(task);
+      const prompt = run.action === 'research' ? researchPrompt(full) : designPrompt(full, readDesignTools(await store.getSetting('design_tools')));
+      return (await queueLaunch({ task_id: task.id, action: run.action, prompt: `${prompt}${note}` }, run.user_id, options)).launch;
+    }
+    const rules = `> ${reviewGuide}\n>\n> ${run.held ? holdGuide(providerLabels[task.source] || task.source) : 'Do not merge.'}\n`;
+    // Nothing is merged, and on a held task nothing is pushed, whatever the client's or project's settings say.
+    const full = await taskForLaunch({ ...task, auto_merge: false, ...(run.held && { open_pr: false }) });
+    const thread = full.threads.find((item) => item.status !== 'settled');
+    if (thread) return (await queueLaunch({ task_id: task.id, action: 'message', thread_id: thread.thread_id, text: `${note || 'Carry on with this task.\n'}\n${rules}` }, run.user_id, options)).launch;
+    return (await queueLaunch({ task_id: task.id, action: 't3', new_thread: true, repo: run.repo || undefined, prompt: `${full.prompt}${note}\n${rules}` }, run.user_id, options)).launch;
+  }
+  const overnight = createOvernight({
+    store, start: startOvernight,
+    message: async (task, threadId, body) => (await queueLaunch({ task_id: task.id, action: 'message', thread_id: threadId, text: body })).launch,
+    agentOnline: async (action) => (action === 'coding' ? await agentStatus() : await aiAgentStatus()).online
+  });
+  overnightRoutes({ overnight, findTask, queueMessage, store, v1, writeAtSource, fetch });
+  return { researchReplies, startScheduledAgent, retryMerges: merges.retry, overnight };
 }

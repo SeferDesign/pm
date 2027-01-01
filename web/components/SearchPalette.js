@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, BellRing, Bookmark, CalendarClock, CalendarDays, Check, CircleDot, Copy, FolderKanban, History, ListTodo, Moon, Plus, Sunrise, Target, Terminal, UserPlus, Users } from 'lucide-react';
+import { ArrowRight, BellRing, Bookmark, CalendarClock, CalendarDays, Check, CircleDot, Copy, FolderKanban, History, ListTodo, Moon, MoonStar, Plus, Sunrise, Target, Terminal, UserPlus, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { syncSources } from '../lib/client-sync.js';
@@ -12,6 +12,7 @@ import { recentTasks } from '../lib/recent.js';
 import { snoozeBack, statusBack } from '../lib/task-undo.js';
 import { markActed } from './useLeaving.js';
 import { launch } from '../lib/launch.js';
+import { runTonight } from '../lib/overnight.js';
 import { attentionLists, paletteCommands, taskItem, viewCommands } from '../lib/palette-commands.js';
 import NewTaskDialog from './NewTaskDialog.js';
 import { CommandPalette } from '@seferdesign/ui';
@@ -28,6 +29,7 @@ function taskActions(task) {
     ...(task.state !== 'done' && canChangeDueDate(task) ? [['today', 'Due today', CalendarDays, now], ['tomorrow', 'Due tomorrow', Sunrise, addDays(now, 1)], ['monday', 'Due next Monday', CalendarDays, nextMonday(now)]]
       .map(([key, label, icon, day]) => ({ key: `due-${key}`, label, icon, change: { due_date: day }, said: label, back: [{ due_date: task.due_date ?? null }] })) : []),
     task.state === 'done' ? null : { key: 'focus', label: task.focus ? 'Remove from focus' : 'Add to focus', icon: Target, change: { focus: !task.focus }, said: task.focus ? 'Removed from focus' : 'Added to focus', back: [{ focus: Boolean(task.focus) }] },
+    task.state === 'done' || task.kind === 'pr' ? null : { key: 'tonight', label: 'Run tonight', icon: MoonStar, tonight: true },
     { key: 'copy', label: 'Copy URL', icon: Copy, copy: task.url || `${window.location.origin}/tasks/${task.id}` }
   ].filter(Boolean);
 }
@@ -48,6 +50,7 @@ export default function SearchPalette({ children }) {
   const [results, setResults] = useState(null);
   const [attention, setAttention] = useState([]);
   const [views, setViews] = useState([]);
+  const [queuedTonight, setQueuedTonight] = useState(0);
   // The New task form: false, or what it starts with (`{ title }` from what was typed).
   const [newTask, setNewTask] = useState(false);
   // The task ⌘K was pressed on: the palette lists what can be done with it.
@@ -71,6 +74,7 @@ export default function SearchPalette({ children }) {
       .then(([overview, scheduled]) => live && setAttention(attentionLists({ overview, scheduled, today: today() })))
       .catch(() => {});
     // Read again each time, so a view saved a moment ago (or on another device) is here.
+    apiFetch('/overnight').then((found) => live && setQueuedTonight((found.runs || []).filter((run) => run.status === 'queued').length)).catch(() => {});
     apiFetch('/preferences').then((preferences) => live && setViews(preferences?.saved_views || [])).catch(() => {});
     return () => { live = false; };
   }, [open]);
@@ -99,6 +103,7 @@ export default function SearchPalette({ children }) {
     ['New', Plus, [{ key: 'new-query', label: `New task “${query.trim()}”`, action: 'new-task', title: query.trim() }]]
   ] : [
     ...attention.map(([title, items]) => [title, attentionIcons[title], items]),
+    ['Tonight', MoonStar, queuedTonight ? [{ key: 'tonight-queue', label: `${queuedTonight} queued for tonight`, href: '/#tonight' }] : []],
     ['Recent', History, recent.filter((task) => !listed.has(task.id)).map(taskItem('r'))],
     ['Actions', Terminal, commands.Actions],
     ['Saved views', Bookmark, viewCommands(views, query)]
@@ -141,6 +146,10 @@ export default function SearchPalette({ children }) {
   const newTitle = useMemo(() => (newTask?.title ? { title: newTask.title } : null), [newTask]);
 
   async function act(item, task) {
+    if (item.tonight) {
+      runTonight(task.id);
+      return;
+    }
     try {
       if (item.copy) {
         await navigator.clipboard.writeText(item.copy);

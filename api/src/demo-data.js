@@ -227,6 +227,30 @@ async function seedMoreAgents(store, taskIds, apiUrl) {
   await store.pool?.query("UPDATE task_threads SET created_at = ? WHERE thread_id IN ('demo-reschedule', 'demo-images')", [new Date(Date.now() - 40 * 60_000).toISOString().slice(0, 19).replace('T', ' ')]);
 }
 
+/** The Tonight queue: a code change and a research answer to read this morning, and two runs waiting for tonight. */
+async function seedOvernight(store, taskIds, apiUrl) {
+  const add = async (external, action, fields = {}) => {
+    const task = taskIds.get(external);
+    if (!task?.id) return;
+    const { held = true, ...rest } = fields;
+    const run = await store.createOvernight({ task_id: task.id, user_id: null, action, note: null, repo: null, zone: process.env.TZ || 'UTC', held, run_at: new Date(Date.now() + 8 * 3_600_000).toISOString() });
+    if (rest.status) await store.updateOvernight(run.id, { ...rest, started_at: ago(9), finished_at: ago(7) });
+  };
+  const images = [];
+  for (const [alt, width, height, accent] of [['Before: invoices page', 960, 600, [130, 130, 136]], ['After: invoices page', 960, 600, [217, 130, 43]], ['After: invoices page, phone width', 360, 640, [217, 130, 43]]]) {
+    const token = newImageToken();
+    await store.createImage({ token, content_type: 'image/png', data: demoPicture(width, height, accent) });
+    images.push({ url: `${apiUrl}/v1/images/${token}.png`, alt });
+  }
+  const invoices = taskIds.get('cu-86c7d8e');
+  if (invoices?.id) await store.saveThreads([{ task_id: invoices.id, thread_id: 'demo-invoices', link: 'https://t3.example.com/thread/demo-invoices', title: 'Invoices page: download as PDF', status: 'idle', pending_requests: 0, pr_url: '', pr_state: '', images }]);
+  await add('cu-86c7d8e', 'coding', { status: 'ready', report: { images, thread_id: 'demo-invoices', link: 'https://t3.example.com/thread/demo-invoices', screens: true, missing: null, asks: false,
+    text: 'Changed:\n- Each invoice has a **Download PDF** button\n- The PDF uses the clinic\'s letterhead\n\nDecided on my own:\n- One file per invoice, not one for the whole list\n\nChecked:\n- Tests pass, and three sample invoices look right\n\nNot checked:\n- Printing on paper' } });
+  await add('lumenhealth/booking#112', 'research', { status: 'ready', report: { text: 'The reminder adds a fixed five hours to UTC, so it is wrong for the half of the year with daylight saving time.\n\nSchedule it in the clinic\'s time zone instead. Only `app/jobs/reminders.js` needs to change.' } });
+  await add('harborpine/shop#44', 'research');
+  await add('NW-21', 'research');
+}
+
 const demoPull = { url: 'https://github.com/lumenhealth/booking/pull/121', external_id: 'lumenhealth/booking#121' };
 
 /** What GitHub would answer about the demo's pull requests and their issues' comments, since nothing is asked of it. */
@@ -450,5 +474,6 @@ export async function seedDemo(store, { today = new Date().toISOString().slice(0
     await store.updateTask(asked.id, { hold: 'in_review', hold_status: 'In progress', hold_since: new Date().toISOString() });
     await store.addTaskComment(asked.id, { body: researchComment(answered.reply, { reply: true, source: 'pm' }), author: 'Demo Person', at: new Date() });
   }
+  if (store.createOvernight) await seedOvernight(store, taskIds, apiUrl);
   return { clients: clients.length, projects: projects.length, tasks: count, notes: notes.length };
 }

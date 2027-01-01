@@ -3,6 +3,7 @@ import { getApiData, getLinks } from '../lib/api.js';
 import { dayLabel } from '../lib/plan.js';
 import CollapsibleSection from './CollapsibleSection.js';
 import CopyButton from './CopyButton.js';
+import { TonightQueue } from './Overnight.js';
 import WrapupCarry from './WrapupCarry.js';
 
 /**
@@ -29,6 +30,7 @@ export default async function EndOfDay() {
               </ul>
             ) : <p className="rounded-lg border border-dashed border-border px-4 py-4 text-sm text-muted-foreground">Nothing finished today yet.</p>}
           </section>
+          <TonightQueue candidates={data.unfinished.filter((task) => task.project_repos?.length && task.kind !== 'pr')} />
           <WrapupCarry tasks={data.unfinished} links={links} nextDay={data.next_day} nextDayLabel={dayLabel(data.next_day)} nextPlan={data.next_plan} />
         </div>
       </CollapsibleSection>

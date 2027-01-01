@@ -107,6 +107,7 @@ struct AgentScheduleField: View {
 /// Repeats (tasks made in pm), Shows (a repeating one) and Agent, each saved as it is changed.
 struct ScheduleRows: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
     var task: PMTask
     /// Only the agent that starts on its day (the Agents section); otherwise only the repeat (the properties).
     var agentOnly = false
@@ -131,6 +132,8 @@ struct ScheduleRows: View {
 
     private func startAfter(_ id: Int) {
         guard id != 0 else { agent?.after = nil; return }
+        // Once, not on a schedule: it is queued, and what is scheduled stays as it is.
+        guard id != -1 else { router.tonight = task; return }
         var next = agent ?? ScheduleAgent(type: repos.isEmpty ? "research" : "coding", repo: repos.count > 1 ? repos[0] : nil)
         next.after = id
         agent = next
@@ -165,7 +168,8 @@ struct ScheduleRows: View {
                             Text("When due").foregroundStyle(Theme.secondary)
                         } else {
                             RichMenuPicker(selection: Binding(get: { agent?.after ?? 0 }, set: startAfter), label: "Start",
-                                           options: [.init(0, canRun ? "When due" : "Not scheduled", mark: .symbol(canRun ? "calendar-clock" : "x"))]
+                                           options: [.init(0, canRun ? "When due" : "Not scheduled", mark: .symbol(canRun ? "calendar-clock" : "x")),
+                                                     .init(-1, "Tonight", mark: .symbol("moon-star"))]
                                                + waits.map { .init($0.id, "After \($0.title)", mark: .symbol("git-merge")) })
                                 .fixedSize()
                         }

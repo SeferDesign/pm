@@ -57,6 +57,8 @@ nonisolated struct Attention: Decodable, Sendable {
         var question: Question?
         /// What an agent said last, and what follows from it.
         var result: Result?
+        /// In the overnight section: the run to read.
+        var overnight: OvernightRun?
     }
 
     nonisolated struct Question: Decodable, Sendable {

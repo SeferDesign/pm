@@ -60,6 +60,7 @@ struct WrapupContent: View {
             } else {
                 TaskSections(sections: [TaskSection(title: "Done", tasks: wrapup.done, icon: "circle-check")], selects: false)
             }
+            TonightQueueView(candidates: wrapup.unfinished.map(\.task).filter { !($0.projectRepos ?? []).isEmpty && $0.kind != "pr" })
             HStack(spacing: 8) {
                 Text("Still open").font(Theme.heading).foregroundStyle(Theme.primary)
                 Spacer()

@@ -22,6 +22,7 @@ import { wrapUpsMethods } from './store/wrap-ups.js';
 import { taskEmailsMethods } from './store/task-emails.js';
 import { taskCommentsMethods } from './store/task-comments.js';
 import { schedulesMethods } from './store/schedules.js';
+import { overnightMethods } from './store/overnight.js';
 import { reviewsMethods } from './store/reviews.js';
 
 export { projectStatuses, clientStatuses, agentApps, defaultAgentApp, researchApps, defaultResearchApp, agentTypeOfAction, launchActions, sqlTime, threadIdOf, externalKey, prStatus, presentTask } from './store/shared.js';
@@ -39,7 +40,7 @@ export class MySqlStore {
 
 const modules = [
   clientsMethods, projectsMethods, tasksMethods, calendarsMethods, plansMethods, autoPlansMethods, launchesMethods, pmNotesMethods, syncSettingsMethods,
-  accountsMethods, usersMethods, credentialsMethods, oauthMethods, notificationsMethods, usageMethods, imagesMethods, wrapUpsMethods, taskEmailsMethods, taskCommentsMethods, schedulesMethods, reviewsMethods
+  accountsMethods, usersMethods, credentialsMethods, oauthMethods, notificationsMethods, usageMethods, imagesMethods, wrapUpsMethods, taskEmailsMethods, taskCommentsMethods, schedulesMethods, overnightMethods, reviewsMethods
 ];
 for (const methods of modules) {
   for (const [name, method] of Object.entries(methods)) {

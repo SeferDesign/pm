@@ -247,6 +247,7 @@ final class LauncherModel {
             let section = "Actions"
             if task.canChangeStatus && !task.isDone { add("done", section, "Mark done", "check", .finish(task)) }
             if !task.isDone { add("snooze", section, "Snooze", "moon", .snoozeFor(task)) }
+            if !task.isDone && task.kind != "pr" { add("tonight", section, "Run tonight…", "moon-star", .tonight(task)) }
             if task.canChangeDueDate { add("due", section, "Due date", "calendar-clock", .dueFor(task)) }
             if !task.isDone { add("focus", section, task.focus ? "Remove from focus" : "Focus", "target", .focus(task)) }
             if !task.isDone && AIReview.canReview(task, url: task.prUrl) { add("review", section, "Review", "scan-search", .aiReview(task)) }
@@ -447,6 +448,9 @@ final class LauncherModel {
             // Clients behind pace or heading for an overrun, from the last read of Biz (read in the background when the launcher opens).
             if let line = session.retainers.flatMap(RetainerOverview.attention) {
                 list.append(LauncherItem(id: "retainers-attention", section: "Retainers", title: "Retainers: \(line)", subtitle: nil, icon: "timer", tint: Theme.inProgress, kind: .command(.goTo(.clients))))
+            }
+            if !session.queuedTonight.isEmpty {
+                list.append(LauncherItem(id: "tonight-queue", section: "Agents", title: "\(session.queuedTonight.count) queued for tonight", subtitle: nil, icon: "moon-star", tint: Theme.inProgress, kind: .command(.goTo(.today))))
             }
             // What agents are at work on now; Needs Me lists it.
             if let working = session.attention.workingSummary {
@@ -687,6 +691,7 @@ final class LauncherModel {
             case .newTaskTitled(let title): close(); router.startNewTask(title: title); return
             case .chat(let id, let message): startChat(id, saying: message); return
             case .chatAbout(let task): chatAbout(task); return
+            case .tonight(let task): router.tonight = task
             case .snoozePick, .snoozeUntil, .finish, .snoozeFor, .dueFor, .setDue, .pickDue, .focus, .copyURL, .aiReview: return
             default: router.openPlan(kind: "day", date: Day.today())
             }
@@ -862,6 +867,10 @@ final class LauncherModel {
         case .finish(let task):
             close()
             await session.finish(task)
+        case .tonight(let task):
+            close()
+            router.tonight = task
+            MainWindow.show()
         case .snoozeFor(let task):
             step(.when(task))
         case .dueFor(let task):

@@ -1,5 +1,6 @@
 // Needs Me's list beside the card (wide screens): what a row says, and which item is selected.
 import { formatDate } from './format.js';
+import { runLine, runWarnings } from './overnight.js';
 
 /** What is wrong with the task's pull request, in a few words. */
 function prProblem(pr) {
@@ -24,6 +25,7 @@ export function needsLine(item) {
   if (item.kind === 'mention') return line(item.mention.title, item.mention.by ? `From ${item.mention.by}` : item.mention.ref);
   if (item.kind === 'email') return line(item.email.subject, item.email.from_name);
   const { task, question } = item;
+  if (item.overnight) return line(task.title, runWarnings(item.overnight)[0]?.replace(/\.$/, '') ?? runLine(item.overnight), item.overnight.status === 'failed');
   if (question?.title) return line(question.title, task.title);
   if (reviewResult(item)) return line(task.title, reviewResult(item));
   const problem = prProblem(task.pr_status);
@@ -42,6 +44,7 @@ export function needsLine(item) {
 export function needsReason(item) {
   const { task, question } = item;
   const reason = (text, tone = null) => ({ text, tone });
+  if (item.overnight) return reason(runLine(item.overnight), item.overnight.status === 'failed' ? 'danger' : 'primary');
   if (question?.title) return reason('Question');
   if (reviewResult(item)) return reason(reviewResult(item), 'primary');
   const problem = prProblem(task.pr_status);
@@ -68,13 +71,14 @@ export function rowWord(task, now, merged = false) {
 
 // Needs Me's list beside the card is grouped by what each item asks of you (as the Apple app's).
 const groups = [
+  { key: 'overnight', title: 'Overnight', sections: ['overnight'] },
   { key: 'review', title: 'Review', sections: ['work_left', 'pull_requests', 'reviews', 'ai_review', 'in_review'] },
   { key: 'answer', title: 'Answer', sections: ['agents', 'responses', 'mentions', 'replies', 'email'] },
   { key: 'new', title: 'New to you', sections: ['assigned', 'woke'] },
   { key: 'late', title: 'Late', sections: ['follow_up', 'overdue'] }
 ];
 
-const groupOf = (item) => (item.question ? 'answer' : groups.find((group) => group.sections.includes(item.section))?.key ?? 'new');
+const groupOf = (item) => (item.question && item.section !== 'overnight' ? 'answer' : groups.find((group) => group.sections.includes(item.section))?.key ?? 'new');
 
 /** `items` (a decision queue without Wrap up) as `[{ key, title, items }]`, empty groups left out. */
 export function needsGroups(items) {

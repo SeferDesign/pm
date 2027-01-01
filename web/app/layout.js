@@ -9,6 +9,7 @@ import AppShell from '../components/AppShell.js';
 import { TaskPreviewProvider } from '../components/TaskPreview.js';
 import RepoChooser from '../components/RepoChooser.js';
 import ThreadReplyViewer from '../components/ThreadReplyViewer.js';
+import TonightDialog from '../components/TonightDialog.js';
 import { Toaster } from '@seferdesign/ui';
 import './globals.css';
 
@@ -50,6 +51,7 @@ export default async function RootLayout({ children }) {
         <Toaster />
         <RepoChooser />
         <ThreadReplyViewer />
+        <TonightDialog />
       </body>
     </html>
   );

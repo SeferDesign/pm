@@ -122,6 +122,9 @@ fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, f
             report["reason"] = json!("question");
         }
         report["question"] = json!(asked);
+        if let Some(review) = launch::review_written(messages) {
+            report["review"] = json!(review);
+        }
     }
     // What the thread left in its own worktree: files not committed, commits not pushed. A working thread is mid-change, so it is not
     // looked at (pm clears its warning). A thread in the project's own folder has no worktree: that folder is yours, so it says nothing.

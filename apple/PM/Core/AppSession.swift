@@ -173,6 +173,8 @@ final class AppSession {
     /// Whether `attention` is the server's answer, not the empty one it starts as.
     @ObservationIgnored var attentionAnswered = false
     var attentionTasks: [PMTask] { attention.tasks }
+    /// The Tonight queue: what is waiting, running or to be read (see Overnight.swift).
+    var overnight: [OvernightRun] = []
     var needsAttention: Bool { attention.count > 0 }
     /// The tasks waiting on someone else, with their follow-up days, kept for the launcher's follow-up line.
     var waitingTasks: [PMTask] = []
@@ -324,11 +326,13 @@ final class AppSession {
             async let foundProjects: [Project]? = try? get("/projects")
             async let saved: TaskPreviewPreferences? = try? get("/preferences")
             async let attention: Void = loadAttention()
+            async let night: Void = loadOvernight()
             async let counted: [SavedViewCount]? = try? get("/tasks/views", query: ["today": Day.today()])
             async let off: DaysOff? = try? get("/calendar/days-off", query: ["from": Day.today(), "to": Day.adding(30, to: Day.today())])
             overview = try await found
             overviewError = nil
             needsSignIn = false
+            await night
             if let foundProjects = await foundProjects { projects = foundProjects }
             if let saved = await saved {
                 taskPreview = saved.preview

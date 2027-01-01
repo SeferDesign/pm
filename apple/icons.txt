@@ -178,3 +178,4 @@ message-circle
 scan-search
 zap
 book-open
+moon-star

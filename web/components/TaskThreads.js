@@ -8,6 +8,7 @@ import ThreadLastMessage from './ThreadLastMessage.js';
 import ThreadMessage from './ThreadMessage.js';
 import ThreadSkillMenu from './ThreadSkillMenu.js';
 import TaskBackgroundRuns from './TaskBackgroundRuns.js';
+import { TonightStatus } from './Overnight.js';
 
 const statusColor = { info: 'text-info', warning: 'text-warning' };
 
@@ -28,11 +29,12 @@ function standingText(thread) {
 export default function TaskThreads({ task }) {
   const threads = task.thread_states || [];
   const runs = task.background_runs || [];
-  if (!threads.length && !runs.length) return null;
+  if (!threads.length && !runs.length) return <TonightStatus task={task} />;
   const quiet = 'h-7 px-2 font-normal text-muted-foreground';
   return (
     <section className="grid gap-2" data-testid="task-threads">
       <h2 className="text-sm font-medium">Agents</h2>
+      <TonightStatus task={task} />
       <ul className="grid gap-1">
           <TaskBackgroundRuns taskId={task.id} initial={runs} />
           {threads.map((thread) => {

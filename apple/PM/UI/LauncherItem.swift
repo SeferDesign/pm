@@ -53,7 +53,7 @@ struct LauncherItem: Identifiable, Hashable {
         case newTaskTitled(String)
         /// What ⌘K lists for a task.
         case aiReview(PMTask)
-        case finish(PMTask), snoozeFor(PMTask), dueFor(PMTask), setDue(PMTask, String?), pickDue(PMTask), focus(PMTask), copyURL(PMTask)
+        case finish(PMTask), tonight(PMTask), snoozeFor(PMTask), dueFor(PMTask), setDue(PMTask, String?), pickDue(PMTask), focus(PMTask), copyURL(PMTask)
     }
 
     var id: String, section: String

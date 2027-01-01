@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Link2, Palette, Rocket, Search } from 'lucide-react';
+import { Link2, MoonStar, Palette, Rocket, Search } from 'lucide-react';
 import { canDesign, canResearch, design, launch, research } from '../lib/launch.js';
+import { runTonight } from '../lib/overnight.js';
 import { suggestedAgentType } from '../lib/agent-types.js';
 import AgentSplitButton from './AgentSplitButton.js';
 import { ConnectDialog } from './ConnectThread.js';
@@ -44,6 +45,7 @@ export default function StartAgentButtons({ task, variant, className }) {
           type !== 'research' && canResearchHere ? <DropdownMenuItem key="research" onSelect={look.run}><Search /> {look.label}</DropdownMenuItem> : null,
           type !== 'design' && canDesignHere ? <DropdownMenuItem key="design" onSelect={make.run}><Palette /> {make.label}</DropdownMenuItem> : null,
           hasThread ? <DropdownMenuItem key="new" disabled={!canCode} onSelect={() => launch({ taskId: task.id, newThread: true, repos })}><Rocket /> Start a new agent</DropdownMenuItem> : null],
+          [canCode || canResearchHere ? <DropdownMenuItem key="tonight" onSelect={() => runTonight(task.id)}><MoonStar /> Run tonight…</DropdownMenuItem> : null],
           [<DropdownMenuItem key="connect" onSelect={() => setConnecting(true)}><Link2 /> Add an existing thread…</DropdownMenuItem>]
         ]} />
       {connecting ? <ConnectDialog taskId={task.id} onOpenChange={setConnecting} /> : null}

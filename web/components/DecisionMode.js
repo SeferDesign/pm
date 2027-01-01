@@ -24,6 +24,7 @@ import EmailTaskMenu from './EmailTasks.js';
 import EmailAttachments from './EmailAttachments.js';
 import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThread.js';
 import LazyMarkdown from './LazyMarkdown.js';
+import { OvernightActions, OvernightReport, ReviewLater } from './Overnight.js';
 import DecisionRequest, { openQuestion } from './DecisionRequest.js';
 import Pinned, { DecisionSlots, useRoomForChoices } from './DecisionSlots.js';
 import Recommendation, { useRecommendation } from './Recommendation.js';
@@ -122,6 +123,7 @@ function TaskCard({ item, onDecided, pane = false }) {
   };
   const statusChangeable = current.kind !== 'pr' && canChangeStatus(current) && !closed;
   const wrapping = item.section === 'wrap_up';
+  const night = item.overnight ?? null;
   const [busy, setBusy] = useState(false);
   // Merged, to wrap up: as its row does (done where pm can, nothing said), or off the list; either can be undone.
   async function wrapUp(skip) {
@@ -192,10 +194,12 @@ function TaskCard({ item, onDecided, pane = false }) {
       {item.section === 'assigned' && current.assigned_at ? (
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><UserRoundPlus className="size-4 text-info" aria-hidden="true" />{current.assigned_by ? `Assigned by ${current.assigned_by}` : 'Assigned to you'} {timeAgo(current.assigned_at)}</p>
       ) : null}
-      <Asked pane={pane} id={current.id} onAnswered={onDecided} onLoaded={setDetail} pickFor={open?.id} pick={pick} replying={replying} onReplied={() => { router.refresh(); onDecided(); }} />
+      {night ? <OvernightReport run={night} /> : <Asked pane={pane} id={current.id} onAnswered={onDecided} onLoaded={setDetail} pickFor={open?.id} pick={pick} replying={replying} onReplied={() => { router.refresh(); onDecided(); }} />}
       <Pinned slot="actions">
       <Recommendation pick={questions.length ? null : pick} pending={pending} />
       <div className={pane ? 'decision-actions needs-actions' : actions} role="group" aria-label="Decide">
+        {night ? <OvernightActions run={night} task={current} onDecided={onDecided} /> : null}
+        {night && statusChangeable && current.hold !== 'in_review' ? <ReviewLater onClick={() => act({ status: 'in_review' })} /> : null}
         {wrapping ? (
           <>
             <Button {...marked('Wrap up')} type="button" variant="outline" disabled={busy} onClick={() => wrapUp(false)}><PackageCheck aria-hidden="true" /> Wrap up</Button>
@@ -226,14 +230,14 @@ function TaskCard({ item, onDecided, pane = false }) {
         {closed ? null : <SnoozeMenu task={current} labeled buttonProps={{ ...marked('Snooze'), 'data-quiet': true }} onSnooze={(day, at) => act({ snooze: day, ...(at && { snooze_at: at }) })} />}
         {hasThread && current.thread_link ? (
           <Button {...marked('Chat with Agent')} asChild variant="outline"><a href={appLink(current.thread_link)} onClick={onDecided}><MessageSquare aria-hidden="true" /> Chat with Agent</a></Button>
-        ) : closed ? null : (
+        ) : closed || night ? null : (
           <Button {...marked('Start an agent')} type="button" variant="outline" disabled={!canLaunch} title={canLaunch ? 'Start an agent for this task in a new worktree' : 'Set the project\'s repository folder to launch work'}
             onClick={() => { launch({ taskId: current.id, repos: current.project_repos }); onDecided(); }}><Rocket aria-hidden="true" /> Start an agent</Button>
         )}
         {statusChangeable && current.hold !== 'waiting' ? <Button {...marked('Waiting…')} type="button" variant="outline" data-quiet onClick={() => setWaiting(true)}><Hourglass aria-hidden="true" /> Waiting…</Button> : null}
       </div>
       </Pinned>
-      {pane ? <DecisionArtifacts taskId={current.id} asking={(detail?.asking) || []} /> : null}
+      {pane && !night ? <DecisionArtifacts taskId={current.id} asking={(detail?.asking) || []} /> : null}
       {waiting ? <WaitingDialog task={current} open={waiting} onOpenChange={setWaiting} onSave={async (fields) => { const worked = await change({ status: 'waiting', ...fields }); if (worked) onDecided(); return worked; }} /> : null}
     </div>
   );
