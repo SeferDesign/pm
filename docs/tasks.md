@@ -51,13 +51,13 @@ Until the day has a plan, Today's next task is a card above the list (web, Mac, 
 
 Today has two views, **List** and **Timeline**: the switch at the top of the page, or **V**. Each device remembers the one you used last.
 
-The timeline is the day by the clock, with a line at the present moment:
+The timeline is the day by the clock, with a line at the present moment. Across, yours and the agents' share one track; on a narrow screen time runs down, in two columns, **You** and **AI**.
 
-- **You**: busy events and the plan's blocks. Drag a block to move it (web: or focus it and use the arrow keys), unless the plan is booked.
-- **AI**: when each coding agent was working, and research and design runs. A bar says whether it is running, waiting on you, done or failed, and opens its task. One the Tonight queue ran has a moon. One set to start later marks only its start: how long it will take is not guessed.
+- **Yours**: busy events and the plan's blocks. Drag a block to move it (web: or focus it and use the arrow keys), unless the plan is booked.
+- **AI**: when each coding agent was working, and research and design runs. A bot marks each of its bars, which says whether it is running, waiting on you, done or failed, and opens its task. One the Tonight queue ran has a moon. One set to start later marks only its start: how long it will take is not guessed.
 - **Others**: follow-ups due that day (on today, the late ones too).
 
-The hours start with the working day (earlier only for an event or block of your own), so the night takes no room. What agents finished before then is listed above the timeline under **Overnight**, with what the [Tonight queue](agents.md#run-tonight) has for you. Under the timeline, on today: **Tonight** (what is queued). Across, an hour is wide enough to read a short block's title, so a long day scrolls sideways; today opens an hour before now. On a narrow screen time runs down instead. Agent bars start from when pm began recording them; earlier days have none.
+The hours start with the working day (earlier only for an event or block of your own), so the night takes no room. What agents finished before then is listed above the timeline under **Overnight**, with what the [Tonight queue](agents.md#run-tonight) has for you; on a narrow screen it is folded, with its count. Under the timeline, on today: **Tonight** (what is queued). Across, an hour is wide enough to read a short block's title, so a long day scrolls sideways; today opens an hour before now. Agent bars start from when pm began recording them; earlier days have none.
 
 ## Needs Me and the sidebar
 

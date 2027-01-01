@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Check, CircleDot, Clock, Hourglass, MoonStar, TriangleAlert } from 'lucide-react';
+import { Bot, Check, ChevronDown, CircleDot, Clock, Hourglass, MoonStar, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
+import { Badge } from '@seferdesign/ui';
 import { apiFetch } from '../lib/client-api.js';
 import { aiItems, axisOf, cutAt, overnightList, ownItems, placed, stateWords } from '../lib/day-timeline.js';
 import { draggedStart, toClock } from '../lib/plan.js';
@@ -27,12 +28,14 @@ const bar = 'absolute flex min-w-0 items-center gap-1.5 overflow-hidden rounded-
 const across = (item) => ({ left: `${item.offset * 100}%`, width: `${item.size * 100}%`, top: `${item.lane * row}rem`, height: `${row - 0.25}rem` });
 const down = (item) => ({ top: `${item.offset * 100}%`, height: `${item.size * 100}%`, left: `${(item.lane / item.lanes) * 100}%`, width: `calc(${100 / item.lanes}% - 0.25rem)` });
 
-function AiBar({ item, style, time }) {
+function AiBar({ item, style, time, vertical }) {
   const [look, Icon] = stateLooks[item.state] || stateLooks.ran;
   const words = `${stateWords[item.state]}${item.state === 'scheduled' ? ` ${time(item.start)}` : ''}`;
   return (
-    <Link href={`/tasks/${item.task_id}`} className={cn(bar, look, 'hover:bg-hover')} style={style} title={`${item.title}. ${item.label}. ${words}`} aria-label={`${item.title}, ${item.label}, ${words}`}>
-      <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+    <Link href={`/tasks/${item.task_id}`} className={cn(bar, look, 'hover:bg-hover')} style={style} title={`${item.title}. AI, ${item.label}. ${words}`} aria-label={`${item.title}, AI, ${item.label}, ${words}`}>
+      {/* Only the one track needs telling apart: narrow, the agents have a column. */}
+      {vertical ? null : <Bot className="size-3.5 shrink-0 text-primary" aria-hidden="true" />}
+      {item.state === 'ran' && !vertical ? null : <Icon className="size-3.5 shrink-0" aria-hidden="true" />}
       {item.overnight ? <MoonStar className="size-3.5 shrink-0" aria-hidden="true" /> : null}
       <span className="line-clamp-2 leading-tight break-words">{item.title}</span>
     </Link>
@@ -75,15 +78,27 @@ function OwnBar({ item, style, onMove, vertical, length }) {
   );
 }
 
+/** Only the agents' items have a state. */
+const Bar = (props) => (props.item.state ? <AiBar {...props} /> : <OwnBar {...props} />);
+
 const stateTints = { failed: 'text-danger', waiting: 'text-warning' };
 
-/** What the agents did before the day began: a queue's result opens Needs Me, anything else its task. */
+/** What the agents did before the day began: a queue's result opens Needs Me, anything else its task. Folded on a narrow screen. */
 function Overnight({ items, time }) {
+  const [open, setOpen] = useState(false);
+  const list = useId();
   if (!items.length) return null;
   return (
     <section className="grid gap-1.5">
-      <h2 className="text-xs font-semibold text-muted-foreground">Overnight</h2>
-      <ul className="flex flex-wrap gap-1.5">
+      <h2 className="text-xs font-semibold text-muted-foreground">
+        <span className="hidden @min-[640px]/board:inline">Overnight</span>
+        <button type="button" className="flex min-h-9 items-center gap-1.5 @min-[640px]/board:hidden" aria-expanded={open} aria-controls={list} onClick={() => setOpen(!open)}>
+          Overnight
+          <Badge variant="secondary" className="px-1.5 py-0 tabular-nums">{items.length}</Badge>
+          <ChevronDown aria-hidden="true" className={cn('size-3.5 transition-transform motion-reduce:transition-none', !open && '-rotate-90')} />
+        </button>
+      </h2>
+      <ul id={list} className={cn('flex-wrap gap-1.5 @min-[640px]/board:flex', open ? 'flex' : 'hidden')}>
         {items.map((item) => {
           const Icon = item.result && item.state === 'ran' ? MoonStar : stateLooks[item.state][1];
           const words = `${stateWords[item.state]}${item.state === 'scheduled' ? ` ${time(item.start)}` : ''}`;
@@ -102,7 +117,7 @@ function Overnight({ items, time }) {
 }
 
 /**
- * Today by the clock (the list's other view): your time, what the agents did and are doing, and who is due to hear from you, with what is
+ * Today by the clock (the list's other view): your time, what the agents did and are doing (one track when wide, side by side when narrow), and who is due to hear from you, with what is
  * queued for tonight beside it. `board` is `GET /day-timeline`; `events` and `plan` are what the list already read.
  */
 export default function DayBoard({ board, events = [], plan = null, workStart, workEnd }) {
@@ -122,6 +137,7 @@ export default function DayBoard({ board, events = [], plan = null, workStart, w
   const length = axis.to - axis.from;
   const mine = placed(own, axis);
   const theirs = placed(later, axis);
+  const all = placed([...own, ...later], axis);
   const hours = Array.from({ length: length / 60 + 1 }, (_, index) => axis.from + index * 60);
   const time = (minutes) => clock(toClock(minutes % 1440));
   const movable = plan && !['locked', 'drafting'].includes(plan.status);
@@ -134,7 +150,6 @@ export default function DayBoard({ board, events = [], plan = null, workStart, w
     if (track) scroller.current.scrollLeft = lead * track.clientWidth;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [board.day]);
-  const heading = 'sticky left-0 z-10 bg-background text-xs font-semibold text-muted-foreground';
   async function move(block, start) {
     const end = start + (Date.parse(`${block.end_local}:00Z`) - Date.parse(`${block.start_local}:00Z`)) / 60_000;
     const at = (minutes) => `${board.day}T${toClock(minutes)}`;
@@ -146,8 +161,7 @@ export default function DayBoard({ board, events = [], plan = null, workStart, w
       toast.error('Could not move that', { description: error.message });
     }
   }
-  const lanes = [['You', mine, OwnBar], ['AI', theirs, AiBar]];
-  const deep = (items) => Math.max(1, ...items.map((item) => item.lanes));
+  const lanes = [['You', mine], ['AI', theirs]];
   const marker = now !== null && now >= axis.from && now <= axis.to ? ((now - axis.from) / length) * 100 : null;
   const others = board.others.length ? (
     <ul className="flex flex-wrap gap-1.5">
@@ -164,49 +178,35 @@ export default function DayBoard({ board, events = [], plan = null, workStart, w
   return (
     <div className="grid gap-4" data-testid="day-board">
       <Overnight items={overnightList(board.results, earlier)} time={time} />
-      {/* Wide: time runs across, and scrolls when the day is longer than the page. */}
-      <div className="hidden @min-[640px]/board:grid">
-        <div className="overflow-x-auto" ref={scroller}>
-          <div className="grid w-max min-w-full" style={{ gridTemplateColumns: `4.25rem minmax(${(length / 60) * hourAcross}rem, 1fr)` }}>
-            <span className={heading} />
-            <div className="relative h-5 text-xs text-muted-foreground" aria-hidden="true" data-track>
-              {hours.slice(0, -1).map((hour) => <span key={hour} className="absolute whitespace-nowrap" style={{ left: `${((hour - axis.from) / length) * 100}%` }}>{time(hour)}</span>)}
-            </div>
-            {lanes.map(([label, items, Bar]) => (
-              <div key={label} className="contents">
-                <h2 className={cn(heading, 'border-t border-divider py-2')}>{label}</h2>
-                <div className="border-t border-divider py-2">
-                  <div className="relative" style={{ height: `${deep(items) * row}rem` }}>
-                    {marker === null ? null : <span className="absolute -inset-y-2 w-px bg-primary" style={{ left: `${marker}%` }} aria-hidden="true" />}
-                    {items.map((item) => <Bar key={item.key} item={item} style={across(item)} time={time} length={length} onMove={movable ? move : null} />)}
-                  </div>
-                </div>
-              </div>
-            ))}
+      {/* Wide: time runs across, yours and the agents' on one track, and scrolls when the day is longer than the page. */}
+      <div className="hidden overflow-x-auto @min-[640px]/board:block" ref={scroller}>
+        <div className="grid w-max min-w-full" style={{ gridTemplateColumns: `minmax(${(length / 60) * hourAcross}rem, 1fr)` }}>
+          <div className="relative h-5 text-xs text-muted-foreground" aria-hidden="true" data-track>
+            {hours.slice(0, -1).map((hour) => <span key={hour} className="absolute whitespace-nowrap" style={{ left: `${((hour - axis.from) / length) * 100}%` }}>{time(hour)}</span>)}
           </div>
-        </div>
-        <div className="grid grid-cols-[4.25rem_minmax(0,1fr)] border-t border-divider">
-          <h2 className="py-2 text-xs font-semibold text-muted-foreground">Others</h2>
-          <div className="py-2">{others}</div>
+          <div className="border-y border-divider py-2">
+            <div className="relative" style={{ height: `${Math.max(1, ...all.map((item) => item.lanes)) * row}rem` }}>
+              {marker === null ? null : <span className="absolute -inset-y-2 w-px bg-primary" style={{ left: `${marker}%` }} aria-hidden="true" />}
+              {all.map((item) => <Bar key={item.key} item={item} style={across(item)} time={time} length={length} onMove={movable ? move : null} />)}
+            </div>
+          </div>
         </div>
       </div>
       {/* Narrow: time runs down, you beside the agents. */}
-      <div className="grid gap-3 @min-[640px]/board:hidden">
-        <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,1fr)] gap-x-2">
-          <span />
-          {lanes.map(([label]) => <h2 key={label} className="pb-1 text-xs font-semibold text-muted-foreground">{label}</h2>)}
-          <div className="relative text-xs text-muted-foreground" aria-hidden="true">
-            {hours.slice(0, -1).map((hour) => <span key={hour} className="absolute whitespace-nowrap" style={{ top: `${((hour - axis.from) / length) * 100}%` }}>{time(hour)}</span>)}
-          </div>
-          {lanes.map(([label, items, Bar]) => (
-            <div key={label} className="relative border-l border-divider" style={{ height: `${(length / 60) * 3.5}rem` }}>
-              {marker === null ? null : <span className="absolute inset-x-0 h-px bg-primary" style={{ top: `${marker}%` }} aria-hidden="true" />}
-              {items.map((item) => <Bar key={item.key} item={item} style={down(item)} time={time} length={length} vertical onMove={movable ? move : null} />)}
-            </div>
-          ))}
+      <div className="grid grid-cols-[3.25rem_minmax(0,1fr)_minmax(0,1fr)] gap-x-2 @min-[640px]/board:hidden">
+        <span />
+        {lanes.map(([label]) => <h2 key={label} className="pb-1 text-xs font-semibold text-muted-foreground">{label}</h2>)}
+        <div className="relative text-xs text-muted-foreground" aria-hidden="true">
+          {hours.slice(0, -1).map((hour) => <span key={hour} className="absolute whitespace-nowrap" style={{ top: `${((hour - axis.from) / length) * 100}%` }}>{time(hour)}</span>)}
         </div>
-        <section className="grid gap-1.5"><h2 className="text-xs font-semibold text-muted-foreground">Others</h2>{others}</section>
+        {lanes.map(([label, items]) => (
+          <div key={label} className="relative border-l border-divider" style={{ height: `${(length / 60) * 3.5}rem` }}>
+            {marker === null ? null : <span className="absolute inset-x-0 h-px bg-primary" style={{ top: `${marker}%` }} aria-hidden="true" />}
+            {items.map((item) => <Bar key={item.key} item={item} style={down(item)} time={time} length={length} vertical onMove={movable ? move : null} />)}
+          </div>
+        ))}
       </div>
+      <section className="grid gap-1.5"><h2 className="text-xs font-semibold text-muted-foreground">Others</h2>{others}</section>
       {board.tonight.length ? (
         <section className="grid gap-1.5 border-t border-divider pt-4">
           <h2 className="text-xs font-semibold text-muted-foreground">Tonight</h2>
