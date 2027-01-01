@@ -8,14 +8,14 @@ import { clientColor } from '../lib/format.js';
 import {
   ago, applyProjectSkips, browserChangeEvent, browserStorageKey, channelLabels, newestId, readBrowserSetting, sectionCount, setupProblem, testLines, toggleSkip, wantsPush
 } from '../lib/notifications.js';
-import { ColorDot, RichSelect, Alert, AlertDescription, Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Spinner } from '@seferdesign/ui';
+import { ColorDot, RichSelect, Alert, AlertDescription, Badge, Button, Card, CardContent, CardHeader, CardTitle, Input, Spinner, Checkbox } from '@seferdesign/ui';
 
 const channelIcons = { neither: <BellOff />, push: <Smartphone />, email: <Mail />, both: <BellRing /> };
 
 function Toggle({ checked, onChange, label, description, disabled = false, children }) {
   return (
     <label className="flex items-start gap-3 py-1.5" title={description}>
-      <input type="checkbox" className="mt-1 size-4 shrink-0" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+      <Checkbox className="mt-1 size-4 shrink-0" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
       <span className="min-w-0 flex-1">
         <span className="block text-sm font-medium">{label}</span>
         {children}
@@ -85,7 +85,7 @@ function ProjectSkips({ settings, projects, onChange }) {
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               {types.map((type) => (
                 <label key={type.key} className="flex items-center gap-2 text-sm" title={type.description}>
-                  <input type="checkbox" className="size-4" checked={skipped.includes(type.key)}
+                  <Checkbox className="size-4" checked={skipped.includes(type.key)}
                     onChange={(event) => onChange({ [id]: toggleSkip(skipped, type.key, event.target.checked) })} />
                   {type.label}
                 </label>

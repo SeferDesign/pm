@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { RichSelect } from '@seferdesign/ui';
+import { RichSelect, Checkbox } from '@seferdesign/ui';
 import { apiFetch } from '../lib/client-api.js';
 import { AppIcon } from './agentApps.js';
 
@@ -35,11 +35,11 @@ export default function GoogleAccountSwitches({ accountId, calendar, email, emai
   return (
     <div className="grid gap-3">
       <label className="flex items-center gap-2">
-        <input type="checkbox" className="size-4" checked={value.calendar} onChange={(event) => change('calendar', event.target.checked)} />
+        <Checkbox className="size-4" checked={value.calendar} onChange={(event) => change('calendar', event.target.checked)} />
         Calendar
       </label>
       <label className="flex items-center gap-2">
-        <input type="checkbox" className="size-4" checked={value.email} onChange={(event) => change('email', event.target.checked)} />
+        <Checkbox className="size-4" checked={value.email} onChange={(event) => change('email', event.target.checked)} />
         Email
       </label>
       {value.email ? (

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { previewOf, taskPreviewItems } from '../lib/task-preview.js';
+import { Checkbox } from '@seferdesign/ui';
 
 const PreviewContext = createContext(previewOf());
 
@@ -37,7 +38,7 @@ export function TaskPreviewSettings({ sample }) {
       <div className="grid gap-1">
         {taskPreviewItems.map(([key, name, description]) => (
           <label title={description} key={key} className="flex items-start gap-3 py-1.5">
-            <input type="checkbox" className="mt-1 size-4 shrink-0" checked={preview[key]} onChange={(event) => choose(key, event.target.checked)} />
+            <Checkbox className="mt-1 size-4 shrink-0" checked={preview[key]} onChange={(event) => choose(key, event.target.checked)} />
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium">{name}</span>
             </span>

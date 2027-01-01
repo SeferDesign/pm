@@ -136,7 +136,7 @@ struct SelectableMarkdown: NSViewRepresentable {
                 paragraph.append(styled(content))
             case .item(let marker, let content, let indent):
                 let left = CGFloat(indent) * 28
-                let font = NSFont.systemFont(ofSize: 14 * Theme.scale)
+                let font = BrandFont.nativeSized(14 * Theme.scale)
                 let column = max(16, ceil((marker as NSString).size(withAttributes: [.font: font]).width))
                 style.firstLineHeadIndent = left
                 style.headIndent = left + column + 6
@@ -173,7 +173,7 @@ struct SelectableMarkdown: NSViewRepresentable {
                 let title = NSColor(look.color)
                 paragraph.append(MarkdownMarks.attachment(MarkdownMarks.icon(look.icon, color: title), trailing: 6))
                 paragraph.append(NSAttributedString(string: look.title + (content.characters.isEmpty ? "" : "\u{2028}"),
-                                                    attributes: [.font: NSFont.systemFont(ofSize: 13 * Theme.scale, weight: .semibold), .foregroundColor: title]))
+                                                    attributes: [.font: BrandFont.nativeSized(13 * Theme.scale, weight: .semibold), .foregroundColor: title]))
                 paragraph.append(styled(content))
                 paragraph.addAttribute(.box, value: MarkdownBox(.alert(kind)), range: NSRange(location: 0, length: paragraph.length))
             case .code(let code, let language):
@@ -185,7 +185,7 @@ struct SelectableMarkdown: NSViewRepresentable {
                 style.textBlocks = [block]
                 codes.append(CodeCopy(location: text.length + (index > 0 ? 1 : 0), text: code, language: language))
                 paragraph.append(NSAttributedString(string: code.isEmpty ? " " : code.replacingOccurrences(of: "\n", with: "\u{2028}"),
-                                                    attributes: [.font: NSFont.monospacedSystemFont(ofSize: 11 * Theme.scale, weight: .regular), .foregroundColor: NSColor(Theme.primary)]))
+                                                    attributes: [.font: BrandFont.nativeSized(11 * Theme.scale, weight: .regular, monospaced: true), .foregroundColor: NSColor(Theme.primary)]))
                 paragraph.addAttribute(.box, value: MarkdownBox(.code), range: NSRange(location: 0, length: paragraph.length))
             case .table(let header, let aligns, let rows):
                 let table = NSTextTable()
@@ -230,7 +230,7 @@ struct SelectableMarkdown: NSViewRepresentable {
                 let block = NSTextBlock()
                 block.setValue(100, type: .percentageValueType, for: .width)
                 style.textBlocks = [block]
-                paragraph.append(NSAttributedString(string: "\u{00A0}", attributes: [.font: NSFont.systemFont(ofSize: 6), .copyAs: "---", .box: MarkdownBox(.rule)]))
+                paragraph.append(NSAttributedString(string: "\u{00A0}", attributes: [.font: BrandFont.nativeSized(6), .copyAs: "---", .box: MarkdownBox(.rule)]))
             }
             if afterTask { space += 3 }
             style.paragraphSpacingBefore = index == 0 ? 0 : space
@@ -257,7 +257,7 @@ struct SelectableMarkdown: NSViewRepresentable {
     }
 
     private static func plain(_ string: String, copiedAs: String) -> NSAttributedString {
-        NSAttributedString(string: string, attributes: [.font: NSFont.systemFont(ofSize: 14 * Theme.scale), .foregroundColor: NSColor(Theme.secondary), .copyAs: copiedAs])
+        NSAttributedString(string: string, attributes: [.font: BrandFont.nativeSized(14 * Theme.scale), .foregroundColor: NSColor(Theme.secondary), .copyAs: copiedAs])
     }
 
     /// Inline Markdown (bold, italic, code, strikethrough, links) as AppKit attributes.
@@ -267,7 +267,7 @@ struct SelectableMarkdown: NSViewRepresentable {
         for run in content.runs {
             let intent = run.inlinePresentationIntent ?? []
             let strong: NSFont.Weight = intent.contains(.stronglyEmphasized) ? .bold : weight
-            var font = intent.contains(.code) ? NSFont.monospacedSystemFont(ofSize: size, weight: strong) : NSFont.systemFont(ofSize: size, weight: strong)
+            var font = intent.contains(.code) ? BrandFont.nativeSized(size, weight: strong, monospaced: true) : BrandFont.nativeSized(size, weight: strong)
             if intent.contains(.emphasized) { font = NSFont(descriptor: font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.italic)), size: size) ?? font }
             var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
             if intent.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }

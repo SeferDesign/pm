@@ -25,6 +25,11 @@ enum Theme {
     /// The edge of a floating window (the launcher, New task): a little firmer than a divider, so the card stands out from whatever is behind it.
     static let windowEdge = pm.windowEdge
     static let divider = pm.divider
+    /// A shadow's color, at the view's own opacity.
+    static let shadow = pm.shadow
+    /// Dims what is behind an overlay, and backs a picture; and what is drawn on it.
+    static let scrim = pm.scrim
+    static let onScrim = pm.scrimForeground
     /// The label color: text on the page.
     static let primary = pm.foreground
     static let secondary = pm.mutedForeground

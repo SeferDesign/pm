@@ -443,7 +443,7 @@ struct ImageLightbox: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.92).ignoresSafeArea().onTapGesture { leave() }
+            Theme.scrim.opacity(0.92).ignoresSafeArea().onTapGesture { leave() }
             VStack(spacing: 0) {
                 RemotePicture(address: current.url) { phase in
                     switch phase {
@@ -453,18 +453,18 @@ struct ImageLightbox: View {
                             .scaleEffect(zoom)
                             .offset(position(zoom: zoom, drag: touch.drag))
                             .padding(16)
-                    case .failed: Text("This picture could not be loaded").foregroundStyle(.white)
-                    case .loading: ProgressView().tint(.white)
+                    case .failed: Text("This picture could not be loaded").foregroundStyle(Theme.onScrim)
+                    case .loading: ProgressView().tint(Theme.onScrim)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onGeometryChange(for: CGSize.self, of: \.size) { room = $0 }
                 .simultaneousGesture(zoomAndPan)
                 if !current.caption.isEmpty {
-                    Text(current.caption).font(Theme.body).foregroundStyle(.white).multilineTextAlignment(.center).lineLimit(4)
+                    Text(current.caption).font(Theme.body).foregroundStyle(Theme.onScrim).multilineTextAlignment(.center).lineLimit(4)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         // A zoomed picture passes under the words, which stay readable.
-                        .background(Color.black.opacity(0.7), in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
+                        .background(Theme.scrim.opacity(0.7), in: RoundedRectangle(cornerRadius: Theme.radiusSmall))
                         .padding([.horizontal, .bottom], 12)
                 }
             }
@@ -488,7 +488,7 @@ struct ImageLightbox: View {
                     Button { leave() } label: { Lucide("x", size: 16).padding(10) }.buttonStyle(.plain).accessibilityLabel("Close")
                         .keyboardShortcut(.cancelAction)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onScrim)
                 Spacer()
             }
             .padding(6)
@@ -505,7 +505,7 @@ struct ImageLightbox: View {
     private func arrow(_ icon: String, label: String, delta: Int, key: KeyEquivalent) -> some View {
         let enabled = index + delta >= 0 && index + delta < pictures.count
         return Button { step(delta) } label: {
-            Lucide(icon, size: 20).foregroundStyle(.white).padding(12).background(Color.white.opacity(0.2), in: Circle())
+            Lucide(icon, size: 20).foregroundStyle(Theme.onScrim).padding(12).background(Theme.onScrim.opacity(0.2), in: Circle())
         }
         .buttonStyle(.plain)
         .opacity(enabled ? 1 : 0.3)

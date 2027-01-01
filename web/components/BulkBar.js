@@ -14,7 +14,7 @@ import { SnoozeDropdown } from './SnoozeMenu.js';
 import MoveDialog from './MoveDialog.js';
 import { markActed } from './useLeaving.js';
 import WaitingDialog from './WaitingDialog.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, Button } from '@seferdesign/ui';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, Button, Checkbox } from '@seferdesign/ui';
 
 /** A menu of days: a few near ones, a day to pick, and what else the action offers (`extra`, such as clearing the plan). */
 function DayMenu({ label, icon: Icon, options, disabled, onPick, min, hint, extra = [] }) {
@@ -185,7 +185,7 @@ export function useTaskSelection(tasks) {
     pick,
     // Turns select mode on from somewhere with no button of its own (a page's menu); null where there are not several tasks to select.
     start: open.length > 1 ? () => setSelecting(true) : null,
-    lead: (task) => (selecting ? <input type="checkbox" className="size-4" checked={chosen.has(task.id)} onChange={() => toggle(task.id)} aria-label={`Select ${task.title}`} /> : null),
+    lead: (task) => (selecting ? <Checkbox className="size-4" checked={chosen.has(task.id)} onChange={() => toggle(task.id)} aria-label={`Select ${task.title}`} /> : null),
     // The button that turns it on: outlined and "Select", filled in while select mode is on (pressing it ends the mode). Its checkbox icon
     // sits in the column of the rows' own checkboxes and status circles (the row's 1px border and 1rem of padding, so `pl-4`).
     startButton: open.length > 1 ? (

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { CircleCheck, CircleX } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { scopeDetails } from './OAuthConsent.js';
-import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, Spinner } from '@seferdesign/ui';
+import { Alert, AlertDescription, Button, Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle, Spinner, Checkbox } from '@seferdesign/ui';
 
 export default function DeviceConsent({ userCode, client, availableScopes, selectedScopes }) {
   const [granted, setGranted] = useState(selectedScopes);
@@ -55,7 +55,7 @@ export default function DeviceConsent({ userCode, client, availableScopes, selec
           const required = scope === 'read';
           return (
             <label className="flex items-start gap-3 rounded-md border border-border p-3" key={scope}>
-              <input className="mt-1 size-4" type="checkbox" name={scope} checked={granted.includes(scope)} disabled={required || Boolean(busy)} onChange={() => toggle(scope)} />
+              <Checkbox className="mt-1 size-4" name={scope} checked={granted.includes(scope)} disabled={required || Boolean(busy)} onChange={() => toggle(scope)} />
               <span className="grid gap-0.5">
                 <span className="flex items-center gap-1.5 font-medium"><Icon className="size-4" aria-hidden="true" />{label}{required && <span className="text-xs font-normal text-muted-foreground">(always included)</span>}</span>
                 <span className="text-sm text-muted-foreground">{description}</span>

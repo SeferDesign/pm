@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
-import { Button, Input, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
+import { Button, Input, Dialog, DialogContent, DialogDescription, DialogTitle, Checkbox } from '@seferdesign/ui';
 import { labelsOf } from '../lib/format.js';
 
 /** A list of choices, each a checkbox in a label, scrollable when long. */
@@ -15,7 +15,7 @@ function Choices({ legend, items, chosen, onToggle, empty }) {
         <div className="grid max-h-40 gap-1 overflow-y-auto rounded-md border border-border p-2">
           {items.map((item) => (
             <label key={item.value} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={chosen.includes(item.value)} onChange={() => onToggle(item.value)} className="size-4 accent-primary" />
+              <Checkbox checked={chosen.includes(item.value)} onChange={() => onToggle(item.value)} className="size-4 accent-primary" />
               <span className="min-w-0 truncate">{item.label}</span>
               {item.hint ? <span className="shrink-0 text-xs text-muted-foreground">{item.hint}</span> : null}
             </label>

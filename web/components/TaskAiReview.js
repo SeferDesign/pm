@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, CircleCheck, Loader, RotateCw, Send, TriangleAlert, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button } from '@seferdesign/ui';
+import { Button, Checkbox } from '@seferdesign/ui';
 import { apiFetch } from '../lib/client-api.js';
 import { appLink, timeAgo } from '../lib/format.js';
 import { runDuration } from '../lib/agent-runs.js';
@@ -33,7 +33,7 @@ function Finding({ finding, ticked, onTick }) {
   const place = findingPlace(finding);
   return (
     <li className="flex items-start gap-2.5">
-      {onTick ? <input type="checkbox" className="mt-1" checked={ticked} onChange={onTick} aria-label={`Send: ${finding.title}`} /> : null}
+      {onTick ? <Checkbox className="mt-1" checked={ticked} onChange={onTick} aria-label={`Send: ${finding.title}`} /> : null}
       <div className="grid min-w-0 gap-0.5">
         <span className="text-sm font-medium" style={{ overflowWrap: 'anywhere' }}>{finding.title}</span>
         <span className="flex flex-wrap gap-x-3 text-xs">

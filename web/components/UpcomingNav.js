@@ -1,8 +1,7 @@
 import Link from 'next/link';
 import { Check, ChevronLeft, ChevronRight, ListFilter } from 'lucide-react';
 import { addMonths, monthOf, showOptions } from '../lib/schedule.js';
-import { Button, buttonVariants, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@seferdesign/ui';
-import Segments from './Segments.js';
+import { Button, buttonVariants, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, SegmentedControl } from '@seferdesign/ui';
 
 export const monthLabel = (month) => new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T12:00:00Z`));
 
@@ -17,7 +16,7 @@ function href(view, month, show) {
 
 /** List | Calendar, in the middle of the page's heading. */
 export function UpcomingSwitch({ view, month, show = 'all' }) {
-  return <Segments label="View" value={view} options={[['list', 'List'], ['calendar', 'Calendar']].map(([option, label]) => [option, label, href(option, month, show)])} />;
+  return <SegmentedControl Link={Link} linkProps={{ prefetch: true }} itemClassName="px-3.5" label="View" value={view} options={[['list', 'List'], ['calendar', 'Calendar']].map(([option, label]) => ({ value: option, label, href: href(option, month, show) }))} />;
 }
 
 /** All | Tasks | Events (kept in the address), behind the filter button. */

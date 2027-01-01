@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { toggleSkip } from '../lib/notifications.js';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@seferdesign/ui';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, Checkbox } from '@seferdesign/ui';
 
 /**
  * Which kinds of notification you skip for this project. It is the same choice as Settings → Notifications → Skip for a project: yours
@@ -40,7 +40,7 @@ export default function ProjectNotifications({ project, initial }) {
       <CardContent className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1" role="group" aria-label={`Skip for ${project.name}`}>
         {types.map((type) => (
           <label key={type.key} className="flex items-start gap-3 py-1.5">
-            <input type="checkbox" className="mt-1 size-4 shrink-0" checked={skipped.includes(type.key)} onChange={(event) => change(type.key, event.target.checked)} />
+            <Checkbox className="mt-1 size-4 shrink-0" checked={skipped.includes(type.key)} onChange={(event) => change(type.key, event.target.checked)} />
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium">Skip {type.label.toLowerCase()}</span>
               <span className="block text-sm text-muted-foreground">{type.description}</span>

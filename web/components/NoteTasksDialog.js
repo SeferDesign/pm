@@ -10,7 +10,7 @@ import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../l
 import { newTaskBody, proposalFrom } from '../lib/note-proposals.js';
 import { useTaskPlaces } from './workflow/useTaskPlaces.js';
 import BrandIcon from './BrandIcon.js';
-import { ColorDot, RichSelect, Button, Input, Spinner, Dialog, DialogContent, DialogDescription, DialogTitle } from '@seferdesign/ui';
+import { ColorDot, RichSelect, Button, Input, Spinner, Dialog, DialogContent, DialogDescription, DialogTitle, Checkbox } from '@seferdesign/ui';
 import { cn } from '../lib/utils.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
 
@@ -175,7 +175,7 @@ export default function NoteTasksDialog({ note, selection, lines = null, onClose
                         <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => edit(index, { due: today() })} disabled={!dueAllowed(task) || task.due === today()}>Today</Button>
                       </span>
                       <label className="flex items-center gap-1.5 px-1 text-xs" title="Make this one in another project, or another place, than the rest">
-                        <input type="checkbox" checked={task.custom}
+                        <Checkbox checked={task.custom}
                           onChange={(event) => edit(index, event.target.checked ? { custom: true, projectId: task.projectId || projectId, destination: task.destination || destination } : { custom: false })} />
                         Somewhere else
                       </label>

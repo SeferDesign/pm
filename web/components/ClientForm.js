@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { CalendarClock, CalendarDays, CalendarRange } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { ColorPicker, Button, Input, Textarea } from '@seferdesign/ui';
+import { ColorPicker, Button, Input, Textarea, Checkbox } from '@seferdesign/ui';
 import RhythmField from './RhythmField.js';
 import { ColorDot, RichSelect } from '@seferdesign/ui';
 import TieField from './TieField.js';
@@ -98,7 +98,7 @@ export default function ClientForm({ client, initial = {} }) {
         <span className="form-help">Hours per period, tracked against Biz’s uninvoiced time. Empty for none.</span>
       </div>
       <label className="form-field form-field-wide flex-row items-center gap-2">
-        <input type="checkbox" checked={values.auto_pr} onChange={set('auto_pr')} />
+        <Checkbox checked={values.auto_pr} onChange={set('auto_pr')} />
         <span className="form-label">Open a pull request when an agent finishes a task</span>
       </label>
       <span className="form-help form-field-wide -mt-4">Off: agents don’t push or open one unless asked. Projects can override.</span>

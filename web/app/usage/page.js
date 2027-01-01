@@ -1,9 +1,8 @@
 import Link from 'next/link';
-import Segments from '../../components/Segments.js';
 import { getApiData, query } from '../../lib/api.js';
 import { costText, shortDay, tokensText } from '../../lib/format.js';
 import Notice from '../../components/Notice.js';
-import { PageHeading, Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@seferdesign/ui';
+import { PageHeading, Table, TableBody, TableCell, TableHead, TableHeader, TableRow, SegmentedControl } from '@seferdesign/ui';
 import UsageLimits from '../../components/UsageLimits.js';
 import UsageReading from '../../components/UsageReading.js';
 
@@ -58,7 +57,7 @@ export default async function UsagePage({ searchParams }) {
   return (
     <>
       <PageHeading title={<span title="Agent usage on this Mac, estimated at list price">Usage</span>}>
-        {data.series.length ? <Segments label="Group by" value={by} options={Object.entries(groupingNames).map(([value, text]) => [value, text, `/usage${query({ by: value, days: params.days })}`])} /> : null}
+        {data.series.length ? <SegmentedControl Link={Link} linkProps={{ prefetch: true }} itemClassName="px-3.5" label="Group by" value={by} options={Object.entries(groupingNames).map(([value, label]) => ({ value, label, href: `/usage${query({ by: value, days: params.days })}` }))} /> : null}
       </PageHeading>
       <UsageReading reading={data.reading} />
       <UsageLimits limits={data.limits} />

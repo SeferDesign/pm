@@ -7,7 +7,7 @@ import { CalendarArrowDown, CalendarClock } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { plural } from '../lib/format.js';
-import { buttonVariants, Button } from '@seferdesign/ui';
+import { buttonVariants, Button, Checkbox } from '@seferdesign/ui';
 import { cn } from '../lib/utils.js';
 import { markActed } from './useLeaving.js';
 import TaskRows from './TaskRows.js';
@@ -51,7 +51,7 @@ export default function WrapupCarry({ tasks, links, nextDay, nextDayLabel, nextP
       </div>
       {tasks.length ? (
         <TaskRows tasks={tasks} links={links} extra={(task) => ({
-          lead: <input type="checkbox" className="size-4" checked={chosen.has(task.id)} onChange={() => toggle(task.id)} aria-label={`Carry ${task.title} to ${nextDayLabel}`} />,
+          lead: <Checkbox className="size-4" checked={chosen.has(task.id)} onChange={() => toggle(task.id)} aria-label={`Carry ${task.title} to ${nextDayLabel}`} />,
           note: <span className={cn('font-medium', task.reason === 'earlier' ? 'text-danger' : 'text-foreground')}>{why[task.reason]}</span>
         })} />
       ) : <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">Nothing left over from today. Nice.</p>}

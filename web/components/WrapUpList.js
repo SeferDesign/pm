@@ -10,7 +10,7 @@ import { linkTarget, plural, timeAgo, today } from '../lib/format.js';
 import { useRowKeys } from '../lib/row-keys.js';
 import { undoWrapUp } from '../lib/undo-wrap-up.js';
 import { bulkWrapSummary, wrapUpInBatches } from '../lib/wrap-up.js';
-import { Badge, Button, ContextMenu, DropdownMenuItem, Spinner } from '@seferdesign/ui';
+import { Badge, Button, ContextMenu, DropdownMenuItem, Spinner, Checkbox } from '@seferdesign/ui';
 
 /**
  * The tasks whose pull request merged and that are not wrapped up yet, newest merge first: `items` are `{ task, merged_at, can_finish }` (the
@@ -114,7 +114,7 @@ export default function WrapUpList({ items, row: beside = null }) {
           const { task, merged_at: mergedAt } = item;
           const working = busy === task.id || bulk;
           const box = shown.length > 1 ? (
-            <input type="checkbox" className="size-4 cursor-pointer accent-primary" checked={picked.includes(task.id)} disabled={bulk} onChange={() => toggle(task.id)} aria-label={`Select ${task.title}`} />
+            <Checkbox className="size-4 cursor-pointer accent-primary" checked={picked.includes(task.id)} disabled={bulk} onChange={() => toggle(task.id)} aria-label={`Select ${task.title}`} />
           ) : null;
           return (
             <ContextMenu key={task.id} groups={() => [
