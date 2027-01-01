@@ -18,7 +18,7 @@ The result is under **Overnight**, first on Needs Me:
 
 - A code run ends with a review: what changed, what the agent decided on its own, what it checked and did not, and **before and after screenshots** of every screen it changed. If the review or the screenshots are missing, pm asks for them once, then says on the card that they are missing.
 - A research or design run's answer stays in pm.
-- From the card: **Open pull request** or **Post comment** when you are happy for it to go out, **In review**, **Mark done**, **Chat with Agent**, or **Dismiss**.
+- From the card: **Open pull request** or **Post comment** when you are happy for it to go out, **In review**, **Mark done**, **Snooze** (the result waits with the task and is back when the snooze ends), **Chat with Agent**, or **Dismiss**.
 
 The API is `GET`/`POST /v1/overnight`, `POST /v1/overnight/:id/start`, `/pull-request`, `/comment` and `DELETE /v1/overnight/:id`.
 
