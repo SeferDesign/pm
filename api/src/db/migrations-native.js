@@ -167,5 +167,16 @@ export const nativeMigrations = [
     finished_at DATETIME NULL,
     CONSTRAINT overnight_runs_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
     INDEX overnight_runs_status_idx (status, run_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // When each agent thread was working, for the day's timeline (day-timeline.js).
+  [139, `CREATE TABLE IF NOT EXISTS agent_spans (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    task_id BIGINT UNSIGNED NOT NULL,
+    thread_id VARCHAR(64) NOT NULL,
+    started_at DATETIME NOT NULL,
+    ended_at DATETIME NULL,
+    CONSTRAINT agent_spans_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+    INDEX agent_spans_thread_idx (task_id, thread_id, ended_at),
+    INDEX agent_spans_time_idx (started_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
 ];

@@ -21,6 +21,7 @@ import { commentWriters } from '../comments.js';
 import { finishResearch, researchPrompt, researchReplyPrompt } from '../research.js';
 import { createOvernight, holdGuide, reviewGuide } from '../overnight.js';
 import { overnightRoutes } from './overnight.js';
+import { dayTimelineRoutes } from './day-timeline.js';
 import { designPrompt, designReplyPrompt, readDesignTools } from '../design.js';
 import { createResearchReplies } from '../research-replies.js';
 import { readPreferences } from '../preferences.js';
@@ -270,6 +271,11 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
       before.set(`${report.task_id}:${report.thread_id}`, was ? { ...was } : null);
     }
     await store.saveThreads(reports);
+    // When each thread was working, for the day's timeline. Watching a pull request is not work.
+    for (const report of reports) {
+      const since = Date.parse(String(report.status_since || '').replace(' ', 'T').replace(/^([^Z+]+)$/, '$1Z'));
+      await store.recordSpan({ taskId: report.task_id, threadId: report.thread_id, working: report.status === 'working' && report.reason !== 'watch', at: new Date(since || Date.now()).toISOString() });
+    }
     // An overnight run whose agent has stopped is ready to read (or is asked once for the screenshots its review lacks).
     const replies = new Map((Array.isArray(req.body?.threads) ? req.body.threads : []).map((item) => [`${Number(item?.task_id)}:${text(item?.thread_id)?.slice(0, 64)}`, text(item?.review)]));
     for (const report of reports) {
@@ -606,5 +612,6 @@ export function systemRoutes({ afterFinish = async () => null, agentStatus, cred
     agentOnline: async (action) => (action === 'coding' ? await agentStatus() : await aiAgentStatus()).online
   });
   overnightRoutes({ overnight, findTask, queueMessage, store, v1, writeAtSource, fetch });
+  dayTimelineRoutes({ store, v1 });
   return { researchReplies, startScheduledAgent, retryMerges: merges.retry, overnight };
 }

@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { cookies } from 'next/headers';
 import { getApiData, getLinks, query } from '../lib/api.js';
 import { dayAgenda } from '../lib/agenda.js';
 import { combinedRows, freeSpans, isPlanned } from '../lib/combined.js';
@@ -17,6 +18,9 @@ import NextTaskCard from '../components/NextTaskCard.js';
 import NextUp from '../components/NextUp.js';
 import DayLoad from '../components/DayLoad.js';
 import DayNav from '../components/DayNav.js';
+import DayBoard from '../components/DayBoard.js';
+import TodayViews from '../components/TodayViews.js';
+import { viewCookie } from '../lib/today-view.js';
 import EndOfDay from '../components/EndOfDay.js';
 import { PageHeading } from '@seferdesign/ui';
 import TaskList from '../components/TaskList.js';
@@ -109,6 +113,17 @@ async function Listing({ day, now, open, held, finished, links, plan = null, sho
   );
 }
 
+/** The day by the clock, from what the list reads and `GET /day-timeline`; says so if that cannot be read. */
+async function Board({ day, calendar, plan, settings }) {
+  const [{ data, error }, { events }] = await Promise.all([getApiData(`/day-timeline${query({ day })}`), calendar]);
+  if (error) return <Notice>{error}</Notice>;
+  return (
+    <div className="@container/board">
+      <DayBoard board={data} events={events} plan={plan} workStart={settings?.work_start} workEnd={settings?.work_end} />
+    </div>
+  );
+}
+
 export default async function TodayPage({ searchParams }) {
   const params = await searchParams;
   const now = today();
@@ -164,10 +179,16 @@ export default async function TodayPage({ searchParams }) {
         <NewTaskDialog icon />
       </PageHeading>
       <Suspense><CapacityBanner from={day} to={isToday ? addDays(now, 1) : day} said={day} /></Suspense>
+      <TodayViews
+        initial={(await cookies()).get(viewCookie)?.value === 'timeline' ? 'timeline' : 'list'}
+        timeline={<Suspense fallback={<p className="text-sm text-muted-foreground" role="status">Reading…</p>}><Board day={day} calendar={calendar} plan={plan?.status === 'discarded' ? null : plan} settings={planningSettings.data} /></Suspense>}
+        list={<>
       {next ? <NextTaskCard key={`${next.task.id}-${next.task.updated_at}`} task={next.task} context={next.context} /> : null}
       <Suspense fallback={<Listing {...listing} loading />}>
         <Listing {...listing} calendar={calendar} />
       </Suspense>
+        </>}
+      />
       {isToday ? <Suspense><EndOfDay /></Suspense> : null}
       {isToday ? <Suspense><WorkingLine day={now} /></Suspense> : null}
     </>

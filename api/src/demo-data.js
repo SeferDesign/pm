@@ -194,6 +194,16 @@ async function seedAgent(store, taskId, apiUrl) {
     images.push({ url: `${apiUrl}/v1/images/${token}.png`, alt });
   }
   await store.saveThreads([{ task_id: taskId, thread_id: 'demo-case-study', link: 'https://t3.example.com/thread/demo-case-study', title: 'Case study layout for the three featured projects', status: 'idle', reason: 'question', pending_requests: 0, pr_url: '', pr_state: '', images, links: demoLinks, question: decisionFrom(demoQuestion, images.slice(0, 2)) }]);
+  await seedSpans(store, taskId, 'demo-case-study', [190, 120]);
+}
+
+/** When a demo thread worked, as `[from, to]` minutes ago (no `to`: still at it), for Today's timeline. */
+async function seedSpans(store, taskId, threadId, ...spans) {
+  const at = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+  for (const [from, to] of spans) {
+    await store.recordSpan({ taskId, threadId, working: true, at: at(from) });
+    if (to !== undefined) await store.recordSpan({ taskId, threadId, working: false, at: at(to) });
+  }
 }
 
 // An agent that finished the rescheduling work (#118) and one still at work on the brand site.
@@ -221,7 +231,9 @@ async function seedMoreAgents(store, taskIds, apiUrl) {
       ]
     });
   }
+  if (done?.id) await seedSpans(store, done.id, 'demo-reschedule', [230, 150], [75, 12]);
   const busy = taskIds.get('cu-86a1b5f');
+  if (busy?.id) await seedSpans(store, busy.id, 'demo-images', [55]);
   if (busy?.id) await store.saveThreads([{ task_id: busy.id, thread_id: 'demo-images', link: 'https://t3.example.com/thread/demo-images', title: 'Set up the 2027 content calendar', status: 'working', pending_requests: 0, pr_url: '', pr_state: '', status_since: new Date(Date.now() - 12 * 60_000).toISOString().slice(0, 19).replace('T', ' ') }]);
   // Started before it finished (a database keeps the time a thread was first seen).
   await store.pool?.query("UPDATE task_threads SET created_at = ? WHERE thread_id IN ('demo-reschedule', 'demo-images')", [new Date(Date.now() - 40 * 60_000).toISOString().slice(0, 19).replace('T', ' ')]);
@@ -244,6 +256,7 @@ async function seedOvernight(store, taskIds, apiUrl) {
   }
   const invoices = taskIds.get('cu-86c7d8e');
   if (invoices?.id) await store.saveThreads([{ task_id: invoices.id, thread_id: 'demo-invoices', link: 'https://t3.example.com/thread/demo-invoices', title: 'Invoices page: download as PDF', status: 'idle', pending_requests: 0, pr_url: '', pr_state: '', images }]);
+  if (invoices?.id) await seedSpans(store, invoices.id, 'demo-invoices', [9 * 60, 7 * 60]);
   await add('cu-86c7d8e', 'coding', { status: 'ready', report: { images, thread_id: 'demo-invoices', link: 'https://t3.example.com/thread/demo-invoices', screens: true, missing: null, asks: false,
     text: 'Changed:\n- Each invoice has a **Download PDF** button\n- The PDF uses the clinic\'s letterhead\n\nDecided on my own:\n- One file per invoice, not one for the whole list\n\nChecked:\n- Tests pass, and three sample invoices look right\n\nNot checked:\n- Printing on paper' } });
   await add('lumenhealth/booking#112', 'research', { status: 'ready', report: { text: 'The reminder adds a fixed five hours to UTC, so it is wrong for the half of the year with daylight saving time.\n\nSchedule it in the clinic\'s time zone instead. Only `app/jobs/reminders.js` needs to change.' } });

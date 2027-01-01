@@ -316,6 +316,36 @@ struct SnapshotTests {
         #endif
     }
 
+    /// Today by the clock, across and down.
+    @Test @MainActor func dayBoard() async throws {
+        let json = #"""
+        {"day":"2026-12-14","today":"2026-12-14","now":"2026-12-14T13:25","ai":[
+          {"task_id":1,"title":"Invoices page: download as PDF","key":"a","label":"Code","state":"waiting","overnight":true,"start":"2026-12-14T04:20","end":"2026-12-14T06:20"},
+          {"task_id":2,"title":"Let patients move an appointment","key":"b","label":"Code","state":"ran","overnight":false,"start":"2026-12-14T09:30","end":"2026-12-14T10:50"},
+          {"task_id":3,"title":"Case study layout","key":"c","label":"Code","state":"waiting","overnight":false,"start":"2026-12-14T10:10","end":"2026-12-14T11:20"},
+          {"task_id":4,"title":"2027 content calendar","key":"d","label":"Code","state":"running","overnight":false,"start":"2026-12-14T12:25","end":null}],
+         "others":[{"task_id":5,"title":"Replace the hero photo","who":"Jamie","late":true}],
+         "tonight":[{"id":3,"task_id":6,"title":"Show stock levels on the product page","status":"queued"}],
+         "results":[{"id":1,"task_id":1,"title":"Invoices page: download as PDF","status":"ready"}]}
+        """#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let board = try decoder.decode(DayBoardData.self, from: Data(json.utf8))
+        let agents = DayBoard.agents(board.day, bars: board.ai, now: board.now)
+        #expect(agents.last?.end == 13 * 60 + 25)
+        let axis = DayBoard.axis(agents, workStart: "09:00", workEnd: "17:00", now: 13 * 60 + 25)
+        #expect(axis.from == 240 && axis.to == 1020)
+        #expect(DayBoard.placed(agents).map(\.lanes) == [1, 2, 2, 1])
+        #if os(macOS)
+        let events = [CalendarEvent(key: "l", title: "Lunch", allDay: false, days: [board.day], startLocal: "2026-12-14T12:00", endLocal: "2026-12-14T13:00"),
+                      CalendarEvent(key: "h", title: "Harbor & Pine weekly", allDay: false, days: [board.day], startLocal: "2026-12-14T14:00", endLocal: "2026-12-14T14:30")]
+        for dark in [false, true] {
+            await renderInWindow(DayBoardView(board: board, events: events), name: "day-board", dark: dark, size: CGSize(width: 900, height: 620))
+        }
+        await renderInWindow(ScrollView { DayBoardView(board: board, events: events) }, name: "day-board-phone", dark: false, size: CGSize(width: 390, height: 1060))
+        #endif
+    }
+
     /// The AI's answer to a research, as Decide's card shows it (SDC-312): the context, what you asked and all it said.
     @Test @MainActor func agentResponse() async throws {
         let json = ##"""

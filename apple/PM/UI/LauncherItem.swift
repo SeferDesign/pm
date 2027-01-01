@@ -15,7 +15,7 @@ struct LauncherItem: Identifiable, Hashable {
     }
 
     enum Command: Hashable {
-        case newTask, startNext, planDay, replanDay, planWeek, reviewDay, lockDay, planTomorrow, sync, openApp, openSettings
+        case newTask, timeline, startNext, planDay, replanDay, planWeek, reviewDay, lockDay, planTomorrow, sync, openApp, openSettings
         /// The Tasks page, showing what is waiting on someone else.
         case waitingOnOthers
         case goTo(Route)

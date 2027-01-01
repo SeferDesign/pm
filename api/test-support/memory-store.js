@@ -18,6 +18,7 @@ export class MemoryStore {
     this.projects = [];
     this.tasks = [];
     this.launches = [];
+    this.spans = [];
     this.accounts = [];
     this.events = [];
     this.marks = [];
@@ -338,6 +339,20 @@ export class MemoryStore {
     const row = this.schedules.find((item) => item.task_id === Number(taskId));
     return row ? { ...row } : null;
   }
+  async recordSpan({ taskId, threadId, working, at }) {
+    const open = this.spans.find((span) => span.task_id === taskId && span.thread_id === threadId && !span.ended_at);
+    if (working && !open) this.spans.push({ id: this.spans.length + 1, task_id: taskId, thread_id: threadId, started_at: at, ended_at: null });
+    if (!working && open) open.ended_at = at > open.started_at ? at : open.started_at;
+  }
+
+  async listSpans({ from, to }) {
+    return this.spans.filter((span) => span.started_at < to && (!span.ended_at || span.ended_at > from)).map((span) => ({ ...span }));
+  }
+
+  async listAiRuns({ from, to }) {
+    return this.launches.filter((launch) => ['research', 'design'].includes(launch.action) && launch.claimed_at && launch.claimed_at < to && (!launch.finished_at || launch.finished_at > from)).map((launch) => ({ ...launch }));
+  }
+
   async listSchedules() {
     return this.schedules.map((row) => ({ ...row }));
   }

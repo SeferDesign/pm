@@ -47,6 +47,18 @@ Notes are written in pm (web, Mac, iPhone, iPad, `pm note`) and tied to a client
 
 Until the day has a plan, Today's next task is a card above the list (web, Mac, iPhone and iPad), shown only when something is due or planned today or tomorrow (on a day that is not one of your working days, today); what is late counts. It is the first of Overdue, then today, then tomorrow that is not done, not a pull request and has no agent working on it or waiting for you, with who last replied (else how its description begins), **Start**, **Done**, **Later** (snooze) and **Start agent**. It is left out of the list below, and the *Next* line shows only meetings; it shows no task either when there is no card for want of anything due.
 
+### Timeline
+
+Today has two views, **List** and **Timeline**: the switch at the top of the page, or **V**. Each device remembers the one you used last.
+
+The timeline is the day by the clock, with a line at the present moment:
+
+- **You**: busy events and the plan's blocks. Drag a block to move it (web: or focus it and use the arrow keys), unless the plan is booked.
+- **AI**: when each coding agent was working, and research and design runs. A bar says whether it is running, waiting on you, done or failed, and opens its task. One that ran overnight has a moon. One set to start later marks only its start: how long it will take is not guessed.
+- **Others**: follow-ups due that day (on today, the late ones too).
+
+Under it, on today: **Last night** (what the [Tonight queue](agents.md#run-tonight) has for you) and **Tonight** (what is queued). On a narrow screen time runs down instead of across. Agent bars start from when pm began recording them; earlier days have none.
+
 ## Needs Me and the sidebar
 
 The sidebar has two groups: Today, Needs Me, Plan and Upcoming, then Tasks, Projects, Clients and Notes. **Week** is reached from Plan (**Week overview**) and **In Progress** is a choice of the Tasks page's State filter (the command palette, and the Mac's Go menu, still open both as pages). **Sources**, **Agent Runs** and **Usage** are under Settings: the web app's account menu, the **Settings** button in the Mac and iPad toolbar, and **More** on the iPhone. **Needs Me** follows Today and is always listed, with a count while something is waiting on you and greyed (still a link) while nothing is. On the web, a pinned project that needs you has its count beside its name.

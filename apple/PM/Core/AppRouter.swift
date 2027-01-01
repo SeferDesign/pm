@@ -372,6 +372,13 @@ final class AppRouter {
 
     func jumpToToday() { todayRequests += 1 }
 
+    /// Today as the timeline, on today (the launcher's command).
+    func showTimeline() {
+        UserDefaults.standard.set(TodayView.timeline.rawValue, forKey: TodayView.storageKey)
+        show(.today)
+        jumpToToday()
+    }
+
     /// Opens the Wrap Up workflow on one task whose pull request merged.
     func wrapUp(_ taskID: Int) {
         wrapUpTaskID = taskID

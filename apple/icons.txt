@@ -179,3 +179,4 @@ scan-search
 zap
 book-open
 moon-star
+chart-gantt
