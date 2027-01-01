@@ -94,6 +94,16 @@ test('overnight research keeps its answer in pm until you post it', async () => 
   assert.equal((await call('GET', '/overnight')).runs.length, 0);
 });
 
+test('a snoozed task\'s run leaves Needs Me until the snooze ends', async () => {
+  const { task, call, claim, queue } = await setup();
+  await queue({ action: 'research' });
+  await call('POST', `/launches/${(await claim()).id}/finish`, { ok: true, output: { reply: 'Use the wide hero.' } }, 200);
+  const listed = async (today) => (await call('GET', `/attention?today=${today}`)).sections.map((section) => section.key);
+  await call('PATCH', `/tasks/${task.id}`, { snooze: '2099-01-02' }, 200);
+  assert.deepEqual(await listed('2099-01-01'), []);
+  assert.deepEqual(await listed('2099-01-02'), ['overnight']);
+});
+
 test('a task made in pm works as usual overnight, without merging', async () => {
   const { store, queue, claim } = await setup({ source: 'pm' });
   const run = await queue({ action: 'coding' });

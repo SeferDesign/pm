@@ -149,7 +149,8 @@ export async function readAttention({ store, reviews = [], mentions = [], email 
   // A review comes before its author's idle thread, but not before a question that thread is asking.
   const asking = new Set(agents.filter((task) => task.thread_asks || task.thread_status === 'needs_you').map((task) => task.id));
   const lists = {
-    overnight: night.items.filter((item) => !seen.has(item.task.id) && seen.add(item.task.id)),
+    // A snoozed task's run waits with it, and is listed here again once the snooze ends.
+    overnight: night.items.filter((item) => fresh(item.task)),
     ai_review: reviewItems.filter((item) => !asking.has(item.task.id) && fresh(item.task)),
     // A question or approval waiting comes first, then a thread whose turn ended on a question, then one that is merely idle.
     // An open question counts even while another of the task's threads is working (SDC-303).
