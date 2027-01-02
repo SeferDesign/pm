@@ -91,6 +91,8 @@ export const plansMethods = {
     const [[row]] = await this.pool.query('SELECT thread_id, adopted FROM task_threads WHERE id = ? AND task_id = ? AND manual = 1', [id, taskId]);
     if (!row) return false;
     await this.pool.query('DELETE FROM task_threads WHERE id = ? AND task_id = ?', [id, taskId]);
+    // Nothing reports it any more, so its day-timeline bar would run for ever.
+    await this.recordSpan({ taskId, threadId: row.thread_id, working: false, at: new Date().toISOString() });
     if (row.adopted) await this.pool.query('INSERT IGNORE INTO thread_dismissed (thread_id) VALUES (?)', [row.thread_id]);
     return true;
   },

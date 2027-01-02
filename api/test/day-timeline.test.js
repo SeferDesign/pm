@@ -41,3 +41,11 @@ test('a late follow-up is on today, and the Tonight queue is only there', async 
   const tomorrow = await dayTimeline({ store }, { day: '2026-12-15', now });
   assert.deepEqual([tomorrow.others.length, tomorrow.tonight.length, tomorrow.now], [0, 0, null]);
 });
+
+test('disconnecting a working thread ends its bar', async () => {
+  const { store, task } = await setup();
+  const thread = await store.addThread(task.id, { thread_id: 'one' });
+  await store.recordSpan({ taskId: task.id, threadId: 'one', working: true, at: '2026-12-14T16:00:00.000Z' });
+  await store.removeThread(task.id, thread.id);
+  assert.notEqual((await store.listSpans({ from: '2026-12-14T00:00:00.000Z', to: '2026-12-15T00:00:00.000Z' }))[0].ended_at, null);
+});

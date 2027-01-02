@@ -22,6 +22,8 @@ nonisolated struct OvernightRun: Decodable, Sendable, Identifiable {
         var link: String?
         /// A pull request that was opened although the work is held.
         var pushed: String?
+        /// The pull request the task already had open when a held run started: the held work goes to it.
+        var pr: String?
         /// "summary" or "screenshots".
         var missing: String?
         var asks: Bool?
@@ -57,6 +59,8 @@ nonisolated struct OvernightRun: Decodable, Sendable, Identifiable {
     }
 
     var offersPullRequest: Bool { status == "ready" && action == "coding" && held && report?.threadId != nil && report?.pushed == nil }
+
+    var pullRequestTitle: String { report?.pr == nil ? "Open pull request" : "Push to pull request" }
 
     func offersComment(source: String) -> Bool {
         status == "ready" && action != "coding" && held && report?.text?.isEmpty == false && report?.posted == nil && ["github", "clickup", "linear"].contains(source)

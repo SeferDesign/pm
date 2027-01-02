@@ -49,7 +49,7 @@ export function OvernightActions({ run, task, onDecided }) {
   const go = async (path, options) => { if (await call(path, options)) onDecided(); };
   return (
     <>
-      {pullRequest ? <Button type="button" variant="outline" onClick={() => go(`/overnight/${run.id}/pull-request`, { done: 'Asked the agent to open a pull request' })}><GitPullRequest aria-hidden="true" /> Open pull request</Button> : null}
+      {pullRequest ? <Button type="button" variant="outline" onClick={() => go(`/overnight/${run.id}/pull-request`, { done: run.report.pr ? 'Asked the agent to push' : 'Asked the agent to open a pull request' })}><GitPullRequest aria-hidden="true" /> {run.report.pr ? 'Push to pull request' : 'Open pull request'}</Button> : null}
       {comment ? <Button type="button" variant="outline" onClick={() => call(`/overnight/${run.id}/comment`, { done: 'Posted the comment', failed: 'Could not post the comment' })}><MessageSquare aria-hidden="true" /> Post comment</Button> : null}
       <Button type="button" variant="outline" data-quiet onClick={() => go(`/overnight/${run.id}`, { method: 'DELETE' })}><X aria-hidden="true" /> Dismiss</Button>
     </>
@@ -61,12 +61,12 @@ export function ReviewLater({ onClick }) {
   return <Button type="button" variant="outline" data-quiet onClick={onClick}><Eye aria-hidden="true" /> In review</Button>;
 }
 
-/** A waiting run's buttons: start it now, or take it out. */
+/** An open run's buttons: start a waiting one now, or take it out of the queue. */
 function Waiting({ run }) {
   const call = useRunCall();
   return (
     <>
-      <Button type="button" size="sm" variant="ghost" onClick={() => call(`/overnight/${run.id}/start`)}><Play aria-hidden="true" /> Start now</Button>
+      {run.status === 'queued' ? <Button type="button" size="sm" variant="ghost" onClick={() => call(`/overnight/${run.id}/start`)}><Play aria-hidden="true" /> Start now</Button> : null}
       <Button type="button" size="sm" variant="ghost" onClick={() => call(`/overnight/${run.id}`, { method: 'DELETE' })}><X aria-hidden="true" /> Cancel</Button>
     </>
   );
@@ -93,7 +93,7 @@ export function TonightStatus({ task }) {
     <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
       <MoonStar className="size-4 text-muted-foreground" aria-hidden="true" />
       <span>{runLine(run)}</span>
-      {run.status === 'queued' ? <Waiting run={run} /> : null}
+      {run.status === 'queued' || run.status === 'running' ? <Waiting run={run} /> : null}
       {run.status === 'ready' || run.status === 'failed' ? <Button asChild size="sm" variant="outline"><Link href="/attention">Review</Link></Button> : null}
     </div>
   );
@@ -115,7 +115,8 @@ export function TonightQueue({ candidates }) {
           <li key={run.id} className={row}>
             <MoonStar className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <Link href={`/tasks/${run.task_id}`} className="min-w-0 flex-1 truncate hover:underline">{run.task.title}</Link>
-            {run.status === 'running' ? <span className="text-muted-foreground">Running</span> : <Waiting run={run} />}
+            {run.status === 'running' ? <span className="text-muted-foreground">Running</span> : null}
+            <Waiting run={run} />
           </li>
         ))}
         {more.map((task) => (
