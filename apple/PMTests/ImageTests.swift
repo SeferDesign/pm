@@ -3,6 +3,7 @@ import Foundation
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
+import SeferUI
 @testable import PM
 
 struct ImageTests {

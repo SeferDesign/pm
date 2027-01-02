@@ -1,4 +1,5 @@
 import SwiftUI
+import SDCChat
 
 /// The launcher's side of a chat with AI: opening one, leaving it and the line that leads back.
 extension LauncherModel {

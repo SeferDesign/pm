@@ -45,25 +45,6 @@ nonisolated enum ImageUpload {
     }
 }
 
-/// A line of Markdown that is only a picture: `![alt](address)`, or an address of a picture on its own. Only web addresses count.
-nonisolated enum MarkdownImage {
-    struct Found: Equatable, Sendable {
-        var alt: String
-        var url: String
-    }
-
-    static func parse(_ line: String) -> Found? {
-        let text = line.trimmingCharacters(in: .whitespaces)
-        if let match = text.wholeMatch(of: /!\[([^\]]*)\]\(\s*(https?:\/\/[^\s)]+)(?:\s+"[^"]*")?\s*\)/) { return Found(alt: String(match.output.1), url: String(match.output.2)) }
-        // A bare address: what matters is where its path ends, not its query.
-        if text.wholeMatch(of: /https?:\/\/\S+/) != nil, let path = URL(string: text)?.path,
-           path.range(of: #"\.(png|jpe?g|gif|webp|avif|bmp|svg)$"#, options: [.regularExpression, .caseInsensitive]) != nil {
-            return Found(alt: "", url: text)
-        }
-        return nil
-    }
-}
-
 extension AppSession {
     /// Has pm keep a picture (already shrunk) and answers with its address.
     func uploadImage(_ data: Data) async throws -> String {

@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import Testing
+import SeferUI
 @testable import PM
 
 struct SelectableMarkdownTests {
@@ -72,10 +73,10 @@ struct SelectableMarkdownTests {
         let long = "Reminders go out an hour late in daylight saving time for every single clinic"
         let text = try AttributedString(markdown: "See [x](seferpm://task/16), [the notes](seferpm://note/2) and [a page](https://example.com).")
         let chips = ["seferpm://task/16": TaskChipInfo(id: 16, title: long)]
-        let content = SelectableMarkdown.build([.paragraph(text)], tickable: false, chips: chips)
+        let content = SelectableMarkdown.build([.paragraph(text)], tickable: false, chips: .pm(chips))
         var shown: [TaskChipInfo.Kind] = []
         content.text.enumerateAttribute(.chip, in: NSRange(location: 0, length: content.text.length)) { value, _, _ in
-            if let chip = value as? MarkdownChip { shown.append(chip.info.kind) }
+            if let chip = value as? MarkdownChip { if let info = chip.value.base as? TaskChipInfo { shown.append(info.kind) } }
         }
         #expect(shown == [.task, .note])
         // Its title is cut short on screen, and copied whole.

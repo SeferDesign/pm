@@ -6,6 +6,7 @@ import SwiftUI
 #if os(macOS)
 import AppKit
 import ServiceManagement
+import SDCChat
 #endif
 
 struct SettingsView: View {

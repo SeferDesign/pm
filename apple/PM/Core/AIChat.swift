@@ -1,82 +1,10 @@
 import Foundation
 import Observation
+import SDCChat
 
 // Chatting with AI (SDC-383). A chat is a Claude Code session on this Mac: the next message resumes it by its id, so the whole
 // conversation is never sent again by pm. pm also keeps the text itself (`~/.pm/chats/<id>.json`, this Mac only): Claude Code deletes its
 // own transcripts after 30 days, and it is what the chat is drawn from.
-
-/// One stretch of a reply, in the order it happened: what was said, a tool that was used, or a while spent thinking.
-nonisolated struct ChatPart: Codable, Hashable, Identifiable, Sendable {
-    enum Kind: String, Codable, Sendable { case text, tool, thought }
-    var id: String
-    var kind: Kind
-    /// What was said, or what the tool did ("Searching the web: …").
-    var text = ""
-    var icon = ""
-    var done = false
-    /// How long the thinking took.
-    var seconds: Int?
-}
-
-nonisolated struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
-    enum Role: String, Codable, Sendable { case user, assistant }
-    enum State: String, Codable, Sendable { case writing, done, stopped, failed }
-    var id = UUID().uuidString
-    var role: Role
-    var parts: [ChatPart] = []
-    var date = Date()
-    var state: State = .done
-    var error: String?
-    var attachments: [ChatAttachment]?
-
-    var text: String { parts.filter { $0.kind == .text }.map(\.text).joined(separator: "\n\n") }
-
-    static func user(_ text: String, attachments: [ChatAttachment] = [], date: Date = .now) -> ChatMessage {
-        ChatMessage(role: .user, parts: text.isEmpty ? [] : [ChatPart(id: "text", kind: .text, text: text, done: true)], date: date, attachments: attachments.isEmpty ? nil : attachments)
-    }
-}
-
-/// The models a chat can be answered by, as Claude Code's own aliases, so each is the latest of its kind.
-nonisolated enum ChatModel: String, CaseIterable, Sendable {
-    case haiku, sonnet, opus, fable
-
-    var title: String { rawValue.capitalized }
-
-    var icon: String {
-        switch self {
-        case .haiku: "zap"
-        case .sonnet: "gauge"
-        case .opus: "brain"
-        case .fable: "book-open"
-        }
-    }
-
-    /// Where Settings keeps the one a new chat starts with.
-    static let defaultKey = "chats.model"
-    static let fallback = ChatModel.sonnet
-}
-
-nonisolated struct Chat: Codable, Hashable, Identifiable, Sendable {
-    var id = UUID().uuidString.lowercased()
-    /// The Claude Code session that holds the conversation, resumed for each message.
-    var sessionID = UUID().uuidString.lowercased()
-    /// Claude Code has the session, so the next message resumes it rather than starting it.
-    var started = false
-    var title: String
-    var created = Date()
-    var updated = Date()
-    var messages: [ChatMessage] = []
-    /// What the session was last told about your day, so it is only told again when that changes.
-    var context: String?
-    /// The `ChatModel` that answers it; a chat from before there was a choice has none.
-    var model: String?
-
-    /// The first message, on one line, cut short.
-    static func title(for text: String) -> String {
-        let line = text.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        return line.count <= 60 ? line : line.prefix(59).trimmingCharacters(in: .whitespaces) + "…"
-    }
-}
 
 /// One message to AI.
 nonisolated struct ChatRequest: Sendable {
@@ -107,12 +35,6 @@ nonisolated struct ChatPM: Sendable, Equatable {
     }
 }
 
-/// A picture or a PDF sent with a message.
-nonisolated struct ChatFile: Sendable {
-    var mediaType: String
-    var data: Data
-}
-
 /// What answers a chat: the lines of `claude -p --output-format stream-json`, as they are written. Ending the stream early stops the run.
 nonisolated protocol ChatEngine: Sendable {
     func lines(_ request: ChatRequest) -> AsyncThrowingStream<String, any Error>
@@ -122,11 +44,6 @@ nonisolated protocol ChatEngine: Sendable {
 
 extension ChatEngine {
     nonisolated func forget(_ sessionID: String) {}
-}
-
-nonisolated struct ChatFailure: LocalizedError, Sendable {
-    var errorDescription: String?
-    init(_ message: String) { errorDescription = message }
 }
 
 /// Builds a reply from the stream, a line at a time.

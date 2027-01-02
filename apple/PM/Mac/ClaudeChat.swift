@@ -1,5 +1,6 @@
 #if os(macOS)
 import Foundation
+import SDCChat
 
 /// Runs a chat's message through Claude Code on this Mac, with your own login (no API key). It may search the web, and read and change
 /// pm through pm's MCP server (`ChatPM`), or, without pm, read pages; never both, so nothing it reads can send pm's data to an address.
