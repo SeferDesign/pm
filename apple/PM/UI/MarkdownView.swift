@@ -50,7 +50,7 @@ nonisolated enum MarkdownAlign: Equatable, Sendable { case leading, center, trai
 /// lists and checklists, quotes and GitHub's alerts, fenced code, tables (a grid, as the web app draws them) and rules. Inline styling (bold, italic, code,
 /// links) is left to `AttributedString`. HTML is not interpreted.
 nonisolated enum MarkdownParser {
-    static func blocks(_ source: String) -> [MarkdownBlock] {
+    static func blocks(_ source: String, breaks: Bool = false) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         var paragraph: [String] = []
         var quote: [String] = []
@@ -66,7 +66,7 @@ nonisolated enum MarkdownParser {
         var levels: [Int] = []
 
         func flush() {
-            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: " ").replacingOccurrences(of: "\n ", with: "\n").trimmingCharacters(in: .newlines))); paragraph = [] }
+            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: breaks ? "\n" : " ").replacingOccurrences(of: "\n ", with: "\n").trimmingCharacters(in: .newlines))); paragraph = [] }
             if !quote.isEmpty { blocks.append(alert(in: quote) ?? .quote(quote.joined(separator: "\n"))); quote = [] }
             if let head = header { blocks.append(.table(header: head, aligns: aligns, rows: rows)); header = nil; rows = [] }
         }
@@ -117,8 +117,9 @@ nonisolated enum MarkdownParser {
                 blocks.append(.image(alt: picture.alt, url: picture.url))
             } else {
                 if !quote.isEmpty || header != nil { flush() }
-                // Two spaces at a line's end are a line break (the headers of a task made from an email); other lines run on.
-                paragraph.append(line.hasSuffix("  ") ? trimmed + "\n" : trimmed)
+                // Two spaces at a line's end are a line break (the headers of a task made from an email); other lines run on, unless every
+                // line is kept (a comment, where Return means a new line).
+                paragraph.append(!breaks && line.hasSuffix("  ") ? trimmed + "\n" : trimmed)
             }
         }
         if let open = code { blocks.append(.code(open.joined(separator: "\n"), language: language)) }
@@ -571,6 +572,8 @@ struct MarkdownView: View {
     /// pm holds (GitHub, Linear, ClickUp, Jira) alone on its line shows as a chip; a pm link in a line of text opens it in the app.
     /// Links to anything that cannot be read stay as they were written.
     var taskChips = true
+    /// Every line break shows (a comment, where Return means a new line); else lines run on, as Markdown has it.
+    var breaks = false
     /// A chat's answer (Mac): every link to something in pm is a chip where it stands, and code, tables, alerts and rules are part of
     /// the text too, so one selection runs through all of it but its pictures.
     var flowing = false
@@ -581,7 +584,7 @@ struct MarkdownView: View {
     @Environment(\.pictureGallery) private var outerGallery
 
     var body: some View {
-        let blocks = MarkdownParser.blocks(source)
+        let blocks = MarkdownParser.blocks(source, breaks: breaks)
         let own = blocks.compactMap { block -> GalleryPicture? in
             if case .image(let alt, let url) = block { GalleryPicture(alt: alt, url: url) } else { nil }
         }

@@ -227,7 +227,7 @@ struct TaskCommentRow: View {
         } else if !hasText {
             Text("No text.").font(Theme.small).foregroundStyle(Theme.secondary)
         } else {
-            MarkdownView(source: comment.shownBody)
+            MarkdownView(source: comment.shownBody, breaks: true)
         }
     }
 

@@ -106,7 +106,7 @@ function Comment({ task, comment, onTask, onSubtask, onSaved, onDeleted }) {
             <Button type="button" size="sm" onClick={save} disabled={saving || !draft.trim()}>{saving ? 'Saving…' : 'Save'}</Button>
           </div>
         </div>
-      ) : inline ? null : text.trim() ? <div className="text-foreground" data-image-gallery=""><Markdown>{text}</Markdown></div> : <p>No text.</p>}>
+      ) : inline ? null : text.trim() ? <div className="text-foreground" data-image-gallery=""><Markdown breaks>{text}</Markdown></div> : <p>No text.</p>}>
       <div className="flex min-w-0 items-start gap-2">
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5">
           {ai ? (
