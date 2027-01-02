@@ -183,6 +183,32 @@ export async function getThread(token, id, { account = null, fetch } = {}) {
   return { ...summary, subject: header(thread.messages?.[0], 'subject').trim() || summary.subject, messages: messages.length, thread: messages, inbox: (thread.messages || []).some((message) => (message.labelIds || []).includes('INBOX')) };
 }
 
+/** Subjects that mail programs and calendars write themselves: out of office, bounces, answers to invitations. */
+const autoSubject = /^\s*(automatic reply|auto[- ]?reply|auto[- ]?response|auto:|out of( the)? office|ooo\b|undeliver|delivery status notification|delivery (has )?failed|returned mail|mail delivery|accepted:|declined:|tentative(ly accepted)?:)/i;
+/** Whether a message was sent by a program rather than written by someone: an auto-reply, a bounce, a list or bulk mail. */
+function isAutomated(message) {
+  const value = (name) => header(message, name).trim().toLowerCase();
+  return (value('auto-submitted') !== '' && value('auto-submitted') !== 'no')
+    || ['x-autoreply', 'x-autorespond', 'x-auto-response-suppress', 'list-id', 'list-unsubscribe'].some((name) => value(name) !== '')
+    || /^(bulk|list|junk|auto_reply)$/.test(value('precedence'))
+    || value('return-path') === '<>' || value('content-type').startsWith('multipart/report')
+    || /^(no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer-daemon|postmaster)([+@]|$)/.test(parseAddress(header(message, 'from')).email.toLowerCase())
+    || autoSubject.test(header(message, 'subject'));
+}
+const senderHeaders = ['From', 'Subject', 'Auto-Submitted', 'X-Autoreply', 'X-Autorespond', 'X-Auto-Response-Suppress', 'List-Id', 'List-Unsubscribe', 'Precedence', 'Return-Path', 'Content-Type', 'Message-ID'];
+
+/**
+ * Who wrote each message of a conversation and when, oldest first, from its headers only (no text is read): `{ from_name, from_email, at, message_id, mine, automated }`.
+ * Drafts, spam and trashed messages are left out.
+ */
+export async function threadSenders(token, id, { fetch } = {}) {
+  const thread = await call(`/threads/${encodeURIComponent(id)}`, { token, fetch, what: 'Gmail thread', query: { format: 'metadata', metadataHeaders: senderHeaders } });
+  return (thread.messages || []).filter((message) => !(message.labelIds || []).some((label) => ['DRAFT', 'SPAM', 'TRASH'].includes(label))).map((message) => {
+    const from = parseAddress(header(message, 'from'));
+    return { from_name: shown(from), from_email: from.email.toLowerCase(), at: Number(message.internalDate) || 0, message_id: header(message, 'message-id') || null, mine: (message.labelIds || []).includes('SENT'), automated: isAutomated(message) };
+  });
+}
+
 /** Out of the inbox (the whole conversation); it stays in All Mail and comes back if someone writes again. */
 export const archiveThread = (token, id, { fetch } = {}) => call(`/threads/${encodeURIComponent(id)}/modify`, { token, fetch, method: 'POST', what: 'Gmail archive', body: { removeLabelIds: ['INBOX'] } });
 

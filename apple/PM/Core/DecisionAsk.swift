@@ -66,7 +66,9 @@ nonisolated struct DecisionAsk: Sendable {
     static func task(_ task: PMTask, item: DecisionItem, asking: [TaskThread], response: AgentResponse?) -> DecisionAsk {
         let open = openThread(asking)
         let choices: [String]
-        if asking.isEmpty {
+        if task.emailReply != nil {
+            choices = [] // mail arriving never starts AI
+        } else if asking.isEmpty {
             choices = CardAction.list(task, wrappingUp: item.wrapUp != nil, hasResponse: response?.replyable == true).filter { $0.isEnabled(task) }.map(\.title)
         } else if asking.contains(where: { $0.openQuestion?.options?.contains { $0.recommended == true } == true }) {
             choices = []

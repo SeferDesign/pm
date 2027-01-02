@@ -60,6 +60,17 @@ A link written into a description keeps the choice made when the task was create
 - The window is wide and tall (on the web up to 76rem by 92% of the height; on the Mac 900 by 740), the messages take the room there is, and the reply box is wide and short under them.
 - The Mac and iPhone launcher lists the newest few under *Email* (a tap opens Needs Me).
 
+## Replies to what you are waiting on
+
+A **waiting** task with a connected conversation (**Task** on the email) is answered when someone who was on that conversation writes there after
+the wait began. It then reads *Reply from …*, moves to **New replies** on Needs Me (web, Mac, iPhone, iPad) with **Handled** and **Wait 3 days**, as for
+a comment, and the task's **Emails** says who replied and when. It is still marked waiting, and nothing changes at its source, until you choose.
+
+It errs toward missing a reply: a new address that was not on the conversation when you connected it does not count (connect again to add it), nor
+do auto-replies, out-of-office notes, bounces, invitation answers, mailing lists or your own messages, and nothing counts once you have written after
+them. A new email that starts a new conversation is not matched. It is worked out from the message headers when pm is read, from accounts you have
+**Email** on, and shown only to you and to connections allowed **Email**. Nothing from the mail is saved or given to AI, and there is no push notification.
+
 ## Where it lives
 
 No mail is saved in pm. A list is read from Gmail when Needs Me loads and kept in memory for a minute (so the sidebar's count does not ask

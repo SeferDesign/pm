@@ -1,6 +1,7 @@
 import { latestByPull } from '../ai-review.js';
 import * as realGmail from '../gmail.js';
 import { emailAccounts } from '../email.js';
+import { readEmailReplies, withEmailReply } from '../email-replies.js';
 import { emailLink, newestMessageId } from '../email-links.js';
 import { googleUse, readPreferences } from '../preferences.js';
 import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, estimateInput, newTaskTitle, scopeFor } from '../create.js';
@@ -116,7 +117,15 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     const asked = query.hold;
     return asked === 'snoozed' ? found.filter((task) => task.snoozed) : holdKinds.includes(asked) ? found.filter((task) => task.hold === asked && !task.snoozed) : found;
   };
-  v1.get('/tasks', async (req, res) => res.json(await listFor(req.query)));
+  // Which waiting tasks were answered by email (email-replies.js), for a request that may see the person's email.
+  const repliesFor = (req, taskId = null) => (may(req, 'email')
+    ? readEmailReplies({ store, userId: req.authUserId ?? null, credentials: credentialsNow, fetch, gmail, taskId })
+    : new Map());
+  v1.get('/tasks', async (req, res) => {
+    const tasks = await listFor(req.query);
+    const replies = await repliesFor(req);
+    res.json(tasks.map((task) => withEmailReply(task, replies)));
+  });
   // The person's saved views, each with how many tasks it lists (`today` as above). `count` is null when the view can't be read (its client
   // or project is gone), so it is never taken for empty.
   v1.get('/tasks/views', async (req, res) => {
@@ -269,7 +278,10 @@ export function tasksRoutes({ afterComment, afterFinish = async () => null, agen
     const response = agentResponse(task, await store.latestAgentRun(task.id));
     const [pulls, threads, runs, wrapUp] = await Promise.all([store.listLinkedPullRequests(task), store.listThreads(task.id), store.listBackgroundRuns(task.id), store.getWrapUp(task.id)]);
     const fixes = await store.listPrFixes(task.id);
-    res.json({ ...await taskForLaunch(task), schedule: await scheduleOf(task), ...(response && { agent_response: response }), pull_requests: pulls, thread_states: threads, background_runs: runs, ai_reviews: latestByPull(await store.listReviews(task.id)), wrap_up: wrapUp, activity: taskActivity({ threads, runs, pulls: task.kind === 'pr' ? [task] : pulls, wrapUp, fixes }), emails: may(req, 'email') ? await emailsOf(task, req.authUserId ?? null) : [] });
+    const replies = await repliesFor(req, task.id);
+    const reply = replies.get(task.id);
+    const emails = may(req, 'email') ? await emailsOf(task, req.authUserId ?? null) : [];
+    res.json({ ...withEmailReply(await taskForLaunch(task), replies), schedule: await scheduleOf(task), ...(response && { agent_response: response }), pull_requests: pulls, thread_states: threads, background_runs: runs, ai_reviews: latestByPull(await store.listReviews(task.id)), wrap_up: wrapUp, activity: taskActivity({ threads, runs, pulls: task.kind === 'pr' ? [task] : pulls, wrapUp, fixes }), emails: emails.map((email) => (reply && email.account_id === reply.account_id && email.thread_id === reply.thread_id ? { ...email, replied_at: reply.at, reply_from: reply.from_name } : email)) });
   });
   // A task's repeat (tasks made in pm) and the agent to start when it is due, together: { repeat?, show_days?, agent?, zone? }.
   // Neither a repeat nor an agent removes the schedule. Answers the task as GET /tasks/:id does.

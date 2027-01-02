@@ -33,6 +33,15 @@ export const taskEmailsMethods = {
     return (await this.query('SELECT * FROM task_emails WHERE task_id = ? ORDER BY created_at DESC, id DESC', [Number(taskId)])).map(present);
   },
 
+  /** The conversations connected to tasks marked waiting (not snoozed, not finished), whose reply would end the wait. */
+  async listWaitingEmailLinks() {
+    return (await this.query(`SELECT e.task_id, e.account_id, e.thread_id, e.from_email, e.people, t.hold_since FROM task_emails e
+      JOIN tasks t ON t.id = e.task_id JOIN clients c ON c.id = t.client_id LEFT JOIN projects p ON p.id = t.project_id
+      WHERE t.state <> 'done' AND t.hold = 'waiting' AND NOT COALESCE(t.snoozed, FALSE) AND t.hold_since IS NOT NULL
+        AND c.status <> 'done' AND (p.id IS NULL OR p.status <> 'done') ORDER BY t.hold_since DESC, e.id LIMIT 100`))
+      .map((row) => ({ task_id: Number(row.task_id), account_id: Number(row.account_id), thread_id: row.thread_id, from_email: row.from_email, people: json(row.people), hold_since: isoTime(row.hold_since) }));
+  },
+
   /** The tasks a conversation is connected to: { task_id, title, state, client_id }. */
   async listEmailTasks(accountId, threadId) {
     return (await this.query(`SELECT t.id AS task_id, t.title, t.state, t.client_id FROM task_emails e JOIN tasks t ON t.id = e.task_id

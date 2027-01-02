@@ -5,12 +5,13 @@ import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { encryptToken } from '../src/accounts.js';
 import { clearEmailCache } from '../src/email.js';
-import { attachmentsOf, bodyText, defaultEmailQuery, gmailScope, hasGmailScope, htmlToText, listInbox, normalizeThread, parseAddress, parseAddresses, replyMime, replyRecipients } from '../src/gmail.js';
+import { attachmentsOf, bodyText, threadSenders, defaultEmailQuery, gmailScope, hasGmailScope, htmlToText, listInbox, normalizeThread, parseAddress, parseAddresses, replyMime, replyRecipients } from '../src/gmail.js';
 import { applySnoozes, isDay } from '../src/email-snoozes.js';
 import { bizAddresses, brandOf, peopleOf, suggestClients } from '../src/email-clients.js';
 import { freshText } from '../src/email-text.js';
 import { taskDraft } from '../src/routes/email.js';
 import { emailLink } from '../src/email-links.js';
+import { replyIn } from '../src/email-replies.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const key = 'k';
@@ -427,4 +428,78 @@ test('a reply that went out is answered as sent even when archiving fails, so it
   const sent = await send('POST', '/email/1/t1/reply', { body: 'Yes, it is.' });
   assert.equal(sent.statusCode, 200);
   assert.equal(sent.json().warning, 'Sent, but Gmail did not archive it');
+});
+
+test('a reply is someone from the conversation writing after the wait began, not an auto-reply, and not once you have written after', () => {
+  const since = '2026-12-10T00:00:00Z';
+  const at = (day) => Date.parse(`2026-12-${day}T12:00:00Z`);
+  const from = (email, day, extra = {}) => ({ from_email: email, from_name: email, at: at(day), mine: false, automated: false, ...extra });
+  const rules = { since, people: new Set(['dana@example.com']), own: new Set(['me@example.com']) };
+  const dana = from('dana@example.com', 11);
+  assert.equal(replyIn([dana], rules), dana);
+  assert.equal(replyIn([dana, from('dana@example.com', 12, { automated: true }), from('stranger@example.com', 13)], rules), dana);
+  assert.equal(replyIn([from('dana@example.com', '09')], rules), null);
+  assert.equal(replyIn([from('stranger@example.com', 11)], rules), null);
+  assert.equal(replyIn([dana, from('alias@example.com', 12, { mine: true })], rules), null);
+  assert.equal(replyIn([dana, from('me@example.com', 12)], rules), null);
+});
+
+test('auto-replies, bounces, lists and invitation answers are marked as written by a program', async () => {
+  const headers = [
+    [], [['Auto-Submitted', 'no']], [['Auto-Submitted', 'auto-replied']], [['Precedence', 'bulk']], [['List-Id', '<news.example.com>']],
+    [['X-Autoreply', 'yes']], [['Return-Path', '<>']], [['Subject', 'Out of Office: back Monday']], [['Subject', 'Automatic reply: Logos']], [['Subject', 'Accepted: Call']], [['Subject', 'Re: Outline']]
+  ];
+  const messages = headers.map((extra, index) => message(`m${index}`, { from: 'Dana <Dana@example.com>', subject: '', extra: extra.map(([name, value]) => ({ name, value })) }));
+  for (const item of messages) item.payload.headers = item.payload.headers.filter((header) => header.name !== 'Subject' || header.value);
+  messages.push(message('bounce', { from: 'MAILER-DAEMON@example.com' }), message('draft', { from: 'me@example.com', labels: ['DRAFT'] }));
+  const fetch = async () => ({ ok: true, status: 200, json: async () => threadOf('t1', ...messages) });
+  const senders = await threadSenders('tok', 't1', { fetch });
+  assert.deepEqual(senders.map((item) => item.automated), [false, false, true, true, true, true, true, true, true, true, false, true]);
+  assert.equal(senders[0].from_email, 'dana@example.com');
+});
+
+test('a reply by email to a waiting task moves it to New replies until Wait again, only for a request that may use email', async () => {
+  const replied = Date.now() + 60_000;
+  const { store, send, calls } = await setup({
+    gmailApi: async (url, options, reply) => (url.includes('/threads/t1?') && url.includes('Auto-Submitted') ? reply(threadOf('t1', message('m2', { from: 'Dana <dana@example.com>', at: replied }))) : undefined)
+  });
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site' });
+  await store.upsertTask({ client_id: client.id, project_id: project.id, source: 'pm', scope: 'pm:1', external_id: 'SITE-1', seen_at: 'z', status: 'open', kind: 'task', state: 'open', title: 'New logo' });
+  const task = store.tasks.at(-1);
+  await store.updateTask(task.id, { hold: 'waiting', hold_status: 'open', hold_note: 'Dana', hold_since: new Date(Date.now() - 86_400_000).toISOString(), follow_up_on: '2099-01-01' });
+  await store.linkTaskEmail(task.id, { accountId: 1, threadId: 't1', subject: 'Logo', fromEmail: 'dana@example.com', people: ['dana@example.com'] });
+  const today = new Date().toISOString().slice(0, 10);
+  const needs = async () => (await send('GET', `/attention?today=${today}`)).json().sections.find((section) => section.key === 'replies');
+
+  // Email off: Gmail is not asked.
+  assert.equal(await needs(), undefined);
+  assert.equal(calls.length, 0);
+
+  await send('PATCH', '/preferences', { include_email: true });
+  const [item] = (await needs()).items;
+  assert.deepEqual([item.task.id, item.task.new_reply, item.task.email_reply.from_name], [task.id, true, 'Dana']);
+  assert.equal(item.task.email_reply.url, 'https://mail.google.com/mail/?authuser=me%40example.com#all/t1');
+  const detail = (await send('GET', `/tasks/${task.id}`)).json();
+  assert.deepEqual([detail.new_reply, detail.emails[0].reply_from], [true, 'Dana']);
+  assert.equal((await send('GET', '/tasks?hold=waiting')).json()[0].email_reply.from_name, 'Dana');
+  // Nothing is written: the task still waits.
+  assert.equal(store.tasks.at(-1).hold, 'waiting');
+  assert.equal(store.tasks.at(-1).last_comment_at, undefined);
+
+  // A connection without Email learns nothing of it.
+  store.users.push({ id: 1, email: 'owner@example.test' });
+  await store.createApiKey(1, { label: 'writer', key: 'writer', scope: 'read write' });
+  await store.createApiKey(1, { label: 'full', key: 'full' });
+  await store.setSetting('preferences_user_1', JSON.stringify({ include_email: true }));
+  const app = createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth, fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }) });
+  const as = async (token, url) => (await inject(app, { method: 'GET', url: `/v1${url}`, headers: { authorization: `Bearer ${token}` } })).json();
+  assert.equal((await as('full', `/tasks/${task.id}`)).new_reply, true);
+  assert.equal((await as('writer', `/tasks/${task.id}`)).email_reply, undefined);
+  assert.equal((await as('writer', '/tasks?hold=waiting'))[0].email_reply, undefined);
+  assert.equal((await as('writer', `/attention?today=${today}`)).sections.some((section) => section.key === 'replies'), false);
+
+  // Waiting again counts from now: the reply before it is no longer new.
+  await store.updateTask(task.id, { hold_since: new Date(replied + 1000).toISOString() });
+  assert.equal(await needs(), undefined);
 });

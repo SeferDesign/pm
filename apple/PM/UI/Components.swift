@@ -182,7 +182,7 @@ struct RowFacts: View {
             Chip(progress.text, icon: "list-checks", tint: progress.complete ? Theme.success : Theme.secondary).help(progress.title).accessibilityLabel(progress.title)
         }
         if let text = task.commentChipText {
-            Chip(text, icon: "message-square", tint: task.newReply == true ? Theme.accent : Theme.secondary)
+            Chip(text, icon: task.emailReply == nil ? "message-square" : "mail", tint: task.newReply == true ? Theme.accent : Theme.secondary)
                 .help(task.lastCommentText ?? "").accessibilityLabel(task.lastCommentText ?? text)
         }
     }

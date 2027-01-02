@@ -75,7 +75,10 @@ export function progressChip(task) {
  * beside the icon ("3", or "Reply from Dana" for a waiting task that was answered); `title` is the longer line for hovering and screen readers.
  */
 export function commentChip(task, now = Date.now()) {
-  if (!task || task.state === 'done' || !task.last_comment_at) return null;
+  if (!task || task.state === 'done') return null;
+  const email = task.email_reply;
+  if (email) return { count: null, reply: true, email: true, text: `Reply from ${email.from_name}`, title: `New email from ${email.from_name}, ${timeAgo(email.at, now)}` };
+  if (!task.last_comment_at) return null;
   const who = task.last_comment_mine ? 'you' : task.last_comment_by || 'someone';
   const count = task.comment_count ?? null;
   const reply = Boolean(task.new_reply);

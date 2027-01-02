@@ -141,7 +141,9 @@ export function TaskEmails({ emails }) {
             <Mail className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <div className="min-w-0 flex-1">
               <a href={email.url} {...(email.opens_in === 'apple_mail' ? {} : { target: '_blank', rel: 'noreferrer' })} className="font-medium hover:underline">{email.subject || '(no subject)'}</a>
-              <p className="text-xs text-muted-foreground">{[email.from_name || email.from_email, timeAgo(email.created_at) === 'never' ? null : `connected ${timeAgo(email.created_at)}`].filter(Boolean).join(', ')}</p>
+              {email.replied_at
+                ? <p className="text-xs font-medium text-primary">{email.reply_from} replied {timeAgo(email.replied_at)}</p>
+                : <p className="text-xs text-muted-foreground">{[email.from_name || email.from_email, timeAgo(email.created_at) === 'never' ? null : `connected ${timeAgo(email.created_at)}`].filter(Boolean).join(', ')}</p>}
             </div>
           </li>
         ))}

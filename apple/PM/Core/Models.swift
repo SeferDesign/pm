@@ -96,6 +96,7 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var lastCommentMine: Bool?
     /// A waiting task someone else has commented on since it was marked waiting: the reply it was waiting for.
     var newReply: Bool?
+    var emailReply: EmailReply? // that reply, when it came by email (sent only to who may see your email)
     /// The estimate its source gives (ClickUp, Jira), which counts when you have not set your own.
     var sourceEstimateMinutes: Int?
     /// Who put it on your list, when someone else did (nil when the source does not say), when, and when you said you had seen it (ISO 8601).
@@ -167,14 +168,15 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var showsAssigneesInRow: Bool { !(assignees ?? []).isEmpty && (projectAssignedOnly == false || (assignees ?? []).count > 1) }
     /// "Last comment by Dana, 2 hours ago" ("by you" when it was yours); nil when there is none.
     var lastCommentText: String? {
+        if newReply == true, let text = emailReply?.text { return text }
         guard let lastCommentAt, let moment = ISO8601DateFormatter.moment(lastCommentAt) else { return nil }
         let who = lastCommentMine == true ? "you" : (lastCommentBy ?? "someone")
         return "Last comment by \(who), \(moment.formatted(.relative(presentation: .named, unitsStyle: .wide)))"
     }
     /// What the comment chip says: "Reply from Dana" on a waiting task that has been answered, else the count ("3"), or "Comment" when the source does not count.
     var commentChipText: String? {
-        guard lastCommentAt != nil, !isDone else { return nil }
-        if newReply == true { return "Reply from \(lastCommentBy ?? "someone")" }
+        guard lastCommentAt != nil || emailReply != nil, !isDone else { return nil }
+        if newReply == true { return "Reply from \(emailReply?.fromName ?? lastCommentBy ?? "someone")" }
         return commentCount.map(String.init) ?? "Comment"
     }
     /// "Opened by Dana · Last comment by Sam, 2 hours ago": who made it and the newest comment, for the task's page. Nil with neither.

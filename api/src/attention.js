@@ -6,6 +6,7 @@
 // merged task in review shows there). Each shows once, in the first section it fits, and a section with nothing in it is left out. A task marked waiting with a
 // follow-up day still ahead is set aside from all of them until that day.
 import { reviewStanding } from './ai-review.js';
+import { withEmailReply } from './email-replies.js';
 import { attentionOf, scheduledDay, setAside } from './holds.js';
 import { agentResponse, awaitsYou } from './research.js';
 import { wrapUpQueue } from './wrap-up.js';
@@ -130,7 +131,7 @@ function byProject(found) {
  * @-mentioned (mentions.js): `{ key, source, ref, title, url, by, excerpt, at }`. `email` is the inbox's conversations when the person includes
  * email (email.js, read from Gmail and never saved): `{ id, account_id, subject, from_name, snippet, at, unread, … }`.
  */
-export async function readAttention({ store, reviews = [], mentions = [], email = [], today, lateBefore = today, now = Date.now() }) {
+export async function readAttention({ store, reviews = [], mentions = [], email = [], emailReplies = new Map(), today, lateBefore = today, now = Date.now() }) {
   const [night, reviewItems, agents, leftBehind, pulls, assigned, others, wrapUps, runs, busy] = await Promise.all([
     overnightRuns(store),
     reviewed(store),
@@ -145,7 +146,7 @@ export async function readAttention({ store, reviews = [], mentions = [], email 
   ]);
   const seen = new Set(night.working);
   // A task waiting on someone until a later day is not yours to deal with yet: it shows nowhere here until that day (or a reply).
-  const fresh = (task) => !setAside(task, today, now) && !seen.has(task.id) && seen.add(task.id);
+  const fresh = (task) => !setAside(withEmailReply(task, emailReplies), today, now) && !seen.has(task.id) && seen.add(task.id);
   // A review comes before its author's idle thread, but not before a question that thread is asking.
   const asking = new Set(agents.filter((task) => task.thread_asks || task.thread_status === 'needs_you').map((task) => task.id));
   const lists = {
@@ -168,7 +169,13 @@ export async function readAttention({ store, reviews = [], mentions = [], email 
     wrap_up: wrapUps.filter((item) => fresh(item.task)).map((item) => ({ ...taskItem(item.task), merged_at: item.merged_at, can_finish: item.can_finish })),
     replies: [], woke: [], follow_up: [], overdue: [], in_review: []
   };
-  for (const task of others) {
+  // A waiting task answered by email is not in `others` until its follow-up day: add it.
+  for (const id of emailReplies.keys()) {
+    if (others.some((task) => task.id === id)) continue;
+    const { body: _body, client_instructions: _client, project_instructions: _project, ...task } = await store.getTask(id);
+    others.push(task);
+  }
+  for (const task of others.map((item) => withEmailReply(item, emailReplies))) {
     const why = attentionOf(task, today, now, lateBefore);
     if (why && fresh(task)) lists[why].push(taskItem(task));
   }
@@ -186,6 +193,8 @@ export async function readAttention({ store, reviews = [], mentions = [], email 
     const result = text ? { text, action: item.task.pr_url ? 'open_pr' : 'mark_done', url: item.task.pr_url ?? null } : resultOf(item.task);
     if (result) item.result = result;
   }));
+  // The same task in any other section says it was answered too.
+  for (const item of Object.values(lists).flat()) if (item.task) item.task = withEmailReply(item.task, emailReplies);
   const found = sections.map(({ key, title }) => ({ key, title, items: lists[key] })).filter((section) => section.items.length);
   // One that is also waiting on you is listed there, not as working.
   const listed = new Set(found.flatMap((section) => section.items.map((item) => item.task?.id)).filter(Boolean));

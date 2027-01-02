@@ -4,7 +4,7 @@ import { useRowKeys } from '../lib/row-keys.js';
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, CalendarPlus, Check, Rows3, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Sun, Trash2, UserRound, Eye, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck, Tags } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Check, Rows3, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MoreHorizontal, Ban, Rocket, RotateCcw, GitPullRequest, Target, SquareTerminal, Sun, Trash2, UserRound, Eye, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh, PackageCheck, Tags, Mail } from 'lucide-react';
 import NeedsDetail from './NeedsDetail.js';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
@@ -76,7 +76,7 @@ function TaskFacts({ task, detail = false, lanes = false }) {
       {assignees ? <span title={`Assigned to ${(task.assignees || []).join(', ')}`} className="inline-flex items-center gap-1"><Users className="size-3" aria-hidden="true" /><span className="sr-only">Assigned to </span>{assignees}</span> : null}
       {comment ? (
         <span title={comment.title} className={`inline-flex items-center gap-1 ${comment.reply ? 'font-medium text-info' : ''}`}>
-          {comment.reply ? <MessageSquareReply className="size-3" aria-hidden="true" /> : <MessageSquare className="size-3" aria-hidden="true" />}
+          {comment.email ? <Mail className="size-3" aria-hidden="true" /> : comment.reply ? <MessageSquareReply className="size-3" aria-hidden="true" /> : <MessageSquare className="size-3" aria-hidden="true" />}
           {comment.text ? <span>{comment.text}</span> : null}
           <span className="sr-only">{comment.title}</span>
         </span>
@@ -236,7 +236,7 @@ function expected(body) {
   // Snoozing sets it aside until the day (pm only); waking clears it.
   if (body.snooze !== undefined) Object.assign(fields, { hold: body.snooze ? 'waiting' : null, snoozed: body.snooze !== null, follow_up_on: body.snooze, snoozed_until: body.snooze_at ?? null });
   // Waiting again after a reply: still waiting, and the reply is no longer new.
-  if (body.wait_again) { fields.hold = 'waiting'; fields.new_reply = false; }
+  if (body.wait_again) { fields.hold = 'waiting'; fields.new_reply = false; fields.email_reply = null; }
   const status = {
     open: { state: 'open', outcome: null, hold: null },
     in_progress: { state: 'active', hold: null },

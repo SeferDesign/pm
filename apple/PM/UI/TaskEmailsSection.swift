@@ -19,7 +19,9 @@ struct TaskEmailsSection: View {
                             Lucide("mail", size: 14).foregroundStyle(Theme.secondary)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(email.title).font(Theme.body).foregroundStyle(Theme.primary).multilineTextAlignment(.leading)
-                                if let sender = email.sender { Text(sender).font(Theme.small).foregroundStyle(Theme.tertiary) }
+                                if let at = email.repliedAt.flatMap(ISO8601DateFormatter.moment) {
+                                    Text("\(email.replyFrom ?? "Someone") replied \(at.formatted(.relative(presentation: .named, unitsStyle: .wide)))").font(Theme.small).foregroundStyle(Theme.accent)
+                                } else if let sender = email.sender { Text(sender).font(Theme.small).foregroundStyle(Theme.tertiary) }
                             }
                             Spacer(minLength: 8)
                         }
