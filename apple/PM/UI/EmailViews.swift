@@ -325,7 +325,7 @@ struct EmailThreadView: View {
                 }
                 .frame(maxHeight: fill ? .infinity : 320)
                 TextEditor(text: $text)
-                    .font(Theme.body).scrollContentBackground(.hidden).padding(6)
+                    .font(Theme.input).scrollContentBackground(.hidden).padding(6)
                     .frame(minHeight: fill ? 72 : 90, maxHeight: fill ? 120 : nil)
                     .background(RoundedRectangle(cornerRadius: Theme.radiusMedium).fill(Theme.hover))
                     .accessibilityLabel("Your reply")

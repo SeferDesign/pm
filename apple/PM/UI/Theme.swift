@@ -47,6 +47,7 @@ enum Theme {
     /// 1 on the Mac, 1.1 on iPhone and iPad: sizes drawn beside the text grow with it.
     static let scale = BrandFont.scale
     static let body = BrandFont.body
+    static let input = BrandFont.input
     /// A task's title in a list: a touch heavier than the text around it.
     static let rowTitle = BrandFont.rowTitle
     static let small = BrandFont.small

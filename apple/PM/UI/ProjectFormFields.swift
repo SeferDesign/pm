@@ -274,7 +274,7 @@ struct FoldersField: View {
             ForEach(rows.indices, id: \.self) { index in
                 HStack(spacing: 8) {
                     TextField("Folder", text: binding(index), prompt: Text("/Users/you/sites/client/app"))
-                        .labelsHidden().font(Theme.mono).autocorrectionDisabled().textInputAutocapitalizationNever()
+                        .labelsHidden().font(Theme.input.monospaced()).autocorrectionDisabled().textInputAutocapitalizationNever()
                     #if os(macOS)
                     Button { choose(index) } label: { Label("Choose…", icon: "folder-open") }.buttonStyle(.quiet).labelStyle(.titleAndIcon)
                     #endif

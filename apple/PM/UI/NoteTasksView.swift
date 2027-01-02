@@ -165,7 +165,7 @@ struct NoteTasksView: View {
                 Button { draft.wrappedValue.include.toggle() } label: { Lucide(on ? "circle-check" : "circle", size: 16).foregroundStyle(on ? Theme.accent : Theme.tertiary) }
                     .buttonStyle(.plain).accessibilityLabel("Create this task").accessibilityValue(on ? "On" : "Off").accessibilityAddTraits(.isToggle)
                 TextField("Title", text: draft.title)
-                    .textFieldStyle(.plain).font(Theme.rowTitle).disabled(!on)
+                    .textFieldStyle(.plain).font(Theme.input.weight(.medium)).disabled(!on)
                 if on { PreviewEye(on: draft.preview) }
             }
             if on {

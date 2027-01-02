@@ -283,7 +283,7 @@ private struct NudgeEditor: View {
             Text(task.holdNote.map { "Message to \($0)" } ?? "Message").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary)
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $message)
-                    .font(Theme.body).scrollContentBackground(.hidden).frame(minHeight: 150)
+                    .font(Theme.input).scrollContentBackground(.hidden).frame(minHeight: 150)
                     .focused($editing)
                     .disabled(phase == .drafting).accessibilityLabel("Message")
                 if phase == .drafting { Text("The AI is writing a draft…").font(Theme.body).foregroundStyle(Theme.tertiary).padding(.horizontal, 5).padding(.vertical, 8).allowsHitTesting(false) }

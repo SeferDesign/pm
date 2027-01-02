@@ -224,7 +224,7 @@ private struct SummaryPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Weekly summary").font(Theme.heading)
-            TextEditor(text: $text).font(Theme.body).scrollContentBackground(.hidden).accessibilityLabel("Summary")
+            TextEditor(text: $text).font(Theme.input).scrollContentBackground(.hidden).accessibilityLabel("Summary")
                 .overlay(RoundedRectangle(cornerRadius: Theme.radiusSmall).strokeBorder(Theme.divider))
             HStack {
                 Spacer()
