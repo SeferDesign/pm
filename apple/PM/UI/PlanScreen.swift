@@ -484,7 +484,7 @@ struct PlanBody: View {
             }
             if !plan.isLocked && !past {
                 HStack(spacing: 10) {
-                    TextField("Ask AI to change the plan", text: $instruction).textFieldStyle(.plain).font(BrandFont.sized(14)).onSubmit { Task { await revise() } }
+                    TextField("Ask AI to change the plan", text: $instruction).textFieldStyle(.plain).font(Theme.input).onSubmit { Task { await revise() } }
                     Button { Task { await revise() } } label: { Lucide("arrow-up", size: 15).foregroundStyle(instruction.isEmpty ? Theme.tertiary : Theme.accent) }
                         .buttonStyle(.plain).disabled(instruction.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil || plan.isDrafting)
                         .help("Locked blocks stay").accessibilityLabel("Revise")

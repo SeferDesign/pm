@@ -107,7 +107,7 @@ struct ScopeProjectScreen: View {
                     }
                 } else {
                     TextEditor(text: bind(\.text))
-                        .font(Theme.body).scrollContentBackground(.hidden).frame(minHeight: 200)
+                        .font(Theme.input).scrollContentBackground(.hidden).frame(minHeight: 200)
                         .overlay(alignment: .topLeading) {
                             if text.isEmpty { Text("Paste a brief, an email or a call transcript…").font(Theme.body).foregroundStyle(Theme.tertiary).padding(.top, 8).padding(.leading, 5).allowsHitTesting(false) }
                         }
@@ -289,7 +289,7 @@ struct ScopeProjectScreen: View {
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 includeButton(draft.include, what: "this task")
-                TextField("Title", text: draft.title).textFieldStyle(.plain).font(Theme.rowTitle).disabled(!on || busy)
+                TextField("Title", text: draft.title).textFieldStyle(.plain).font(Theme.input.weight(.medium)).disabled(!on || busy)
                     // Return opens the description.
                     .onSubmit(toggle)
                 if on {

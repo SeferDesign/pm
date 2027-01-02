@@ -244,7 +244,7 @@ struct ChatView: View {
                 HStack(alignment: .bottom, spacing: 8) {
                     addMenu
                     TextField(chat == nil ? "Ask anything" : "Reply", text: draft, axis: .vertical)
-                        .textFieldStyle(.plain).lineLimit(1...6).font(Theme.body).focused($writing)
+                        .textFieldStyle(.plain).lineLimit(1...6).font(Theme.input).focused($writing)
                         .padding(.vertical, 5)
                         // ↩ sends; ⌥↩ starts a new line as in any field, and so does ⇧↩.
                         .onKeyPress(keys: [.return, .tab, .upArrow, .downArrow], phases: .down) { press in key(press) }

@@ -138,10 +138,10 @@ struct MeetingFollowUpContent: View {
             HStack(spacing: 8) {
                 Button { row.wrappedValue.include.toggle() } label: { Lucide(on ? "circle-check" : "circle", size: 16).foregroundStyle(on ? Theme.accent : Theme.tertiary) }
                     .buttonStyle(.plain).accessibilityLabel("Make this a task").accessibilityValue(on ? "On" : "Off").accessibilityAddTraits(.isToggle)
-                TextField("What needs doing", text: row.title).textFieldStyle(.plain).font(Theme.rowTitle)
+                TextField("What needs doing", text: row.title).textFieldStyle(.plain).font(Theme.input.weight(.medium))
             }
             if on {
-                TextField("Add a description…", text: row.body, axis: .vertical).textFieldStyle(.plain).font(Theme.body).lineLimit(1...6)
+                TextField("Add a description…", text: row.body, axis: .vertical).textFieldStyle(.plain).font(Theme.input).lineLimit(1...6)
                 FlowLayout(spacing: 6) {
                     DueDateChip(hasDue: row.hasDue, due: row.due, allowed: dueAllowed)
                     TextField("Waiting on…", text: row.waitingOn).textFieldStyle(.roundedBorder).frame(width: 150)

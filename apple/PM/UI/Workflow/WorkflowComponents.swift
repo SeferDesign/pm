@@ -107,7 +107,7 @@ struct DraftEditor: View {
             }
             if showsSubject { TextField("Subject", text: $subject).textFieldStyle(.roundedBorder) }
             TextEditor(text: $text)
-                .font(Theme.body).scrollContentBackground(.hidden).padding(6).frame(minHeight: 150)
+                .font(Theme.input).scrollContentBackground(.hidden).padding(6).frame(minHeight: 150)
                 .background(Theme.hover, in: RoundedRectangle(cornerRadius: Theme.radiusMedium))
                 .overlay(RoundedRectangle(cornerRadius: Theme.radiusMedium).strokeBorder(Theme.divider, lineWidth: 1))
                 .accessibilityLabel(title)

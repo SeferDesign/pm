@@ -113,7 +113,7 @@ struct DecisionRequestView: View {
                 }
             }
             HStack(spacing: 8) {
-                TextField("Reply…", text: $text, axis: .vertical).lineLimit(1...5).textFieldStyle(.plain).font(BrandFont.sized(14))
+                TextField("Reply…", text: $text, axis: .vertical).lineLimit(1...5).textFieldStyle(.plain).font(Theme.input)
                     .focused($replyFocused)
                     .onSubmit { if !reply.isEmpty { answer(reply, question) } }
                     .accessibilityLabel("Reply")
@@ -167,7 +167,7 @@ struct DecisionRequestView: View {
                 .buttonStyle(.plain)
             }
             HStack(spacing: 8) {
-                TextField("Reply…", text: $text, axis: .vertical).lineLimit(1...5).textFieldStyle(.plain).font(BrandFont.sized(14))
+                TextField("Reply…", text: $text, axis: .vertical).lineLimit(1...5).textFieldStyle(.plain).font(Theme.input)
                     .onSubmit { if !reply.isEmpty { answer(reply, question) } }
                     .accessibilityLabel("Reply")
                 if !reply.isEmpty { Button("Send") { answer(reply, question) }.buttonStyle(.plain).font(BrandFont.sized(14, weight: .medium)).foregroundStyle(Theme.accent) }

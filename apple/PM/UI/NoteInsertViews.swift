@@ -102,7 +102,7 @@ private struct PickerSheet<Content: View>: View {
     private var field: some View {
         HStack(spacing: 8) {
             Lucide("search").foregroundStyle(Theme.secondary)
-            TextField(prompt, text: $query).textFieldStyle(.plain).font(Theme.body).focused($focused).onSubmit(submit)
+            TextField(prompt, text: $query).textFieldStyle(.plain).font(Theme.input).focused($focused).onSubmit(submit)
                 .autocorrectionDisabled()
                 .onKeyPress(.downArrow) { move(1); return .handled }
                 .onKeyPress(.upArrow) { move(-1); return .handled }

@@ -16,7 +16,7 @@ struct PMRepoField: View {
             LabeledContent("pm repository") {
                 HStack(spacing: 8) {
                     TextField("pm repository", text: $path, prompt: Text("/Users/you/sites/pm"))
-                        .labelsHidden().font(Theme.mono).autocorrectionDisabled().textInputAutocapitalizationNever()
+                        .labelsHidden().font(Theme.input.monospaced()).autocorrectionDisabled().textInputAutocapitalizationNever()
                         .multilineTextAlignment(.trailing)
                         .focused($focused)
                         .onSubmit { Task { await save() } }

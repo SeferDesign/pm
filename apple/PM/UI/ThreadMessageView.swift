@@ -30,7 +30,7 @@ struct ThreadMessageView: View {
             Text("A busy agent takes it next; a waiting one treats it as the answer.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             TextEditor(text: $text)
-                .font(Theme.body)
+                .font(Theme.input)
                 .focused($focused)
                 .scrollContentBackground(.hidden)
                 .padding(6)
