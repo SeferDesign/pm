@@ -13,7 +13,7 @@ const auth = { authorization: 'Bearer t' };
 const tz = 'America/Chicago';
 const DAY = '2030-06-12'; // a Wednesday far enough ahead that "now" never matters
 const at = (time, day = DAY) => instantAt(day, toMinutes(time), tz).getTime();
-const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.loc:9543' };
+const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.localhost' };
 test('a day before today, or a week that is over, cannot be planned', async () => {
   const { call } = await setup([], { agent: false });
   const day = await call('POST', '/plans', { kind: 'day', date: '2020-06-10' });
@@ -667,7 +667,7 @@ test('event links point at a public address, never localhost, when one is known'
   assert.equal(appBase({ app_url: '' }, 'http://localhost:9102', env), 'https://pm.example.com');
   assert.equal(appBase({ app_url: '' }, undefined, env), 'https://pm.example.com');
   assert.equal(appBase({ app_url: '' }, 'https://x.example.com', env), 'https://x.example.com');
-  assert.equal(appBase({ app_url: '' }, 'http://localhost:9102', { PUBLIC_APP_URL: 'https://pm.loc:9543', PM_WEB_URLS: 'https://other.example.com' }), 'https://other.example.com');
+  assert.equal(appBase({ app_url: '' }, 'http://localhost:9102', { PUBLIC_APP_URL: 'https://pm.localhost', PM_WEB_URLS: 'https://other.example.com' }), 'https://other.example.com');
   // Nothing public known: the address in use, else the local stack.
   assert.equal(appBase({ app_url: '' }, 'http://localhost:9102', {}), 'http://localhost:9102');
   assert.equal(appBase({ app_url: '' }, undefined, {}), 'http://localhost:9102');

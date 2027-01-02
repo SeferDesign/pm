@@ -10,7 +10,7 @@ import { clearEventCache } from '../src/planning/service.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const key = 'test-key';
-const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.loc:9543' };
+const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.localhost' };
 
 test('a video call is found from what Google says, or from a link in the location or description', () => {
   assert.deepEqual(videoCallOf({ hangoutLink: 'https://meet.google.com/abc-defg-hij' }), { url: 'https://meet.google.com/abc-defg-hij', provider: 'Google Meet' });

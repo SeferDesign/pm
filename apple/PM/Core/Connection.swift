@@ -54,7 +54,7 @@ nonisolated struct Connection: Equatable, Sendable {
             return Connection(url: saved.url.isEmpty ? defaultURL : saved.url, token: saved.token.isEmpty ? defaultToken : saved.token)
         }
         let file = Self.readCLIConfig(home: home)
-        // The CLI's default address (https://api.pm.loc:9543) needs the local certificate; the direct port does not.
+        // The CLI's default address (https://api.pm.localhost) needs the local certificate; the direct port does not.
         let fileURL = file.url.flatMap { $0.contains("pm.loc") ? nil : $0 }
         var connection = Connection(
             url: saved.url.isEmpty ? (fileURL ?? defaultServer) : saved.url,

@@ -21,7 +21,7 @@ async function setup() {
   await make(3, { title: 'Mango', due_date: '2026-12-19', priority: 'normal', assignees: [], source_updated_at: '2026-12-03T00:00:00Z' });
   await make(4, { title: 'Berry', due_date: '2026-12-28', priority: 'Low', assignees: ['Sam'], source_updated_at: '2026-12-04T00:00:00Z' });
   await make(5, { title: 'Cherry', due_date: null, priority: null, assignees: ['Dana'], source_updated_at: '2026-12-02T00:00:00Z' });
-  const app = createApp({ store, apiAccessToken: 't', settings: {}, sync: async () => ({}), oauth: { github: {}, clickup: {}, linear: {}, google: {}, biz: {}, tokenKey: 'k', appUrl: 'https://pm.loc:9543' } });
+  const app = createApp({ store, apiAccessToken: 't', settings: {}, sync: async () => ({}), oauth: { github: {}, clickup: {}, linear: {}, google: {}, biz: {}, tokenKey: 'k', appUrl: 'https://pm.localhost' } });
   const as = (name) => (method, url, payload) => inject(app, { method, url: `/v1${url}`, headers: { authorization: `Bearer ${name}` }, payload });
   return { one: as('user-key-1'), two: as('user-key-2') };
 }

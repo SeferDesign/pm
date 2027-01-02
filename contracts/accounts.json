@@ -23,29 +23,29 @@
     "github": {
       "oauth": false,
       "token_option": true,
-      "redirect_uri": "https://pm.loc:9543/connect/github/callback",
+      "redirect_uri": "https://pm.localhost/connect/github/callback",
       "environment_token": false
     },
     "clickup": {
       "oauth": false,
-      "redirect_uri": "https://pm.loc:9543/connect/clickup/callback",
+      "redirect_uri": "https://pm.localhost/connect/clickup/callback",
       "environment_token": false
     },
     "linear": {
       "oauth": false,
-      "redirect_uri": "https://pm.loc:9543/connect/linear/callback",
+      "redirect_uri": "https://pm.localhost/connect/linear/callback",
       "environment_token": false
     },
     "jira": {
       "oauth": false,
       "token_connect": true,
-      "redirect_uri": "https://pm.loc:9543/connect/jira/callback",
+      "redirect_uri": "https://pm.localhost/connect/jira/callback",
       "environment_token": false
     },
     "bitbucket": {
       "oauth": false,
       "token_connect": true,
-      "redirect_uri": "https://pm.loc:9543/connect/bitbucket/callback",
+      "redirect_uri": "https://pm.localhost/connect/bitbucket/callback",
       "environment_token": false
     },
     "google": {
@@ -58,9 +58,9 @@
       "environments": [
         "local"
       ],
-      "web_url": "https://biz.loc:9443",
+      "web_url": "https://biz.localhost",
       "oauth": false,
-      "redirect_uri": "https://pm.loc:9543/connect/biz/callback",
+      "redirect_uri": "https://pm.localhost/connect/biz/callback",
       "environment_token": false
     }
   }

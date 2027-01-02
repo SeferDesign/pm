@@ -19,7 +19,7 @@ const address = (value) => String(value ?? '').trim().replace(/\/+$/, '') || nul
 export function bizEnvironments(env = process.env) {
   const list = {};
   if (address(env.BIZ_LIVE_WEB_URL) && address(env.BIZ_LIVE_API_URL)) list.live = { webUrl: address(env.BIZ_LIVE_WEB_URL), apiUrl: address(env.BIZ_LIVE_API_URL) };
-  list.local = { webUrl: address(env.BIZ_LOCAL_WEB_URL) || 'https://biz.loc:9443', apiUrl: address(env.BIZ_LOCAL_API_URL) || 'http://host.docker.internal:9001' };
+  list.local = { webUrl: address(env.BIZ_LOCAL_WEB_URL) || 'https://biz.localhost', apiUrl: address(env.BIZ_LOCAL_API_URL) || 'http://host.docker.internal:9001' };
   return list;
 }
 

@@ -45,16 +45,16 @@ GitHub and ClickUp only send sign-ins back to apps registered with them, so regi
 callbacks go to the web app, which hands the code to the API.
 
 1. **GitHub**: github.com → Settings → Developer settings → OAuth Apps → New OAuth App.
-   - Homepage URL: `https://pm.loc:9543`
-   - Authorization callback URL: `https://pm.loc:9543/connect/github/callback`
+   - Homepage URL: `https://pm.localhost`
+   - Authorization callback URL: `https://pm.localhost/connect/github/callback`
    - Generate a client secret. pm asks for the `repo`, `read:org` and `read:user` scopes, so private and organisation
      repositories work, and so does making a repository. An organisation with OAuth app
      restrictions has to approve the app (GitHub offers this on the sign-in page).
 2. **ClickUp**: ClickUp → Settings → Integrations → ClickUp API → Create an App.
-   - Redirect URL: `https://pm.loc:9543/connect/clickup/callback` (some ClickUp versions want just the domain,
-     `pm.loc:9543`). On sign-in you choose which workspaces the account shares with pm.
+   - Redirect URL: `https://pm.localhost/connect/clickup/callback` (some ClickUp versions want just the domain,
+     `pm.localhost`). On sign-in you choose which workspaces the account shares with pm.
 3. **Linear**: Linear → Settings → API → OAuth applications → New.
-   - Callback URL: `https://pm.loc:9543/connect/linear/callback`. pm asks for `read` and `write` (to start, finish and
+   - Callback URL: `https://pm.localhost/connect/linear/callback`. pm asks for `read` and `write` (to start, finish and
      assign issues) and `admin`, which Linear requires to make the live-updates webhook through its API (it only applies
      to a workspace admin). Linear shows its consent
      screen every time, so you can see which workspace you're connecting; connect each workspace you work in.
@@ -73,7 +73,7 @@ callbacks go to the web app, which hands the code to the API.
 
 5. **Google** (calendars for planning, and Gmail for [email on Needs Me](email.md); each account has **Calendar** and **Email** switches, per person): see [planning.md](planning.md#one-time-setup-google). Google accepts only
    `localhost` and real domains as callbacks, so its callback is `http://localhost:9102/connect/google/callback` (and
-   your Tailscale address), never `pm.loc`; the sign-in page picks the right one for the address you use.
+   your Tailscale address), never `pm.localhost`; the sign-in page picks the right one for the address you use.
 6. `npm run restart`, then **Accounts → Add account**.
 
 For the cloud pm, register the same apps again (or add a second callback) with the address
@@ -150,7 +150,7 @@ Connect Biz (your time-tracking and invoicing app) to bring its clients into pm,
 theirs. On **Accounts → Add account → Biz**. There is nothing to register: pm signs itself up with
 Biz's own OAuth server the first time and asks only to read; you approve it on Biz's page.
 
-**Which Biz:** the live one (named by `BIZ_LIVE_WEB_URL` and `BIZ_LIVE_API_URL` in `.env`; without them there is only the local one) unless you choose the local one (`biz.loc`, which has to be running)
+**Which Biz:** the live one (named by `BIZ_LIVE_WEB_URL` and `BIZ_LIVE_API_URL` in `.env`; without them there is only the local one) unless you choose the local one (`biz.localhost`, which has to be running)
 in the "Which Biz" menu on that page. Biz's client ids differ
 between the two, so switching asks first and then disconnects your Biz account and unties the pm clients you had tied;
 connect again afterwards. pm registers itself separately with each.
@@ -198,12 +198,12 @@ Every client has an abbreviation of two or three letters or digits that no other
 ## From another device (Tailscale)
 
 pm can be used over your tailnet, for example with `tailscale serve --https=8443 http://127.0.0.1:9102`. The web app's
-dev server only runs its scripts for hostnames listed in `allowedDevOrigins` in `web/next.config.mjs` (`pm.loc` and your
+dev server only runs its scripts for hostnames listed in `allowedDevOrigins` in `web/next.config.mjs` (`pm.localhost` and your
 tailnet's `*.my-tailnet.ts.net` are there); a host that is not listed loads the page but every button is dead. Add
 yours there and restart the web container (`docker restart pm-web`).
 
 Signing in to **Biz** works from any address, because it sends you back to the address you are using. GitHub, ClickUp and
-Linear send you back to the callback registered in their apps (`https://pm.loc:9543/...`), so connect those on the Mac.
+Linear send you back to the callback registered in their apps (`https://pm.localhost/...`), so connect those on the Mac.
 
 ## How tokens are kept
 

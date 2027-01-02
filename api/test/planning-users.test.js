@@ -14,7 +14,7 @@ const key = 'test-key';
 const tz = 'America/Chicago';
 const DAY = '2030-06-12';
 const at = (time) => instantAt(DAY, toMinutes(time), tz).getTime();
-const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.loc:9543' };
+const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.localhost' };
 const event = (id, title, from, to, calendar_id) => ({ id, ical_uid: id, title, start: at(from), end: at(to), all_day: false, busy: true, calendar_id, calendar_name: calendar_id, color: null, pm: false });
 const events = [event('e1', 'Work call', '10:00', '11:00', 'work'), event('e2', 'Family dinner prep', '15:00', '16:00', 'home')];
 

@@ -46,7 +46,7 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
       return res.json({ url: bizAuthorizeUrl(oauth, { clientId, state, challenge, redirect }), redirect_uri: redirect });
     }
     if (provider === 'google') {
-      // Google returns to localhost or your Tailscale address (never pm.loc, which it refuses); see docs/planning.md.
+      // Google returns to localhost or your Tailscale address (never pm.localhost, which it refuses); see docs/planning.md.
       const redirect = googleRedirect(oauth, text(req.body?.origin));
       const state = createState(provider, oauth.tokenKey, { returnTo: text(req.body?.return_to), extra: { redirect } });
       return res.json({ url: googleAuthorizeUrl(oauth, { state, redirect }), redirect_uri: redirect });

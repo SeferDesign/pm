@@ -39,7 +39,7 @@ enum Token {
     Saved(Box<Config>),
 }
 
-/// "https://api.pm.loc:9543/v1/" -> "https://api.pm.loc:9543"
+/// "https://api.pm.localhost/v1/" -> "https://api.pm.localhost"
 pub fn normalize_url(url: &str) -> String {
     let trimmed = url.trim().trim_end_matches('/');
     trimmed.strip_suffix("/v1").unwrap_or(trimmed).trim_end_matches('/').to_string()
@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn urls_lose_their_trailing_v1() {
-        assert_eq!(normalize_url(" https://api.pm.loc:9543/v1/ "), "https://api.pm.loc:9543");
+        assert_eq!(normalize_url(" https://api.pm.localhost/v1/ "), "https://api.pm.localhost");
         assert_eq!(normalize_url("http://localhost:9101"), "http://localhost:9101");
     }
 

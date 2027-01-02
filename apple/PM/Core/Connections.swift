@@ -125,7 +125,7 @@ nonisolated struct WebhookSecretBody: Encodable, Sendable { var secret: String? 
 /// True for an address the sources cannot reach from the internet: localhost, a .loc name or a private network address.
 nonisolated func isLocalAddress(_ address: String) -> Bool {
     guard let host = URL(string: address)?.host() else { return false }
-    return host == "localhost" || host == "::1" || host.hasSuffix(".loc") || host.hasSuffix(".local")
+    return host == "localhost" || host == "::1" || host.hasSuffix(".loc") || host.hasSuffix(".localhost") || host.hasSuffix(".local")
         || host.range(of: #"^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)"#, options: .regularExpression) != nil
 }
 

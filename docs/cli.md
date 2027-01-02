@@ -16,7 +16,7 @@ npm run cli:install     # builds and installs pm into ~/.cargo/bin
 pm agent install        # keeps the agent running in the background (run it again after reinstalling pm)
 ```
 
-pm talks to the local stack (`https://api.pm.loc:9543`) with its development token out of the box. To use another API, such
+pm talks to the local stack (`https://api.pm.localhost`) with its development token out of the box. To use another API, such
 as the cloud one, sign in: `pm login --url https://api.pm.example.com` opens your browser (`--device` prints a code to
 enter on any device, for a terminal with none; `--password` trades your email and password for a personal API key;
 `--token <key>` saves a key you already have). A browser sign-in renews itself; each computer shows under **Account settings →

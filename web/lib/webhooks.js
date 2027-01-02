@@ -50,7 +50,7 @@ export const webhookHelp = {
 export function isLocalUrl(url) {
   try {
     const { hostname } = new URL(url);
-    return hostname === 'localhost' || hostname.endsWith('.loc') || hostname.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(hostname) || hostname === '[::1]';
+    return hostname === 'localhost' || hostname.endsWith('.loc') || hostname.endsWith('.localhost') || hostname.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(hostname) || hostname === '[::1]';
   } catch {
     return false;
   }

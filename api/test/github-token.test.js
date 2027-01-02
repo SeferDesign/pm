@@ -7,7 +7,7 @@ import { MemoryStore } from '../test-support/memory-store.js';
 
 const key = 'test-key';
 const auth = { authorization: 'Bearer t' };
-const oauth = { github: { clientId: 'gh-id', clientSecret: 'gh-secret' }, clickup: {}, linear: {}, appUrl: 'https://pm.loc:9543', tokenKey: key };
+const oauth = { github: { clientId: 'gh-id', clientSecret: 'gh-secret' }, clickup: {}, linear: {}, appUrl: 'https://pm.localhost', tokenKey: key };
 const hoursFromNow = (hours) => new Date(Date.now() + hours * 3600_000).toISOString().slice(0, 19).replace('T', ' ');
 const reply = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
 

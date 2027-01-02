@@ -99,7 +99,7 @@ async function stack(fetch, { projectBody = {}, accounts = 1 } = {}) {
   for (let index = 1; index <= accounts; index += 1) {
     await store.saveAccount({ provider: 'bitbucket', external_id: index === 2 ? '5b10ac' : `acct-${index}`, login: `rob${index}@example.com`, token_encrypted: encryptToken(bitbucketCredential({ email: `rob${index}@example.com`, token: `tok${index}` }), key) });
   }
-  const app = createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth: { appUrl: 'https://pm.loc:9543', tokenKey: key }, fetch });
+  const app = createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth: { appUrl: 'https://pm.localhost', tokenKey: key }, fetch });
   const made = await inject(app, { method: 'POST', url: '/v1/projects', headers: auth, payload: { client: 'acme', name: 'Site', ...projectBody } });
   return { store, app, made };
 }

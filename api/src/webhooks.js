@@ -20,7 +20,7 @@ const maxSecrets = 20;
 export function isPublicUrl(url) {
   try {
     const { protocol, hostname } = new URL(url);
-    return protocol === 'https:' && !(hostname === 'localhost' || hostname.endsWith('.loc') || hostname.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(hostname) || hostname === '[::1]');
+    return protocol === 'https:' && !(hostname === 'localhost' || hostname.endsWith('.loc') || hostname.endsWith('.localhost') || hostname.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(hostname) || hostname === '[::1]');
   } catch {
     return false;
   }

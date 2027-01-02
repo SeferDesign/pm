@@ -17,7 +17,7 @@ export const googleSettings = (env = process.env) => ({ redirectUri: env.GOOGLE_
 
 /**
  * Where Google sends you back. Google only accepts loopback (http://localhost) and real domains such as your Tailscale
- * name or pm's own public address, not pm.loc, so: the address you are using if it is one of those, else pm's own on localhost. Every address you use
+ * name or pm's own public address, not pm.localhost, so: the address you are using if it is one of those, else pm's own on localhost. Every address you use
  * has to be listed in the Google Cloud console (docs/planning.md).
  */
 export function googleRedirect(oauth, origin) {
@@ -28,7 +28,7 @@ export function googleRedirect(oauth, origin) {
     url = null;
   }
   // pm's own public address (https://pm.example.com in the cloud) is always fine: it is the one to register with Google.
-  const own = url && oauth.appUrl && url.protocol === 'https:' && !url.hostname.endsWith('.loc') && url.origin === new URL(oauth.appUrl).origin;
+  const own = url && oauth.appUrl && url.protocol === 'https:' && !/\.(loc|localhost)$/.test(url.hostname) && url.origin === new URL(oauth.appUrl).origin;
   const allowed = url && (own || (url.protocol === 'http:' && loopbackHosts.has(url.hostname)) || (url.protocol === 'https:' && url.hostname.endsWith('.ts.net')));
   return allowed ? `${url.origin}/connect/google/callback` : oauth.google.redirectUri;
 }

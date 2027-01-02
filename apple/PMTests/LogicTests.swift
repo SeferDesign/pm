@@ -121,11 +121,11 @@ struct LogicTests {
     @Test func connectionReadsTheCLIConfig() throws {
         let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: home.appending(path: ".pm"), withIntermediateDirectories: true)
-        try Data(#"{"url":"https://api.pm.loc:9543","token":"abc"}"#.utf8).write(to: home.appending(path: ".pm/config.json"))
+        try Data(#"{"url":"https://api.pm.localhost","token":"abc"}"#.utf8).write(to: home.appending(path: ".pm/config.json"))
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
         let connection = Connection.load(defaults: defaults, home: home)
         #expect(connection.token == "abc")
-        #expect(connection.url == Connection.defaultServer, "the pm.loc address needs a local certificate, so the default server is used")
+        #expect(connection.url == Connection.defaultServer, "the pm.localhost address needs a local certificate, so the default server is used")
         defaults.set("http://x:1", forKey: "apiURL")
         #expect(Connection.load(defaults: defaults, home: home).url == "http://x:1")
     }

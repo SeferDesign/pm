@@ -73,7 +73,7 @@ test('a Jira account connects with a site, email and token, checked against Jira
     return String(options.headers.Authorization).includes(Buffer.from('rob@example.com:good').toString('base64'))
       ? reply({ accountId: 'abc123', emailAddress: 'rob@example.com', avatarUrls: {} }) : reply({ errorMessages: ['Unauthorized'] }, 401);
   };
-  const app = createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth: { appUrl: 'https://pm.loc:9543', tokenKey: key }, fetch });
+  const app = createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth: { appUrl: 'https://pm.localhost', tokenKey: key }, fetch });
   const bad = await inject(app, { method: 'POST', url: '/v1/accounts/jira/token', headers: auth, payload: { site: 'acme', email: 'rob@example.com', token: 'wrong' } });
   assert.equal(bad.statusCode, 400);
   assert.match(bad.json().error, /did not accept that email and API token for acme.atlassian.net/);
@@ -92,7 +92,7 @@ test('a project follows Jira projects, syncs their issues, and a Jira key in a p
   const client = await store.createClient({ slug: 'acme', name: 'Acme' });
   const { encryptToken } = await import('../src/accounts.js');
   await store.saveAccount({ provider: 'jira', external_id: 'abc', login: 'rob@example.com', token_encrypted: encryptToken(credential, key) });
-  const app = createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth: { appUrl: 'https://pm.loc:9543', tokenKey: key } });
+  const app = createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth: { appUrl: 'https://pm.localhost', tokenKey: key } });
   const made = await inject(app, { method: 'POST', url: '/v1/projects', headers: auth, payload: { client: 'acme', name: 'Site', jira_targets: ['web', 'https://acme.atlassian.net/browse/API-3'] } });
   assert.deepEqual(made.json().jira_targets, [{ kind: 'project', id: 'WEB' }, { kind: 'project', id: 'API' }]);
   assert.equal((await inject(app, { method: 'POST', url: '/v1/projects', headers: auth, payload: { client: 'acme', name: 'Bad', jira_targets: ['??'] } })).statusCode, 400);

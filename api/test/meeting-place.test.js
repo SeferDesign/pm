@@ -41,7 +41,7 @@ test('a meeting note is started with the people who were on the event, and the e
   clearEventCache();
   const store = new MemoryStore();
   const key = 'test-key';
-  const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.loc:9543' };
+  const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.localhost' };
   await store.createClient({ slug: 'acme-co', name: 'Acme Co' });
   await store.saveAccount({ provider: 'google', external_id: 'g1', login: 'rob@example.com', token_encrypted: encryptToken('tok', key), refresh_token_encrypted: encryptToken('ref', key), token_expires_at: '2099-01-01 00:00:00' });
   const make = (id, title, extra = {}) => ({ id, ical_uid: id, title, start: Date.parse('2030-06-12T15:00:00Z'), end: Date.parse('2030-06-12T15:30:00Z'), all_day: false, busy: true, free: false, calendar_id: 'work', calendar_name: 'Work', color: null, pm: false, declined: false, video: null, attendees: [], description: null, location: null, ...extra });

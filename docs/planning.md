@@ -334,7 +334,7 @@ Google only signs people in through an app registered with it, so create one. Th
    - `https://my-mac.my-tailnet.ts.net:8443/connect/google/callback` (optional: to connect from another
      device over Tailscale; use your own Tailscale name if it differs)
 
-   Google does not accept `pm.loc`, so sign in from `http://localhost:9102` or the Tailscale address, not `pm.loc`.
+   Google does not accept `pm.localhost`, so sign in from `http://localhost:9102` or the Tailscale address, not `pm.localhost`.
 5. Put the client id and secret in `.env`:
 
    ```

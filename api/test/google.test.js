@@ -8,11 +8,11 @@ import { MemoryStore } from '../test-support/memory-store.js';
 
 const key = 'test-key';
 const auth = { authorization: 'Bearer t' };
-const oauth = { github: {}, clickup: {}, linear: {}, biz: {}, tokenKey: key, appUrl: 'https://pm.loc:9543', google: { clientId: 'gid', clientSecret: 'gsecret', redirectUri: 'http://localhost:9102/connect/google/callback' } };
+const oauth = { github: {}, clickup: {}, linear: {}, biz: {}, tokenKey: key, appUrl: 'https://pm.localhost', google: { clientId: 'gid', clientSecret: 'gsecret', redirectUri: 'http://localhost:9102/connect/google/callback' } };
 const ok = (body) => ({ ok: true, status: 200, json: async () => body });
 
-test('Google returns you to localhost or your Tailscale address, never pm.loc (which Google refuses)', () => {
-  assert.equal(googleRedirect(oauth, 'https://pm.loc:9543'), 'http://localhost:9102/connect/google/callback');
+test('Google returns you to localhost or your Tailscale address, never pm.localhost (which Google refuses)', () => {
+  assert.equal(googleRedirect(oauth, 'https://pm.localhost'), 'http://localhost:9102/connect/google/callback');
   assert.equal(googleRedirect(oauth, 'http://localhost:9102'), 'http://localhost:9102/connect/google/callback');
   assert.equal(googleRedirect(oauth, 'https://my-mac.my-tailnet.ts.net:8443'), 'https://my-mac.my-tailnet.ts.net:8443/connect/google/callback');
   assert.equal(googleRedirect({ ...oauth, appUrl: 'https://pm.example.com' }, 'https://pm.example.com'), 'https://pm.example.com/connect/google/callback');
