@@ -9,7 +9,7 @@ usage() {
 Usage: npm run local -- <command> [arguments]
 
 Commands:
-  setup                Install the mkcert CA, generate certs, add the /etc/hosts entries
+  setup                Install the mkcert CA, generate certs, run devproxy add
   start                Start the local stack
   restart              Rebuild images and restart the local stack
   stop                 Stop the local stack (keeps volumes)
@@ -113,7 +113,7 @@ print_urls() (
 	# shellcheck disable=SC1091
 	[[ -f "$REPO_ROOT/.env" ]] && source "$REPO_ROOT/.env"
 	set +a
-	local web="https://${APP_DOMAIN}:${HTTPS_PORT}" api="https://${API_DOMAIN}:${HTTPS_PORT}"
+	local web="https://${APP_DOMAIN}" api="https://${API_DOMAIN}"
 	printf '\nLocal URLs\n'
 	printf '  %-12s %s\n' 'Web' "$web" 'API' "$api/v1" 'AdminNeo' 'http://127.0.0.1:9182' 'Mailpit' 'http://127.0.0.1:18126'
 	printf '\nDirect, without the TLS proxy\n'

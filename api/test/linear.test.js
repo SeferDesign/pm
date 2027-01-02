@@ -89,7 +89,7 @@ test('syncing Linear fills in target names and keeps a project\'s issues in its 
 
 test('connecting Linear stores the refresh token, and an expiring token is renewed before use', async () => {
   const store = new MemoryStore();
-  const oauth = { github: {}, clickup: {}, linear: { clientId: 'lin-id', clientSecret: 'lin-secret' }, appUrl: 'https://pm.loc:9543', tokenKey: key };
+  const oauth = { github: {}, clickup: {}, linear: { clientId: 'lin-id', clientSecret: 'lin-secret' }, appUrl: 'https://pm.localhost', tokenKey: key };
   const tokenRequests = [];
   const fetch = async (url, options) => {
     if (url === 'https://api.linear.app/oauth/token') {
@@ -107,7 +107,7 @@ test('connecting Linear stores the refresh token, and an expiring token is renew
   const done = await inject(app, { method: 'POST', url: '/v1/accounts/linear/callback', headers: auth, payload: { code: 'c1', state: url.searchParams.get('state') } });
   assert.equal(done.statusCode, 201);
   assert.deepEqual([done.json().account.login, done.json().account.name], ['rob', 'Acme']);
-  assert.deepEqual([tokenRequests[0].grant_type, tokenRequests[0].code, tokenRequests[0].redirect_uri], ['authorization_code', 'c1', 'https://pm.loc:9543/connect/linear/callback']);
+  assert.deepEqual([tokenRequests[0].grant_type, tokenRequests[0].code, tokenRequests[0].redirect_uri], ['authorization_code', 'c1', 'https://pm.localhost/connect/linear/callback']);
   assert.equal(decryptToken(store.accounts[0].refresh_token_encrypted, key), 'refresh-1');
 
   // The first token expires within the renewal margin, so loading credentials swaps it (and the refresh token) for new ones.

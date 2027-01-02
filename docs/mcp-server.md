@@ -17,7 +17,7 @@ just another resource of the same API.
 **Local (stdio).** From this repository:
 
 ```bash
-PM_API_URL=https://api.pm.loc:9543/v1 PM_API_TOKEN=<an API key> npm run mcp
+PM_API_URL=https://api.pm.localhost/v1 PM_API_TOKEN=<an API key> npm run mcp
 ```
 
 Set `PM_API_TOKEN` to an API key (Settings → Account → API keys) or an access token. The stdio server cannot tell what the key may

@@ -8,8 +8,8 @@ import { MemoryStore } from '../test-support/memory-store.js';
 const key = 'test-key';
 const auth = { authorization: 'Bearer t' };
 const oauth = {
-  github: {}, clickup: {}, linear: {}, tokenKey: key, appUrl: 'https://pm.loc:9543',
-  biz: { webUrl: 'https://biz.loc:9443', apiUrl: 'http://host.docker.internal:9001' }
+  github: {}, clickup: {}, linear: {}, tokenKey: key, appUrl: 'https://pm.localhost',
+  biz: { webUrl: 'https://biz.localhost', apiUrl: 'http://host.docker.internal:9001' }
 };
 
 function fakeBiz({ clients = [{ id: 7, name: 'Globex', email: 'a@b.c' }, { id: 8, name: 'Acme Co' }, { id: 9, name: 'Gone', archived: true }] } = {}) {
@@ -44,9 +44,9 @@ async function connected() {
 
 test('connecting Biz: pm registers itself, signs in with PKCE, and keeps the verifier out of sight', async () => {
   const { store, calls, url, done } = await connected();
-  assert.deepEqual([url.origin + url.pathname, url.searchParams.get('client_id'), url.searchParams.get('scope'), url.searchParams.get('code_challenge_method')], ['https://biz.loc:9443/oauth/authorize', 'sbc_pm', 'read', 'S256']);
-  assert.equal(url.searchParams.get('redirect_uri'), 'https://pm.loc:9543/connect/biz/callback');
-  assert.deepEqual(JSON.parse(calls[0].body), { client_name: 'pm', redirect_uris: ['https://pm.loc:9543/connect/biz/callback'], token_endpoint_auth_method: 'none' });
+  assert.deepEqual([url.origin + url.pathname, url.searchParams.get('client_id'), url.searchParams.get('scope'), url.searchParams.get('code_challenge_method')], ['https://biz.localhost/oauth/authorize', 'sbc_pm', 'read', 'S256']);
+  assert.equal(url.searchParams.get('redirect_uri'), 'https://pm.localhost/connect/biz/callback');
+  assert.deepEqual(JSON.parse(calls[0].body), { client_name: 'pm', redirect_uris: ['https://pm.localhost/connect/biz/callback'], token_endpoint_auth_method: 'none' });
   // The verifier is in the state but encrypted, and only the matching challenge was sent out.
   const { extra } = readState(url.searchParams.get('state'), 'biz', key);
   assert.match(extra.verifier, /^[A-Za-z0-9_-]{43,}$/);
@@ -133,7 +133,7 @@ test('Biz is the live one unless you choose local; switching asks first and clea
   assert.equal(switched.json().biz_environment, 'local');
   assert.deepEqual([store.accounts.length, store.clients[0].biz_client_id], [0, null]);
   const local = new URL((await inject(app, { method: 'POST', url: '/v1/accounts/biz/authorize', headers: auth })).json().url);
-  assert.equal(local.origin, 'https://biz.loc:9443');
+  assert.equal(local.origin, 'https://biz.localhost');
   // pm registers again with the other Biz.
   assert.equal(calls.filter((call) => call.path === '/v1/oauth/register').length, 2);
   // Choosing what is already chosen changes nothing, and a made-up one is refused.
@@ -162,5 +162,5 @@ test('connecting from another device (over Tailscale): Biz sends you back to the
   assert.equal(calls.filter((call) => call.path === '/v1/oauth/register').length, 2);
   // Addresses Biz would not accept (or that are not addresses) fall back to pm's own.
   const odd = new URL((await inject(app, { method: 'POST', url: '/v1/accounts/biz/authorize', headers: auth, payload: { origin: 'javascript:alert(1)' } })).json().url);
-  assert.equal(odd.searchParams.get('redirect_uri'), 'https://pm.loc:9543/connect/biz/callback');
+  assert.equal(odd.searchParams.get('redirect_uri'), 'https://pm.localhost/connect/biz/callback');
 });

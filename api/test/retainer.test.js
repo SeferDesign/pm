@@ -11,7 +11,7 @@ import { MemoryStore } from '../test-support/memory-store.js';
 
 const key = 'test-key';
 const auth = { authorization: 'Bearer t' };
-const oauth = { github: {}, clickup: {}, linear: {}, tokenKey: key, appUrl: 'https://pm.loc:9543', biz: { webUrl: 'https://biz.loc:9443', apiUrl: 'http://biz.test' } };
+const oauth = { github: {}, clickup: {}, linear: {}, tokenKey: key, appUrl: 'https://pm.localhost', biz: { webUrl: 'https://biz.localhost', apiUrl: 'http://biz.test' } };
 
 test('a period is the week, month or quarter that holds the day', () => {
   assert.deepEqual(periodOf('weekly', '2026-12-09'), { start: '2026-12-07', end: '2026-12-13' });

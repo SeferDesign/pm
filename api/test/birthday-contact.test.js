@@ -8,7 +8,7 @@ import * as realGoogle from '../src/google.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const key = 'test-key';
-const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.loc:9543' };
+const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.localhost' };
 const calendar = { google_id: 'c', name: 'Birthdays' };
 const birthday = { id: 'b', summary: "Jane Doe's birthday", eventType: 'birthday', birthdayProperties: { contact: 'people/c123', type: 'birthday' }, start: { date: '2030-06-12' }, end: { date: '2030-06-13' } };
 

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-pub const DEFAULT_URL: &str = "https://api.pm.loc:9543";
+pub const DEFAULT_URL: &str = "https://api.pm.localhost";
 pub const DEFAULT_TOKEN: &str = "local-development-api-token";
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

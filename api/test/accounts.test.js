@@ -11,7 +11,7 @@ const auth = { authorization: 'Bearer t' };
 const oauth = {
   github: { clientId: 'gh-id', clientSecret: 'gh-secret' },
   clickup: { clientId: 'cu-id', clientSecret: 'cu-secret' },
-  appUrl: 'https://pm.loc:9543',
+  appUrl: 'https://pm.localhost',
   tokenKey: key
 };
 
@@ -54,7 +54,7 @@ test('connecting accounts: authorize, callback, list without tokens, and disconn
   const started = (await inject(app, { method: 'POST', url: '/v1/accounts/github/authorize', headers: auth, payload: { return_to: '/accounts' } })).json();
   const url = new URL(started.url);
   assert.equal(url.origin + url.pathname, 'https://github.com/login/oauth/authorize');
-  assert.equal(url.searchParams.get('redirect_uri'), 'https://pm.loc:9543/connect/github/callback');
+  assert.equal(url.searchParams.get('redirect_uri'), 'https://pm.localhost/connect/github/callback');
 
   const forged = await inject(app, { method: 'POST', url: '/v1/accounts/github/callback', headers: auth, payload: { code: 'c', state: 'nope.nope' } });
   assert.equal(forged.statusCode, 400);

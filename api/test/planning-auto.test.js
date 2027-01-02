@@ -19,7 +19,7 @@ const tz = 'America/Chicago';
 const DAY = '2030-06-12'; // a Wednesday
 const EVE = '2030-06-11'; // the Tuesday before it
 const at = (time, day = DAY) => instantAt(day, toMinutes(time), tz).getTime();
-const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.loc:9543' };
+const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.localhost' };
 const agentAuth = { authorization: 'Bearer t' };
 
 async function setup({ agent = false, ai = false } = {}) {

@@ -3,7 +3,7 @@
 # Builds the app, boots the configured simulator, installs and launches it.
 # Usage: [SIMULATOR_ID=<UDID>] install_simulator.sh
 #
-# The simulator shares the Mac's /etc/hosts, so a local stack at https://api.pm.loc:9543 resolves. Its certificate comes
+# The simulator shares the Mac's /etc/hosts, so a local stack at https://api.pm.localhost resolves. Its certificate comes
 # from mkcert, so the mkcert root CA is added to the simulator's keychain (once, and only if mkcert is installed).
 # TEST_ENV=1 installs the test build, "PM Test" beside the live one, which starts on the test API (scripts/test_env.sh).
 
@@ -83,7 +83,7 @@ fi
 run_quiet "Booting simulator" xcrun simctl bootstatus "$SIMULATOR_ID" -b
 
 if command -v mkcert >/dev/null 2>&1 && [[ -f "$(mkcert -CAROOT)/rootCA.pem" ]]; then
-  # So the local stack at https://api.pm.loc:9543 is trusted.
+  # So the local stack at https://api.pm.localhost is trusted.
   run_quiet "Trusting the mkcert root CA" xcrun simctl keychain "$SIMULATOR_ID" add-root-cert "$(mkcert -CAROOT)/rootCA.pem" || echo "The local stack will not be trusted in the simulator." >&2
 fi
 

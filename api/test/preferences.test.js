@@ -11,7 +11,7 @@ async function setup() {
     store.users.push({ id, email: `user${id}@example.test`, encrypted_password: 'x', otp_required_for_login: false });
     await store.createApiKey(id, { label: 'test', key: `user-key-${id}` });
   }
-  const app = createApp({ store, apiAccessToken: 't', settings: {}, sync: async () => ({}), oauth: { github: {}, clickup: {}, linear: {}, google: {}, biz: {}, tokenKey: 'k', appUrl: 'https://pm.loc:9543' } });
+  const app = createApp({ store, apiAccessToken: 't', settings: {}, sync: async () => ({}), oauth: { github: {}, clickup: {}, linear: {}, google: {}, biz: {}, tokenKey: 'k', appUrl: 'https://pm.localhost' } });
   const as = (name) => (method, url, payload) => inject(app, { method, url: `/v1${url}`, headers: { authorization: `Bearer ${name}` }, payload });
   return { one: as('user-key-1'), two: as('user-key-2') };
 }
@@ -58,7 +58,7 @@ test('a launch carries the terminal or editor of the person who queued it', asyn
   await store.createClient({ slug: 'acme', name: 'Acme' });
   const project = await store.createProject({ client_id: 1, slug: 'site', name: 'Site', repos: ['/Users/me/site'] });
   await store.upsertTask({ client_id: 1, project_id: project.id, source: 'github', scope: 'github:acme/site', external_id: 'acme/site#7', title: 'Fix', state: 'open', status: 'open', kind: 'issue', seen_at: 'a' });
-  const app = createApp({ store, apiAccessToken: 't', settings: {}, sync: async () => ({}), oauth: { github: {}, clickup: {}, linear: {}, google: {}, biz: {}, tokenKey: 'k', appUrl: 'https://pm.loc:9543' } });
+  const app = createApp({ store, apiAccessToken: 't', settings: {}, sync: async () => ({}), oauth: { github: {}, clickup: {}, linear: {}, google: {}, biz: {}, tokenKey: 'k', appUrl: 'https://pm.localhost' } });
   const as = (name) => (method, url, payload) => inject(app, { method, url: `/v1${url}`, headers: { authorization: `Bearer ${name}` }, payload });
   const [one, two] = [as('user-key-1'), as('user-key-2')];
   await one('PATCH', '/preferences', { terminal_app: 'iterm', editor_app: 'vscode' });

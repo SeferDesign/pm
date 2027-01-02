@@ -5,9 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(dirname "$SCRIPT_DIR")"
 cd "$REPO_ROOT"
 
-DOMAIN="${APP_DOMAIN:-pm.loc}"
+DOMAIN="${APP_DOMAIN:-pm.localhost}"
 API_DOMAIN="${API_DOMAIN:-api.${DOMAIN}}"
-HOSTS_IP="${HOSTS_IP:-127.0.0.1}"
 CERT_DIR="docker/certs"
 CERT_FILE="${CERT_DIR}/${DOMAIN}.pem"
 KEY_FILE="${CERT_DIR}/${DOMAIN}-key.pem"
@@ -37,56 +36,17 @@ else
   mkcert -cert-file "${CERT_FILE}" -key-file "${KEY_FILE}" "${DOMAIN}" "${API_DOMAIN}" "*.${DOMAIN}"
 fi
 
-add_hosts_entry() {
-  local domain="$1"
-  local hosts_line="${HOSTS_IP} ${domain}"
-
-  if grep -Eq "^[[:space:]]*${HOSTS_IP}[[:space:]]+${domain}([[:space:]]|$)" /etc/hosts; then
-    echo "${domain} is already mapped to ${HOSTS_IP} in /etc/hosts."
-    return
+# Routes https://${DOMAIN} and its subdomains through Local by Flywheel's router to nginx.
+route_through_local() {
+  if ! command -v devproxy >/dev/null 2>&1; then
+    echo "Error: devproxy is not on PATH (rsefer/dotfiles, bin/devproxy)."
+    exit 1
   fi
-
-  if grep -Eq "(^|[[:space:]])${domain}([[:space:]]|$)" /etc/hosts; then
-    echo "Updating ${domain} mapping to ${HOSTS_IP} in /etc/hosts (sudo required)..."
-    local tmp_hosts_file
-    tmp_hosts_file="$(mktemp)"
-    awk -v domain="${domain}" -v hosts_line="${hosts_line}" '
-      BEGIN { updated = 0 }
-      {
-        if ($0 ~ "(^|[[:space:]])" domain "([[:space:]]|$)") {
-          if (!updated) {
-            print hosts_line
-            updated = 1
-          }
-          next
-        }
-        print
-      }
-      END {
-        if (!updated) {
-          print hosts_line
-        }
-      }
-    ' /etc/hosts > "${tmp_hosts_file}"
-    sudo cp "${tmp_hosts_file}" /etc/hosts
-    rm -f "${tmp_hosts_file}"
-    return
-  fi
-
-  echo "Adding ${domain} to /etc/hosts (sudo required)..."
-  # Ensure the file ends with a newline first, otherwise the appended line gets
-  # glued onto the last existing line and silently comments it out.
-  if [[ -s /etc/hosts && "$(tail -c1 /etc/hosts)" != "" ]]; then
-    echo | sudo tee -a /etc/hosts >/dev/null
-  fi
-  echo "${hosts_line}" | sudo tee -a /etc/hosts >/dev/null
+  devproxy add "${DOMAIN}" "https:${HTTPS_PORT:-9543}"
 }
 
-# The API subdomain is handled first: the bare-domain awk rewrite would
-# otherwise match and replace the "api.pm.loc" line too.
-add_hosts_entry "${API_DOMAIN}"
-add_hosts_entry "${DOMAIN}"
+route_through_local
 
 echo "Local SSL setup complete."
-echo "App: https://${DOMAIN}:${HTTPS_PORT:-9543}"
-echo "API: https://${API_DOMAIN}:${HTTPS_PORT:-9543}"
+echo "App: https://${DOMAIN}"
+echo "API: https://${API_DOMAIN}"

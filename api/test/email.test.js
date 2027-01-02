@@ -15,7 +15,7 @@ import { MemoryStore } from '../test-support/memory-store.js';
 
 const key = 'k';
 const auth = { authorization: 'Bearer t' };
-const oauth = { github: {}, clickup: {}, linear: {}, google: {}, biz: {}, tokenKey: key, appUrl: 'https://pm.loc:9543' };
+const oauth = { github: {}, clickup: {}, linear: {}, google: {}, biz: {}, tokenKey: key, appUrl: 'https://pm.localhost' };
 const b64 = (text) => Buffer.from(text).toString('base64url');
 const message = (id, { from, subject = 'Hello', labels = ['INBOX'], at = 1_700_000_000_000, snippet = 'Hi there', extra = [] } = {}) => ({
   id, labelIds: labels, snippet, internalDate: String(at),

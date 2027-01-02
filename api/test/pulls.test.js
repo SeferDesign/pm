@@ -118,7 +118,7 @@ async function setup(fetch) {
   const base = { client_id: client.id, project_id: project.id, source: 'github', scope: 'github:acme/site', state: 'open', status: 'open', seen_at: 'a' };
   await store.upsertTask({ ...base, external_id: 'acme/site#1', kind: 'issue', title: 'Fix footer' });
   await store.upsertTask({ ...base, external_id: 'acme/site#9', kind: 'pr', title: 'Fix the footer (#1)', body: 'Fixes #1', url: 'https://github.com/acme/site/pull/9', closes_key: externalKey('github', 'acme/site#1') });
-  const app = createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth: { appUrl: 'https://pm.loc:9543', tokenKey: key }, fetch });
+  const app = createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth: { appUrl: 'https://pm.localhost', tokenKey: key }, fetch });
   return { app, store };
 }
 

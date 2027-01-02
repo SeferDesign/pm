@@ -9,7 +9,7 @@ import { MemoryStore } from '../test-support/memory-store.js';
 const key = 'test-key';
 const auth = { authorization: 'Bearer t' };
 const reply = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers(), json: async () => body });
-const makeApp = (store, fetch) => createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth: { appUrl: 'https://pm.loc:9543', tokenKey: key }, fetch });
+const makeApp = (store, fetch) => createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth: { appUrl: 'https://pm.localhost', tokenKey: key }, fetch });
 const post = (app, url, payload) => inject(app, { method: 'POST', url, headers: auth, payload });
 
 // GitHub answers /user for the tokens it knows.

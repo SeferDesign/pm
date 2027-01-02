@@ -18,7 +18,7 @@ test('migrations are numbered once each, in order, with no gaps, so two branches
 });
 
 test('every route needs a credential except the ones deliberately public, including the newer ones', async () => {
-  const app = createApp({ store: new MemoryStore(), apiAccessToken: 'secret', settings: { tokenKey: key }, sync: async () => ({}), oauth: { appUrl: 'https://pm.loc:9543', tokenKey: key } });
+  const app = createApp({ store: new MemoryStore(), apiAccessToken: 'secret', settings: { tokenKey: key }, sync: async () => ({}), oauth: { appUrl: 'https://pm.localhost', tokenKey: key } });
   const guarded = [
     ['GET', '/v1/tasks'], ['GET', '/v1/tasks/1/pull-request'], ['POST', '/v1/tasks/1/pull-request/rerun'], ['PATCH', '/v1/tasks/1'],
     ['GET', '/v1/webhooks'], ['POST', '/v1/webhooks/github/secret'], ['POST', '/v1/webhooks/clickup/create'],

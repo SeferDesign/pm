@@ -10,7 +10,7 @@ import { clearEventCache } from '../src/planning/service.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const key = 'test-key';
-const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.loc:9543' };
+const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.localhost' };
 const event = (id, calendar, title, start, end) => ({ id, ical_uid: id, title, start: Date.parse(start), end: Date.parse(end), all_day: false, busy: true, free: false, calendar_id: calendar.google_id, calendar_name: calendar.name, color: null, pm: false, declined: false, video: null, attendees: [], description: null, location: null });
 
 async function setup() {

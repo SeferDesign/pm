@@ -17,8 +17,9 @@ that user for you. Everything specific to you (names, addresses, domains, AWS ac
 
 Like Biz, the local stack runs in Docker. You need Docker and Homebrew (for `mkcert`).
 
-1. **One-time setup** installs `mkcert` if missing, generates the `pm.loc` certificates, and adds `pm.loc` and
-   `api.pm.loc` to `/etc/hosts` (asking for `sudo` only if needed):
+1. **One-time setup** installs `mkcert` if missing, generates the `pm.localhost` certificates, and routes `pm.localhost` and `api.pm.localhost`
+   through Local by Flywheel with `devproxy` (rsefer/dotfiles; asks for `sudo`).
+   Local must be running:
 
    ```bash
    npm run local -- setup
@@ -42,8 +43,8 @@ Like Biz, the local stack runs in Docker. You need Docker and Homebrew (for `mkc
 
 | URL | Service |
 | --- | --- |
-| https://pm.loc:9543 | Web app |
-| https://api.pm.loc:9543/v1/... | API |
+| https://pm.localhost | Web app |
+| https://api.pm.localhost/v1/... | API |
 | http://127.0.0.1:9182 | AdminNeo (MySQL) |
 | http://127.0.0.1:18126 | Mailpit (password reset emails) |
 

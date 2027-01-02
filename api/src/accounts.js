@@ -1,7 +1,7 @@
 // Connected GitHub, ClickUp, Linear and Jira accounts: the OAuth sign-in, the encrypted tokens, and which token reads which project.
 //
 // Sign-in runs through the web app. The API builds the provider's authorize URL with a signed `state`, the provider sends
-// the browser back to https://pm.loc:9543/connect/<provider>/callback, and the web server hands the code to the API,
+// the browser back to https://pm.localhost/connect/<provider>/callback, and the web server hands the code to the API,
 // which swaps it for a token, looks up who it belongs to, and stores the token encrypted with TOKEN_ENCRYPTION_KEY.
 import { bizSettings, refreshBizToken } from './biz.js';
 import { googleSettings, refreshGoogleToken } from './google.js';
@@ -30,7 +30,7 @@ export function oauthSettings(env = process.env) {
     linear: { clientId: env.LINEAR_CLIENT_ID || null, clientSecret: env.LINEAR_CLIENT_SECRET || null },
     google: { clientId: env.GOOGLE_CLIENT_ID || null, clientSecret: env.GOOGLE_CLIENT_SECRET || null, ...googleSettings(env) },
     biz: bizSettings(env),
-    appUrl: (env.PUBLIC_APP_URL || 'https://pm.loc:9543').replace(/\/+$/, ''),
+    appUrl: (env.PUBLIC_APP_URL || 'https://pm.localhost').replace(/\/+$/, ''),
     tokenKey: env.TOKEN_ENCRYPTION_KEY || null
   };
 }
