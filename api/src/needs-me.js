@@ -2,6 +2,7 @@
 // carries while pm is closed (notifications/service.js), so the two cannot disagree.
 import { readAttention } from './attention.js';
 import { readEmail } from './email.js';
+import { readEmailReplies } from './email-replies.js';
 import { readSnoozes } from './email-snoozes.js';
 import { loadPlanning, planningZone } from './planning/settings.js';
 import { lateBefore } from './planning/time.js';
@@ -20,6 +21,7 @@ export async function readNeedsMe({ store, userId, today, credentials, fetch, gm
     ? await readEmail({ credentials: await credentials(), query: preferences.email_query, fetch, gmail, accountIds: mailAccounts, snoozes: await readSnoozes(store, userId), today, cachedOnly, maxAge: mailMaxAge })
       .catch((error) => ({ threads: [], snoozed: [], notice: error.message, failed: true }))
     : { threads: [], snoozed: [], notice: null };
+  const emailReplies = withEmail ? await readEmailReplies({ store, userId, credentials, fetch, gmail, cachedOnly }) : new Map();
   const zone = planningZone(await loadPlanning(store, userId).catch(() => ({})));
-  return { ...await readAttention({ store, today, lateBefore: lateBefore(today, now, zone), email: mail.threads, reviews, mentions, now }), mail };
+  return { ...await readAttention({ store, today, lateBefore: lateBefore(today, now, zone), email: mail.threads, emailReplies, reviews, mentions, now }), mail };
 }

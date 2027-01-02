@@ -42,7 +42,8 @@ export function taskRecommendation(item, task, detail) {
   return {
     questions, open,
     about: [item.key, task.source_updated_at, task.last_comment_at, open?.question.title, detail?.response?.finished_at],
-    request: detail ? { task_id: task.id, why: item.reason, choices } : null
+    // Not for an email reply: mail arriving never starts AI.
+    request: detail && !task.email_reply ? { task_id: task.id, why: item.reason, choices } : null
   };
 }
 

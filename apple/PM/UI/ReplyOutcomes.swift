@@ -31,6 +31,25 @@ struct ReplyOutcomes: View {
     }
 }
 
+/// "Dana replied 2 hours ago", for a waiting task answered by email: a tap opens the conversation. Nothing otherwise.
+struct EmailReplyLine: View {
+    @Environment(\.openURL) private var openURL
+    var task: PMTask
+    var opened: () -> Void = {}
+
+    var body: some View {
+        if task.newReply == true, let reply = task.emailReply, let at = ISO8601DateFormatter.moment(reply.at) {
+            Button { if let url = reply.link { openURL(url); opened() } } label: {
+                HStack(spacing: 6) {
+                    Lucide("mail", size: 13).foregroundStyle(Theme.accent)
+                    Text("\(reply.fromName) replied \(at.formatted(.relative(presentation: .named, unitsStyle: .wide)))").font(Theme.small).foregroundStyle(Theme.secondary)
+                }
+            }
+            .buttonStyle(.plain).help("Open the email")
+        }
+    }
+}
+
 /// The ways to wait again, as menu items (the row's menu, the task's More menu and the chevron next to **Wait 3 days** share them).
 struct WaitAgainItems: View {
     @Environment(AppSession.self) private var session

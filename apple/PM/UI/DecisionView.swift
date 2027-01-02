@@ -396,6 +396,7 @@ private struct TaskDecisionCard: View {
                         Text(problems.joined(separator: ", ")).font(BrandFont.sized(13)).foregroundStyle(Theme.danger).padding(.bottom, 8)
                     }
                     if task.isNewlyAssigned { Text(task.assignedText).font(BrandFont.sized(13)).foregroundStyle(Theme.secondary).padding(.bottom, 8) }
+                    EmailReplyLine(task: task, opened: { host?.leftForAnotherApp() }).padding(.bottom, 8)
                     if let run = item.overnight { OvernightReportView(run: run).padding(.bottom, 8) }
                     else if let response { AgentResponseView(response: response, task: task, context: context, opened: { host?.leftForAnotherApp() }) }
                     else if !context.isEmpty { Text(context).font(BrandFont.sized(14)).foregroundStyle(Theme.secondary).lineLimit(4).padding(.bottom, 8) }
@@ -468,6 +469,7 @@ private struct TaskDecisionCard: View {
             if task.isNewlyAssigned {
                 HStack(spacing: 6) { Lucide("user-round-plus", size: 13).foregroundStyle(Theme.accent); Text(task.assignedText).font(Theme.small).foregroundStyle(Theme.secondary) }
             }
+            EmailReplyLine(task: task, opened: { host?.leftForAnotherApp() })
             // The question its agent is waiting on: answering it decides the item.
             ForEach(Array(asking.enumerated()), id: \.element.id) { index, thread in
                 // One agent's choices are pinned below where there is room; else they follow their question, as each of several agents' do.

@@ -35,3 +35,8 @@ test('the list beside the card is grouped by what each item asks of you, and the
   assert.deepEqual(needsGroups(queue.slice(0, 4)).map((group) => [group.title, group.items.map((entry) => entry.key)]), [['Review', ['pr']], ['Answer', ['ask']], ['New to you', ['new']], ['Late', ['late']]]);
   assert.deepEqual(needsOrder(queue).map((entry) => entry.key), ['pr', 'ask', 'new', 'late', 'wrap']);
 });
+
+test('a row whose waiting task was answered by email says who replied', () => {
+  const task = { title: 'Logo files', project_name: 'Brand site', email_reply: { from_name: 'Dana' } };
+  assert.equal(needsLine({ kind: 'task', section: 'replies', task }).detail, 'Dana replied');
+});

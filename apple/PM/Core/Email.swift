@@ -110,6 +110,18 @@ nonisolated struct EmailTask: Decodable, Hashable, Identifiable, Sendable {
 }
 
 /// A conversation connected to a task, as the task lists it: pm keeps the subject, the sender and when it was connected, never the text.
+/// An email answer to what a task is waiting on.
+nonisolated struct EmailReply: Codable, Hashable, Sendable {
+    var fromName: String
+    var at: String
+    var url: String?
+
+    var link: URL? { url.flatMap(URL.init(string:)) }
+    var text: String? {
+        ISO8601DateFormatter.moment(at).map { "New email from \(fromName), \($0.formatted(.relative(presentation: .named, unitsStyle: .wide)))" }
+    }
+}
+
 nonisolated struct TaskEmail: Decodable, Hashable, Identifiable, Sendable {
     var id: Int
     var accountId: Int
@@ -119,6 +131,9 @@ nonisolated struct TaskEmail: Decodable, Hashable, Identifiable, Sendable {
     var fromEmail: String?
     var createdAt: String?
     var accountLabel: String?
+    /// When, and by whom, the reply a waiting task was waiting for was written here.
+    var repliedAt: String?
+    var replyFrom: String?
 
     /// The link that opens it where you chose for its account (`url`), and which app that is (`opens_in`): the server builds both.
     var url: String?

@@ -27,6 +27,7 @@ export function needsLine(item) {
   const { task, question } = item;
   if (item.overnight) return line(task.title, runWarnings(item.overnight)[0]?.replace(/\.$/, '') ?? runLine(item.overnight), item.overnight.status === 'failed');
   if (question?.title) return line(question.title, task.title);
+  if (task.email_reply) return line(task.title, `${task.email_reply.from_name} replied`);
   if (reviewResult(item)) return line(task.title, reviewResult(item));
   const problem = prProblem(task.pr_status);
   if (problem) return line(task.title, problem, true);
@@ -46,6 +47,7 @@ export function needsReason(item) {
   const reason = (text, tone = null) => ({ text, tone });
   if (item.overnight) return reason(runLine(item.overnight), item.overnight.status === 'failed' ? 'danger' : 'primary');
   if (question?.title) return reason('Question');
+  if (task.email_reply) return reason(`${task.email_reply.from_name} replied`, 'primary');
   if (reviewResult(item)) return reason(reviewResult(item), 'primary');
   const problem = prProblem(task.pr_status);
   if (problem) return reason(problem, 'danger');

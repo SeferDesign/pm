@@ -128,7 +128,7 @@ struct TaskRow: View {
     private var lanes: some View {
         HStack(spacing: 12) {
             Group {
-                if task.commentChipText != nil {
+                if task.lastCommentAt != nil, task.commentChipText != nil {
                     MetaText(task.commentCount.map(String.init) ?? "1", icon: "message-square").help(task.lastCommentText ?? "")
                 } else {
                     Color.clear.frame(height: 1)
@@ -180,7 +180,7 @@ struct TaskRow: View {
             Text(note).font(BrandFont.detail).foregroundStyle(noteTint)
         }
         if !noteOnly {
-            if task.newReply == true, task.commentChipText != nil { said("Reply from \(task.lastCommentBy ?? "someone")", asks: true) }
+            if task.newReply == true, let text = task.commentChipText { said(text, asks: true) }
             if task.isSnoozed && !task.isAsleep {
                 said("Snooze ended", asks: true)
             } else if task.isSnoozed || task.isWaiting {

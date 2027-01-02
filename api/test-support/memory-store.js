@@ -580,6 +580,15 @@ export class MemoryStore {
     this.taskEmails = (this.taskEmails || []).filter((item) => !(item.task_id === Number(taskId) && item.account_id === Number(accountId) && item.thread_id === threadId));
     return this.taskEmails.length < before;
   }
+  async listWaitingEmailLinks() {
+    const found = [];
+    for (const row of this.taskEmails || []) {
+      const task = await this.getTask(row.task_id);
+      if (!task || task.state === 'done' || task.snoozed || task.hold !== 'waiting' || !task.hold_since) continue;
+      found.push({ task_id: task.id, account_id: row.account_id, thread_id: row.thread_id, from_email: row.from_email, people: row.people || [], hold_since: task.hold_since });
+    }
+    return found;
+  }
   async listTaskEmails(taskId) {
     return (this.taskEmails || []).filter((item) => item.task_id === Number(taskId)).map((item) => ({ ...item })).reverse();
   }

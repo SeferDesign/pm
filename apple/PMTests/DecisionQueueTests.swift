@@ -149,3 +149,15 @@ struct DecisionQueueTests {
     }
     #endif
 }
+
+struct EmailReplyTests {
+    @Test func aWaitingTaskAnsweredByEmailSaysWhoRepliedAndNeverAsksAI() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let task = try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"Logo files","source":"pm","state":"open","focus":false,"hold":"waiting","new_reply":true,"email_reply":{"from_name":"Dana","at":"2026-12-22T15:00:00Z","url":"https://mail.google.com/mail/#all/t1"}}"#.utf8))
+        let item = DecisionItem(key: "task:1", kind: .task(task), section: "replies", reason: "New replies")
+        #expect(task.commentChipText == "Reply from Dana")
+        #expect(NeedsMeLine(item, question: nil).detail == "Dana replied")
+        #expect(DecisionAsk.task(task, item: item, asking: [], response: nil).key == nil)
+    }
+}

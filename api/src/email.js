@@ -8,10 +8,26 @@ const CACHE_MS = 60_000;
 const cache = new Map();
 const inflight = new Map();
 
+// Who wrote in each conversation connected to a waiting task (email-replies.js), kept like the inbox.
+const senders = new Map();
 export const clearEmailCache = (accountId = null) => {
-  if (accountId === null) cache.clear();
-  else for (const key of cache.keys()) if (key.startsWith(`${accountId}|`)) cache.delete(key);
+  for (const kept of [cache, senders]) {
+    if (accountId === null) kept.clear();
+    else for (const key of kept.keys()) if (key.startsWith(`${accountId}|`)) kept.delete(key);
+  }
 };
+
+/** `gmail.threadSenders`, kept for a minute. `cachedOnly` never waits on Gmail: the last read (or nothing), while a fresh one starts behind it. */
+export async function sendersOf(credential, threadId, { fetch, gmail = realGmail, cachedOnly = false }) {
+  const key = `${credential.accountId}|${threadId}`;
+  const kept = senders.get(key);
+  if (kept && Date.now() - kept.at < CACHE_MS) return kept.messages;
+  const read = () => gmail.threadSenders(credential.token, threadId, { fetch })
+    .then((messages) => { senders.set(key, { messages, at: Date.now() }); return messages; });
+  if (!cachedOnly) return read();
+  read().catch(() => {});
+  return kept?.messages ?? [];
+}
 
 /** The Google connections that can read mail, and the ones that connected before email and need connecting again. */
 export function emailAccounts(credentials) {

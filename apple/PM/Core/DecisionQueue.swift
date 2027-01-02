@@ -91,6 +91,9 @@ nonisolated struct NeedsMeLine: Equatable, Sendable {
                 danger = run.status == "failed"
             } else if question != nil {
                 detail = task.title
+            } else if task.newReply == true, let reply = task.emailReply {
+                detail = "\(reply.fromName) replied"
+                ready = true
             } else if item.section == "ai_review" {
                 detail = item.reason
             } else if let problem = pull.flatMap({ $0.checksFailing ? "CI failing" : $0.changesRequested ? "Changes requested" : $0.hasConflict ? "Merge conflict" : nil }) {

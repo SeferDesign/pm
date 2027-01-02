@@ -194,6 +194,11 @@ function TaskCard({ item, onDecided, pane = false }) {
       {item.section === 'assigned' && current.assigned_at ? (
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><UserRoundPlus className="size-4 text-info" aria-hidden="true" />{current.assigned_by ? `Assigned by ${current.assigned_by}` : 'Assigned to you'} {timeAgo(current.assigned_at)}</p>
       ) : null}
+      {current.new_reply && current.email_reply ? (
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Mail className="size-4 text-info" aria-hidden="true" />
+          <a href={current.email_reply.url} {...(current.email_reply.opens_in === 'apple_mail' ? {} : { target: '_blank', rel: 'noreferrer' })} className="hover:underline">{current.email_reply.from_name} replied {timeAgo(current.email_reply.at)}</a>
+        </p>
+      ) : null}
       {night ? <OvernightReport run={night} /> : <Asked pane={pane} id={current.id} onAnswered={onDecided} onLoaded={setDetail} pickFor={open?.id} pick={pick} replying={replying} onReplied={() => { router.refresh(); onDecided(); }} />}
       <Pinned slot="actions">
       <Recommendation pick={questions.length ? null : pick} pending={pending} />
