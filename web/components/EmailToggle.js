@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem
 
 /**
  * Needs Me's email filter (SDC-246): a menu of your Google accounts, each with its email on or off. Its button reads "Include email"
- * until an account's email is on. The choice is yours alone, and every account starts off.
+ * while no account's email is on. The choice is yours alone, and every account starts on.
  */
 export default function EmailToggle({ accounts = [] }) {
   const router = useRouter();

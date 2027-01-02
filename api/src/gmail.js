@@ -9,6 +9,11 @@ export const gmailScope = 'https://www.googleapis.com/auth/gmail.modify';
  * other tabs" rather than `category:primary`, which finds nothing when Gmail's inbox tabs are turned off.
  */
 export const defaultEmailQuery = 'in:inbox -category:promotions -category:social -category:updates -category:forums -category:purchases';
+/**
+ * Comments and mentions from Google Docs, Sheets and Slides, which Gmail files under Updates. They are addressed to you, so the default search takes
+ * them too, as a search of their own: Gmail cannot be trusted to mix "not this tab, unless from them" in one.
+ */
+export const docCommentQuery = 'in:inbox from:comments-noreply@docs.google.com';
 /** How many conversations Needs Me shows at most. */
 export const emailLimit = 25;
 
@@ -86,12 +91,16 @@ const readThreads = new Map();
  * for its headers and snippet only (no bodies) so a screenful is quick.
  */
 export async function listInbox(token, { query = defaultEmailQuery, max = emailLimit, account = null, fetch } = {}) {
-  const found = await call('/threads', { token, fetch, what: 'Gmail inbox', query: { q: query || defaultEmailQuery, maxResults: String(max) } });
+  const asked = query || defaultEmailQuery;
+  // A search of your own is left as you wrote it.
+  const searches = asked === defaultEmailQuery ? [asked, docCommentQuery] : [asked];
+  const lists = await Promise.all(searches.map((q) => call('/threads', { token, fetch, what: 'Gmail inbox', query: { q, maxResults: String(max) } })));
+  const found = [...new Map(lists.flatMap((list) => list.threads || []).map((thread) => [thread.id, thread])).values()];
   const failures = [];
   const owner = `${account?.accountId ?? token}|${query}`;
   const kept = readThreads.get(owner);
   const next = new Map();
-  const read = await Promise.all((found.threads || []).map(async (thread) => {
+  const read = await Promise.all(found.map(async (thread) => {
     const was = kept?.get(thread.id);
     if (thread.historyId && was?.historyId === thread.historyId) {
       next.set(thread.id, was);
@@ -111,7 +120,7 @@ export async function listInbox(token, { query = defaultEmailQuery, max = emailL
   readThreads.set(owner, next);
   // Gmail listed conversations but none could be read: say why (a token without Gmail, say) rather than show an empty inbox.
   if (failures.length && failures.length === read.length) throw failures[0];
-  return read.filter(Boolean).map((thread) => normalizeThread(thread, { account })).filter(Boolean).sort((left, right) => String(right.at).localeCompare(String(left.at)));
+  return read.filter(Boolean).map((thread) => normalizeThread(thread, { account })).filter(Boolean).sort((left, right) => String(right.at).localeCompare(String(left.at))).slice(0, max);
 }
 
 const decode = (data) => Buffer.from(String(data || '').replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
