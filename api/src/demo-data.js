@@ -9,6 +9,7 @@ import { decisionFrom } from './decisions.js';
 import { newImageToken } from './images.js';
 import { researchComment } from './research.js';
 import { linkPullRequests } from './links.js';
+import * as realGmail from './gmail.js';
 import * as realGoogle from './google.js';
 import { encryptToken } from './accounts.js';
 import { addDays as addPlanDays, dayOf, instantAt, weekdayOf } from './planning/time.js';
@@ -308,10 +309,37 @@ export function demoGoogle({ zone = process.env.TZ || 'UTC', now = Date.now } = 
   return { ...realGoogle, listEvents, listCalendarList: async () => [calendar], calendar };
 }
 
+/** The demo's inbox in place of Gmail's: made-up conversations, one of them a Google Docs comment. Nothing is sent or changed. */
+export function demoGmail({ now = Date.now } = {}) {
+  const mail = [
+    { id: 'demo-doc', name: 'Jamie (via Google Docs)', from: 'comments-noreply@docs.google.com', subject: 'Spring journal outline', hours: 1, unread: true, text: 'Jamie added a comment: @Demo Person can you look at the second heading before Friday?' },
+    { id: 'demo-dana', name: 'Dana Reyes', from: 'dana@harborandpine.example.com', subject: 'Photos for the spring page', hours: 3, unread: true, text: 'The new photos are in the shared folder. Could you swap them in this week?' },
+    { id: 'demo-sam', name: 'Sam Ortiz', from: 'sam@lumenhealth.example.com', subject: 'Question about the consent form', hours: 26, unread: false, text: 'Can patients sign on a phone, or only on a computer?' }
+  ];
+  const thread = (item, account) => ({
+    id: item.id, account_id: account?.accountId ?? null, account: account?.label ?? null, subject: item.subject, from_name: item.name, from_email: item.from,
+    to: [{ name: null, email: 'demo@example.com' }], cc: [], sent_at: new Date(now() - item.hours * 3_600_000).toISOString(), snippet: item.text,
+    at: new Date(now() - item.hours * 3_600_000).toISOString(), unread: item.unread, messages: 1
+  });
+  const refuse = async () => { throw Object.assign(new Error('This is demo data: nothing is sent to Gmail'), { status: 409 }); };
+  return {
+    ...realGmail,
+    listInbox: async (token, { account }) => mail.map((item) => thread(item, account)),
+    getThread: async (token, id, { account }) => {
+      const item = mail.find((entry) => entry.id === id);
+      if (!item) throw Object.assign(new Error('No such conversation'), { status: 404 });
+      const row = thread(item, account);
+      return { ...row, inbox: true, thread: [{ id: `${id}-1`, from_name: row.from_name, from_email: row.from_email, to: row.to, cc: [], at: row.at, sent_at: row.sent_at, sent: false, text: item.text, attachments: [], message_id: null, references: null, reply_to: null }] };
+    },
+    threadSenders: async () => [],
+    archiveThread: refuse, trashThread: refuse, sendReply: refuse
+  };
+}
+
 /** The demo's Google account and calendar, when there is a key to keep its (made-up) token with. */
 async function seedCalendar(store, tokenKey) {
   if (!tokenKey) return;
-  const account = await store.saveAccount({ provider: 'google', external_id: 'demo-google', login: 'demo@example.com', name: 'Demo Person', avatar_url: null, scopes: null, token_encrypted: encryptToken('demo', tokenKey), refresh_token_encrypted: null, token_expires_at: null });
+  const account = await store.saveAccount({ provider: 'google', external_id: 'demo-google', login: 'demo@example.com', name: 'Demo Person', avatar_url: null, scopes: realGmail.gmailScope, token_encrypted: encryptToken('demo', tokenKey), refresh_token_encrypted: null, token_expires_at: null });
   await store.syncCalendars(account.id, [demoGoogle().calendar]);
 }
 

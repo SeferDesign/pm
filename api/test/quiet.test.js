@@ -108,7 +108,7 @@ function fakeGmail() {
 test('a conversation that has not moved is not read from Gmail again', async () => {
   const gmail = fakeGmail();
   const read = async () => (await listInbox('tok', { fetch: gmail.fetch, account: { accountId: 91, label: 'me@example.com' } }))[0].subject;
-  assert.deepEqual([await read(), await read(), gmail.lists, gmail.threads], ['v1', 'v1', 2, 1]);
+  assert.deepEqual([await read(), await read(), gmail.lists, gmail.threads], ['v1', 'v1', 4, 1]);
   gmail.historyId = '2';
   assert.deepEqual([await read(), gmail.threads], ['v2', 2]);
 });
@@ -125,13 +125,14 @@ test('a reader that accepts older mail (the app badge) lists the inbox no more o
     await read(5 * 60_000);
     now += 4 * 60_000;
     await read(5 * 60_000);
-    assert.equal(gmail.lists, 1);
+    // Two searches a read: the inbox and the document comments.
+    assert.equal(gmail.lists, 2);
     // Needs Me itself still wants it a minute old at most.
     await read();
-    assert.equal(gmail.lists, 2);
+    assert.equal(gmail.lists, 4);
     now += 5 * 60_000 + 1;
     await read(5 * 60_000);
-    assert.equal(gmail.lists, 3);
+    assert.equal(gmail.lists, 6);
   } finally {
     Date.now = real;
     clearEmailCache();

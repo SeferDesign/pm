@@ -35,10 +35,10 @@ async function setup() {
   return { one, two, asked };
 }
 
-test('Google accounts are listed in the preferences: calendar on, email off, until chosen', async () => {
+test('Google accounts are listed in the preferences: calendar and email on until switched off', async () => {
   const { one } = await setup();
   const accounts = (await one('GET', '/preferences')).json().google_accounts;
-  assert.deepEqual(accounts.map((account) => [account.account_id, account.login, account.calendar, account.email]), [[1, 'work@example.com', true, false], [2, 'home@example.com', true, false]]);
+  assert.deepEqual(accounts.map((account) => [account.account_id, account.login, account.calendar, account.email]), [[1, 'work@example.com', true, true], [2, 'home@example.com', true, true]]);
 });
 
 test('two accounts can be used for email and only one for the calendar, each person choosing for themselves', async () => {
@@ -54,13 +54,13 @@ test('two accounts can be used for email and only one for the calendar, each per
   assert.deepEqual(mine.map((calendar) => [calendar.account_id, calendar.include_busy, calendar.account_off]), [[1, true, false], [2, false, true]]);
   // Nothing changed for the other person.
   assert.deepEqual((await two('GET', '/calendars')).json().calendars.map((calendar) => [calendar.include_busy, calendar.account_off]), [[true, false], [true, false]]);
-  assert.equal((await two('GET', '/preferences')).json().include_email, false);
+  assert.equal((await two('GET', '/preferences')).json().include_email, true);
   assert.equal(asked.length, 2);
 });
 
 test('email from one account only; switching it off for all and the checks on what can be chosen', async () => {
   const { one, asked } = await setup();
-  await one('PATCH', '/preferences', { google_accounts: { 2: { email: true } } });
+  await one('PATCH', '/preferences', { google_accounts: { 1: { email: false } } });
   const page = (await one('GET', '/attention?today=2026-12-14')).json();
   assert.deepEqual(page.sections.find((section) => section.key === 'email').items.map((item) => item.email.account), ['home@example.com']);
   assert.deepEqual(asked, ['home@example.com']);

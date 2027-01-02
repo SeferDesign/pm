@@ -5,7 +5,7 @@ import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { encryptToken } from '../src/accounts.js';
 import { clearEmailCache } from '../src/email.js';
-import { attachmentsOf, bodyText, threadSenders, defaultEmailQuery, gmailScope, hasGmailScope, htmlToText, listInbox, normalizeThread, parseAddress, parseAddresses, replyMime, replyRecipients } from '../src/gmail.js';
+import { attachmentsOf, bodyText, threadSenders, defaultEmailQuery, docCommentQuery, gmailScope, hasGmailScope, htmlToText, listInbox, normalizeThread, parseAddress, parseAddresses, replyMime, replyRecipients } from '../src/gmail.js';
 import { applySnoozes, isDay } from '../src/email-snoozes.js';
 import { bizAddresses, brandOf, peopleOf, suggestClients } from '../src/email-clients.js';
 import { freshText } from '../src/email-text.js';
@@ -58,7 +58,26 @@ test('the inbox lists conversations newest first, leaving out ones you spoke las
   assert.deepEqual(rows.map((row) => [row.id, row.subject, row.from_name, row.unread, row.account_id]), [['c', 'Site', 'Kai', false, 7], ['a', 'Invoice', 'Dana', true, 7]]);
   assert.equal(rows[1].snippet, "Can you check it's right?");
   assert.match(seen[0], /q=in%3Ainbox\+-category%3Apromotions\+-category%3Asocial\+-category%3Aupdates\+-category%3Aforums\+-category%3Apurchases/);
-  assert.match(seen[1], /format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject&metadataHeaders=Date/);
+  assert.match(seen[2], /format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject&metadataHeaders=Date/);
+});
+
+test('the default search also takes document comments, which Gmail files under Updates; your own search is left alone', async () => {
+  const asked = [];
+  const fetch = async (url) => {
+    const reply = (body) => ({ ok: true, status: 200, json: async () => body });
+    if (url.includes('/threads?')) {
+      const q = new URL(url).searchParams.get('q');
+      asked.push(q);
+      return reply({ threads: q === docCommentQuery ? [{ id: 'doc' }, { id: 'a' }] : [{ id: 'a' }] });
+    }
+    const id = url.includes('/threads/doc') ? 'doc' : 'a';
+    return reply(threadOf(id, message(id, { from: 'Dana <dana@example.com>', at: id === 'doc' ? 2000 : 1000 })));
+  };
+  assert.deepEqual((await listInbox('tok', { fetch })).map((row) => row.id), ['doc', 'a']);
+  assert.deepEqual(asked.sort(), [defaultEmailQuery, docCommentQuery].sort());
+  asked.length = 0;
+  await listInbox('tok', { fetch, query: 'is:unread' });
+  assert.deepEqual(asked, ['is:unread']);
 });
 
 test('a reply goes to the sender, or to everyone but you, in the same conversation', () => {
@@ -99,9 +118,10 @@ async function setup({ scopes = `openid ${gmailScope}`, gmailApi } = {}) {
   return { store, send, calls };
 }
 
-test('email is off until chosen, then Needs Me shows the inbox as its own section, and only then', async () => {
+test('email is on until switched off, and Needs Me shows the inbox as its own section only while it is', async () => {
   const { send, calls } = await setup();
-  assert.equal((await send('GET', '/preferences')).json().include_email, false);
+  assert.equal((await send('GET', '/preferences')).json().include_email, true);
+  assert.equal((await send('PATCH', '/preferences', { include_email: false })).json().include_email, false);
   let page = (await send('GET', '/attention?today=2026-12-14')).json();
   assert.equal(page.sections.some((section) => section.key === 'email'), false);
   assert.equal(calls.length, 0);
@@ -473,6 +493,7 @@ test('a reply by email to a waiting task moves it to New replies until Wait agai
   const needs = async () => (await send('GET', `/attention?today=${today}`)).json().sections.find((section) => section.key === 'replies');
 
   // Email off: Gmail is not asked.
+  await send('PATCH', '/preferences', { include_email: false });
   assert.equal(await needs(), undefined);
   assert.equal(calls.length, 0);
 
