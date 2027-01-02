@@ -132,3 +132,18 @@ test('with no thread open, the findings start a new agent on the pull request', 
   assert.deepEqual([launch.action, launch.options.new_thread], ['t3', true]);
   assert.match(launch.options.prompt, /Check out the branch of the pull request/);
 });
+
+test('a failed review does not turn automatic review off: a new commit is reviewed', async () => {
+  const { call, report, reviews, head } = await setup({ project: { ai_review: true } });
+  await report();
+  const [first] = await reviews();
+  await call('POST', `/launches/${first.launch_id}/finish`, { ok: false, message: 'The Mac was asleep' }, 200);
+  head.sha = 'bbb';
+  await report({ later: 60_000 });
+  const [second] = await reviews();
+  assert.deepEqual([second.head_sha, (await reviews()).length], ['bbb', 2]);
+  // The same commit is not tried over and over.
+  await call('POST', `/launches/${second.launch_id}/finish`, { ok: false, message: 'Asleep again' }, 200);
+  await report({ later: 120_000 });
+  assert.equal((await reviews()).length, 2);
+});

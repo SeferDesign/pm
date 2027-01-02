@@ -25,7 +25,9 @@ export function createMcpHttpHandler({ apiUrl, resourceMetadataUrl, scopesOf }) 
       return jsonRpcError(res, 401, -32001, 'Bearer token required');
     }
 
-    const server = createMcpServer({ apiUrl, token, scopes: scopesOf?.(req) });
+    // A caller that gave up Run (the Mac app's chat) keeps that for every call made on its behalf.
+    const headers = req.headers['x-pm-no-run'] ? { 'X-PM-No-Run': '1' } : undefined;
+    const server = createMcpServer({ apiUrl, token, scopes: scopesOf?.(req), headers });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true

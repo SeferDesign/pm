@@ -109,10 +109,13 @@ export function createAiReviews({ store, readPullRequest, demo = null, fetch }) 
       if (!authored.length || !stopped(threads) || task.pr_status?.checks === 'failing') return;
       const url = authored[0].pr_url;
       const last = (await store.listReviews(task.id)).map((review) => presentReview(review)).find((review) => review.pr_url === url);
-      // The author has to have had a turn since the findings were sent.
-      if (last && !(last.sent_at && authored[0].status_since && at(authored[0].status_since) > at(last.sent_at))) return;
+      // The author has to have had a turn since the findings were sent. A failed review has none: it is tried again at a new commit.
+      const failed = last?.status === 'failed';
+      if (last && !failed && !(last.sent_at && authored[0].status_since && at(authored[0].status_since) > at(last.sent_at))) return;
       if (Date.now() - (failedReads.get(url) || 0) < retryMs) return;
       const read = await details(task, url).catch((error) => { failedReads.set(url, Date.now()); throw error; });
+      // After a failure nothing else limits how often GitHub is asked for the head.
+      if (failed && read.head_sha === last.head_sha) failedReads.set(url, Date.now());
       if (read.pr_checks === 'failing' || read.head_sha === last?.head_sha) return;
       await start(task, { url, auto: true, pull: read });
     } catch {

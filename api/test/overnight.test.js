@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
-import { nextStart, reviewFrom } from '../src/overnight.js';
+import { createOvernight, nextStart, reviewFrom } from '../src/overnight.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const zone = 'America/Chicago';
@@ -112,4 +112,43 @@ test('a task made in pm works as usual overnight, without merging', async () => 
   assert.match(options.prompt, /open a pull request/);
   assert.match(options.prompt, /Do not merge/);
   assert.equal((await store.getTask(run.task_id)).state, 'active');
+});
+
+const report = (call, task, extra) => call('POST', '/threads/report', { threads: [{ task_id: task.id, thread_id: 'one', link: 'https://t3.example.com/one', status: 'idle', status_since: new Date(Date.now() + 60_000).toISOString(), ...extra }] }, 200);
+
+test('a run whose agent left a command running is ready in the morning', async (t) => {
+  const { store, task, call, claim, queue } = await setup();
+  await queue({ action: 'coding' });
+  await call('POST', `/launches/${(await claim()).id}/finish`, { ok: true, url: 'https://t3.example.com/threads/env/one' }, 200);
+  await report(call, task, { status: 'working', reason: 'process', review: '## Review\nScreens changed: no\nChanged:\n- The query' });
+  let [run] = await store.listOvernight();
+  assert.deepEqual([run.status, run.report.text.includes('The query')], ['running', true]);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 36 * 3_600_000 });
+  await claim();
+  await call('POST', '/overnight', { task_id: task.id, action: 'coding', zone }, 409);
+  await store.updateOvernight(run.id, { run_at: new Date().toISOString() });
+  const overnight = createOvernight({ store, start: async () => assert.fail('nothing is queued'), message: async () => {}, agentOnline: async () => true, now: () => Date.now() });
+  await overnight.tick();
+  [run] = await store.listOvernight();
+  assert.deepEqual([run.status, run.report.missing], ['ready', null]);
+});
+
+test('a held follow-up on an open pull request warns only of a new one, and pushes to it', async () => {
+  const { store, task, call, claim, queue } = await setup();
+  const pr = 'https://github.com/acme/site/pull/1';
+  await store.saveThreads([{ task_id: task.id, thread_id: 'one', link: 'https://t3.example.com/one', status: 'idle', pr_url: pr, pr_state: 'open' }]);
+  await queue({ action: 'coding' });
+  await call('POST', `/launches/${(await claim()).id}/finish`, { ok: true }, 200);
+  await report(call, task, { pr_url: pr, pr_state: 'open', review: '## Review\nScreens changed: no\nChanged:\n- A fix' });
+  const [run] = await store.listOvernight();
+  assert.deepEqual([run.status, run.report.pushed, run.report.pr], ['ready', undefined, pr]);
+  await call('POST', `/overnight/${run.id}/pull-request`, {}, 200);
+  assert.match((await claim()).options.text, /Push the branch to its pull request/);
+});
+
+test('cancelling a run the Mac has not taken yet does not start it', async () => {
+  const { call, claim, queue } = await setup();
+  const run = await queue({ action: 'coding' });
+  await call('DELETE', `/overnight/${run.id}`, undefined, 200);
+  assert.equal(await claim(), null);
 });

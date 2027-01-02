@@ -490,7 +490,8 @@ export class MemoryStore {
     const at = this.threads.findIndex((thread) => thread.id === id && thread.task_id === taskId && thread.manual);
     if (at < 0) return false;
     if (this.threads[at].adopted) (this.dismissedThreads ??= new Set()).add(this.threads[at].thread_id);
-    this.threads.splice(at, 1);
+    const [removed] = this.threads.splice(at, 1);
+    await this.recordSpan({ taskId, threadId: removed.thread_id, working: false, at: new Date().toISOString() });
     return true;
   }
   async knownThreadIds() {

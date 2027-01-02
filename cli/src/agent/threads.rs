@@ -100,7 +100,9 @@ fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, f
     }
     // What an agent sent is read once it has stopped (a turn that ended, or a question for you), not while it works.
     // The same messages say whether it ended on a question.
-    if report["status"] != "working" {
+    // A turn that ended with a command still running, or watching its pull request, has said what it had to too.
+    let ended = report["status"] != "working" || matches!(report["reason"].as_str(), Some("process" | "watch"));
+    if ended {
         let messages = shown;
         let images = thread_pictures(api, messages);
         if !images.is_empty() {
@@ -111,6 +113,12 @@ fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, f
         if !links.is_empty() {
             report["links"] = json!(links);
         }
+        if let Some(review) = launch::review_written(messages) {
+            report["review"] = json!(review);
+        }
+    }
+    if report["status"] != "working" {
+        let messages = shown;
         // What it asked, for pm to show as a card: an idle turn that ended on a question or a decision, or a decision written before a
         // question T3 holds open. Null otherwise, so an answered question goes away.
         let asked = if report["status"] == "idle" || (report["status"] == "needs_you" && launch::decision_asked(messages).is_some()) {
@@ -122,9 +130,6 @@ fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, f
             report["reason"] = json!("question");
         }
         report["question"] = json!(asked);
-        if let Some(review) = launch::review_written(messages) {
-            report["review"] = json!(review);
-        }
     }
     // What the thread left in its own worktree: files not committed, commits not pushed. A working thread is mid-change, so it is not
     // looked at (pm clears its warning). A thread in the project's own folder has no worktree: that folder is yours, so it says nothing.

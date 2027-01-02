@@ -13,7 +13,7 @@ function listen(server) {
 test('HTTP MCP forwards the caller bearer token to the API', async () => {
   const upstreamRequests = [];
   const upstream = http.createServer((req, res) => {
-    upstreamRequests.push({ url: req.url, authorization: req.headers.authorization });
+    upstreamRequests.push({ url: req.url, authorization: req.headers.authorization, ...(req.headers['x-pm-no-run'] && { noRun: true }) });
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify([{ id: 1 }]));
   });
@@ -46,6 +46,13 @@ test('HTTP MCP forwards the caller bearer token to the API', async () => {
     assert.deepEqual(JSON.parse(result.content[0].text), [{ id: 1 }]);
     assert.deepEqual(upstreamRequests, [{ url: '/v1/tasks/1', authorization: 'Bearer caller-key' }]);
     await client.close();
+
+    // A caller that gave up Run keeps that for what is asked on its behalf.
+    const limited = new Client({ name: 'test', version: '1.0.0' });
+    await limited.connect(new StreamableHTTPClientTransport(endpoint, { requestInit: { headers: { Authorization: 'Bearer caller-key', 'X-PM-No-Run': '1' } } }));
+    await limited.callTool({ name: 'get_task', arguments: { id: 1 } });
+    assert.equal(upstreamRequests.at(-1).noRun, true);
+    await limited.close();
   } finally {
     appServer.close();
     upstream.close();

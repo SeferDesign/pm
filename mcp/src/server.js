@@ -38,7 +38,8 @@ export async function callPmApi({
   method = 'GET',
   path,
   query,
-  body
+  body,
+  headers: extra
 }) {
   if (typeof fetchImpl !== 'function') throw new Error('Fetch is unavailable');
 
@@ -47,7 +48,7 @@ export async function callPmApi({
     if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
   }
 
-  const headers = { Accept: 'application/json' };
+  const headers = { ...extra, Accept: 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
@@ -82,6 +83,7 @@ export function createMcpServer({
   apiUrl = process.env.PM_API_URL,
   token = process.env.PM_API_TOKEN,
   scopes,
+  headers,
   fetchImpl
 } = {}) {
   const server = new McpServer({
@@ -95,7 +97,7 @@ export function createMcpServer({
       description: tool.description,
       inputSchema: tool.input,
       annotations: tool.annotations
-    }, async (args) => formatResult(await callPmApi({ apiUrl, token, fetchImpl, ...tool.request(args) })));
+    }, async (args) => formatResult(await callPmApi({ apiUrl, token, fetchImpl, headers, ...tool.request(args) })));
   }
 
   return server;

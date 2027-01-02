@@ -47,9 +47,12 @@ export function overnightRoutes({ overnight, findTask, queueMessage, store, v1, 
     res.json(await withTask(await store.getOvernight(run.id)));
   });
 
-  // Cancels a waiting run, or puts a read one away. A running agent is not stopped.
+  // Cancels a waiting or running run, or puts a read one away. An agent already running is not stopped.
   v1.delete('/overnight/:id', async (req, res) => {
     const run = await find(req.params.id);
+    // One the Mac has not taken yet is not started after all.
+    const launch = run.status === 'running' && run.launch_id ? await store.getLaunch(run.launch_id) : null;
+    if (launch?.status === 'queued') await store.finishLaunch(launch.id, { ok: false, message: 'Cancelled' });
     await store.updateOvernight(run.id, { status: 'closed' });
     res.json({ ok: true });
   });
@@ -59,7 +62,8 @@ export function overnightRoutes({ overnight, findTask, queueMessage, store, v1, 
     const run = await find(req.params.id);
     if (run.status !== 'ready' || run.action !== 'coding' || !run.report?.thread_id) fail(409, 'There is no finished work to open a pull request for');
     const task = await findTask(run.task_id);
-    await queueMessage({ task_id: task.id, thread_id: run.report.thread_id, text: 'I reviewed this. Push the branch and open a pull request, with the screenshots from your review in it. Do not merge, and do not change the task anywhere else.' });
+    const send = run.report.pr ? `Push the branch to its pull request (${run.report.pr}), and add the screenshots from your review to it.` : 'Push the branch and open a pull request, with the screenshots from your review in it.';
+    await queueMessage({ task_id: task.id, thread_id: run.report.thread_id, text: `I reviewed this. ${send} Do not merge, and do not change the task anywhere else.` });
     await store.updateOvernight(run.id, { status: 'closed' });
     res.json({ ok: true });
   });

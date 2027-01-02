@@ -10,7 +10,7 @@ On a task's page (web, Mac, iPhone and iPad), **Start** in the Agents section ta
 
 ## Run tonight
 
-Queue a task's agent for the night and read what it did in the morning: **Run tonight…** in the menu of the task page's agent button, **Tonight** under **Start** on the task, **Run tonight** on a task in ⌘K, or **Tonight** beside a task under **End of day** on Today (web, Mac, iPhone and iPad). Choose code, research or design, and add a note if you like. It starts at 10 PM in your time zone, or at once if it is already night; **Start now** and **Cancel** are on the waiting run. The Mac helper runs it, two at a time (`OVERNIGHT_PARALLEL`), and keeps the Mac awake while it is plugged in and work is queued (a closed lid may still sleep). The CLI leaves it to the apps.
+Queue a task's agent for the night and read what it did in the morning: **Run tonight…** in the menu of the task page's agent button, **Tonight** under **Start** on the task, **Run tonight** on a task in ⌘K, or **Tonight** beside a task under **End of day** on Today (web, Mac, iPhone and iPad). Choose code, research or design, and add a note if you like. It starts at 10 PM in your time zone, or at once if it is already night; **Start now** and **Cancel** are on the waiting run, and **Cancel** on a running one (it leaves the queue; an agent already working is not stopped). A run whose agent has finished its turn but left a command running, or is watching its pull request, counts as finished at 6 AM. The Mac helper runs it, two at a time (`OVERNIGHT_PARALLEL`), and keeps the Mac awake while it is plugged in and work is queued (a closed lid may still sleep). The CLI leaves it to the apps.
 
 A task from another source (GitHub, ClickUp, Linear, Jira, Bitbucket) is **left alone there**: queuing and running it changes no status or due date and posts no comment. The agent commits but is told not to push, open a pull request, merge or change the task. This is an instruction, not a lock: if a pull request turns up anyway, the card says so. Tasks made in pm work as usual, except that nothing is merged.
 
@@ -18,9 +18,9 @@ The result is under **Overnight**, first on Needs Me:
 
 - A code run ends with a review: what changed, what the agent decided on its own, what it checked and did not, and **before and after screenshots** of every screen it changed. If the review or the screenshots are missing, pm asks for them once, then says on the card that they are missing.
 - A research or design run's answer stays in pm.
-- From the card: **Open pull request** or **Post comment** when you are happy for it to go out, **In review**, **Mark done**, **Snooze** (the result waits with the task and is back when the snooze ends), **Chat with Agent**, or **Dismiss**.
+- From the card: **Open pull request** (**Push to pull request** when the task already has one open) or **Post comment** when you are happy for it to go out, **In review**, **Mark done**, **Snooze** (the result waits with the task and is back when the snooze ends), **Chat with Agent**, or **Dismiss**.
 
-The API is `GET`/`POST /v1/overnight`, `POST /v1/overnight/:id/start`, `/pull-request`, `/comment` and `DELETE /v1/overnight/:id`.
+Queuing, starting, cancelling and sending work out need Run, as other launches do. The API is `GET`/`POST /v1/overnight`, `POST /v1/overnight/:id/start`, `/pull-request`, `/comment` and `DELETE /v1/overnight/:id`.
 
 ## If the Mac helper restarts
 

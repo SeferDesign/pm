@@ -33,7 +33,7 @@ struct OvernightRowExtra: View {
             OvernightReportView(run: run)
             FlowLayout(spacing: 8) {
                 if run.offersPullRequest {
-                    Button { Task { await session.overnightCall(run, "POST", "/pull-request", done: "Asked the agent to open a pull request") } } label: { Label("Open pull request", icon: "git-pull-request").labelStyle(.titleAndIcon) }
+                    Button { Task { await session.overnightCall(run, "POST", "/pull-request", done: run.report?.pr == nil ? "Asked the agent to open a pull request" : "Asked the agent to push") } } label: { Label(run.pullRequestTitle, icon: "git-pull-request").labelStyle(.titleAndIcon) }
                         .buttonStyle(.quiet)
                 }
                 if run.offersComment(source: task.source) {
@@ -48,14 +48,16 @@ struct OvernightRowExtra: View {
     }
 }
 
-/// A waiting run's buttons: start it now, or take it out.
+/// An open run's buttons: start a waiting one now, or take it out of the queue.
 struct OvernightWaitingButtons: View {
     @Environment(AppSession.self) private var session
     var run: OvernightRun
 
     var body: some View {
-        Button { Task { await session.overnightCall(run, "POST", "/start") } } label: { Label("Start now", icon: "play").labelStyle(.titleAndIcon) }
-            .buttonStyle(.quiet)
+        if run.status == "queued" {
+            Button { Task { await session.overnightCall(run, "POST", "/start") } } label: { Label("Start now", icon: "play").labelStyle(.titleAndIcon) }
+                .buttonStyle(.quiet)
+        }
         Button { Task { await session.overnightCall(run, "DELETE") } } label: { Label("Cancel", icon: "x").labelStyle(.titleAndIcon) }
             .buttonStyle(.quiet)
     }
@@ -71,7 +73,7 @@ struct OvernightStatusLine: View {
         if let run = session.overnightRun(task: taskId) {
             FlowLayout(spacing: 8) {
                 Label(run.line, icon: "moon-star").font(Theme.small).foregroundStyle(Theme.primary).frame(minHeight: 26)
-                if run.status == "queued" { OvernightWaitingButtons(run: run) }
+                if run.status == "queued" || run.status == "running" { OvernightWaitingButtons(run: run) }
                 if run.status == "ready" || run.status == "failed" { Button("Review") { router.show(.attention) }.buttonStyle(.quiet) }
             }
         }
@@ -95,7 +97,8 @@ struct TonightQueueView: View {
                     HStack(spacing: 8) {
                         Lucide("moon-star", size: 14).foregroundStyle(Theme.secondary)
                         title(run.task?.title ?? "Task \(run.taskId)", id: run.taskId)
-                        if run.status == "running" { Text("Running").font(Theme.small).foregroundStyle(Theme.secondary) } else { OvernightWaitingButtons(run: run) }
+                        if run.status == "running" { Text("Running").font(Theme.small).foregroundStyle(Theme.secondary) }
+                        OvernightWaitingButtons(run: run)
                     }
                     .frame(minHeight: 30)
                 }

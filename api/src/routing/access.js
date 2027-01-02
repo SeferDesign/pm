@@ -18,6 +18,8 @@ const startsAi = (text) => typeof text === 'string' && Boolean(askedOfAi(text
 const rules = [
   rule('GET HEAD POST PUT PATCH DELETE', '/email(/.*)?', 'email'),
   rule('POST', '/(launches|updates|picks)', 'run'),
+  // The Tonight queue starts agents, writes to their threads and posts their answers.
+  rule('POST DELETE', '/overnight(/.*)?', 'run'),
   // Merging is a change to the repository, as much as letting an agent make one.
   rule('POST', '/tasks/[^/]+/pull-request/merge', 'run'),
   // A review starts an agent on your Mac, and sending its findings writes to one.
@@ -29,7 +31,7 @@ const rules = [
   rule('POST PATCH', '/clients(/[^/]+)?', 'run', (body) => has(body, ...agentFields)),
   rule('POST', '/tasks/[^/]+/comments', 'run', (body) => startsAi(body?.body)),
   // What `pm agent` does: take queued prompts and say what came of them.
-  rule('POST', '/launches/claim', 'run'),
+  rule('POST', '/launches/(claim|recover)', 'run'),
   rule('POST', '/launches/[^/]+/(progress|finish)', 'run'),
   rule('POST', '/threads/(adopt|report)', 'run'),
   rule('PUT', '/agent/skills', 'run')
@@ -49,8 +51,14 @@ const refusals = {
   run: 'This connection can’t run anything on your Mac. Connect it again and allow Run.'
 };
 
-/** Whether this request may use `scope` (`email` or `run`): the owner's, with a credential that allows it. */
-export const may = (req, scope) => req.isOwner !== false && (!req.authScopes || req.authScopes.includes(scope));
+/**
+ * Whether this request may use `scope` (`email` or `run`): the owner's, with a credential that allows it. A caller can give up Run with
+ * `X-PM-No-Run` (the Mac app's chat does, so nothing it reads can start an agent); a header can only take access away.
+ */
+export const may = (req, scope) => req.isOwner !== false && (!req.authScopes || req.authScopes.includes(scope)) && !(scope === 'run' && req.headers?.['x-pm-no-run']);
+
+/** Whether a method and path have a rule at all (some rules then look at the body): the access test lists the routes that have none. */
+export const ruled = (method, path) => [...rules, ...ownerRules].some((item) => item.methods.includes(method) && item.pattern.test(path));
 
 const matches = (req) => (item) => item.methods.includes(req.method) && item.pattern.test(req.path) && item.when(req.body);
 
