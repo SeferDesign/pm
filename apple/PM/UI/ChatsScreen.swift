@@ -2,6 +2,7 @@
 import SwiftUI
 import SeferUI
 import SeferBrand
+import SDCChat
 
 /// The chats on this Mac: the list, and the one chosen to read or carry on. Started from the launcher (⇥) or here.
 struct ChatsScreen: View {

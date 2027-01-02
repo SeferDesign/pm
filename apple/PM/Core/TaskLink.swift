@@ -170,7 +170,7 @@ nonisolated enum TaskLink {
 }
 
 /// What a chip shows of what it links to.
-nonisolated struct TaskChipInfo: Equatable, Sendable {
+nonisolated struct TaskChipInfo: Hashable, Sendable {
     enum Kind: Sendable { case task, client, project, note }
 
     var kind: Kind = .task

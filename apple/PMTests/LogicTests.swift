@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import SeferUI
 @testable import PM
 
 struct LogicTests {

@@ -2,6 +2,7 @@
 import SwiftUI
 import SeferUI
 import SeferBrand
+import SDCChat
 
 /// A conversation with AI: what was said, a line for each thing it is doing, and where you write. Drawn in the launcher and on the Chats page,
 /// after shadcn/ui's chat components: a sent message goes to the top with the reply growing under it, the view follows the reply until you
@@ -21,9 +22,6 @@ struct ChatView: View {
     /// Read so a new chat's model follows Settings as it changes.
     @AppStorage(ChatModel.defaultKey) private var defaultModel = ChatModel.fallback.rawValue
     @FocusState private var writing: Bool
-    @State private var following = true
-    @State private var atEnd = true
-    @State private var viewport: CGFloat = 0
     /// The chat asked about before it is deleted.
     @State private var deleting: String?
     /// Why the last thing could not be attached.
@@ -33,9 +31,6 @@ struct ChatView: View {
     @State private var autocomplete = Autocomplete()
     @State private var window: NSWindow?
     @State private var monitor: Any?
-
-    /// How much of what came before stays in sight above the message just sent.
-    static let peek: CGFloat = 96
 
     static let suggestions = ["What should I do first today?", "What is overdue, and what can wait?", "Draft a short status update for a client"]
 
@@ -53,7 +48,7 @@ struct ChatView: View {
         }
         .onAppear { writing = true; watchPaste() }
         .onDisappear { if let monitor { NSEvent.removeMonitor(monitor) }; monitor = nil }
-        .onChange(of: chatID) { following = true; writing = true; problem = nil; deleting = nil }
+        .onChange(of: chatID) { writing = true; problem = nil; deleting = nil }
         .onChange(of: focusRequests) { writing = false; DispatchQueue.main.async { writing = true } }
         .background(WindowReader { window = $0 })
         .dropsFiles(attach)
@@ -122,53 +117,11 @@ struct ChatView: View {
 
     // MARK: The conversation
 
-    /// The last question and its answer are kept together, at least as tall as the view, so the question sits at the top as the answer grows.
-    private func turns(_ chat: Chat) -> (earlier: [ChatMessage], last: [ChatMessage]) {
-        let start = chat.messages.lastIndex { $0.role == .user } ?? 0
-        return (Array(chat.messages[..<start]), Array(chat.messages[start...]))
-    }
-
     private func transcript(_ chat: Chat) -> some View {
-        let (earlier, last) = turns(chat)
-        return ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    rows(earlier, in: chat, after: nil)
-                    VStack(alignment: .leading, spacing: 18) { rows(last, in: chat, after: earlier.last) }
-                        .frame(minHeight: earlier.isEmpty ? 0 : max(0, viewport - Self.peek), alignment: .top)
-                    Color.clear.frame(height: 1).id("end")
-                }
-                .padding(.horizontal, PaletteMetrics.inset).padding(.top, 16)
-            }
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in viewport = height }
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height - 24 } action: { _, end in atEnd = end }
-            // Scrolling by hand stops the following; coming back to the end starts it again.
-            .onScrollPhaseChange { old, new in
-                if new == .interacting || new == .decelerating { following = false }
-                if new == .idle, old != .animating { following = atEnd }
-            }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in if following { proxy.scrollTo("end", anchor: .bottom) } }
-            .onChange(of: chat.messages.count) { following = true; withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) } }
-            .overlay(alignment: .bottom) {
-                if !atEnd && !following {
-                    Button { following = true; withAnimation(.smooth) { proxy.scrollTo("end", anchor: .bottom) } } label: {
-                        Lucide("arrow-down", size: 16).frame(width: 30, height: 30).background(Theme.raised, in: Circle()).overlay(Circle().strokeBorder(Theme.divider))
-                    }
-                    .buttonStyle(.plain).padding(.bottom, 8).accessibilityLabel("Scroll to the end")
-                    .transition(.opacity)
-                }
-            }
+        ChatTranscript(chat.messages, date: \.date, mine: { $0.role == .user }, inset: PaletteMetrics.inset) { message, latest in
+            ChatMessageView(message: message, latest: latest, store: store) { store.retry(chat.id, context: context) }
         }
         .id(chat.id)
-    }
-
-    @ViewBuilder private func rows(_ messages: [ChatMessage], in chat: Chat, after: ChatMessage?) -> some View {
-        ForEach(Array(messages.enumerated()), id: \.element.id) { index, message in
-            let previous = index == 0 ? after : messages[index - 1]
-            if let previous, !Calendar.current.isDate(previous.date, inSameDayAs: message.date) { ChatSeparator(text: ChatDay.label(message.date)) }
-            ChatMessageView(message: message, latest: message.id == chat.messages.last?.id, store: store) { store.retry(chat.id, context: context) }
-        }
     }
 
     // MARK: Deleting
@@ -230,40 +183,22 @@ struct ChatView: View {
     }
 
     private var composer: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        return VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
             if autocomplete.isOpen { AutocompleteList(autocomplete: autocomplete, choose: accept) }
             if let problem { ChatMarker(icon: "triangle-alert", text: problem, tint: Theme.danger).padding(.horizontal, 6) }
-            VStack(alignment: .leading, spacing: 6) {
+            ChatComposer(text: draft, placeholder: chat == nil ? "Ask anything" : "Reply", focus: $writing, replying: replying, sendable: sendable,
+                         send: { send(draft.wrappedValue) }, stop: { if let chatID { store.stop(chatID) } }, key: key) {
                 if !attached.isEmpty || !loading.isEmpty {
                     FlowLayout(spacing: 6) {
-                        ForEach(attached) { attachment in ChatAttachmentChip(attachment: attachment, store: store) { store.detach(attachment, from: chatID) } }
+                        ForEach(attached) { attachment in AttachmentCard(attachment: attachment, store: store) { store.detach(attachment, from: chatID) } }
                         ForEach(loading) { reference in ChatMarker(icon: "loader-circle", text: reference.title, running: true) }
                     }
                 }
-                HStack(alignment: .bottom, spacing: 8) {
-                    addMenu
-                    TextField(chat == nil ? "Ask anything" : "Reply", text: draft, axis: .vertical)
-                        .textFieldStyle(.plain).lineLimit(1...6).font(Theme.input).focused($writing)
-                        .padding(.vertical, 5)
-                        // ↩ sends; ⌥↩ starts a new line as in any field, and so does ⇧↩.
-                        .onKeyPress(keys: [.return, .tab, .upArrow, .downArrow], phases: .down) { press in key(press) }
-                    modelMenu
-                    Button {
-                        if replying, let chatID { store.stop(chatID) } else { send(draft.wrappedValue) }
-                    } label: {
-                        Lucide(replying ? "square" : "arrow-up", size: replying ? 11 : 15)
-                            .foregroundStyle(replying || sendable ? Theme.onAccent : Theme.tertiary)
-                            .frame(width: 26, height: 26)
-                            .background(replying || sendable ? Theme.accent : Theme.hover, in: Circle())
-                    }
-                    .buttonStyle(.plain).disabled(!replying && !sendable)
-                    .accessibilityLabel(replying ? "Stop" : "Send").help(replying ? "Stop (Esc)" : "Send (↩)")
-                }
+            } leading: {
+                addMenu
+            } trailing: {
+                modelMenu
             }
-            .padding(7)
-            .background(Theme.canvas, in: shape)
-            .overlay(shape.strokeBorder(writing ? Theme.accent.opacity(0.6) : Theme.divider))
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .onAppear { autocomplete.sources = sources }
@@ -283,28 +218,18 @@ struct ChatView: View {
                 draft.wrappedValue = text + (text.isEmpty || text.last?.isWhitespace == true ? "@" : " @")
                 writing = true
             }
-        } label: { Lucide("plus", size: 16).foregroundStyle(Theme.secondary).frame(width: 26, height: 26) }
+        } label: { ChatAttachLabel() }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().menuIcons()
             .accessibilityLabel("Attach").help("Attach a file, or type @ for something in pm")
     }
 
-    /// A menu rather than a `RichMenuPicker`: its popover would take the keyboard, which closes the launcher.
     private var modelMenu: some View {
-        let chosen = store.model(for: chatID)
-        return Menu {
-            Picker("Model", selection: Binding { chosen } set: { store.choose($0, for: chatID); writing = true }) {
-                ForEach(ChatModel.allCases, id: \.self) { Label($0.title, icon: $0.icon).tag($0) }
-            }
-            .pickerStyle(.inline).labelsHidden()
-        } label: {
-            HStack(spacing: 3) {
-                Text(chosen.title).font(Theme.small)
-                Lucide("chevron-down", size: 11)
-            }
-            .foregroundStyle(Theme.secondary).frame(height: 26)
-        }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().menuIcons()
-        .accessibilityLabel("Model, \(chosen.title)").help("Model")
+        ChatModelMenu(ChatModel.allCases.map { ChatModelChoice($0.rawValue, $0.title, icon: $0.icon) }, chosen: Binding {
+            store.model(for: chatID).rawValue
+        } set: {
+            if let model = ChatModel(rawValue: $0) { store.choose(model, for: chatID) }
+            writing = true
+        })
     }
 
     /// Takes a line of the list.
@@ -388,15 +313,14 @@ struct ChatView: View {
 
     private func paste(from board: NSPasteboard) -> Bool {
         problem = nil
-        if let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
-            attach(urls)
-        } else if let text = board.string(forType: .string) {
+        switch ChatPaste.read(board) {
+        case .files(let urls): attach(urls)
+        case .text(let text):
             guard ChatAttachmentDraft.isLong(text) else { return false }
             store.attach(ChatAttachmentDraft.paste(text), to: chatID)
-        } else if let data = board.data(forType: .png) ?? board.data(forType: .tiff) {
+        case .picture(let data):
             do { store.attach(try ChatAttachmentDraft.picture(data, name: "Pasted image"), to: chatID) } catch { problem = error.localizedDescription }
-        } else {
-            return false
+        case nil: return false
         }
         return true
     }
@@ -411,42 +335,24 @@ struct ChatView: View {
         store.drafts[chatID ?? ""] = nil
         store.pending[chatID ?? ""] = nil
         problem = nil
-        following = true
         chatID = id
     }
 }
 
-/// An attachment as a small card: a picture's thumbnail, else its icon and name. It can be opened, and removed before it is sent.
-struct ChatAttachmentChip: View {
+/// An attachment's card, which opens what it names.
+struct AttachmentCard: View {
     var attachment: ChatAttachment
     var store: ChatStore
     var remove: (() -> Void)?
-    @Environment(\.openURL) private var openURL
     @Environment(\.onOpenLink) private var onOpenLink
-    @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 6) {
-            Button(action: open) {
-                HStack(spacing: 6) {
-                    if attachment.kind == .image, let url = store.url(of: attachment), let image = NSImage(contentsOf: url) {
-                        Image(nsImage: image).resizable().scaledToFill().frame(width: 26, height: 26).clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                    } else {
-                        Lucide(attachment.icon, size: 14).foregroundStyle(Theme.secondary).frame(width: 16, height: 26)
-                    }
-                    Text(attachment.name).font(Theme.small).foregroundStyle(Theme.primary).lineLimit(1).frame(maxWidth: 220).fixedSize()
-                }
-            }
-            .buttonStyle(.plain)
-            if let remove {
-                Button(action: remove) { Lucide("x", size: 12).foregroundStyle(Theme.secondary).frame(width: 18, height: 18) }
-                    .buttonStyle(.plain).accessibilityLabel("Remove \(attachment.name)")
-            }
-        }
-        .padding(.leading, 8).padding(.trailing, remove == nil ? 10 : 4).padding(.vertical, 2)
-        .background(hovering ? Theme.hover : Theme.canvas, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(hovering ? Theme.tertiary : Theme.divider))
-        .onHover { hovering = $0 }
+        ChatAttachmentChip(name: attachment.name, icon: attachment.symbol, thumbnail: thumbnail, open: open, remove: remove)
+    }
+
+    private var thumbnail: Image? {
+        guard attachment.kind == .image, let url = store.url(of: attachment), let image = NSImage(contentsOf: url) else { return nil }
+        return Image(nsImage: image)
     }
 
     private func open() {
@@ -496,184 +402,47 @@ struct ChatStartRow: View {
     }
 }
 
-enum ChatDay {
-    static func label(_ date: Date) -> String {
-        if Calendar.current.isDateInToday(date) { return "Today" }
-        if Calendar.current.isDateInYesterday(date) { return "Yesterday" }
-        return date.formatted(.dateTime.month(.abbreviated).day())
-    }
-}
-
-/// A centred label with a line on each side.
-struct ChatSeparator: View {
-    var text: String
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Hairline()
-            Text(text).font(Theme.tiny).foregroundStyle(Theme.tertiary).fixedSize()
-            Hairline()
-        }
-    }
-}
-
 /// One message: yours in a bubble at the right, AI's as text across the width with the lines of what it did.
 struct ChatMessageView: View {
     var message: ChatMessage
     var latest: Bool
     var store: ChatStore
     var retry: () -> Void
-    @State private var hovering = false
-    @State private var copied = false
     @Environment(\.onOpenLink) private var onOpenLink
-
-    static func linked(_ text: String) -> AttributedString {
-        var result = AttributedString(text)
-        let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
-        for match in detector?.matches(in: text, range: NSRange(text.startIndex..., in: text)) ?? [] {
-            if let url = match.url, let range = Range(match.range, in: text), let found = Range(range, in: result) { result[found].link = url }
-        }
-        return result
-    }
 
     var body: some View {
         if message.role == .user {
-            VStack(alignment: .trailing, spacing: 6) {
-                if let attachments = message.attachments {
-                    ForEach(attachments) { ChatAttachmentChip(attachment: $0, store: store) }
-                }
-                if !message.text.isEmpty {
-                    // As written, with its addresses clickable.
-                    SelectableMarkdown(pieces: [.paragraph(Self.linked(message.text))], hugs: true)
-                        .padding(.horizontal, 14).padding(.vertical, 9)
-                        .background(Theme.selected, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .environment(\.openURL, OpenURLAction { url in
-                            if let onOpenLink, !onOpenLink(url) { return .discarded }
-                            return Shared.router.openWebLink(url) ? .handled : .systemAction
-                        })
-                        .accessibilityLabel("You: \(message.text)")
-                }
-            }
-            .padding(.leading, 90)
-            .frame(maxWidth: .infinity, alignment: .trailing)
-        } else {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(message.parts) { part in
-                    switch part.kind {
-                    case .text: ChatText(text: part.text, writing: message.state == .writing)
-                    case .tool: ChatMarker(icon: part.icon, text: part.text, running: !part.done)
-                    case .thought: ChatMarker(icon: part.icon, text: part.done ? "Thought for \(part.seconds ?? 1)s" : "Thinking…", running: !part.done)
-                    }
-                }
-                if waiting { ChatMarker(icon: "brain", text: "Thinking…", running: true) }
-                if message.state == .stopped { ChatMarker(icon: "square", text: "Stopped") }
-                if let error = message.error { ChatMarker(icon: "triangle-alert", text: error, tint: Theme.danger) }
-                if message.state != .writing { footer }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .onHover { hovering = $0; if !$0 { copied = false } }
-        }
-    }
-
-    /// Nothing is under way to show: before the first word, and between a tool's answer and what comes of it.
-    private var waiting: Bool {
-        guard message.state == .writing else { return false }
-        guard let last = message.parts.last else { return true }
-        return last.done && last.kind != .text
-    }
-
-    private var footer: some View {
-        HStack(spacing: 4) {
-            if !message.text.isEmpty {
-                Button {
-                    Pasteboard.copy(message.text)
-                    copied = true
-                } label: { Lucide(copied ? "check" : "copy", size: 14).frame(width: 18, height: 18) }
-                    .buttonStyle(.quiet).accessibilityLabel(copied ? "Copied" : "Copy").help("Copy")
-            }
-            if latest && message.state != .done {
-                Button(action: retry) { Lucide("rotate-ccw", size: 14).frame(width: 18, height: 18) }
-                    .buttonStyle(.quiet).accessibilityLabel("Try again").help("Try again")
-            }
-        }
-        // Kept in place so the text does not move; shown on the newest reply, and on the others while the pointer is on them.
-        .opacity(latest || hovering ? 1 : 0)
-    }
-}
-
-/// AI's words. While it writes, what has arrived is let out a little at a time, so it flows rather than jumping in chunks.
-struct ChatText: View {
-    var text: String
-    var writing: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = 0
-
-    var body: some View {
-        MarkdownView(source: writing && !reduceMotion ? String(text.prefix(shown)) : text, flowing: true)
-            .task(id: text) {
-                guard writing, !reduceMotion else { shown = text.count; return }
-                while shown < text.count, !Task.isCancelled {
-                    shown = min(text.count, shown + max(2, (text.count - shown) / 10))
-                    try? await Task.sleep(for: .milliseconds(24))
-                }
-            }
-    }
-}
-
-/// A line of status: an icon and what is happening, which shimmers while it does.
-struct ChatMarker: View {
-    var icon: String
-    var text: String
-    var running = false
-    var tint: Color = Theme.secondary
-
-    var body: some View {
-        HStack(spacing: 8) {
-            // While it is under way a spinner turns in the icon's place.
-            if running { ChatSpinner() } else { Lucide(icon, size: 14).frame(width: 16) }
-            Text(text).font(Theme.small).lineLimit(2).modifier(Shimmer(active: running))
-        }
-        .foregroundStyle(tint)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-struct ChatSpinner: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
-            Lucide("loader-circle", size: 14)
-                .rotationEffect(.degrees(timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1) * 360))
-        }
-        .frame(width: 16, height: 16)
-        .accessibilityLabel("In progress")
-    }
-}
-
-/// A band of light passing over live text (shadcn's `shimmer`). The brand package has no such motion yet.
-struct Shimmer: ViewModifier {
-    var active: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        if active && !reduceMotion {
-            TimelineView(.animation) { timeline in
-                let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
-                content.opacity(0.55).overlay {
-                    content.foregroundStyle(Theme.primary).mask {
-                        GeometryReader { space in
-                            LinearGradient(colors: [.clear, Theme.primary, .clear], startPoint: .leading, endPoint: .trailing)
-                                .frame(width: 90)
-                                .offset(x: -90 + (space.size.width + 90) * phase)
-                        }
-                    }
-                }
+            ChatBubble(text: message.text, openLink: { url in
+                if let onOpenLink, !onOpenLink(url) { return .discarded }
+                return Shared.router.openWebLink(url) ? .handled : .systemAction
+            }) {
+                ForEach(message.attachments ?? []) { AttachmentCard(attachment: $0, store: store) }
             }
         } else {
-            content
+            ChatReply(pieces: message.parts.map(\.piece), state: state, error: message.error, latest: latest, retry: retry) { text in
+                MarkdownView(source: text, flowing: true)
+            }
         }
+    }
+
+    private var state: ChatReply<MarkdownView>.State {
+        switch message.state {
+        case .writing: .writing
+        case .done: .done
+        case .stopped: .stopped
+        case .failed: .failed
+        }
+    }
+}
+
+private extension ChatPart {
+    var piece: ChatPiece {
+        let shown: ChatPiece.Kind = switch kind {
+        case .text: .text
+        case .tool: .tool
+        case .thought: .thought
+        }
+        return ChatPiece(id: id, kind: shown, text: text, icon: icon, done: done, seconds: seconds)
     }
 }
 #endif

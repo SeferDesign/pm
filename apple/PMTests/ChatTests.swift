@@ -3,6 +3,7 @@ import ImageIO
 import SwiftUI
 import Testing
 import SeferBrand
+import SDCChat
 @testable import PM
 
 /// Plays back what Claude Code would write, one script per message sent.

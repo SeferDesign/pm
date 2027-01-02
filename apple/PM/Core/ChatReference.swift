@@ -1,4 +1,5 @@
 import Foundation
+import SDCChat
 
 /// Something in pm that can be put into a text: typing `@` or `#` lists these.
 nonisolated struct ChatReference: Hashable, Identifiable, Sendable {

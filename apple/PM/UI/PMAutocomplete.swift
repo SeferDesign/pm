@@ -1,4 +1,5 @@
 import Foundation
+import SDCChat
 
 // What pm puts into `Autocomplete`: `@` (and `#` in chat) searches clients, projects, tasks and notes. What a choice does depends on the field.
 
@@ -46,7 +47,7 @@ final class PMReferenceSource: AutocompleteSource {
 
     /// The item as a row, with what choosing it does filled in by the caller.
     static func item(_ reference: ChatReference) -> AutocompleteItem {
-        AutocompleteItem(id: reference.id, title: reference.title, detail: reference.detail, icon: ChatAttachment(kind: reference.kind, name: "").icon)
+        AutocompleteItem(id: reference.id, title: reference.title, detail: reference.detail, icon: ChatAttachment(kind: reference.kind, name: "").symbol)
     }
 
     /// For a Markdown editor: a choice writes a link. `except` is the note being written; `ignoring` are words after `@` that mean

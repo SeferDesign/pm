@@ -2,6 +2,7 @@ import SwiftUI
 import Testing
 import SeferUI
 import SeferBrand
+import SDCChat
 @testable import PM
 
 #if os(macOS)
