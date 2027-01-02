@@ -295,6 +295,8 @@ struct MarkdownView: View {
     /// pm holds (GitHub, Linear, ClickUp, Jira) alone on its line shows as a chip; a pm link in a line of text opens it in the app.
     /// Links to anything that cannot be read stay as they were written.
     var taskChips = true
+    /// Every line break shows (a comment, where Return means a new line); else lines run on, as Markdown has it.
+    var breaks = false
     /// A chat's answer (Mac): every link to something in pm is a chip where it stands, and code, tables, alerts and rules are part of
     /// the text too, so one selection runs through all of it but its pictures.
     var flowing = false
@@ -305,7 +307,7 @@ struct MarkdownView: View {
     @Environment(\.pictureGallery) private var outerGallery
 
     var body: some View {
-        let own = MarkdownParser.blocks(source).compactMap { block -> GalleryPicture? in
+        let own = MarkdownParser.blocks(source, breaks: breaks).compactMap { block -> GalleryPicture? in
             if case .image(let alt, let url) = block { GalleryPicture(alt: alt, url: url) } else { nil }
         }
         text
@@ -324,7 +326,7 @@ struct MarkdownView: View {
     }
 
     private var text: MarkdownText {
-        let text = MarkdownText(source: source, onToggle: onToggle, flowing: flowing, rewrite: opening, line: chipLine) { alt, url in
+        let text = MarkdownText(source: source, onToggle: onToggle, flowing: flowing, breaks: breaks, rewrite: opening, line: chipLine) { alt, url in
             AnyView(MarkdownImageThumb(alt: alt, address: url))
         }
         #if os(macOS)

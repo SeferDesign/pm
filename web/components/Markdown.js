@@ -6,6 +6,7 @@ import remarkGfm from 'remark-gfm';
 import { isImageUrl } from '../lib/images.js';
 import ImageThumb from './ImageThumb.js';
 import remarkAlerts from '../lib/markdown-alerts.js';
+import remarkLineBreaks from '../lib/markdown-breaks.js';
 import CopyButton from './CopyButton.js';
 import { PmTaskLink } from './TaskChip.js';
 
@@ -84,14 +85,16 @@ function componentsFor(onToggle, taskChips) {
  *
  * Pictures (`![alt](address)`, or an address of a picture on a line of its own) show as thumbnails; tapping one opens it in a lightbox.
  *
+ * With `breaks` every line break shows (a comment, where Enter means a new line); else lines run on, as Markdown has it.
+ *
  * A pasted link to one of pm's own tasks (https://pm.example.com/tasks/51) shows as a chip: the task's state as a circle and its
  * title (`taskChips={false}` leaves it a link). Only a link's address counts, not its words: Linear rewrites those, and a link to anything
  * else stays a link.
  */
-export default function Markdown({ children, className = '', onToggleCheckbox = null, taskChips = true }) {
+export default function Markdown({ children, className = '', onToggleCheckbox = null, taskChips = true, breaks = false }) {
   return (
     <div className={`markdown ${className}`} data-image-gallery="">
-      <ReactMarkdown urlTransform={urlTransform} remarkPlugins={[remarkGfm, remarkAlerts]} components={componentsFor(onToggleCheckbox, taskChips)}>{String(children || '')}</ReactMarkdown>
+      <ReactMarkdown urlTransform={urlTransform} remarkPlugins={[remarkGfm, remarkAlerts, ...(breaks ? [remarkLineBreaks] : [])]} components={componentsFor(onToggleCheckbox, taskChips)}>{String(children || '')}</ReactMarkdown>
     </div>
   );
 }

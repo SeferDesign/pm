@@ -71,6 +71,7 @@ struct AgentReplyView: View {
                 .lineLimit(2...6)
                 .textFieldStyle(.roundedBorder)
                 .focused($focused)
+                .returnAddsLine()
                 .accessibilityLabel("Reply to the AI")
             Button { send() } label: { Label("Send", icon: "send") }
                 .buttonStyle(.quiet)

@@ -442,6 +442,8 @@ struct LogicTests {
 @Suite struct MarkdownTests {
     @Test func twoSpacesAtALinesEndBreakTheLine() {
         #expect(MarkdownParser.blocks("**From:** Dana  \n**To:** me  \n**Subject:** Hi\nand on") == [.paragraph("**From:** Dana\n**To:** me\n**Subject:** Hi and on")])
+        // A comment keeps every line break; code is as it was written.
+        #expect(MarkdownParser.blocks("one  \ntwo\nthree\n\n```\na\nb\n```", breaks: true) == [.paragraph("one\ntwo\nthree"), .code("a\nb")])
     }
 
     @Test func blocks() {
